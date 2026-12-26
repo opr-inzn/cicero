@@ -572,7 +572,7 @@ public final class LibraryScanner: Sendable {
             if kept != nil { detail = "fontd, \(replayed) of \(walks.count) folders replayed" }
             #endif
             let activeURLs = await active
-            addActive(activeURLs, to: &found, linked: linkedFolders(input))
+            addActive(activeURLs, to: &found, linked: linkedFolders(input), online: reach.onlineOnlyPaths)
             for path in found.keys where ActiveSource.isAdobeFonts(path) { found[path]!.folderIDs.append(WatchedFolder.adobeFontsID) }
             try confirmFontsFolders(&found, listed: !activeURLs.isEmpty)
             confirmRegistered(&found, records: input.records)
@@ -778,6 +778,10 @@ public final class LibraryScanner: Sendable {
         let newest = state.withLock { state -> Library? in
             guard number > state.lastBuiltScan else { return nil }
             var changed = Set(state.lastStamps.filter { found[$0.key]?.stamp != $0.value }.keys)
+            if let previous = state.last?.library, previous.onlineOnlyFiles != reach.onlineOnly {
+                let prior = Set(previous.onlineOnlyFiles.values.joined())
+                changed.formUnion(prior.symmetricDifference(reach.onlineOnlyPaths))
+            }
             let launch = replacements
             changed.formUnion(launch)
             if state.built {
@@ -1342,11 +1346,13 @@ public final class LibraryScanner: Sendable {
         return (found, reach, walks, replayed)
     }
 
-    private func addActive(_ urls: [URL], to found: inout [String: FoundFile], linked: [(real: String, chosen: String)]) {
+    private func addActive(_ urls: [URL], to found: inout [String: FoundFile], linked: [(real: String, chosen: String)], online: Set<String>) {
         for url in urls {
             var path = url.path(percentEncoded: false)
+            if online.contains(path) { continue }
             if found[path] == nil, let folder = linked.first(where: { path.hasPrefix($0.real) }) {
                 let chosen = folder.chosen + path.dropFirst(folder.real.count)
+                if online.contains(chosen) { continue }
                 if found[chosen] != nil { path = chosen }
             }
             if found[path] != nil {
@@ -1681,7 +1687,7 @@ public final class LibraryScanner: Sendable {
                         let path = sameRoot ? resolvedPath : chosenDirPath + name
                         if hasSkipping, !sameRoot, skipping.contains(where: path.hasPrefix) { continue }
                         // Reading a file a cloud service has taken off the Mac would download it.
-                        if checkOnlineOnly, (flags & UInt32(SF_DATALESS)) != 0 {
+                        if checkOnlineOnly, Reachability.dataless(path, flags: flags) {
                             onlineOnly.append(path)
                             continue
                         }
