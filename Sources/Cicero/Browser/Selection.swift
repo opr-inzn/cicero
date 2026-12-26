@@ -455,6 +455,22 @@ struct FamilyOrder: Equatable {
     }
 }
 
+struct WatchDownloads: ViewModifier {
+    let id: String
+    let model: AppModel
+
+    func body(content: Content) -> some View {
+        let watched = model.sharedRoot == nil ? nil : id
+        content
+            .onAppear { if let watched { model.watchDownloads(watched, visible: true) } }
+            .onChange(of: watched) { previous, current in
+                if let previous { model.watchDownloads(previous, visible: false) }
+                if let current { model.watchDownloads(current, visible: true) }
+            }
+            .onDisappear { if let watched { model.watchDownloads(watched, visible: false) } }
+    }
+}
+
 struct FamilyItem: ViewModifier {
     let family: Family
     let order: FamilyOrder
@@ -466,6 +482,7 @@ struct FamilyItem: ViewModifier {
     func body(content: Content) -> some View {
         content
             .id(family.id)
+            .modifier(WatchDownloads(id: family.id, model: model))
             .contentShape(.rect)
             // One tap gesture, which the switch's own takes precedence over: a gesture for two taps would hold every click back until it knew there was no second.
             .onTapGesture { place in

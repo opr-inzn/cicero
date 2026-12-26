@@ -258,7 +258,7 @@ private struct OnlineOnlyBar: View {
     }
 }
 
-private struct MembersOnlineOnlyBar: View {
+struct MembersOnlineOnlyBar: View {
     @Environment(AppModel.self) private var model
     let paths: [String]
 

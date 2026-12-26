@@ -440,7 +440,11 @@ private struct Tile: View {
             let sample = SampleWidths.Sample(face: style.face, family: family.name, text: sampleText, weight: weight,
                                              variations: model.variations(for: family, face: style.id), features: model.searchFeatures)
             let text = model.scriptSamples.text(sample.filledText, for: style.face)
-            if wraps {
+            if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+                Image(systemName: "icloud.and.arrow.down")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: sampleHeight)
+            } else if wraps {
                 let drawnFactor = slide == nil ? fit.factor : 1
                 ScaledSampleLayout(slide: slide) {
                     FontText(

@@ -108,6 +108,7 @@ public final class FolderWatcher {
     func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {
         let rescan = FSEventStreamEventFlags(
             kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged
+                | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped
                 | kFSEventStreamEventFlagMount | kFSEventStreamEventFlagUnmount
         )
         if syncFiles || flags & rescan != 0 || files.contains(path) { return true }
@@ -121,12 +122,14 @@ public final class FolderWatcher {
         let name = (path as NSString).lastPathComponent
         guard !name.hasPrefix(".") || hiddenFolders.contains(where: isIn) else { return false }
         if flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0 { return true }
+        let metadata = UInt32(kFSEventStreamEventFlagItemInodeMetaMod | kFSEventStreamEventFlagItemChangeOwner | kFSEventStreamEventFlagItemXattrMod)
+        if flags & metadata != 0, flags & UInt32(kFSEventStreamEventFlagItemIsFile) == 0 { return true }
         return FontFormat.isFontFile(name)
     }
 
     private func followed(_ path: String, _ flags: FSEventStreamEventFlags) -> String? {
         let whole = FSEventStreamEventFlags(
-            kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemIsSymlink
+            kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagItemIsSymlink
         )
         guard flags & whole == 0, flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsFile) != 0,
               let alias = aliases.first(where: { path.hasPrefix($0.resolved) })

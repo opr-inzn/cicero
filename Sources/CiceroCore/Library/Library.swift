@@ -2046,7 +2046,8 @@ public final class LibraryScanner: Sendable {
             offlineKnown[path] = families
             for name in families where byFamily[name] == nil { offline.insert(name) }
         }
-        for (path, file) in files where found[path] == nil && reach.keeps(path) {
+        for (path, file) in files where reach.keeps(path) {
+            if let local = found[path], local.officePath == nil || local.isActive || !reach.onlineOnlyPaths.contains(path) { continue }
             keepOffline(path, families: Set(file.faces.map(\.familyName).filter { !$0.hasPrefix(".") && !$0.isEmpty }))
         }
         // What was out of reach before stays so while its disk is away, also when the face cache doesn't know it (deleted, or from an older version).
