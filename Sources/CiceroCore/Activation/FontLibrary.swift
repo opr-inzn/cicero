@@ -414,6 +414,9 @@ extension ActivationEngine {
             (from: url((old as NSString).appendingPathComponent($0)), to: url((new as NSString).appendingPathComponent($0)))
         }
         let otherDisk = disk(of: new) != disk(of: old)
+        var flags = stat()
+        let sync = SyncFolder(library: url(old))
+        let hidden = otherDisk && lstat(sync.url.path, &flags) == 0 && flags.st_mode & S_IFMT == S_IFDIR && flags.st_flags & UInt32(UF_HIDDEN) != 0
         var done: [(from: URL, to: URL)] = []
         // Onto another disk file by file, so a folder is never left half gone.
         for (from, to) in otherDisk ? items.flatMap({ fileMoves($0.from, to: $0.to) }) : items {
@@ -430,6 +433,7 @@ extension ActivationEngine {
                 return false
             }
         }
+        if hidden && !kept.contains(SyncFolder.name) { SyncFolder(library: url(new)).hide() }
         if otherDisk { for item in items { removeEmptyFolders(item.from.path) } }
         return true
     }

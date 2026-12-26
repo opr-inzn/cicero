@@ -1072,7 +1072,7 @@ extension AppModel {
                 }
                 return
             }
-            guard !reconnect else { return showToast(String(localized: "Choose the folder that contains “Cicero Sync”.")) }
+            guard !reconnect else { return showToast(String(localized: "Choose the folder with your shared library.")) }
             let destination = direct ? url : await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
             await waitForSharing()

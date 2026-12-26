@@ -781,7 +781,7 @@ extension AppModel {
         case .newerVersion: return String(localized: "Another Mac uses a newer version of Cicero. Update Cicero here to keep syncing.")
         case .removed: return String(localized: "This Mac was removed from sync.")
         case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
-        case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download the folder in Finder, then try again.")
+        case .notDownloaded: return String(localized: "Some sync files aren’t on this Mac yet. Check that your cloud service is running, then try again.")
         case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")
         case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → Sync.")
         }

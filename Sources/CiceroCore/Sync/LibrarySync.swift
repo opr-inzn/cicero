@@ -927,6 +927,7 @@ public actor LibrarySync {
             }
         }
         if read.library.isEmpty, let own, let id = current[own]?.library { read.library.insert(id) }
+        if self.folder?.url != folder.url && !read.library.isEmpty { folder.hide() }
         if let id = stored?.chosenLibrary, read.library.contains(id) {
             read.library = [id]
         }

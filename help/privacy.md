@@ -14,7 +14,7 @@ The full [privacy policy](https://cicero.maximilianinzinger.com/privacy), for Ci
 
 ## What your other Macs can see
 
-Cicero has no sync server. It writes the font files and a folder called **Cicero Sync** in the library you choose. The service that syncs that folder transfers the files. Anyone with access to the folder can read them.
+Cicero has no sync server. It writes the font files and a hidden folder called **Cicero Sync** in the library you choose. The service that syncs that folder transfers the files. Anyone with access to the folder can read them.
 
 The sync files include Mac names and identifiers, names of fonts and linked apps, folders, smart folder rules, tags, ratings, notes, coverage sets, foundry and classification changes, version choices and changes to which fonts are on. Keep private information out of notes in a shared library.
 

@@ -96,7 +96,7 @@ With sync off, click **Change** next to **Cicero’s Library** in **Preferences 
 
 ### Add another Mac
 
-1. On the other Mac, open **Preferences → Sync**. Choose the shared library in the menu next to **Cicero’s Library**. If it isn’t listed, choose **Another Folder** and select the folder containing **Cicero Sync**. Click **Join**.
+1. On the other Mac, open **Preferences → Sync**. Choose the shared library in the menu next to **Cicero’s Library**. If it isn’t listed, choose **Another Folder** and select your shared library folder. Click **Join**.
 2. If asked, clear the checkbox to keep this Mac’s own fonts here. To share them later, open **Preferences → Sync** and click **Details** next to the fonts only on this Mac.
 3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**.
 
@@ -121,9 +121,9 @@ In **Conflicts → Different Versions**, click **Use** beside the version you wa
 
 **Waiting for …** with the name of your cloud service means the service hasn’t finished uploading changes. On a Mac you’re adding, Cicero may be waiting for the library to arrive. Check that the service is running and signed in to the same account. You can close Preferences.
 
-**Fonts not downloaded** (or **Online only** in the library) means Finder shows the files but their contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. If Cicero asks for **Cicero Sync**, download that folder in Finder too.
+**Fonts not downloaded** (or **Online only** in the library) means Finder shows the files but their contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. Cicero requests the files in the hidden **Cicero Sync** folder automatically. Check that your cloud service is running.
 
-If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose the library containing **Cicero Sync**. If the library is there but its sync files are missing or damaged, **Start Fresh** lets you start over. Your other Macs will need to join again.
+If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose your shared library folder. If the library is there but its sync files are missing or damaged, **Start Fresh** lets you start over. Your other Macs will need to join again.
 
 ## Use another copy of a font
 

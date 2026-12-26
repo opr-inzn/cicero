@@ -37,6 +37,16 @@ struct SyncFolder {
 
     init(library: URL) { url = library.appendingPathComponent(Self.name, isDirectory: true) }
 
+    func hide() {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              info.st_flags & (UInt32(SF_DATALESS) | UInt32(UF_HIDDEN)) == 0 else { return }
+        var folder = url
+        var values = URLResourceValues()
+        values.isHidden = true
+        try? folder.setResourceValues(values)
+    }
+
     func path(_ name: String) -> String { url.appendingPathComponent(name, isDirectory: false).path }
 
     static func uploaded(_ path: String) -> Bool? {
@@ -138,6 +148,7 @@ struct SyncFolder {
             let current = stamp(name)
             guard current == expected || current?.sameVersion(as: expected) == true else { return nil }
             do { try contents.write(to: target, options: .atomic) } catch { return nil }
+            if create { hide() }
             return stamp(name)
         }
     }
@@ -168,6 +179,8 @@ struct SyncFolder {
     func write(_ file: SyncFile, as name: String, create: Bool = true) -> Bool {
         guard let contents = try? file.encoded() else { return false }
         if create { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
-        return (try? contents.write(to: URL(fileURLWithPath: path(name)), options: .atomic)) != nil
+        guard (try? contents.write(to: URL(fileURLWithPath: path(name)), options: .atomic)) != nil else { return false }
+        if create { hide() }
+        return true
     }
 }

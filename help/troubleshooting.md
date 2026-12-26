@@ -87,7 +87,7 @@ Make a backup with **Include font files** checked, copy the `.cicerobackup` file
 
 ### Where does Cicero keep its data?
 
-In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your Mac only. Fonts Cicero keeps for you are in `~/Cicero`: its Inactive folder, and Cicero’s Library, unless you moved it. If you use [Sync across Macs](activating.md#sync-across-macs), the folder you chose holds the shared fonts and **Cicero Sync**. See [Privacy](privacy.md).
+In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your Mac only. Fonts Cicero keeps for you are in `~/Cicero`: its Inactive folder, and Cicero’s Library, unless you moved it. If you use [Sync across Macs](activating.md#sync-across-macs), the folder you chose holds the shared fonts and the hidden **Cicero Sync** folder. See [Privacy](privacy.md).
 
 ### How do I report a bug or ask a question?
 
