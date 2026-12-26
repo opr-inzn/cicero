@@ -1009,7 +1009,7 @@ extension AppModel {
                 guard let self else { return }
                 self.data.undoChange(from: before, to: after)
                 let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
-                if after.activatesLocationFonts { _ = self.turnOffKeptFonts(in: gone, preserving: onBefore) }
+                if after.activatesLocationFonts { _ = self.turnOffKeptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
                 self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
                 self.rescan()
             }
@@ -1081,9 +1081,15 @@ extension AppModel {
     func turnOnAgain(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         guard !faces.isEmpty else { return }
         let paths = Set(faces.map(\.face.path))
+        let isUndone = { (model: AppModel) in added.map { added in !model.data.folders.contains { folder in added.folders.contains { $0.id == folder.id } } } ?? false }
         afterDownloading(paths, to: .turnOn) { [self] in
+            guard !isUndone(self) else { return }
             let operation = expect(faces, at: .on)
             enqueue { model in
+                guard !isUndone(model) else {
+                    model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
                 let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
                 let on = library.families.flatMap(\.faces)
                     .filter { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
@@ -1093,6 +1099,7 @@ extension AppModel {
                     .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
                 var result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
                     : await model.engine.activate(on, method: .inPlace, records: model.data.records)
+                if isUndone(model) { result.message = "" }
                 var undo: (() -> Void)?
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
@@ -1298,16 +1305,17 @@ extension AppModel {
         performActivation(targets, keepingOn: true, added: added)
     }
 
-    private func turnOffKeptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil) -> [LibraryFace] {
+    private func turnOffKeptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil, turningOn: [LibraryFace] = []) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
         var inPlace = data.records.inPlace
         if let previous {
             inPlace.formUnion(faces(in: folders).filter { isExpected($0, at: .on) }.map(\.face.path))
+            inPlace.formUnion(turningOn.map(\.face.path))
             inPlace.subtract(previous)
         }
         guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
         let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
-        let candidates = library.families.flatMap(\.faces)
+        var candidates = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
             .compactMap { copy -> LibraryFace? in
@@ -1316,6 +1324,8 @@ extension AppModel {
                 guard previous != nil, isExpected(copy, at: .on) else { return nil }
                 return LibraryFace(face: copy.face, state: .active(.inPlace))
             }
+        var listed = Set(candidates.map(\.id))
+        candidates += turningOn.filter { inRemoved($0.face.path) && listed.insert($0.id).inserted }
         guard !candidates.isEmpty else { return [] }
         let leaving = Set(folders.map(\.id))
         let staying = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
