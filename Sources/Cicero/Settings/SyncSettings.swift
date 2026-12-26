@@ -129,7 +129,7 @@ struct SyncSettings: View {
                     Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
                         if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
-                    .disabled(waiting || !setup.loaded || setup.selected == nil || setup.selected?.library != true && !setup.counted)
+                    .disabled(waiting || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
                 } label: {
                     Text("Sync across Macs")
                     if let row = setup.selected, row.library {
@@ -160,7 +160,12 @@ struct SyncSettings: View {
                         }
                     } label: {
                         Text("Cicero’s Library")
-                        if let row = setup.selected { Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path)) }
+                        if let row = setup.selected {
+                            Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path))
+                            if row.unavailable {
+                                Text("\(row.place.name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
+                            }
+                        }
                     }
                     if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
                         let count = setup.fonts.count

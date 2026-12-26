@@ -107,7 +107,7 @@ public struct SyncPlace: Hashable, Sendable {
         }
     }
 
-    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser, containing library: URL? = nil) -> [Self] {
+    public static func serviceRoots(home: URL = FileManager.default.homeDirectoryForCurrentUser, containing library: URL? = nil, includeStorage: Bool = true) -> [Self] {
         let drive = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
         let storage = home.appendingPathComponent("Library/CloudStorage", isDirectory: true)
         let dropbox = home.appendingPathComponent("Dropbox", isDirectory: true)
@@ -120,18 +120,24 @@ public struct SyncPlace: Hashable, Sendable {
                 providers = [drive, dropbox].filter { path.hasPrefix($0.path + "/") }
             }
         } else {
-            providers = [drive] + directories(storage) + [dropbox]
+            let accounts = includeStorage ? try? FileManager.default.contentsOfDirectory(at: storage, includingPropertiesForKeys: nil, options: .skipsHiddenFiles) : nil
+            providers = [drive] + (accounts ?? []).map { storage.appendingPathComponent($0.lastPathComponent, isDirectory: true) } + [dropbox]
         }
+        return providers.map { Self(name: providerName(for: $0.path) ?? $0.lastPathComponent, url: $0) }
+    }
+
+    public func serviceFolder() -> Self? {
+        guard Self.directory(url) else { return nil }
+        guard name == "Google Drive" else { return self }
+        return Self.googleFolder(url).map { Self(name: name, url: $0) }
+    }
+
+    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser, containing library: URL? = nil) -> [Self] {
         var places: [Self] = []
-        for url in providers where directory(url) {
-            let folder = url.lastPathComponent
-            let name = providerName(for: url.path) ?? folder
-            if name == "Google Drive" {
-                if let own = googleFolder(url) { places.append(Self(name: name, url: own)) }
-            } else {
-                let duplicate = name == "Dropbox" && places.contains { $0.name == name }
-                places.append(Self(name: duplicate ? folder : name, url: url))
-            }
+        for root in serviceRoots(home: home, containing: library) {
+            guard let place = root.serviceFolder() else { continue }
+            let duplicate = place.name == "Dropbox" && places.contains { $0.name == place.name }
+            places.append(duplicate ? Self(name: place.url.lastPathComponent, url: place.url) : place)
         }
         return places
     }
@@ -195,11 +201,14 @@ public struct SyncPlace: Hashable, Sendable {
         return ActivationEngine.libraryArrival(in: url, fetch: true)
     }
 
-    public func startFolder(current: URL?, service: Bool) -> URL {
+    public func startFolder(current: URL?, service: Bool, resolvingLinks: Bool = true) -> URL {
         guard let current else { return url }
-        let root = url.resolvingSymlinksInPath().path
-        let library = current.resolvingSymlinksInPath().path
-        let parent = current.deletingLastPathComponent().resolvingSymlinksInPath().path
+        func path(_ folder: URL) -> String {
+            resolvingLinks ? folder.resolvingSymlinksInPath().path : folder.path
+        }
+        let root = path(url)
+        let library = path(current)
+        let parent = path(current.deletingLastPathComponent())
         if parent == root || library == root { return current }
         if service, parent.hasPrefix(root + "/") || library.hasPrefix(root + "/") { return current }
         return url
@@ -211,9 +220,9 @@ public struct SyncPlace: Hashable, Sendable {
         return folder
     }
 
-    public func library(current: URL?, service: Bool) -> URL {
+    public func library(current: URL?, service: Bool, resolvingLinks: Bool = true) -> URL {
         guard let current else { return destination(service: service) }
-        let start = startFolder(current: current, service: service)
+        let start = startFolder(current: current, service: service, resolvingLinks: resolvingLinks)
         return start.path == current.path ? start : destination(service: service)
     }
 
@@ -227,6 +236,10 @@ public struct SyncPlace: Hashable, Sendable {
 
     @concurrent
     public func details(reusing previous: Details? = nil, countFonts: Bool = true) async -> Details {
+        localDetails(reusing: previous, countFonts: countFonts)
+    }
+
+    public func localDetails(reusing previous: Details?, countFonts: Bool) -> Details {
         let folder = SyncFolder(library: url)
         let empty = Details(total: nil, stable: false, macs: [], stamps: [:])
         guard Self.directory(folder.url), !Reachability.isOnlineOnly(folder.url.path),

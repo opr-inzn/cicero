@@ -20,6 +20,7 @@ import CiceroCore
             let parts = [SyncPlace.account(for: id, among: paths), text.isEmpty ? nil : text].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
+        var unavailable = false
         var resuming = false
         var target: URL?
         var folder: URL { target ?? place.url }
@@ -49,7 +50,6 @@ import CiceroCore
     var confirming: Bool { changingLibrary || turningOff || click.confirming }
     var windowRevision = 0
     @ObservationIgnored private var search: Task<Void, Never>?
-    private var remote: Row?
     private(set) var cancelCheck: (() -> Void)?
     var message: String?
     var working: String?
@@ -61,7 +61,7 @@ import CiceroCore
     func select(_ row: Row) {
         search?.cancel()
         generation += 1
-        if row.id != manual?.url.path && row.id != remote?.id { manual = nil; remote = nil }
+        if row.id != manual?.url.path { manual = nil }
         chosen = true
         selected = row
         message = nil
@@ -84,7 +84,6 @@ import CiceroCore
         let place = SyncPlace(name: SyncPlace.providerName(for: url.path) ?? url.lastPathComponent, url: url)
         manual = place
         select(Row(place: place, library: false, service: false))
-        remote = nil
         loaded = false
     }
 
@@ -170,18 +169,6 @@ import CiceroCore
         return result == true
     }
 
-    private func checkServer(_ place: SyncPlace, current: URL?, recorded: Bool) async -> Row? {
-        await check(seconds: 5, cancellable: false) {
-            let root = SyncPlace(name: place.name, url: place.url.resolvingSymlinksInPath())
-            guard SyncPlace.directory(root.url) else { return nil }
-            if let found = SyncPlace.libraries(in: [root], limit: 100).first {
-                let resume = recorded && current.map { SyncPlace.sameFolder(found.url, $0) } == true
-                return Row(place: found, library: !resume, service: false, resuming: resume)
-            }
-            return Row(place: root, library: false, service: false, target: root.library(current: current, service: false))
-        }
-    }
-
     func refresh(_ model: AppModel) async {
         let previous = search
         previous?.cancel()
@@ -194,103 +181,103 @@ import CiceroCore
         await withTaskCancellationHandler { await next.value } onCancel: { next.cancel() }
     }
 
+    private let discovery = SyncSearch()
+
     private func find(_ model: AppModel) async {
         generation += 1
         let ticket = generation
-        if model.syncOn { chosen = false }
-        let current = model.data.fontLibrary?.url
-        let recorded = !model.syncOn && UserDefaults.standard.bool(forKey: "sync.hasRecord")
-        let manual = manual, on = model.syncOn, selected = chosen ? selected : nil
-        let previous = rows
-        let base = current ?? model.locations.defaultFontLibrary
-        if let manual, !Reachability.isOnLocalDisk(manual.url.path) {
-            let item = await checkServer(manual, current: current, recorded: recorded)
-            guard !Task.isCancelled, generation == ticket else { return }
-            remote = item
-            if let item, self.selected?.id == manual.url.path { self.selected = item }
-            if item == nil { self.manual = nil }
-        } else { remote = nil }
-        let remote = remote
-        let task = Task.detached(priority: .utility) { () -> [Row] in
-            let localBase = Reachability.isOnLocalDisk(base.path)
-            let server = !localBase && recorded ? current : nil
-            let current = localBase ? current : nil
-            let resume = recorded && current.map(SyncPlace.hasMarker) == true
-            let services = SyncPlace.services(containing: on ? base : nil)
-            var roots = services
-            if let manual, remote == nil, Reachability.isOnLocalDisk(manual.url.path) { roots.insert(manual, at: 0) }
-            if let selected, selected.library, remote == nil { roots.insert(selected.place, at: 0) }
-            if let current {
-                let parent = current.deletingLastPathComponent()
-                let home = NSHomeDirectory()
-                if on, !["/", "/Volumes", home, home + "/Library", home + "/Library/CloudStorage", home + "/Library/Mobile Documents"].contains(parent.path) {
-                    roots.append(SyncPlace(name: SyncPlace.providerName(for: parent.path) ?? parent.lastPathComponent, url: parent))
-                }
-                if !on && !resume { roots.append(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current)) }
-            }
-            let found = SyncPlace.libraries(in: roots, limit: 100, local: true)
-            let currentPath = current?.resolvingSymlinksInPath().path
-            var list = [Row]()
-            func add(_ place: SyncPlace, library: Bool) {
-                let path = place.url.resolvingSymlinksInPath().path
-                guard !list.contains(where: { $0.place.url.resolvingSymlinksInPath().path == path }) else { return }
-                let service = services.contains { $0.url.path == place.url.path }
-                var row = Row(place: place, library: library, service: service)
-                if let old = previous.first(where: { $0.id == row.id && $0.library == library }) { row = old }
-                if !library { row.target = place.library(current: current, service: service) }
-                row.resuming = resume && row.folder.path == current?.path
-                list.append(row)
-            }
-            if resume, let current { add(SyncPlace(name: SyncPlace.providerName(for: current.path) ?? current.lastPathComponent, url: current), library: false) }
-            for place in found where place.url.resolvingSymlinksInPath().path != currentPath || !on && !resume {
-                add(place, library: true)
-            }
-            if on, let remote, remote.library, remote.id != base.path, !list.contains(where: { $0.id == remote.id }) {
-                list.append(remote)
-            }
-            if !on {
-                if list.isEmpty || resume {
-                    for place in services where !list.contains(where: { $0.id.hasPrefix(place.url.path + "/") }) { add(place, library: false) }
-                }
-                if let server, remote?.resuming != true {
-                    let place = SyncPlace(name: server.lastPathComponent, url: server)
-                    list.insert(Row(place: place, library: false, service: false, resuming: true), at: 0)
-                }
-                if let remote, !list.contains(where: { $0.id == remote.id }) { list.append(remote) }
-                for place in [manual, selected?.place].compactMap({ $0 }) where remote == nil {
-                    guard Reachability.isOnLocalDisk(place.url.path), SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { continue }
-                    if selected?.id == place.url.path && selected?.library == true { continue }
-                    let path = place.url.resolvingSymlinksInPath().path
-                    if !found.contains(where: { $0.url.resolvingSymlinksInPath().path.hasPrefix(path + "/") }) {
-                        add(place, library: false)
-                    }
-                }
-            }
-            return list
+        let on = model.syncOn
+        if on {
+            chosen = false
+            manual = nil
         }
-        let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-        guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
+        let current = model.data.fontLibrary?.url
+        let base = current ?? model.locations.defaultFontLibrary
+        let recorded = !on && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+        let manual = manual, selected = chosen ? selected : nil
+        let previous = rows
+        let home = NSHomeDirectory()
+        let services = await discovery.read("services", timeout: .seconds(2)) {
+            SyncPlace.serviceRoots(containing: on ? base : nil)
+        } ?? SyncPlace.serviceRoots(containing: on ? base : nil, includeStorage: false)
+        var roots = services
+        func include(_ place: SyncPlace) {
+            if !roots.contains(where: { $0.url.path == place.url.path }) { roots.append(place) }
+        }
+        if let manual { include(manual) }
+        if let selected, selected.library { include(selected.place) }
+        if let current {
+            let folder = on ? current.deletingLastPathComponent() : current
+            if !on || !["/", "/Volumes", home, home + "/Library", home + "/Library/CloudStorage", home + "/Library/Mobile Documents"].contains(folder.path) {
+                include(SyncPlace(name: SyncPlace.providerName(for: folder.path) ?? folder.lastPathComponent, url: folder))
+            }
+        }
 
-        let wanted = chosen ? self.selected?.id : nil
-        var list = result
+        let results = await withTaskGroup(of: (Int, [Row]).self) { group in
+            for (index, root) in roots.enumerated() {
+                let service = index < services.count
+                let explicit = manual?.url.path == root.url.path || selected?.id == root.url.path
+                group.addTask { [discovery] in
+                    let rows = await discovery.read(root.url.path) { () throws -> [Row] in
+                        let local = Reachability.isOnLocalDisk(root.url.path)
+                        if !local && !explicit && !(recorded && root.url == current) {
+                            return []
+                        }
+                        if !explicit && (service || !recorded) && !SyncPlace.directory(root.url) { return [] }
+                        try root.checkRoot()
+                        guard let place = service ? root.serviceFolder() : root else {
+                            if explicit { throw CocoaError(.fileReadUnknown) }
+                            return []
+                        }
+                        if place != root { try place.checkRoot() }
+                        let resume = recorded && current?.path == place.url.path && SyncPlace.hasMarker(place.url)
+                        if resume { return [Row(place: place, library: false, service: service, resuming: true)] }
+                        let found = SyncPlace.libraries(in: [place], limit: 100, local: local)
+                        if !found.isEmpty {
+                            return found.compactMap { library in
+                                let same = library.url.path == current?.path
+                                if same && on { return nil }
+                                if same && recorded { return Row(place: library, library: false, service: false, resuming: true) }
+                                let info = local ? library.localDetails(reusing: previous.first { $0.id == library.url.path }?.info, countFonts: !on) : nil
+                                return Row(place: library, library: true, service: service, info: info)
+                            }
+                        }
+                        guard !on, service || explicit, selected?.id != place.url.path || selected?.library != true else { return [] }
+                        let target = place.library(current: current, service: service, resolvingLinks: false)
+                        return [Row(place: place, library: false, service: service, target: target)]
+                    }
+                    if let rows { return (index, rows) }
+                    guard !on, service || explicit || recorded && current == root.url else { return (index, []) }
+                    return (index, [Row(place: root, library: false, service: service, unavailable: true)])
+                }
+            }
+            var ordered = [(Int, [Row])]()
+            for await result in group { ordered.append(result) }
+            return ordered.sorted { $0.0 < $1.0 }.flatMap { $0.1 }
+        }
+        guard !Task.isCancelled, generation == ticket, current == model.data.fontLibrary?.url, on == model.syncOn else { return }
+        let wanted = selected?.id
+        let hasLibrary = results.contains(where: \.library)
+        let resumes = results.contains(where: \.resuming)
+        var seen = Set<String>()
+        var list = results.filter { row in
+            if row.service && !row.library && !row.resuming && hasLibrary && !resumes && row.id != wanted { return false }
+            return seen.insert(row.id).inserted
+        }
+        list.sort { ($0.resuming ? 0 : $0.unavailable ? 2 : 1) < ($1.resuming ? 0 : $1.unavailable ? 2 : 1) }
         if let wanted, let index = list.firstIndex(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }),
            let old = rows.firstIndex(where: { $0.id == wanted }) {
             let item = list.remove(at: index)
             list.insert(item, at: min(old, list.count))
         }
-        if let wanted, !list.contains(where: { $0.id == wanted || $0.id.hasPrefix(wanted + "/") }) {
+        let match = wanted.flatMap { path in list.first { $0.id == path } ?? list.first { $0.id.hasPrefix(path + "/") } }
+        if match == nil {
             chosen = false
             self.manual = nil
         }
         rows = list
-        self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
+        self.selected = match ?? list.first
         loaded = true
-        for row in list where row.library && row.id != remote?.id {
-            let info = await row.place.details(reusing: row.info, countFonts: !on)
-            guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
-            rows[i].info = info
-            if self.selected?.id == row.id { self.selected = rows[i] }
-        }
     }
 
     private func offer(_ shared: URL, name: String) {
@@ -299,13 +286,12 @@ import CiceroCore
         rows.removeAll { $0.id == row.id }
         rows.insert(row, at: 0)
         manual = place
-        remote = nil
         select(row)
         message = String(localized: "Cicero found a library here. Click Join to use it.")
     }
 
     func begin(_ row: Row, on model: AppModel) {
-        guard working == nil, model.canStartSync, row.library || counted else { return }
+        guard !row.unavailable, rows.contains(where: { $0.id == row.id && !$0.unavailable && $0.library == row.library }), working == nil, model.canStartSync, row.library || counted else { return }
         search?.cancel()
         generation += 1
         message = nil
