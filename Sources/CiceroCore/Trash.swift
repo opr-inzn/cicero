@@ -2,6 +2,48 @@ import Foundation
 import os
 
 public enum Trash {
+    struct Batch {
+        enum Scope: Hashable {
+            case volume(Int64)
+            case folder(String)
+        }
+
+        private var failures: [Scope: (code: Int, count: Int)] = [:]
+
+        func stopped(_ scope: Scope) -> Bool {
+            (failures[scope]?.count ?? 0) >= 3
+        }
+
+        mutating func record(_ error: Error?, in scope: Scope) {
+            guard let error, let code = Self.diskError(error as NSError) else {
+                failures[scope] = nil
+                return
+            }
+            let previous = failures[scope]
+            failures[scope] = (code, previous?.code == code ? (previous?.count ?? 0) + 1 : 1)
+        }
+
+        private static func diskError(_ error: NSError) -> Int? {
+            if error.domain == NSPOSIXErrorDomain {
+                switch Int32(truncatingIfNeeded: error.code) {
+                case ENOTSUP, ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV, EROFS, ENOSPC, EDQUOT:
+                    return error.code
+                default: return nil
+                }
+            }
+            if error.domain == NSCocoaErrorDomain {
+                switch CocoaError.Code(rawValue: error.code) {
+                case .fileWriteVolumeReadOnly: return Int(EROFS)
+                case .fileWriteOutOfSpace: return Int(ENOSPC)
+                case .featureUnsupported: return Int(ENOTSUP)
+                default: break
+                }
+            }
+            guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError, cause.domain == NSPOSIXErrorDomain else { return nil }
+            return diskError(cause)
+        }
+    }
+
     static func permissionDenied(_ error: NSError) -> Bool {
         func denied(_ error: NSError) -> Bool {
             error.domain == NSCocoaErrorDomain && error.code == CocoaError.Code.fileWriteNoPermission.rawValue ||

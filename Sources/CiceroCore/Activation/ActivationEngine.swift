@@ -1117,9 +1117,24 @@ public struct ActivationEngine: Sendable {
             succeeded += 1
         }
         var forbidden: [String] = []
-        let copies = Set(records.office.keys).intersection(plan.paths)
+        var batch = Trash.Batch()
+        var skipped = false
+        var copies = Set(records.office.keys).intersection(plan.paths)
         for path in plan.paths {
+            let volume = plan.stamps[path]?.attributes.volume ?? plan.placeholders[path]?.volume
+            let scope = volume.map(Trash.Batch.Scope.volume) ?? .folder((path as NSString).deletingLastPathComponent)
+            if batch.stopped(scope) {
+                skipped = true
+                copies.remove(path)
+                failed.append(path)
+                continue
+            }
+            var failure: Error?
+            defer { batch.record(failure, in: scope) }
             if (plan.stamps[path] != nil || plan.placeholders[path] != nil) && !plan.unchanged(path) {
+                if let fontLibrary, isInFontLibrary(path), FolderAvailability.of(fontLibrary.path) != nil {
+                    failure = POSIXError(.ENOTCONN)
+                }
                 failed.append(path)
                 continue
             }
@@ -1129,6 +1144,7 @@ public struct ActivationEngine: Sendable {
                         try await removeOffice(copy, source: path)
                         records.office[path] = nil
                     } catch {
+                        failure = error
                         failed.append(path)
                         continue
                     }
@@ -1142,6 +1158,7 @@ public struct ActivationEngine: Sendable {
             } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
                 if syncing && isInFontLibrary(path) { failed.append(path) } else { forbidden.append(path) }
             } catch {
+                failure = error
                 failed.append(path)
             }
         }
@@ -1168,6 +1185,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.trashed = inTrash
+        if skipped { result.message += String(localized: ". Cicero stopped after repeated errors. Check the disk and try again.") }
         return await completingOffice(result, only: copies.intersection(failed))
     }
 
