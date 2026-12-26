@@ -191,7 +191,6 @@ final class AppModel {
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var awaitingPrivateLibrary: Bool { sync.removing && data.departure == nil }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && !sync.removing && (sync.ready || syncOpening == nil) }
-    var unmountedLibrary: String?
     var syncOn: Bool { sync.on }
     var libraryShared: Bool { !sync.removing && data.fontLibrary != nil && sync.libraryShared }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
@@ -1297,6 +1296,9 @@ final class AppModel {
         checkVersions()
         if hasActiveChanges { followActive() }
         if syncOn {
+            if let root = data.fontLibrary, new.unavailableFolders[WatchedFolder.fontLibraryID] == nil {
+                sync.libraryRead(root.path)
+            }
             unreadFonts = new.unreadShared
             heldFonts.formIntersection(unreadFonts.union(new.downloadsForActivation(Array(pendingActiveEdits))))
             if unreadFonts.isEmpty { sharedFailure = nil }
@@ -1492,11 +1494,20 @@ final class AppModel {
         return root
     }
 
+    func renewLibraryWatchers(_ root: URL?) {
+        folderWatcher.restartOnNextWatch()
+        if let root, let syncWatcher {
+            syncWatcher.restartOnNextWatch()
+            watchSyncDirectory(root, resolvedPath: resolvedLibrary ?? root.path)
+        }
+        rescanQuietly()
+    }
+
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
         if !mounted {
             volumeChanged(volume, mounted: false)
-            if syncOn, let root = library(on: volume) { unmountedLibrary = root.path }
+            if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
             return
         }
         mountTasks[volume] = Task { [weak self] in
@@ -1509,15 +1520,15 @@ final class AppModel {
                 let paths = self.officeAvailable ? await self.engine.replacementPaths() : []
                 guard !Task.isCancelled else { return }
                 pending = paths.contains { $0 == volume || $0.hasPrefix(volume + "/") }
-                if !pending {
-                    let library = self.data.fontLibrary?.path
-                    let matches = await self.folderWatcher.resolveMount(volume, paths: paths.union([library].compactMap { $0 }))
-                    guard !Task.isCancelled else { return }
-                    if let library, self.data.fontLibrary?.path == library, let resolved = matches[library] {
-                        self.resolvedLibrary = resolved
-                    }
-                    pending = !paths.isDisjoint(with: matches.keys)
+                let library = self.data.fontLibrary?.path
+                var candidates: Set<String> = pending ? [] : paths
+                if let library { candidates.insert(library) }
+                let matches = await self.folderWatcher.resolveMount(volume, paths: candidates)
+                guard !Task.isCancelled else { return }
+                if let library, self.data.fontLibrary?.path == library, let resolved = matches[library] {
+                    self.resolvedLibrary = resolved
                 }
+                pending = pending || !paths.isDisjoint(with: matches.keys)
             }
             let root = self.library(on: volume)
             let watched = root != nil || self.folderWatcher.watches(volume: volume)
@@ -1528,16 +1539,11 @@ final class AppModel {
                 }
             }
             guard watched else { return }
-            self.folderWatcher.restartOnNextWatch()
-            if let root {
-                if self.syncWatcher != nil {
-                    self.syncWatcher?.restartOnNextWatch()
-                    self.watchSyncDirectory(root, resolvedPath: self.resolvedLibrary ?? root.path)
-                }
-                self.unmountedLibrary = nil
+            if root != nil {
+                self.sync.unmountedLibrary = nil
                 self.scannedShared = false
             }
-            self.rescanQuietly()
+            self.renewLibraryWatchers(root)
             if root != nil, self.syncOn { self.scheduleSync() }
         }
     }
@@ -1568,12 +1574,12 @@ final class AppModel {
 
     func retryPreviews() {
         let loader = FontLoader.shared
-        guard !checkingPreviews, let root = sharedRoot, unmountedLibrary == nil, !loader.failedPaths.isSubset(of: unreadFonts) else { return }
+        guard !checkingPreviews, let root = sharedRoot, sync.unmountedLibrary == nil, !loader.failedPaths.isSubset(of: unreadFonts) else { return }
         checkingPreviews = true
         Task {
             defer { checkingPreviews = false }
             let paths = await loader.returnedFiles(in: root).intersection(loader.failedPaths)
-            guard syncOn, sharedRoot == root, unmountedLibrary == nil, !paths.isEmpty else { return }
+            guard syncOn, sharedRoot == root, sync.unmountedLibrary == nil, !paths.isEmpty else { return }
             forgetPreviews(paths)
             updateCoverage()
         }

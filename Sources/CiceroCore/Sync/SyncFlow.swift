@@ -130,6 +130,15 @@ extension UserData {
         await Task.detached(priority: .utility) { SyncFolder.uploaded(file.path) }.value
     }
     public private(set) var acceptedUpload: UUID?
+    public var unmountedLibrary: String?
+    @ObservationIgnored public var didRemount: (() -> Void)?
+
+    public func libraryRead(_ path: String) {
+        guard unmountedLibrary == path else { return }
+        unmountedLibrary = nil
+        didRemount?()
+    }
+
     @ObservationIgnored public var didUpload: ((Date) -> Void)?
     @ObservationIgnored private var acceptAfter: SuspendingClock.Instant?
     @ObservationIgnored private var upload = UploadWait()
@@ -658,6 +667,7 @@ extension UserData {
             firstFailure = nil
             if status != next { status = next }
             if next == .on {
+                if !exchange.deferred, version == revision, host.data.fontLibrary?.url == url { libraryRead(url.path) }
                 if exchange.recovered { retry = true }
                 else if let file = await service.uploadFile(in: url), version == revision {
                     let id = await service.pendingUpload

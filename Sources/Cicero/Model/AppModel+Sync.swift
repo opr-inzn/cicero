@@ -25,7 +25,7 @@ extension AppModel: SyncHost {
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
         if syncOn, state != .problem, let root = data.fontLibrary?.path,
-           unmountedLibrary == root || library.unavailableFolders[WatchedFolder.fontLibraryID] != nil { return .waiting }
+           sync.unmountedLibrary == root || library.unavailableFolders[WatchedFolder.fontLibraryID] != nil { return .waiting }
         if syncOn, state == .synced, currentFileStage != nil || job == .importing { return .syncing }
         if syncOn, state != .problem, syncOptions.transferringShare { return .syncing }
         if syncOn, state == .synced || state == .waiting, let pending = data.pendingShare { return pending.paused ? .waiting : .syncing }
@@ -60,6 +60,12 @@ extension AppModel: SyncHost {
     func openSync(modified: Date?, whole: Bool) {
         let name = SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ProcessInfo.processInfo.hostName
         let service = LibrarySync(support: locations.support, hardware: ThisMac.hardware, name: name)
+        sync.didRemount = { [weak self] in
+            Task { @MainActor in
+                guard let self, self.syncOn, self.sync.unmountedLibrary == nil else { return }
+                self.renewLibraryWatchers(self.data.fontLibrary?.url)
+            }
+        }
         sync.didUpload = { UserDefaults.standard.set($0, forKey: "sync.lastExchange") }
         syncOpening = Task { [self, data] in
             await sync.open(service, data: data, modified: modified ?? .distantPast, whole: whole, expectsRecord: UserDefaults.standard.bool(forKey: "sync.hasRecord"))
@@ -507,7 +513,7 @@ extension AppModel: SyncHost {
         }
         defaults.set(root, forKey: "sync.downloadRoot")
         if recheckRoot != root {
-            unmountedLibrary = nil
+            sync.unmountedLibrary = nil
             scannedShared = false
             pendingDownload = nil
             cancelSharedDownload()
