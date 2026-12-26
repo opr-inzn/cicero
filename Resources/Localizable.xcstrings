@@ -13149,6 +13149,16 @@
         }
       }
     },
+    "Nothing found to import. Not imported: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zum Importieren gefunden. Nicht importiert: %@."
+          }
+        }
+      }
+    },
     "Nothing here yet": {
       "localizations": {
         "de": {
