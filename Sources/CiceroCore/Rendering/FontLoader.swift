@@ -133,7 +133,7 @@ public final class FontLoader: Sendable, Observable {
         let isOwn = FontFiles.isOwn(font, for: face, file: file)
         let made = MadeFont(font: font, isOwn: isOwn)
         if cached, !list.isEmpty || hasDescriptors(for: face.path),
-           state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts[key] = made }
+           state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts.keep(made, key: key, path: face.path) }
         return made
     }
 
@@ -331,6 +331,12 @@ public final class FontLoader: Sendable, Observable {
         return paths.filter { path in prefixes.contains { path.hasPrefix($0) } }
     }
 
+    public func releaseForTrash(_ paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        invalidate(paths: paths, redraw: false)
+        fonts.forget(paths)
+    }
+
     public func invalidate(paths: Set<String>, redraw: Bool? = nil) {
         guard !paths.isEmpty else { return }
         if redraw == true { FontFiles.volumeReturned(paths) }
@@ -448,13 +454,25 @@ private final class FontCache: @unchecked Sendable {
         cache.countLimit = limit
     }
 
-    subscript(key: String) -> MadeFont? {
-        get { cache.object(forKey: key as NSString) }
-        set {
-            if let newValue {
-                cache.setObject(newValue, forKey: key as NSString)
-            } else {
-                cache.removeObject(forKey: key as NSString)
+    private let lock = NSLock()
+    private let paths = NSMapTable<NSString, NSString>.weakToStrongObjects()
+
+    subscript(key: String) -> MadeFont? { cache.object(forKey: key as NSString) }
+
+    func keep(_ font: MadeFont, key: String, path: String) {
+        let name = key as NSString
+        lock.withLock {
+            paths.setObject(path as NSString, forKey: name)
+            cache.setObject(font, forKey: name)
+        }
+    }
+
+    func forget(_ removed: Set<String>) {
+        lock.withLock {
+            for case let key as NSString in paths.keyEnumerator().allObjects {
+                if let path = paths.object(forKey: key), removed.contains(path as String) {
+                    cache.removeObject(forKey: key)
+                }
             }
         }
     }

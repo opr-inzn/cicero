@@ -1262,6 +1262,11 @@ extension AppModel {
             }
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
+            let paths = Set(plan.paths)
+            model.pageContents.forget(paths: paths)
+            model.pageFeatures.forget(paths: paths)
+            FeatureSampleStore.shared.forget(paths: paths)
+            FontLoader.shared.releaseForTrash(paths)
             let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
                                                              current: { model.data }, publish: model.publishActivation)
             if result.failed.isEmpty && !model.store.isReadOnly {
