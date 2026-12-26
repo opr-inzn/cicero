@@ -25,25 +25,29 @@ public enum Trash {
 
         func canRetry(_ scope: Scope, path: String, original: SharedFontStamp?) async -> Bool {
             guard let original, let failure = failures[scope], !stopped(scope) else { return false }
-            switch Int32(truncatingIfNeeded: failure.code) {
-            case ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV:
-                break
-            default: return false
-            }
+            guard Self.connectionError(failure.code) else { return false }
             for _ in 0..<4 {
                 do {
                     try await Task.sleep(for: .milliseconds(failure.count == 1 ? 500 : 1000))
                 } catch { return false }
-                if let current = SharedFontStamp(path) { return Trash.sameSource(current, as: original) }
+                if let current = SharedFontStamp(path) { return current.sameSource(as: original) }
                 if FileManager.default.fileExists(atPath: (path as NSString).deletingLastPathComponent) { return false }
             }
             return false
         }
 
-        private static func diskError(_ error: NSError, depth: Int = 0) -> Int? {
+        static func connectionError(_ code: Int) -> Bool {
+            switch Int32(truncatingIfNeeded: code) {
+            case ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV: return true
+            default: return false
+            }
+        }
+
+        static func diskError(_ error: NSError, depth: Int = 0) -> Int? {
             if error.domain == NSPOSIXErrorDomain {
+                if connectionError(error.code) { return error.code }
                 switch Int32(truncatingIfNeeded: error.code) {
-                case ENOTSUP, ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV, EROFS, ENOSPC, EDQUOT:
+                case ENOTSUP, EROFS, ENOSPC, EDQUOT:
                     return error.code
                 default: return nil
                 }
@@ -154,12 +158,6 @@ public enum Trash {
         guard unlink(end.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
-    private static func sameSource(_ file: SharedFontStamp, as original: SharedFontStamp) -> Bool {
-        let a = file.attributes, b = original.attributes
-        return a.volume == b.volume && a.inode == b.inode && a.size == b.size &&
-            a.modified / 100 == b.modified / 100 && file == original
-    }
-
     static func localCopy(_ url: URL, in temporary: URL, support: URL? = nil,
                           checkpoint: (Step) throws -> Void = { _ in },
                           probe: (URL) throws -> Void = probeRename(in:),
@@ -194,16 +192,16 @@ public enum Trash {
         phase = "temporary copy verification"
         guard SharedFontStamp(staged.path) == original else { throw CocoaError(.fileWriteUnknown) }
         phase = "source check before Trash"
-        guard let current = SharedFontStamp(url.path, previous: original), sameSource(current, as: original),
+        guard let current = SharedFontStamp(url.path, previous: original), current.sameSource(as: original),
               writable(url) else { throw CocoaError(.fileWriteUnknown) }
         phase = "local Trash"
         guard let location = try trash(staged) else { throw CocoaError(.fileWriteUnknown) }
         var committed = false
         defer {
-            if !committed, let kept = SharedFontStamp(url.path), sameSource(kept, as: original),
+            if !committed, let kept = SharedFontStamp(url.path), kept.sameSource(as: original),
                let copy = SharedFontStamp(location.path), copy == original,
                copy.attributes.volume == Int64(info.st_dev), copy.attributes.inode == info.st_ino,
-               SharedFontStamp.Attributes(url.path) == kept.attributes,
+               kept.unchanged(at: url.path),
                SharedFontStamp.Attributes(location.path) == copy.attributes {
                 unlink(location.path)
             }
@@ -220,7 +218,7 @@ public enum Trash {
               actual.st_dev != info.st_dev || actual.st_ino == info.st_ino else { throw CocoaError(.fileWriteUnknown) }
         phase = "source check after Trash"
         guard writable(url), let latest = SharedFontStamp(url.path, previous: current),
-              sameSource(latest, as: original) else { throw CocoaError(.fileWriteUnknown) }
+              latest.sameSource(as: original) else { throw CocoaError(.fileWriteUnknown) }
         phase = "recovery note"
         _ = UserDataStore.syncDirectory(location.deletingLastPathComponent())
         let receipt = HeldFile(original: url.path)
@@ -233,11 +231,11 @@ public enum Trash {
             phase = "held file verification"
             try checkpoint(.hidden)
             // A different Mac can replace the visible name even between the last check and the rename.
-            guard let held = SharedFontStamp(receipt.hidden.path), sameSource(held, as: original) else { throw CocoaError(.fileWriteUnknown) }
+            guard let held = SharedFontStamp(receipt.hidden.path), held.sameSource(as: original) else { throw CocoaError(.fileWriteUnknown) }
             phase = "held file removal"
             try checkpoint(.verified)
             guard SharedFontStamp.Attributes(location.path) == saved.attributes,
-                  SharedFontStamp.Attributes(receipt.hidden.path) == held.attributes,
+                  held.unchanged(at: receipt.hidden.path),
                   unlink(receipt.hidden.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
             committed = true
             try checkpoint(.removed)
@@ -316,23 +314,66 @@ public enum Trash {
         }
     }
 
+    private struct MetadataChanged: Error {}
+
     static func copyBack(_ source: URL, to destination: URL,
                          copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
                          checkpoint: (Step) throws -> Void = { _ in }) throws {
+        var phase = "source verification"
+        defer {
+            if !phase.isEmpty { Signposts.sync.error("Shared Put Back stopped at \(phase, privacy: .public)") }
+        }
         guard let original = SharedFontStamp(source.path) else { throw CocoaError(.fileReadUnknown) }
         let parent = destination.deletingLastPathComponent()
-        let stage = parent.appendingPathComponent(".cicero-return-" + UUID().uuidString)
-        defer { unlink(stage.path) }
-        try copy(source, stage)
-        try checkpoint(.copied)
-        guard UserDataStore.syncToDisk(stage), let staged = SharedFontStamp(stage.path), staged == original,
-              SharedFontStamp.Attributes(source.path) == original.attributes else { throw CocoaError(.fileWriteUnknown) }
-        try checkpoint(.verified)
-        guard SharedFontStamp.Attributes(stage.path) == staged.attributes else { throw CocoaError(.fileWriteUnknown) }
-        try exclusive(stage, destination)
+        var retries = 0
+        while true {
+            let stage = parent.appendingPathComponent(".cicero-return-" + UUID().uuidString)
+            defer { unlink(stage.path) }
+            do {
+                phase = "copy"
+                try copy(source, stage)
+                try checkpoint(.copied)
+                phase = "copy verification"
+                guard UserDataStore.syncToDisk(stage), let staged = SharedFontStamp(stage.path) else { throw verificationError() }
+                guard staged == original, original.unchanged(at: source.path) else { throw CocoaError(.fileWriteUnknown) }
+                try checkpoint(.verified)
+                phase = "file attributes"
+                guard staged.unchanged(at: stage.path) else {
+                    guard let current = SharedFontStamp(stage.path) else { throw verificationError() }
+                    guard current.sameSource(as: staged) else { throw CocoaError(.fileWriteUnknown) }
+                    throw MetadataChanged()
+                }
+                phase = "exclusive rename"
+                try exclusive(stage, destination)
+                break
+            } catch {
+                guard retries < 2, !Task.isCancelled,
+                      error is MetadataChanged ||
+                      Batch.diskError(error as NSError).map(Batch.connectionError) == true else { throw error }
+                retries += 1
+                Thread.sleep(forTimeInterval: Double(retries) * 0.5)
+                guard ActivationEngine.isAbsent(destination.path), let current = SharedFontStamp(source.path),
+                      current == original, original.unchanged(at: source.path) else { throw error }
+            }
+        }
+        phase = "destination verification"
         try checkpoint(.published)
-        guard SharedFontStamp(destination.path) == original else { throw CocoaError(.fileWriteUnknown) }
-        if SharedFontStamp.Attributes(source.path) == original.attributes { unlink(source.path) }
+        while true {
+            if let restored = SharedFontStamp(destination.path) {
+                guard restored == original else { throw CocoaError(.fileWriteUnknown) }
+                break
+            }
+            guard retries < 2, !Task.isCancelled, Batch.connectionError(Int(errno)) else { throw CocoaError(.fileWriteUnknown) }
+            retries += 1
+            Thread.sleep(forTimeInterval: Double(retries) * 0.5)
+        }
+        phase = "source removal"
+        if original.unchanged(at: source.path), unlink(source.path) == 0 { phase = "" }
+    }
+
+    private static func verificationError() -> Error {
+        if Batch.connectionError(Int(errno)), let code = POSIXErrorCode(rawValue: errno) { return POSIXError(code) }
+        return CocoaError(.fileWriteUnknown)
     }
 
     public static func isCloudItem(_ url: URL) -> Bool {

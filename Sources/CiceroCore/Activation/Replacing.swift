@@ -221,7 +221,7 @@ extension ActivationEngine {
                 let token = note.deletingPathExtension().lastPathComponent
                 let ours = UUID(uuidString: token) != nil && (staged as NSString).lastPathComponent == ActivationEngine.replacementPrefix + token
                 if ready == nil, let incoming, incoming != stage.digest, ours {
-                    guard SharedFontStamp.Attributes(staged) == stage.attributes, unlink(staged) == 0 else { return false }
+                    guard stage.unchanged(at: staged), unlink(staged) == 0 else { return false }
                 } else if digest == stage.digest || original == nil {
                     let current = SharedFontStamp(old)
                     guard current != nil || ActivationEngine.isAbsent(old) else { return false }
@@ -230,9 +230,9 @@ extension ActivationEngine {
                     if unchanged && !duplicate {
                         guard let date = try? note.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
                               date.timeIntervalSinceNow <= -7 * 86400,
-                              SharedFontStamp.Attributes(old) == current?.attributes else { return false }
+                              current?.unchanged(at: old) == true else { return false }
                     }
-                    guard SharedFontStamp.Attributes(staged) == stage.attributes else { return false }
+                    guard stage.unchanged(at: staged) else { return false }
                     if duplicate || unchanged {
                         guard unlink(staged) == 0 else { return false }
                     } else {
@@ -281,16 +281,16 @@ extension ActivationEngine {
             try checkpoint(.staging)
             try fm.copyItem(at: source, to: staged)
             Self.unlock(staged)
-            guard UserDataStore.syncToDisk(staged), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.EIO) }
+            guard UserDataStore.syncToDisk(staged), let copy = SharedFontStamp(staged.path), copy == incoming else { throw POSIXError(.EIO) }
             change.ready = incoming.digest
             try change.save(note, holding: &lock)
             try checkpoint(.ready)
-            guard SharedFontStamp.Attributes(old.path) == original.attributes else { throw POSIXError(.ESTALE) }
+            guard original.unchanged(at: old.path) else { throw POSIXError(.ESTALE) }
             let trashed = try trash(old)
             change.trashed = trashed?.path
             try change.save(note, holding: &lock)
             try checkpoint(.trashed)
-            guard Self.isAbsent(old.path), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.ESTALE) }
+            guard Self.isAbsent(old.path), copy.unchanged(at: staged.path), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.ESTALE) }
             try Trash.exclusive(staged, new)
             try checkpoint(.published)
             guard SharedFontStamp(new.path) == incoming else { throw POSIXError(.EIO) }
@@ -368,6 +368,7 @@ extension ActivationEngine {
             }
             guard Self.isAbsent(change.old) else { continue }
             if let stage = SharedFontStamp(change.staged), change.ready == nil || stage.digest == change.ready,
+               stage.unchanged(at: change.staged),
                (try? Trash.exclusive(Self.url(change.staged), Self.url(target))) != nil {
                 if SharedFontStamp(target) == stage {
                     changed = true

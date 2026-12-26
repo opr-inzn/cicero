@@ -53,10 +53,10 @@ struct SharedFontStamp: Hashable, Sendable {
     }
 
     init?(_ path: String, previous: SharedFontStamp? = nil) {
-        self.init(path, previous: previous, retry: true)
+        self.init(path, previous: previous, confirming: nil)
     }
 
-    private init?(_ path: String, previous: SharedFontStamp?, retry: Bool) {
+    private init?(_ path: String, previous: SharedFontStamp?, confirming: Self?) {
         guard let current = Attributes(path) else { return nil }
         if let previous, previous.digest.count == SHA256.Digest.byteCount, current == previous.attributes {
             self = previous
@@ -75,14 +75,35 @@ struct SharedFontStamp: Hashable, Sendable {
             }
         } catch { return nil }
         guard bytes == current.size else { return nil }
-        // File Provider can update the change time during the first read of a new file.
-        if Attributes(path) != current {
-            guard retry, let stable = Self(path, previous: nil, retry: false) else { return nil }
+        let read = Self(attributes: current, digest: Data(hash.finalize()))
+        let remote = Self.shareProbe?(path)
+        guard let latest = Attributes(path) else { return nil }
+        if latest == current {
+            self = read
+        } else if let confirming {
+            guard remote ?? !Reachability.isOnLocalDisk(path), read.sameSource(as: confirming),
+                  latest.sameFile(as: current) else { return nil }
+            self = read
+        } else {
+            // File Provider can update the change time during the first read of a new file.
+            guard let stable = Self(path, previous: nil, confirming: read) else { return nil }
             self = stable
-            return
         }
-        attributes = current
-        digest = Data(hash.finalize())
+    }
+
+    @TaskLocal static var shareProbe: (@Sendable (String) -> Bool)?
+
+    func sameSource(as other: Self) -> Bool {
+        attributes.sameFile(as: other.attributes) && self == other
+    }
+
+    func unchanged(at path: String) -> Bool {
+        let remote = Self.shareProbe?(path)
+        guard let current = Attributes(path) else { return false }
+        if current == attributes { return true }
+        // SMB can change the change time between two reads of an untouched file.
+        guard remote ?? !Reachability.isOnLocalDisk(path), let verified = Self(path) else { return false }
+        return sameSource(as: verified)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.digest == rhs.digest }
@@ -255,6 +276,10 @@ extension ActivationEngine {
 }
 
 extension SharedFontStamp.Attributes {
+    func sameFile(as other: Self) -> Bool {
+        volume == other.volume && inode == other.inode && size == other.size && modified / 100 == other.modified / 100
+    }
+
     func sameVersion(as other: Self) -> Bool {
         sameVersion(seconds: seconds(other.modified, units: 1_000_000_000), size: other.size)
     }
