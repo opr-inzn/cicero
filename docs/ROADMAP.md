@@ -105,6 +105,29 @@ in a folder you added as a location are turned on where they are, and Office doe
 - If a disk goes away, how long should the other Macs keep a copy? How should a real deletion be distinguished
   from an unavailable folder?
 
+### A shared library for teams
+
+**What.** Sync is made for one person with several Macs: everyone who joins a library shares all of it, also tags, notes,
+the Trash and which fonts are on. A studio needs one place for its fonts, while everybody keeps their own setup.
+
+**How.** Start with a library that most people can only read. One person looks after the fonts, everyone else gets
+them. The cloud service or file server already decides who may write to the folder, so Cicero needs no accounts and no
+server of its own. Then, in this order:
+- Which fonts are on stays with each person. A set of fonts for a project can be offered to everyone, and each person
+  turns it on.
+- Tags, ratings, notes and folders come in two kinds: the team's, and your own that nobody else sees.
+- Rights: who may add, replace and delete fonts. Without them, Move to Trash takes a font out for yourself only.
+- People, not only Macs: who added, changed or deleted a font, and when.
+- One person decides between two versions of a font. The others see which one was chosen.
+- A history of deleted and replaced fonts, so someone else's deletion can be taken back.
+- Licenses: how many people may use a font and who does, together with the Vault.
+
+**Open.**
+- Your own library and the team's side by side: Cicero has one Library today.
+- Whether a read-only Mac can write its own sync file, or needs a place outside the shared folder for it.
+- What happens to fonts that are on when someone leaves the team or loses access to the folder.
+- How many Macs one library can hold before reading everyone's sync files gets slow.
+
 ### Cases to check
 
 - A temporary activation followed by a permanent one in Font Book. Ending the temporary activation should
