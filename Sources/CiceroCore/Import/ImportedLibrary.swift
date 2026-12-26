@@ -45,11 +45,17 @@ public struct ImportedLibrary: Sendable {
     public var leftoverCopies: [String] = []
     public var leftoverCopyOrigins: [String: String] = [:]
     public var bundledFonts: (folder: URL, files: [String])?
+    public private(set) var unread: [String] = []
     public var notes: [String] = []
     var temporaryFolder: URL?
 
     public init(source: Source) {
         self.source = source
+    }
+
+    mutating func noteUnread(_ note: String) {
+        notes.append(note)
+        unread.append(note)
     }
 
     public func discard() {

@@ -416,7 +416,7 @@ private struct Reader {
             }
             let absent = inLibrary.count - (library.bundledFonts?.files.count ?? library.fontFolderCount)
             if absent > 0 {
-                library.notes.append(absent == 1 ? String(localized: "1 font file missing from the backup")
+                library.noteUnread(absent == 1 ? String(localized: "1 font file missing from the backup")
                     : String(localized: "\(absent.plain) font files missing from the backup"))
             }
         } else if let newLibrary, !fm.fileExists(atPath: newLibrary), library.fontFolderCount > 0 {
@@ -526,27 +526,27 @@ private struct Reader {
         }
 
         for kind in FontExplorerImport.UnreadableKind.allCases {
-            if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
+            if let count = unreadable[kind] { library.noteUnread(kind.describe(count)) }
         }
         if !unreadableSets.isEmpty {
             let names = unreadableSets.map { String(localized: "“\($0)”") }.listed()
-            library.notes.append(unreadableSets.count == 1
+            library.noteUnread(unreadableSets.count == 1
                 ? String(localized: "the set \(names), whose fonts Cicero can’t use")
                 : String(localized: "the sets \(names), whose fonts Cicero can’t use"))
         }
         if let absentLibrary {
             let place = absentLibrary.path.hasPrefix(home + "/") ? "~" + absentLibrary.path.dropFirst(home.count) : absentLibrary.path
-            library.notes.append(absentLibrary.files == 1
+            library.noteUnread(absentLibrary.files == 1
                 ? String(localized: "1 font file in \(place) (not on this Mac)")
                 : String(localized: "\(absentLibrary.files.plain) font files in \(place) (not on this Mac)"))
         }
         if missing > 0 {
             if absentLibrary == nil {
-                library.notes.append(missing == 1
+                library.noteUnread(missing == 1
                     ? String(localized: "1 font file that isn’t on this Mac")
                     : String(localized: "\(missing.plain) font files that aren’t on this Mac"))
             } else {
-                library.notes.append(missing == 1
+                library.noteUnread(missing == 1
                     ? String(localized: "1 other font file that isn’t on this Mac")
                     : String(localized: "\(missing.plain) other font files that aren’t on this Mac"))
             }
