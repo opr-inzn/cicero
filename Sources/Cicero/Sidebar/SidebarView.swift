@@ -45,7 +45,7 @@ struct SidebarView: View {
                     } action: { moreBelow = $1 }
                     .mask {
                         VStack(spacing: 0) {
-                            Color.black
+                            Color.black.ignoresSafeArea(edges: .top)
                             if moreBelow {
                                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                                     .frame(height: 14)
