@@ -119,6 +119,7 @@ private struct SidebarSyncButton: View {
     @Environment(\.appearsActive) private var appearsActive
     @State private var hovered = false
     @State private var showTip = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let state: SyncFlow.Indicator
 
     private var symbol: String {
@@ -136,7 +137,9 @@ private struct SidebarSyncButton: View {
             openSettings()
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: symbol).frame(width: 17)
+                Image(systemName: symbol)
+                    .symbolEffect(.rotate, options: .repeating, isActive: state == .syncing && !reduceMotion)
+                    .frame(width: 17)
                 if model.sync.removalNotice { Text("Removed from sync").lineLimit(1) }
                 else { Text(state == .problem || model.activePrompt.isEmpty ? state.title(in: model.data.fontLibraryPath) : String(localized: "New active fonts")).lineLimit(1) }
             }
