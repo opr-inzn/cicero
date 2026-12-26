@@ -112,9 +112,11 @@ extension AppModel {
                 model.heldActive.formUnion(edits)
                 guard let outcome = await model.applyWanted(wishes) else { return }
                 applied = on.filter { outcome.result.confirmedOn.contains($0.path) }
+                await model.engine.forgetVersions(applied.flatMap(\.faces), confirmed: outcome.result.confirmedOn)
             }
             if !off.isEmpty, await model.prepareActivation() {
                 let links = model.linkedStyles
+                let beforeOff = await model.engine.captureVersions(off.flatMap(\.faces), records: model.data.records)
                 for item in off {
                     guard await service.currentActive(item.edits, root: root), model.sharedScan == scan,
                           model.syncOn, model.activeSync, model.sharedRoot == root else { break }
@@ -134,6 +136,8 @@ extension AppModel {
                     if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
                     else { model.heldActive.formUnion(item.edits) }
                 }
+                let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
+                await model.engine.rememberVersions(beforeOff, confirmed: released)
             }
             model.activeScan = scan
             model.checkedActive = model.activeCheckAgain ? [] : Set(pending)

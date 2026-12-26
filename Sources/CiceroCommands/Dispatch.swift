@@ -200,7 +200,7 @@ final class ClosedAppWriter: Writer {
     }
 
     private var engine: ActivationEngine {
-        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
         engine.configureLibrary(data)
         return engine
     }
@@ -224,6 +224,10 @@ final class ClosedAppWriter: Writer {
             if !saved { self.saveFailed = true }
             return saved
         } : nil
+        var engine = engine
+        if on, intent != nil, faces.contains(where: { !$0.copies.isEmpty }) {
+            engine.versionChoices = SyncStore.versionChoices(for: data, support: support)
+        }
         let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })
         guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }

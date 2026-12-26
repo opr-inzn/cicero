@@ -345,10 +345,11 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, exact: Bool = false, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
-        let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
+        let capture = on ? nil : await engine.captureVersions(faces, records: before)
+        let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier, exact: exact || earlier != nil)
         let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
@@ -378,6 +379,12 @@ extension ActivationRunner {
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
+        let confirmed = done.union(separate.map(\.face.path)).subtracting(result.failed)
+        if let capture {
+            await engine.rememberVersions(capture, confirmed: confirmed)
+        } else {
+            await engine.forgetVersions(plan.versions, confirmed: confirmed)
+        }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(named ?? faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
@@ -405,14 +412,14 @@ extension ActivationEngine {
     }
 
     @concurrent
-    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?) async
-        -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
+    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?, exact: Bool) async
+        -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String], versions: [LibraryFace]) {
         var resolved = records
-        let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
+        let plan = on ? resolveActivationTargets(faces, records: &resolved, exact: exact) : (targets: faces, versions: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
         let wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
         let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
-        return (wishes, separate, plan.switched, origins)
+        return (wishes, separate, plan.switched, origins, plan.versions)
     }
 }
 
@@ -504,6 +511,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
+        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: on) }
         let message = outcome.saved && !failed.isEmpty && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
         return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }

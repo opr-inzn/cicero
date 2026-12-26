@@ -173,7 +173,7 @@ extension AppModel: SyncHost {
                   data.records.sharedActivations[old] == item else { continue }
             if !data.records.inPlace.contains(path), data.records.temporary[path] == nil, !new.activePaths.contains(path) {
                 if item.temporary != nil {
-                    let result = await engine.activateTemporarily(faces, records: data.records)
+                    let result = await engine.activateTemporarily(faces, records: data.records, exact: true)
                     guard result.failed.isEmpty, result.records.temporary[path] != nil else { failedRegistrations.insert(path); continue }
                     data.records = result.records
                 } else {
