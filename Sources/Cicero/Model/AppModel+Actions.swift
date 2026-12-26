@@ -863,7 +863,7 @@ extension AppModel {
 
     func canAskAboutSync(_ revision: Int?) -> Bool {
         guard let revision, revision != syncOptions.windowRevision else { return true }
-        showToast(String(localized: "Open Sync settings to review the changes."))
+        showToast(String(localized: "Open Preferences → Sync to continue."))
         return false
     }
 

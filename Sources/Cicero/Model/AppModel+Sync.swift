@@ -36,7 +36,7 @@ extension AppModel: SyncHost {
         if let path = waitingForLibrary {
             return String(localized: "Waiting for Cicero’s Library to arrive in “\((SyncPlace.displayPath(path) as NSString).lastPathComponent)”.")
         }
-        if sync.question != nil { return String(localized: "Open Sync settings to review the changes.") }
+        if sync.question != nil { return String(localized: "Open Preferences → Sync to continue.") }
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         if data.pendingShare?.paused == true { return String(localized: "Sharing is paused. Resume it in Sync settings.") }
@@ -654,7 +654,7 @@ extension AppModel: SyncHost {
         let wasOn = syncOn, previous = syncStatus
         await sync.run(action, on: self, quiet: quiet)
         if !quiet, sync.question != nil, let revision, revision != syncOptions.windowRevision {
-            showToast(String(localized: "Open Sync settings to review the changes."))
+            showToast(String(localized: "Open Preferences → Sync to continue."))
         }
         if syncStatus != .on { sharedWait = SharedFileWait() }
         else if previous != .on, wasOn { rescanQuietly() }
