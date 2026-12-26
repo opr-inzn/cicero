@@ -217,17 +217,44 @@ public struct SyncPlace: Hashable, Sendable {
         return start.path == current.path ? start : destination(service: service)
     }
 
+    public struct Details: Sendable, Equatable {
+        public let count: Int?
+        public let macs: [String]
+        fileprivate let stamps: [String: SyncFolder.Stamp]
+    }
+
     @concurrent
-    public func details() async -> (count: Int, macs: [String]) {
+    public func details(reusing previous: Details? = nil) async -> Details {
         let folder = SyncFolder(library: url)
-        guard Self.directory(folder.url) else { return (0, []) }
+        let empty = Details(count: nil, macs: [], stamps: [:])
+        guard Self.directory(folder.url), !Reachability.isOnlineOnly(folder.url.path),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.url.path) else { return empty }
+        var stamps = [String: SyncFolder.Stamp]()
+        for name in names where !name.hasPrefix(".") && (name as NSString).pathExtension == SyncFolder.fileExtension {
+            guard let stamp = folder.stamp(name), !stamp.onlineOnly else { continue }
+            stamps[name] = stamp
+        }
+        guard !stamps.isEmpty, !Task.isCancelled else { return empty }
+        let macs: [String]
+        if let previous, previous.stamps == stamps {
+            macs = previous.macs
+        } else {
+            macs = Self.localMacs(in: folder, stamps: stamps)
+        }
+        guard !macs.isEmpty else { return empty }
+        return Details(count: fontCount(), macs: macs, stamps: stamps)
+    }
+
+    private static func localMacs(in folder: SyncFolder, stamps: [String: SyncFolder.Stamp]) -> [String] {
         var peers = [UUID: [SyncFile]]()
-        for name in (try? folder.names()) ?? [] where !Reachability.isOnlineOnly(folder.path(name)) {
-            if Task.isCancelled { break }
-            if case .file(var file) = await folder.read(name)?.contents {
-                file.state.entries = file.state.entries.filter { $0.key.text.hasPrefix("removed/") }
-                peers[file.library, default: []].append(file)
-            }
+        for (name, stamp) in stamps {
+            if Task.isCancelled { return [] }
+            var info = stat()
+            guard lstat(folder.path(name), &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  let data = try? Data(contentsOf: folder.url.appendingPathComponent(name)),
+                  folder.stamp(name) == stamp, var file = try? SyncFile(data) else { continue }
+            file.state.entries = file.state.entries.filter { $0.key.text.hasPrefix("removed/") }
+            peers[file.library, default: []].append(file)
         }
         let macs = peers.values.flatMap { group in
             let removed = SyncState.acceptedRemovals(group.map { ($0.device, $0.state) })
@@ -236,12 +263,21 @@ public struct SyncPlace: Hashable, Sendable {
                 return files.max { ($0.checkedIn ?? .distantPast) < ($1.checkedIn ?? .distantPast) }?.name
             }
         }
-        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        return macs.sorted()
+    }
+
+    private func fontCount() -> Int? {
+        var complete = true
+        let files = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [], options: [.skipsHiddenFiles, .skipsPackageDescendants]) { _, _ in
+            complete = false
+            return false
+        }
+        guard let files else { return nil }
         var count = 0
-        while !Task.isCancelled, let child = files?.nextObject() as? URL {
-            if child.lastPathComponent == SyncFolder.name { files?.skipDescendants() }
+        while !Task.isCancelled, let child = files.nextObject() as? URL {
+            if child.lastPathComponent == SyncFolder.name { files.skipDescendants() }
             else if FontFormat.fileExtensions.contains(child.pathExtension.lowercased()) { count += 1 }
         }
-        return (count, macs.sorted())
+        return complete && !Task.isCancelled ? count : nil
     }
 }

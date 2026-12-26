@@ -7,8 +7,18 @@ import CiceroCore
         let library: Bool
         let service: Bool
         var id: String { place.url.path }
-        var detail = ""
-        var macs = [String]()
+        var info: SyncPlace.Details?
+        var macs: [String] { info?.macs ?? [] }
+        var detail: String {
+            guard let total = info?.count else { return "" }
+            let count = total == 1 ? String(localized: "1 font") : String(localized: "\(total.plain) fonts")
+            return String(localized: "\(count) from \(macs.listed())")
+        }
+
+        func subtitle(among paths: [String]) -> String? {
+            let parts = [SyncPlace.account(for: id, among: paths), detail.isEmpty ? nil : detail].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
         var resuming = false
         var target: URL?
         var folder: URL { target ?? place.url }
@@ -171,19 +181,19 @@ import CiceroCore
         }
     }
 
-    func refresh(_ model: AppModel, quick: Bool = false) async {
+    func refresh(_ model: AppModel) async {
         let previous = search
         previous?.cancel()
         let next = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
-            await find(model, quick: quick)
+            await find(model)
         }
         search = next
         await withTaskCancellationHandler { await next.value } onCancel: { next.cancel() }
     }
 
-    private func find(_ model: AppModel, quick: Bool) async {
+    private func find(_ model: AppModel) async {
         generation += 1
         let ticket = generation
         if model.syncOn { chosen = false }
@@ -274,12 +284,10 @@ import CiceroCore
         rows = list
         self.selected = list.first { row in wanted.map { row.id == $0 || row.id.hasPrefix($0 + "/") } ?? false } ?? list.first
         loaded = true
-        for row in list where row.library && row.id != remote?.id && (row.detail.isEmpty || !quick) {
-            let info = await row.place.details()
+        for row in list where row.library && row.id != remote?.id {
+            let info = await row.place.details(reusing: row.info)
             guard !Task.isCancelled, generation == ticket, let i = rows.firstIndex(where: { $0.id == row.id }) else { return }
-            let count = info.count == 1 ? String(localized: "1 font") : String(localized: "\(info.count.plain) fonts")
-            rows[i].detail = info.macs.isEmpty ? count : String(localized: "\(count) from \(info.macs.listed())")
-            rows[i].macs = info.macs
+            rows[i].info = info
             if self.selected?.id == row.id { self.selected = rows[i] }
         }
     }

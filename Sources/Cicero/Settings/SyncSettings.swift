@@ -108,14 +108,12 @@ struct SyncSettings: View {
         }
         .task(id: Search(root: model.data.fontLibraryPath, picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
             guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
-            var quick = false
             while !Task.isCancelled {
                 if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
-                    await setup.refresh(model, quick: quick)
+                    await setup.refresh(model)
                     if !Task.isCancelled, flow.on, discovered == nil {
                         discovered = alternatives.filter { !$0.macs.isEmpty }.map(\.id)
                     }
-                    quick = true
                 }
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
             }
@@ -150,7 +148,7 @@ struct SyncSettings: View {
                         let accounts = paths.contains { SyncPlace.account(for: $0, among: paths) != nil }
                         let items = rows.map { row in
                             PullDownButton.Item(title: accounts && row.library ? SyncPlace.displayPath(row.id) : accounts ? row.place.name : title(row),
-                                                subtitle: SyncPlace.account(for: row.id, among: paths), checked: row.id == setup.selected?.id)
+                                                subtitle: row.subtitle(among: paths), checked: row.id == setup.selected?.id)
                         }
                         let another = String(localized: "Another Folder")
                         let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
@@ -274,8 +272,7 @@ struct SyncSettings: View {
                 let paths = [library.path] + rows.map(\.id)
                 let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
-                    let details = [SyncPlace.account(for: row.id, among: paths), row.macs.isEmpty ? nil : row.macs.listed()].compactMap { $0 }
-                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: details.isEmpty ? nil : details.joined(separator: " · "), enabled: !waiting)
+                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths), enabled: !waiting)
                 }
                 let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
                 let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))
