@@ -1001,17 +1001,22 @@ extension AppModel {
             } else {
                 String(localized: "Added \(added.count.plain) locations")
             }
+            let prefixes = added.flatMap { FolderPath.prefixes(of: $0) }
+            let leaving = facesLeaving.values.joined().filter { face in prefixes.contains(where: face.face.path.hasPrefix) }
+            let onBefore = before.records.inPlace.subtracting(leaving.map(\.face.path))
             let after = data
             let undo = { [weak self] in
                 guard let self else { return }
                 self.data.undoChange(from: before, to: after)
                 let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
-                if after.activatesLocationFonts { _ = self.turnOffKeptFonts(in: gone, preserving: before.records.inPlace) }
+                if after.activatesLocationFonts { _ = self.turnOffKeptFonts(in: gone, preserving: onBefore) }
                 self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
                 self.rescan()
             }
-            addedLocations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
+            let locations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
+            addedLocations = locations
             showToast(message, undo: undo)
+            if data.activatesLocationFonts { turnOnAgain(leaving, added: locations) }
             return
         }
         if let inside = alreadyInside {
@@ -1073,7 +1078,7 @@ extension AppModel {
         return keptOn
     }
 
-    func turnOnAgain(_ faces: [LibraryFace]) {
+    func turnOnAgain(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         guard !faces.isEmpty else { return }
         let paths = Set(faces.map(\.face.path))
         afterDownloading(paths, to: .turnOn) { [self] in
@@ -1086,9 +1091,14 @@ extension AppModel {
                     .filter { paths.contains($0.face.path) && $0.canActivate }
                     // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
                     .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
-                let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                var result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
                     : await model.engine.activate(on, method: .inPlace, records: model.data.records)
-                model.finish(result, operation: operation)
+                var undo: (() -> Void)?
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    result.message = added.message.withFullStop + " " + result.message
+                    undo = added.undo
+                }
+                model.finish(result, operation: operation, undo: undo)
             }
         }
     }
@@ -1322,12 +1332,17 @@ extension AppModel {
         }
         let operation = expect(rowsOff, at: .off)
         filesGoingOff[operation] = Set(targets.map(\.face.path))
+        facesLeaving[operation] = targets
         enqueue { model in
             model.filesGoingOff[operation] = nil
             let targets = previous == nil ? targets : targets.filter { model.data.records.inPlace.contains($0.face.path) }
             var result = await model.engine.deactivate(targets, records: model.data.records)
             if result.failed.isEmpty { result.message = "" }
-            model.finish(result, operation: operation)
+            let scan = model.finish(result, operation: operation)
+            Task {
+                await model.waitForScan(scan)
+                model.facesLeaving[operation] = nil
+            }
         }
         return targets
     }
