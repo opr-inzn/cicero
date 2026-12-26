@@ -176,7 +176,7 @@ struct SyncSettings: View {
                 }
             } footer: {
                 if setup.loaded, !setup.rows.contains(where: \.library) {
-                    Text("Already syncing on another Mac? Its library shows up here once it has arrived.")
+                    Text("Already syncing on another Mac? Its library will appear here.")
                 }
             }
             .disabled(waiting)
@@ -329,7 +329,7 @@ struct SyncSettings: View {
         if problem == nil {
             if !model.failedRegistrations.isEmpty {
                 Section {
-                    LabeledContent("Some synced fonts couldn’t be reactivated.") {
+                    LabeledContent("Cicero couldn’t turn some synced fonts back on.") {
                         Button("Try Again") {
                             model.afterExchange {
                                 for path in model.failedRegistrations { model.versionRetries[path] = nil }
@@ -358,8 +358,8 @@ struct SyncSettings: View {
                     Text("New active fonts")
                     let count = ActiveFont.families(model.activePrompt)
                     let sender = model.activeSender(model.activePrompt)
-                    if count == 1 { Text("1 font was turned on on \(sender).") }
-                    else { Text("\(count.plain) fonts were turned on on \(sender).") }
+                    if count == 1 { Text("1 font was turned on from \(sender).") }
+                    else { Text("\(count.plain) fonts were turned on from \(sender).") }
                 }.disabled(waiting)
             }
         }
@@ -502,7 +502,7 @@ struct SyncSettings: View {
                             Button(String(localized: "Dismiss")) { dismissed += "\n" + id }
                         } label: {
                             let name = flow.damaged[file, default: ""]
-                            Text(name.isEmpty ? String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.") : String(localized: "The sync file of “\(name)” is damaged. Open Cicero on that Mac to repair it."))
+                            Text(name.isEmpty ? String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.") : String(localized: "The sync file for “\(name)” is damaged. Open Cicero on that Mac to repair it."))
                         }
                     }
                 }

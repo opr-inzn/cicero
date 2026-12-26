@@ -137,14 +137,14 @@ extension AppModel {
                 case .finding: break
                 }
             }) else {
-                model.showToast(String(localized: "Couldn’t read the copied font files, so the earlier location was kept"))
+                model.showToast(String(localized: "Cicero couldn’t read the copied fonts, so it kept the previous location."))
                 return
             }
             let outgoing = Set(on.map(\.face.path)).union(copied.intersection(model.data.records.inPlace))
             let wantedOn = Set(outgoing.compactMap { installed.placed[$0] })
             let foundPaths = Set(scanned.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
             guard Set(installed.placed.values).isSubset(of: foundPaths) else {
-                model.showToast(String(localized: "Some copied fonts couldn’t be verified, so the earlier location was kept"))
+                model.showToast(String(localized: "Cicero couldn’t verify some copies, so it kept the previous location."))
                 return
             }
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
@@ -155,8 +155,8 @@ extension AppModel {
                 model.forgetFolders([folder.id])
                 reportCount = true
             } else if outcome != nil {
-                let kept = String(localized: "Some fonts couldn’t switch to the new copies, so the earlier location was kept")
-                note = [kept, note].filter { !$0.isEmpty }.joined(separator: ". ")
+                let kept = String(localized: "Cicero couldn’t switch to some new copies, so it kept the previous location.")
+                note = [kept, note].filter { !$0.isEmpty }.joined(separator: " ")
             }
             if !note.isEmpty {
                 if reportCount { warnings.append(note) }

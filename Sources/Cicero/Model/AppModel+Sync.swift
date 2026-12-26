@@ -39,7 +39,7 @@ extension AppModel: SyncHost {
         if sync.question != nil { return String(localized: "Open Preferences → Sync to continue.") }
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
-        if data.pendingShare?.paused == true { return String(localized: "Sharing is paused. Resume it in Sync settings.") }
+        if data.pendingShare?.paused == true { return String(localized: "Sharing is paused. Resume it in Preferences → Sync.") }
         guard let last = sync.lastExchange else { return nil }
         return String(localized: "Last synced: \(Self.syncTime(last))")
     }
@@ -301,7 +301,7 @@ extension AppModel: SyncHost {
                     }
                 }
                 model.failedRegistrations.formUnion(failed)
-                if !failed.isEmpty { model.showToast(String(localized: "Some synced fonts couldn’t be reactivated.")) }
+                if !failed.isEmpty { model.showToast(String(localized: "Cicero couldn’t turn some synced fonts back on.")) }
                 again.formUnion(result.recheck.union(unreadable).union(failedCopies.intersection(replacements)))
             }
             guard model.sharedScan == scan else { return }
@@ -391,7 +391,7 @@ extension AppModel: SyncHost {
             return nil
         }
         guard idle, canStartSync, syncStatus == .on, !sync.retry, !sync.blocked else {
-            showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
+            showToast(String(localized: "Cicero couldn’t sync your latest changes. Wait for sync to finish and try again."))
             return nil
         }
         guard let current = sync.macs.first(where: { $0.device == mac.device }) else {
@@ -428,7 +428,7 @@ extension AppModel: SyncHost {
 
     var removalMessage: String {
         let count = sync.missingOnRemoval
-        if count == 0 { return String(localized: "This Mac was removed from sync. Fonts that are on stay on, the others stay in the shared library.") }
+        if count == 0 { return String(localized: "This Mac was removed from sync. Fonts that are on stay on. The others stay in the shared library.") }
         if count == 1 { return String(localized: "This Mac was removed from sync. 1 font couldn’t be kept because its file is gone.") }
         return String(localized: "This Mac was removed from sync. \(count.plain) fonts couldn’t be kept because their files are gone.")
     }
@@ -773,13 +773,13 @@ extension AppModel {
         switch problem {
         case .folderMissing: return String(localized: "Can’t find Cicero’s Library. Reconnect its disk or choose its folder.")
         case .otherLibrary:
-            return sync.groups.count > 1 ? String(localized: "This folder contains several libraries. Choose one to join or choose another folder.") : String(localized: "This is another library. Choose the folder of your Cicero’s Library.")
+            return sync.groups.count > 1 ? String(localized: "This folder contains several libraries. Choose one to join or choose another folder.") : String(localized: "This is a different library. Choose the folder that contains your shared library.")
         case .noAccess: return String(localized: "Can’t read Cicero’s Library. Allow access in System Settings → Privacy & Security → Files and Folders.")
         case .cantWrite: return String(localized: "Couldn’t save changes to Cicero’s Library. Check the free space and your access, then try again.")
-        case .newerVersion: return String(localized: "Another Mac has a newer Cicero. Update Cicero here to keep syncing.")
+        case .newerVersion: return String(localized: "Another Mac uses a newer version of Cicero. Update Cicero here to keep syncing.")
         case .removed: return String(localized: "This Mac was removed from sync.")
         case .needsJoin: return String(localized: "This Mac needs to join Cicero’s Library again.")
-        case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download that folder in the Finder, then try again.")
+        case .notDownloaded: return String(localized: "Some files in “Cicero Sync” aren’t on this Mac yet. Download the folder in Finder, then try again.")
         case .damagedFile: return String(localized: "A sync file is damaged. Open Cicero on your other Mac to repair it.")
         case .largeDeletion: return String(localized: "Sync paused. Review the deletions in Preferences → Sync.")
         }

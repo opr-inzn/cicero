@@ -171,7 +171,7 @@ struct ImportSheet: View {
                 .padding(.bottom, 2)
             if progress == nil, copySummary != nil, case let online = pickedOnlineCount, online > 0 {
                 Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
-                    : "\(online.plain) files are online only. Cicero downloads it first, so these numbers can change.")
+                    : "\(online.plain) files are online only. Cicero downloads them first, so these numbers can change.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

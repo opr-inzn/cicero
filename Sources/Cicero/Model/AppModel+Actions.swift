@@ -1008,7 +1008,7 @@ extension AppModel {
             case .ready(let root): shared = root
             case .downloadFolder:
                 if waiting != nil { stopWaitingForLibrary() }
-                return showToast(String(localized: "Download this folder in the Finder, then try again."))
+                return showToast(String(localized: "Download this folder in Finder, then try again."))
             case .waiting:
                 if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
                 if waiting == nil { waitForLibrary(url) }
@@ -1020,7 +1020,7 @@ extension AppModel {
                     if sharing {
                         let alert = NSAlert()
                         alert.messageText = String(localized: "Is a library from another Mac still arriving?")
-                        alert.informativeText = String(localized: "If it is, wait for it to arrive before changing folders.")
+                        alert.informativeText = String(localized: "If so, wait for the library to arrive before changing folders.")
                         alert.addButton(withTitle: String(localized: "Cancel"))
                         alert.addButton(withTitle: String(localized: "Continue"))
                         guard syncOptions.click.confirm({ alert.runModal() }) == .alertSecondButtonReturn else { return }
@@ -1058,7 +1058,7 @@ extension AppModel {
                     if reconnect {
                         let result = await model.engine.reconnect(to: shared, records: model.data.records)
                         model.data.records = result.records
-                        if result.failed { model.showToast(String(localized: "Some fonts couldn’t be reactivated. Turn them on again.")) }
+                        if result.failed { model.showToast(String(localized: "Some fonts stayed off. Try turning them on again.")) }
                     } else {
                         model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.union(model.data.records.temporary.keys).contains { $0.hasPrefix(url.path + "/") } } == true)
                         model.sync.status = .off
@@ -1263,14 +1263,14 @@ extension AppModel {
             if !back.isEmpty {
                 guard let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) else {
                     model.rescan()
-                    return model.showToast(String(localized: "Files were put back, but their font states couldn’t be checked."))
+                    return model.showToast(String(localized: "Cicero put the files back but couldn’t check which fonts were on."))
                 }
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let wishes = await model.engine.putBackWishes(on: back.intersection(before.on), off: back.intersection(before.off),
                                                               earlier: before.data.records, current: model.data.records)
                 if !wishes.isEmpty {
                     let change = await model.applyWanted(wishes, summarizing: true)
-                    let fallback = String(localized: "Files were put back, but some font states couldn’t be restored.")
+                    let fallback = String(localized: "Cicero put the files back but couldn’t turn some fonts back on or off.")
                     note = change?.result.restoreNote(wanted: [], fallback: fallback) ?? fallback
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }

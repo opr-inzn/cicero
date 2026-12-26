@@ -16,7 +16,7 @@ extension AppModel {
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
                 if arrival == .downloadFolder && !joining {
                     stopWaitingForLibrary()
-                    return showToast(String(localized: "Download this folder in the Finder, then try again."))
+                    return showToast(String(localized: "Download this folder in Finder, then try again."))
                 }
                 if case .problem(let issue) = arrival, issue != .notDownloaded, attempts >= 3 {
                     stopWaitingForLibrary()
