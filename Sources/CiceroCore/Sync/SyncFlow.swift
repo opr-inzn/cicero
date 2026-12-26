@@ -489,9 +489,9 @@ extension UserData {
         }
     }
 
-    public func run(_ request: Action, on host: any SyncHost, quiet: Bool = false) async {
+    public func run(_ request: Action, on host: any SyncHost, quiet: Bool = false, omitting: [String: Data] = [:]) async {
         guard request == .exchange, ready, on, !busy else {
-            await perform(request, on: host, quiet: quiet)
+            await perform(request, on: host, quiet: quiet, omitting: omitting)
             return
         }
         let initial = revision
@@ -501,7 +501,7 @@ extension UserData {
             guard !Task.isCancelled, let self, ready, on, busy else { return }
             providerStalled = true
         }
-        await perform(request, on: host, quiet: quiet)
+        await perform(request, on: host, quiet: quiet, omitting: omitting)
         timeout.cancel()
         guard providerStalled else { return }
         providerStalled = false
@@ -510,13 +510,13 @@ extension UserData {
         }
     }
 
-    private func perform(_ request: Action, on host: any SyncHost, quiet: Bool) async {
-        await performAction(request, on: host, quiet: quiet)
+    private func perform(_ request: Action, on host: any SyncHost, quiet: Bool, omitting: [String: Data]) async {
+        await performAction(request, on: host, quiet: quiet, omitting: omitting)
         if !removing, await service?.removalRoot != nil { beginRemoval() }
         if on { removalNotice = false }
     }
 
-    private func performAction(_ request: Action, on host: any SyncHost, quiet: Bool) async {
+    private func performAction(_ request: Action, on host: any SyncHost, quiet: Bool, omitting: [String: Data]) async {
         guard ready, let service, !busy else {
             if busy && request == .exchange { Signposts.sync.notice("Exchange skipped while busy") }
             else if !ready { Signposts.sync.notice("Sync not ready") }
@@ -682,7 +682,7 @@ extension UserData {
                 former = nil
             }
             question = nil
-            if case .failed(let issue) = await service.fresh(in: url, data: current, departing: former, at: date) {
+            if case .failed(let issue) = await service.fresh(in: url, data: current, departing: former, omitting: omitting, at: date) {
                 await readDetails(service, in: url)
                 status = .problem(issue)
                 return
@@ -699,12 +699,12 @@ extension UserData {
             case .join(_, let selected): (other, id) = (selected != nil, selected)
             default: (other, id) = (false, nil)
             }
-            var start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
+            var start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, omitting: omitting, at: date)
             let until = ContinuousClock.now + .seconds(10)
             while [.failed(.notDownloaded), .failed(.folderMissing), .failed(.noAccess)].contains(start), ContinuousClock.now < until {
                 try? await Task.sleep(for: .seconds(2))
                 guard ready, !Task.isCancelled, action == .start || revision == version && host.canApplySync else { blocked = true; return }
-                start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, at: date)
+                start = await service.start(in: url, data: current, replacingLibrary: other || joining != nil, selected: id, omitting: omitting, at: date)
             }
             await readDetails(service, in: url)
             switch start {

@@ -411,7 +411,7 @@ public actor LibrarySync {
         if isSaved && retire && old.removedHere != true { SyncFolder(library: URL(fileURLWithPath: path)).retire(old) }
     }
 
-    public func fresh(in library: URL, data: UserData, departing: URL? = nil, at date: Date = Date()) async -> Start {
+    public func fresh(in library: URL, data: UserData, departing: URL? = nil, omitting: [String: Data] = [:], at date: Date = Date()) async -> Start {
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
@@ -428,6 +428,7 @@ public actor LibrarySync {
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
         if departing != nil && (stored?.isOn == true || !seen.isEmpty) { return .failed(.otherLibrary) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
+        if !omitting.isEmpty { fresh.omittedFonts = omitting }
         fresh.lastFolder = library.path
         fresh.session.record(data, at: date)
         if !seen.isEmpty {
@@ -493,7 +494,7 @@ public actor LibrarySync {
 
     // MARK: Turning it on
 
-    public func start(in library: URL, data: UserData, replacingLibrary: Bool = false, selected: UUID? = nil, at date: Date = Date()) async -> Start {
+    public func start(in library: URL, data: UserData, replacingLibrary: Bool = false, selected: UUID? = nil, omitting: [String: Data] = [:], at date: Date = Date()) async -> Start {
         guard removalRoot == nil else { return .failed(.removed) }
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
@@ -543,6 +544,7 @@ public actor LibrarySync {
             stored?.resetActive()
             stored?.isOn = true
             stored?.hasWritten = false
+            if !omitting.isEmpty { stored?.omittedFonts = omitting }
             isSaved = false
             save()
             guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }

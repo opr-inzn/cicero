@@ -19,6 +19,16 @@ public struct ShareChoices: Sendable {
     public let offer: JoinOffer
     private let hashes: [String: Data]
 
+    @concurrent public static func keepingLocal(_ paths: Set<String>) async throws -> [String: Data] {
+        var result = [String: Data]()
+        for path in paths {
+            try Task.checkCancellation()
+            guard let stamp = SharedFontStamp(path) else { throw CocoaError(.fileReadUnknown) }
+            result[path] = stamp.digest
+        }
+        return result
+    }
+
     public var omissions: [String: Data] { hashes.filter { !selected.contains($0.key) } }
     public private(set) var trashCount = 0
     public private(set) var maximumTrash = 0

@@ -36,7 +36,6 @@ import CiceroCore
     var finishingShare = false
     var shareProgress = 0
     var shareFailures = [JoinOffer.Failure]()
-    var share = true
     var fonts = Set<String>()
     var pendingFamilies = 0
     @ObservationIgnored var countRevision = 0
@@ -353,6 +352,29 @@ import CiceroCore
         message = String(localized: "Cicero found a library here. Click Join to use it.")
     }
 
+    private func askAboutFonts(_ paths: Set<String>, active: Set<String>) -> Bool? {
+        guard !paths.isEmpty else { return false }
+        let single = paths.count == 1
+        let alert = NSAlert()
+        alert.messageText = single ? String(localized: "Also sync the font in your Fonts folder?")
+            : String(localized: "Also sync the \(paths.count.plain) fonts in your Fonts folder?")
+        if paths.isSubset(of: active) {
+            alert.informativeText = single ? String(localized: "It moves to the library and stays active on this Mac.")
+                : String(localized: "They move to the library and stay active on this Mac.")
+        } else {
+            alert.informativeText = single ? String(localized: "It moves to the library and stays off on this Mac.")
+                : String(localized: "They move to the library. Fonts that are off stay off on this Mac.")
+        }
+        alert.addButton(withTitle: single ? String(localized: "Sync It Too") : String(localized: "Sync Them Too"))
+        alert.addButton(withTitle: String(localized: "Keep on This Mac"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        switch click.confirm({ alert.runModal() }) {
+        case .alertFirstButtonReturn: return true
+        case .alertSecondButtonReturn: return false
+        default: return nil
+        }
+    }
+
     func begin(_ row: Row, on model: AppModel) {
         guard !searching, !row.unavailable, rows.contains(where: { $0.id == row.id && !$0.unavailable && $0.library == row.library }), working == nil, model.canStartSync, row.library || counted else { return }
         search?.cancel()
@@ -383,6 +405,7 @@ import CiceroCore
                 message = String(localized: "Couldn’t turn on sync. Try again.")
                 return
             }
+            var omissions = [String: Data]()
             switch arrival {
             case .ready(let shared):
                 if !row.library && !resume { return offer(shared, name: place.name) }
@@ -404,18 +427,6 @@ import CiceroCore
                     }
                 } else {
                     guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
-                    guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
-                    guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
-                    guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
-                        message = String(localized: "Couldn’t turn on sync. Try again.")
-                        return
-                    }
-                    let paths: Set<String> = share ? await model.personalFonts() : []
-                    if share, paths != fonts {
-                        fonts = paths
-                        message = String(localized: "The fonts in your Fonts folder changed. Check the count and try again.")
-                        return
-                    }
                     guard await confirmNewLibrary(model, revision: revision),
                           selected?.id == row.id, selected?.unavailable == false else { return }
                     let verified: ([SyncPlace], URL)? = await check {
@@ -428,6 +439,28 @@ import CiceroCore
                         message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
                         return
                     }
+                    let asked = fonts
+                    guard model.canAskAboutSync(revision), let share = askAboutFonts(asked, active: model.shareActive) else { return }
+                    guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
+                    guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
+                    guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
+                        message = String(localized: "Couldn’t turn on sync. Try again.")
+                        return
+                    }
+                    let paths = await model.personalFonts()
+                    guard paths == asked else {
+                        fonts = paths
+                        message = String(localized: "The fonts in your Fonts folder changed. Try again.")
+                        return
+                    }
+                    if !share {
+                        do { omissions = try await ShareChoices.keepingLocal(paths) }
+                        catch {
+                            message = String(localized: "Couldn’t read the fonts in your Fonts folder. Check the files and try again.")
+                            return
+                        }
+                    }
+                    guard model.canStartSync, current == model.data.fontLibrary, !model.syncOn, selected?.id == row.id else { return }
                     let data = model.data
                     guard let writable: Bool = await check({
                         SyncStore.prepareSyncFolder(root, support: locations.support, data: data)
@@ -436,13 +469,17 @@ import CiceroCore
                         message = model.syncMessage(for: .cantWrite)
                         return
                     }
-                    guard await model.transfer(paths, intoLibrary: true, destination: root) else {
+                    guard await model.personalFonts() == asked, model.canStartSync, model.data == data, !model.syncOn else {
+                        message = String(localized: "The fonts in your Fonts folder changed. Try again.")
+                        return
+                    }
+                    guard await model.transfer(share ? paths : [], intoLibrary: true, destination: root) else {
                         if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
                         return
                     }
                 }
-                if !resume, recorded, let old { await model.runSync(.newLibrary(old)) }
-                else { await model.runSync(.start) }
+                if !resume, recorded, let old { await model.runSync(.newLibrary(old), omitting: omissions) }
+                else { await model.runSync(.start, omitting: omissions) }
             }
             if model.syncOn { chosen = false }
             if !model.syncOn && model.sync.question == nil && model.syncMessage == nil && !model.sync.blocked {
@@ -488,9 +525,9 @@ extension AppModel {
     func afterExchange(removing: Bool = false, _ action: @escaping @MainActor () async -> Void) {
         guard controlsAvailable(removing: removing), !sync.controlsBusy else { return }
         let current = data.fontLibrary, on = syncOn, status = syncStatus
-        let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
+        let destination = syncOptions.selected?.folder, selected = syncOptions.selected?.id
         syncOptions.click.perform({ self.clickState(removing: removing) }) { [self] in
-            guard destination == syncOptions.selected?.folder, selected == syncOptions.selected?.id, share == syncOptions.share,
+            guard destination == syncOptions.selected?.folder, selected == syncOptions.selected?.id,
                   current == data.fontLibrary, on == syncOn, syncStatus == status else { return }
             await action()
         }

@@ -629,7 +629,7 @@ extension AppModel: SyncHost {
         canSendSync && editingSmartSet == nil && editingApps == nil && editingCharacterSet == nil && textPrompt == nil && syncEditors.isEmpty
     }
 
-    func runSync(_ action: SyncFlow.Action, quiet: Bool = false, settingsRevision: Int? = nil) async {
+    func runSync(_ action: SyncFlow.Action, quiet: Bool = false, settingsRevision: Int? = nil, omitting: [String: Data] = [:]) async {
         guard !sync.removing else { return }
         if quiet && (syncOptions.working != nil || syncOptions.preparingShare) {
             scheduleSync()
@@ -653,7 +653,7 @@ extension AppModel: SyncHost {
         }
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
-        await sync.run(action, on: self, quiet: quiet)
+        await sync.run(action, on: self, quiet: quiet, omitting: omitting)
         if !quiet, sync.question != nil, let revision, revision != syncOptions.windowRevision {
             showToast(String(localized: "Open Preferences → Sync to continue."))
         }

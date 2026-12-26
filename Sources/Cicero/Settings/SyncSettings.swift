@@ -205,15 +205,6 @@ struct SyncSettings: View {
                             Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
                         }
                     }
-                    if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
-                        let count = setup.fonts.count
-                        Toggle(isOn: Binding(get: { setup.share }, set: { value in
-                            model.afterExchange { setup.share = value }
-                        })) {
-                            Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
-                            Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
-                        }
-                    }
                 }
             } footer: {
                 if setup.loaded, !setup.rows.contains(where: \.library) {
@@ -230,10 +221,6 @@ struct SyncSettings: View {
             return SyncPlace.displayPath(row.id)
         }
         return row.place.name
-    }
-
-    private var resuming: Bool {
-        setup.selected?.resuming == true
     }
 
     @ViewBuilder private var personalFonts: some View {
