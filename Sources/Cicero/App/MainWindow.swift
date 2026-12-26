@@ -24,8 +24,12 @@ struct MainWindow: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { SidebarRoom.shared.detailStart = $0 }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fitSidebar(width: $0) }
+        // From the window too: SwiftUI measures late in a fast resize, and not at all when the window is back at the width it had measured last.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) {
+            if let window = $0.object as? NSWindow, window === TextEditingKeys.mainWindow { fitSidebar(width: window.frame.width) }
+        }
         .onChange(of: model.isInfoPresented) { fitSidebar(width: autoHide.windowWidth) }
-        .onChange(of: SidebarRoom.shared.isCollapsed) { growWindow(sidebarCollapsed: $1) }
+        .onChange(of: SidebarRoom.shared.isCollapsed) { if SidebarRoom.shared.changedByHand { growWindow(sidebarCollapsed: $1) } }
         .searchable(text: searchText, tokens: searchTokens, placement: .toolbar, prompt: "Search", token: tokenLabel)
         .searchSuggestions { SearchSuggestions() }
         .searchFocused($isSearchFocused)
@@ -559,23 +563,33 @@ private struct ToastOverlay: View {
 
 private extension MainWindow {
     func fitSidebar(width measured: CGFloat) {
-        let width = min(measured, TextEditingKeys.mainWindow?.contentView?.bounds.width ?? measured)
+        let width = TextEditingKeys.mainWindow?.contentView?.bounds.width ?? measured
         autoHide.windowWidth = width
-        let info = model.isInfoPresented ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0
-        let fits = width - autoHide.sidebarEdge - SidebarAutoHide.gap - info >= SidebarAutoHide.narrowestPage
+        let fits = sidebarFits(width: width)
         guard width > 0, fits != autoHide.fits else { return }
         autoHide.fits = fits
-        if !fits, !SidebarRoom.shared.isCollapsed {
-            DispatchQueue.main.async { SidebarRoom.shared.setCollapsed(true) }
-            autoHide.hidSidebar = true
-        } else if fits, autoHide.hidSidebar {
-            DispatchQueue.main.async { SidebarRoom.shared.setCollapsed(false) }
-            autoHide.hidSidebar = false
+        guard fits ? autoHide.hidSidebar : !SidebarRoom.shared.isCollapsed else { return }
+        DispatchQueue.main.async {
+            let room = SidebarRoom.shared
+            if autoHide.fits == false, !room.isCollapsed {
+                room.setCollapsed(true)
+                autoHide.hidSidebar = true
+                autoHide.grownFrom = nil
+                autoHide.grownTo = nil
+            } else if autoHide.fits == true, autoHide.hidSidebar {
+                room.setCollapsed(false)
+                autoHide.hidSidebar = false
+            }
         }
     }
 
+    func sidebarFits(width: CGFloat) -> Bool {
+        let info = model.isInfoPresented ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0
+        return width - autoHide.sidebarEdge - SidebarAutoHide.gap - info >= SidebarAutoHide.narrowestPage
+    }
+
     func growWindow(sidebarCollapsed collapsed: Bool) {
-        if !collapsed { autoHide.hidSidebar = false }
+        autoHide.hidSidebar = false
         guard let window = TextEditingKeys.mainWindow, !window.styleMask.contains(.fullScreen) else { return }
         if collapsed {
             if let from = autoHide.grownFrom, window.frame == autoHide.grownTo { window.animator().setFrame(from, display: true) }
@@ -583,9 +597,7 @@ private extension MainWindow {
             autoHide.grownTo = nil
             return
         }
-        guard let screen = window.screen?.visibleFrame, let width = window.contentView?.bounds.width else { return }
-        let info = model.isInfoPresented ? InfoPanelOverlay.room(shown: 1, scale: 1) : 0
-        guard width - autoHide.sidebarEdge - SidebarAutoHide.gap - info < SidebarAutoHide.narrowestPage else { return }
+        guard let screen = window.screen?.visibleFrame, let width = window.contentView?.bounds.width, !sidebarFits(width: width) else { return }
         var frame = window.frame
         frame.size.width = min(frame.width + autoHide.sidebarEdge, screen.width)
         frame.origin.x = max(screen.minX, min(frame.minX, screen.maxX - frame.width))
