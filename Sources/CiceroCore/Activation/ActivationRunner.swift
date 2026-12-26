@@ -181,7 +181,7 @@ public enum ActivationRunner {
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
                            defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
-                           progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
+                           knownTargets: Bool = false, progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
         func failure() -> ActivationOutcome {
@@ -278,6 +278,7 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
+        if !knownTargets { await engine.lastActive?.forgetFiles(result.confirmedOn) }
         return ActivationOutcome(result: result, saved: true, cleaned: cleaned,
                                  activatedByImport: inactive.intersection(result.confirmedOn).count)
     }
@@ -350,7 +351,7 @@ extension ActivationRunner {
         let before = current().records
         let capture = on ? nil : await engine.captureVersions(faces, records: before)
         let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier, exact: exact || earlier != nil)
-        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent)
+        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent, knownTargets: true)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
         var result = ActivationResult(records: current().records, succeeded: done.count, failed: settled.failed.sorted(), message: settled.message)
@@ -466,7 +467,7 @@ extension ActivationRunner {
             entry.after = dependencies[path]?.sorted() ?? []
             wishes[path] = entry
         }
-        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup), knownTargets: true)
         let result = outcome.result
         var failed = result.failed.subtracting(result.skipped)
         var on = result.confirmedOn

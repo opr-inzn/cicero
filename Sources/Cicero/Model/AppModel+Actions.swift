@@ -133,7 +133,8 @@ extension AppModel {
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
             return handleLocationSwitch(plan, source: source)
         }
-        performActivation(targets, reserved: intent, exact: inShownLocation)
+        let choices = inShownLocation ? activationChoices(targets, in: shownPlaces) : targets
+        performActivation(choices, reserved: intent, exact: false)
     }
 
     func prepareActivation() async -> Bool {
@@ -254,7 +255,8 @@ extension AppModel {
                 return performTemporaryActivation(free, note: note)
             }
         }
-        performTemporaryActivation(targets, exact: inShownLocation)
+        let choices = inShownLocation ? activationChoices(targets, in: shownPlaces) : targets
+        performTemporaryActivation(choices, exact: false)
     }
 
     private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, exact: Bool = true) {
@@ -2127,13 +2129,12 @@ extension AppModel {
     private func activationChoices(in items: [SidebarItem]) -> [LibraryFace] {
         let targets = faces(in: items, turningOn: true)
         guard items.allSatisfy({ $0.location != nil }) else { return targets }
-        let matches = copyMatcher(for: Set(items))
-        return targets.map { face in
-            guard !face.copies.isEmpty else { return face }
-            let eligible = face.copies.filter { matches?($0) == true }
-            return LibraryFace(face: face.face, state: face.state, copies: eligible, dateAdded: face.dateAdded,
-                               app: face.app, folderIDs: face.folderIDs, isMissingFile: face.isMissingFile)
-        }
+        return activationChoices(targets, in: Set(items))
+    }
+
+    private func activationChoices(_ targets: [LibraryFace], in places: Set<SidebarItem>) -> [LibraryFace] {
+        let matches = copyMatcher(for: places)
+        return targets.map { face in face.limitedVersions { matches?($0) == true } }
     }
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {

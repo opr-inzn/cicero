@@ -1,43 +1,64 @@
 import Foundation
 
 public struct VersionCapture: Sendable {
-    struct Entry: Codable, Sendable {
+    struct Entry: Codable, Equatable, Sendable {
+        let key: FaceKey
         let path: String
-        let digest: Data
-        let modified: Int64
+        let attributes: SharedFontStamp.Attributes
+
+        func matches(_ current: SharedFontStamp.Attributes?) -> Bool {
+            guard let current else { return false }
+            return attributes.inode == current.inode && attributes.volume == current.volume &&
+                attributes.size == current.size && attributes.modified == current.modified
+        }
     }
 
-    var entries = [FaceKey: Entry]()
+    var entries = [Entry]()
     var ambiguous = Set<FaceKey>()
 }
 
 struct LastActiveVersions: @unchecked Sendable {
     private static let key = "lastActiveVersions"
+    private static let lock = NSLock()
     let defaults: UserDefaults
 
-    var entries: [FaceKey: VersionCapture.Entry] {
-        get {
-            guard let data = defaults.data(forKey: Self.key) else { return [:] }
-            return (try? PropertyListDecoder().decode([FaceKey: VersionCapture.Entry].self, from: data)) ?? [:]
-        }
-        nonmutating set {
-            if newValue.isEmpty {
+    var entries: [VersionCapture.Entry] {
+        guard let data = defaults.data(forKey: Self.key) else { return [] }
+        return (try? PropertyListDecoder().decode([VersionCapture.Entry].self, from: data)) ?? []
+    }
+
+    func update(_ change: (inout [VersionCapture.Entry]) -> Void) {
+        Self.lock.withLock {
+            let before = entries
+            var saved = before
+            change(&saved)
+            guard saved != before else { return }
+            if saved.isEmpty {
                 defaults.removeObject(forKey: Self.key)
-            } else if let data = try? PropertyListEncoder().encode(newValue) {
+            } else if let data = try? PropertyListEncoder().encode(Array(saved.suffix(5000))) {
                 defaults.set(data, forKey: Self.key)
             }
         }
     }
 
     func forget(_ versions: [LibraryFace], done: Set<String>) {
-        guard !done.isEmpty else { return }
-        var saved = entries
-        guard !saved.isEmpty else { return }
-        let count = saved.count
-        for face in versions where done.contains(face.face.path) {
-            saved[FaceKey(face.face)] = nil
-        }
-        if saved.count != count { entries = saved }
+        guard !done.isEmpty, defaults.object(forKey: Self.key) != nil else { return }
+        let keys = Set(versions.compactMap { done.contains($0.face.path) ? FaceKey($0.face) : nil })
+        update { $0.removeAll { keys.contains($0.key) } }
+    }
+
+    @concurrent func forgetFiles(_ paths: Set<String>) async {
+        guard !paths.isEmpty, defaults.object(forKey: Self.key) != nil else { return }
+        let keys = Set(paths.flatMap { FontFileReader.faces(atPath: $0).map(FaceKey.init) })
+        update { $0.removeAll { keys.contains($0.key) } }
+    }
+}
+
+extension LibraryFace {
+    public func limitedVersions(where matches: (FaceCopy) -> Bool) -> LibraryFace {
+        guard !copies.isEmpty else { return self }
+        return LibraryFace(face: face, state: state, copies: copies.filter(matches), dateAdded: dateAdded,
+                           app: app, folderIDs: folderIDs, isMissingFile: isMissingFile)
     }
 }
 
@@ -47,7 +68,14 @@ extension ActivationEngine {
         guard lastActive != nil, faces.contains(where: { !$0.copies.isEmpty }) else { return result }
         var sources = [String: String]()
         for (source, copy) in records.office { sources[copy.path] = source }
-        var files = [String: SharedFontStamp]()
+        var files = [String: SharedFontStamp.Attributes]()
+        func attributes(_ path: String) -> SharedFontStamp.Attributes? {
+            if let cached = files[path] { return cached }
+            let value = SharedFontStamp.Attributes(path)
+            files[path] = value
+            return value
+        }
+        var seen = Set<FaceKey>()
         for face in faces where face.state.isActive && !face.copies.isEmpty {
             let key = FaceKey(face.face)
             let path = sources[face.face.path] ?? face.face.path
@@ -55,21 +83,21 @@ extension ActivationEngine {
                 result.ambiguous.insert(key)
                 continue
             }
-            guard face.copies.contains(where: { (sources[$0.face.path] ?? $0.face.path) != path && SharedFontStamp.Attributes($0.face.path) != nil }),
-                  let stamp = files[path] ?? SharedFontStamp(path),
-                  records.office[path].map({ $0.digest == stamp.digest }) ?? true else { continue }
-            files[path] = stamp
-            result.entries[key] = .init(path: path, digest: stamp.digest, modified: stamp.attributes.modified)
+            guard face.copies.contains(where: { (sources[$0.face.path] ?? $0.face.path) != path && attributes($0.face.path) != nil }),
+                  let file = attributes(path), seen.insert(key).inserted else { continue }
+            result.entries.append(.init(key: key, path: path, attributes: file))
         }
         return result
     }
 
     @concurrent public func rememberVersions(_ before: VersionCapture, confirmed: Set<String>) async {
         guard let lastActive, !before.entries.isEmpty || !before.ambiguous.isEmpty else { return }
-        var saved = lastActive.entries
-        for (key, entry) in before.entries where confirmed.contains(entry.path) { saved[key] = entry }
-        for key in before.ambiguous { saved[key] = nil }
-        lastActive.entries = saved.filter { SharedFontStamp.Attributes($0.value.path)?.modified == $0.value.modified }
+        let additions = before.entries.filter { confirmed.contains($0.path) && !before.ambiguous.contains($0.key) }
+        let replaced = before.ambiguous.union(additions.map(\.key))
+        lastActive.update { saved in
+            saved.removeAll { replaced.contains($0.key) }
+            saved.append(contentsOf: additions)
+        }
     }
 
     @concurrent public func forgetVersions(_ faces: [LibraryFace], confirmed: Set<String>) async {
@@ -78,32 +106,32 @@ extension ActivationEngine {
 
     func preferredVersions(_ faces: [LibraryFace]) -> [LibraryFace] {
         guard faces.contains(where: { !$0.copies.isEmpty }) else { return faces }
-        var saved = lastActive?.entries ?? [:]
+        let saved = Dictionary((lastActive?.entries ?? []).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
         guard !saved.isEmpty || !versionChoices.isEmpty else { return faces }
-        let count = saved.count
-        var stamps = [String: SharedFontStamp]()
+        var invalid = [FaceKey: VersionCapture.Entry]()
+        var digests = [String: String]()
         let result = faces.map { face in
             guard !face.state.isActive, !face.copies.isEmpty else { return face }
             if let answer = versionChoices[SharedActivation.key(face.face)],
                let digest = answer.split(separator: ",").first, digest != "both" {
                 let chosen = face.copy { copy in
-                    isInFontLibrary(copy.face.path) && SharedVersions.Item.digest(copy.face.path) == String(digest)
+                    let path = copy.face.path
+                    guard copy.libraryFace.canActivate, !copy.state.isActive, isInFontLibrary(path) else { return false }
+                    if digests[path] == nil { digests[path] = SharedVersions.Item.digest(path) ?? "" }
+                    return digests[path] == String(digest)
                 }
-                return chosen.map { FaceCopy($0).libraryFace } ?? face
+                if let chosen, chosen.canActivate { return chosen }
             }
             let key = FaceKey(face.face)
-            guard let entry = saved[key] else { return face }
-            guard let choice = face.copy(where: { $0.face.path == entry.path }),
-                  choice.canActivate, !choice.state.isActive,
-                  let stamp = stamps[entry.path] ?? SharedFontStamp(entry.path),
-                  stamp.digest == entry.digest else {
-                saved[key] = nil
+            guard let entry = saved[key], let choice = face.copy(where: { $0.face.path == entry.path }),
+                  choice.canActivate, !choice.state.isActive else { return face }
+            guard entry.matches(SharedFontStamp.Attributes(entry.path)) else {
+                invalid[key] = entry
                 return face
             }
-            stamps[entry.path] = stamp
-            return FaceCopy(choice).libraryFace
+            return choice
         }
-        if saved.count != count { lastActive?.entries = saved }
+        if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
         return result
     }
 }
