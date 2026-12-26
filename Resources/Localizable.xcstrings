@@ -6425,12 +6425,12 @@
         }
       }
     },
-    "Cicero put the files back but couldn’t turn some fonts back on or off.": {
+    "Cicero couldn’t turn some fonts back on or off.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero hat die Dateien zurückgelegt, konnte aber einige Schriften nicht wieder aktivieren oder deaktivieren."
+            "value": "Cicero konnte einige Schriften nicht wieder aktivieren oder deaktivieren."
           }
         }
       }
@@ -9663,12 +9663,12 @@
         }
       }
     },
-    "Downloading fonts: %@ of %@": {
+    "Downloading fonts, %@ of %@…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schriften werden heruntergeladen: %@ von %@"
+            "value": "Schriften werden heruntergeladen, %@ von %@…"
           }
         }
       }
