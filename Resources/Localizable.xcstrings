@@ -975,6 +975,16 @@
         }
       }
     },
+    "%@ font files will be removed from Cicero’s Library on all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden aus Ciceros Bibliothek auf allen Ihren Macs entfernt."
+          }
+        }
+      }
+    },
     "%@ font files, in your library already": {
       "localizations": {
         "de": {
@@ -2761,6 +2771,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 font file will be moved to the Bin and deactivated in every app."
+          }
+        }
+      }
+    },
+    "1 font file will be removed from Cicero’s Library on all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird aus Ciceros Bibliothek auf allen Ihren Macs entfernt."
           }
         }
       }
@@ -7529,6 +7549,16 @@
         }
       }
     },
+    "Copying %@ of %@ files…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@ Dateien werden kopiert…"
+          }
+        }
+      }
+    },
     "Copying Cicero %@…": {
       "localizations": {
         "de": {
@@ -7545,6 +7575,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schriften werden kopiert, %@ von %@…"
+          }
+        }
+      }
+    },
+    "Copying fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden kopiert…"
           }
         }
       }
@@ -7695,6 +7735,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tab-Vervollständigung konnte nicht aktiviert werden"
+          }
+        }
+      }
+    },
+    "Couldn’t undo. Check the library and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufen nicht möglich. Prüfen Sie die Bibliothek und versuchen Sie es erneut."
           }
         }
       }
@@ -8341,6 +8391,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ von %@ Dateien konnten nicht ersetzt werden"
+          }
+        }
+      }
+    },
+    "Couldn’t replace all the fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Schriften konnten ersetzt werden"
           }
         }
       }
@@ -10243,6 +10303,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teilen der Schriften dieses Mac abgeschlossen."
+          }
+        }
+      }
+    },
+    "Finishing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird abgeschlossen…"
           }
         }
       }
@@ -14469,6 +14539,16 @@
         }
       }
     },
+    "Nothing to undo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zum Widerrufen"
+          }
+        }
+      }
+    },
     "Number": {
       "localizations": {
         "de": {
@@ -15131,6 +15211,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Ersetzen von Dateien in Ciceros Bibliothek wirkt sich auf jeden Mac aus, der diesen Ordner verwendet."
+          }
+        }
+      }
+    },
+    "Replacing fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden ersetzt…"
           }
         }
       }
@@ -16887,6 +16977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bevorzugt für %@"
+          }
+        }
+      }
+    },
+    "Preparing fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden vorbereitet…"
           }
         }
       }
