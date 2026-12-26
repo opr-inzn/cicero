@@ -1129,37 +1129,39 @@ public struct ActivationEngine: Sendable {
                 failed.append(path)
                 continue
             }
-            var failure: Error?
-            defer { batch.record(failure, in: scope) }
-            if (plan.stamps[path] != nil || plan.placeholders[path] != nil) && !plan.unchanged(path) {
+            func verifySource() throws {
+                guard plan.stamps[path] != nil || plan.placeholders[path] != nil, !plan.unchanged(path) else { return }
                 if let fontLibrary, isInFontLibrary(path), FolderAvailability.of(fontLibrary.path) != nil {
-                    failure = POSIXError(.ENOTCONN)
+                    throw POSIXError(.ENOTCONN)
                 }
-                failed.append(path)
-                continue
+                throw CocoaError(.fileReadUnknown)
             }
-            do {
-                if let copy = records.office[path] {
-                    do {
-                        try await removeOffice(copy, source: path)
-                        records.office[path] = nil
-                    } catch {
-                        failure = error
-                        failed.append(path)
-                        continue
+            for attempt in 1...3 {
+                do {
+                    try verifySource()
+                    if let copy = records.office[path] {
+                        do {
+                            try await removeOffice(copy, source: path)
+                            records.office[path] = nil
+                        } catch {
+                            batch.record(error, in: scope)
+                            failed.append(path)
+                            break
+                        }
+                        try verifySource()
                     }
-                    if plan.stamps[path] != nil && !plan.unchanged(path) {
-                        failed.append(path)
-                        continue
-                    }
+                    if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
+                    trashed(path)
+                    batch.record(nil, in: scope)
+                } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
+                    batch.record(nil, in: scope)
+                    if syncing && isInFontLibrary(path) { failed.append(path) } else { forbidden.append(path) }
+                } catch {
+                    batch.record(error, in: scope)
+                    if attempt < 3, await batch.canRetry(scope, path: path, original: plan.stamps[path]) { continue }
+                    failed.append(path)
                 }
-                if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
-                trashed(path)
-            } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
-                if syncing && isInFontLibrary(path) { failed.append(path) } else { forbidden.append(path) }
-            } catch {
-                failure = error
-                failed.append(path)
+                break
             }
         }
         if !forbidden.isEmpty {

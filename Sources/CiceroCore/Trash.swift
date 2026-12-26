@@ -23,6 +23,23 @@ public enum Trash {
             failures[scope] = (code, previous?.code == code ? (previous?.count ?? 0) + 1 : 1)
         }
 
+        func canRetry(_ scope: Scope, path: String, original: SharedFontStamp?) async -> Bool {
+            guard let original, let failure = failures[scope], !stopped(scope) else { return false }
+            switch Int32(truncatingIfNeeded: failure.code) {
+            case ENOTCONN, ENETDOWN, ENETUNREACH, EHOSTUNREACH, ECONNRESET, ETIMEDOUT, ENXIO, ENODEV:
+                break
+            default: return false
+            }
+            for _ in 0..<4 {
+                do {
+                    try await Task.sleep(for: .milliseconds(failure.count == 1 ? 500 : 1000))
+                } catch { return false }
+                if let current = SharedFontStamp(path) { return Trash.sameSource(current, as: original) }
+                if FileManager.default.fileExists(atPath: (path as NSString).deletingLastPathComponent) { return false }
+            }
+            return false
+        }
+
         private static func diskError(_ error: NSError) -> Int? {
             if error.domain == NSPOSIXErrorDomain {
                 switch Int32(truncatingIfNeeded: error.code) {
