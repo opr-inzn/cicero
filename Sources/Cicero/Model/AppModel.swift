@@ -94,7 +94,7 @@ final class AppModel {
     var activeSync = true
     var activePrompt = [ActiveFont]()
     @ObservationIgnored var heldActive = Set<ActiveFont>()
-    @ObservationIgnored var activeChecks = 0
+    @ObservationIgnored var activeChecks = 0 { didSet { updateWorking() } }
     @ObservationIgnored var activeCheckAgain = false
     @ObservationIgnored var activeRetryOff = false
     @ObservationIgnored var pendingActiveEdits = Set<ActiveFont>()
@@ -1699,11 +1699,13 @@ final class AppModel {
         }
     }
 
+    private(set) var followingActiveOnly = false
     private(set) var isWorking = false
 
     func updateWorking() {
         let working = queuedOperations > 0 || commandRequests?.isAnswering == true
         if working != isWorking { isWorking = working }
+        followingActiveOnly = activeChecks > 0 && activeChecks == queuedOperations && commandRequests?.isAnswering != true
     }
 
     var quitWaitMessage: String? {

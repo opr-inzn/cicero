@@ -363,15 +363,20 @@ extension AppModel: SyncHost {
         }
     }
 
-    func removeMac(_ mac: LibrarySync.Mac) {
-        guard canStartSync, syncOn, syncStatus == .on, let root = sharedRoot else { return }
-        syncOptions.pendingClick = true
-        Task {
-            defer { syncOptions.pendingClick = false }
-            await runSync(.exchange)
-            guard let current = await removalTarget(mac, root: root) else { return }
-            await confirmRemoval(current, root: root)
+    func removeMac(_ mac: LibrarySync.Mac) async {
+        let revision = syncOptions.windowRevision
+        guard syncOn, syncStatus == .on, let root = sharedRoot else { return }
+        if followingActiveOnly {
+            let idle = await sync.waitForFontWork { self.followingActiveOnly && self.syncOptions.windowRevision == revision }
+            guard syncOptions.windowRevision == revision else { return }
+            guard idle, canStartSync, syncOn, sharedRoot == root else {
+                return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+            }
         }
+        guard canStartSync else { return }
+        await runSync(.exchange)
+        guard let current = await removalTarget(mac, root: root), syncOptions.windowRevision == revision else { return }
+        await confirmRemoval(current, root: root)
     }
 
     private func removalTarget(_ mac: LibrarySync.Mac, root: String) async -> LibrarySync.Mac? {
@@ -411,9 +416,7 @@ extension AppModel: SyncHost {
         alert.informativeText = String(localized: "Your fonts, tags and notes stay. If \(mac.name) opens Cicero again, fonts that are on there stay on, and it has to join again. \(access)")
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
-        syncOptions.confirming = true
-        let answer = alert.runModal()
-        syncOptions.confirming = false
+        let answer = syncOptions.click.confirm { alert.runModal() }
         guard answer == .alertSecondButtonReturn else { return }
         guard let current = await removalTarget(mac, root: root), sync.service === service else { return }
         sync.busy = true
@@ -778,15 +781,7 @@ extension AppModel {
         }
     }
 
-    func retrySync() {
-        startSettingsSync(!syncOn || syncStatus == .problem(.needsJoin) ? .start : .exchange)
-    }
-
-    func startSettingsSync(_ action: SyncFlow.Action) {
-        syncOptions.pendingClick = true
-        Task {
-            defer { syncOptions.pendingClick = false }
-            await runSync(action)
-        }
+    func retrySync() async {
+        await runSync(!syncOn || syncStatus == .problem(.needsJoin) ? .start : .exchange)
     }
 }

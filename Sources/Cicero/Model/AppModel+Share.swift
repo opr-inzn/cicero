@@ -86,7 +86,7 @@ extension AppModel {
             alert.informativeText = String(localized: "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac. Folders and tags deleted on your other Macs can come back.")
             alert.addButton(withTitle: String(localized: "Join"))
             alert.addButton(withTitle: String(localized: "Cancel"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return false }
+            guard syncOptions.click.confirm({ alert.runModal() }) == .alertFirstButtonReturn else { return false }
         }
         let returning = damaged || known != nil && (id == nil || known == id)
         let (result, _) = await shareOffer(root: root, old: old, id: id, returning: returning)
@@ -147,7 +147,7 @@ extension AppModel {
         }
         alert.addButton(withTitle: String(localized: "Join"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        guard alert.runModal() == .alertFirstButtonReturn else { return false }
+        guard syncOptions.click.confirm({ alert.runModal() }) == .alertFirstButtonReturn else { return false }
         offer.approved = alert.suppressionButton?.state == .on
         if offer.approved { offer.beginSharing() }
         keepCache = offer.approved

@@ -32,8 +32,11 @@ import CiceroCore
     var unreadable = false
     @ObservationIgnored var emptyShare: (root: URL, former: String?, fingerprint: Int, id: UUID?)?
     var delayedBlock = false
-    var confirming = false
-    var pendingClick = false
+    let click = SyncClick()
+    var changingLibrary = false
+    private var turningOff = false
+    var confirming: Bool { changingLibrary || turningOff || click.confirming }
+    var windowRevision = 0
     @ObservationIgnored private var search: Task<Void, Never>?
     private var remote: Row?
     private(set) var cancelCheck: (() -> Void)?
@@ -53,13 +56,20 @@ import CiceroCore
         message = nil
     }
 
+    func confirmTurnOff(_ alert: NSAlert) async -> NSApplication.ModalResponse {
+        turningOff = true
+        defer { turningOff = false }
+        if let window = NSApp.keyWindow { return await alert.beginSheetModal(for: window) }
+        return alert.runModal()
+    }
+
     func choose() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         defer { picks += 1 }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard click.confirm({ panel.runModal() }) == .OK, let url = panel.url else { return }
         let place = SyncPlace(name: SyncPlace.providerName(for: url.path) ?? url.lastPathComponent, url: url)
         manual = place
         select(Row(place: place, library: false, service: false))
@@ -382,39 +392,43 @@ extension AppModel {
 
     var syncSettingsBlocked: Bool {
         !syncOptions.confirming && sync.question == nil &&
-            (transientSyncBlock || syncOptions.working != nil || syncOptions.preparingShare)
+            (syncBusy || syncOptions.click.running || syncOptions.working != nil || syncOptions.preparingShare)
     }
 
-    var syncControlsAvailable: Bool {
-        !syncOptions.delayedBlock || !syncSettingsBlocked
+    private func blockedByOtherWork(removing: Bool) -> Bool {
+        !syncReady || job != nil || trashPlan != nil || (isWorking && !(removing && followingActiveOnly))
+    }
+
+    var syncControlsAvailable: Bool { controlsAvailable(removing: false) }
+
+    func controlsAvailable(removing: Bool) -> Bool {
+        if syncOptions.confirming || sync.question != nil { return true }
+        if !syncOptions.click.running && blockedByOtherWork(removing: removing) { return false }
+        return !syncOptions.delayedBlock || !syncSettingsBlocked
+    }
+
+    private func clickState(removing: Bool) -> SyncClick.State {
+        guard !blockedByOtherWork(removing: removing), !syncOptions.confirming, controlsAvailable(removing: removing),
+              !syncOptions.preparingShare, syncOptions.working == nil, sync.question == nil,
+              waitingForLibrary == nil, !sync.controlsBusy else { return .blocked }
+        return syncBusy ? .exchange : .ready
     }
 
     var acceptsSyncClick: Bool {
-        !syncOptions.pendingClick && !syncOptions.confirming &&
-            syncControlsAvailable && !syncOptions.preparingShare && syncOptions.working == nil &&
-            sync.question == nil && waitingForLibrary == nil && !sync.controlsBusy
+        !syncOptions.click.pending && clickState(removing: false) == .ready
     }
 
     var canStartSync: Bool {
         !transientSyncBlock && !syncOptions.preparingShare && waitingForLibrary == nil && sync.question == nil
     }
 
-    func afterExchange(_ action: @escaping @MainActor () -> Void) {
-        guard acceptsSyncClick else { return }
-        guard transientSyncBlock else { action(); return }
+    func afterExchange(removing: Bool = false, _ action: @escaping @MainActor () async -> Void) {
         let current = data.fontLibrary, on = syncOn, status = syncStatus
         let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
-        syncOptions.pendingClick = true
-        Task {
-            while transientSyncBlock {
-                if sync.question != nil || syncOptions.working != nil { break }
-                if syncBusy && !sync.controlsBusy { await sync.waitForExchange() }
-                else { try? await Task.sleep(for: .milliseconds(40)) }
-            }
-            syncOptions.pendingClick = false
+        syncOptions.click.perform({ self.clickState(removing: removing) }) { [self] in
             guard destination == syncOptions.selected?.folder, selected == syncOptions.selected?.id, share == syncOptions.share,
-                  current == data.fontLibrary, on == syncOn, syncStatus == status, canStartSync, syncOptions.working == nil else { return }
-            action()
+                  current == data.fontLibrary, on == syncOn, syncStatus == status else { return }
+            await action()
         }
     }
 }

@@ -26,8 +26,15 @@ struct SettingsWindow: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
             model.syncOptions.delayedBlock = model.syncSettingsBlocked
+            if model.syncOptions.delayedBlock { model.syncOptions.click.cancelWait() }
         }
-        .onDisappear { model.syncOptions.shareFailures = []; model.syncOptions.delayedBlock = false }
+        .onDisappear {
+            model.syncOptions.windowRevision &+= 1
+            model.syncOptions.click.cancelWait()
+            model.syncOptions.changingLibrary = false
+            model.syncOptions.shareFailures = []
+            model.syncOptions.delayedBlock = false
+        }
         .onChange(of: model.showsSyncSettings, showSyncIfAsked)
         .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
         .confirmationDialog(

@@ -16,8 +16,8 @@ extension AppModel {
         }
     }
 
-    func changeActiveSync(_ enabled: Bool) {
-        enqueue { model in
+    func changeActiveSync(_ enabled: Bool) async {
+        await enqueued { model in
             guard model.syncOn, model.activeSync != enabled, let root = model.sharedRoot else { return }
             guard await model.sync.service?.setActiveSync(enabled, root: root) == true else {
                 model.showToast(String(localized: "Couldn’t save the sync record. Check your disk space."))

@@ -44,7 +44,7 @@ extension AppModel {
                         if sync.question != nil { showToast(String(localized: "Open Preferences → Sync to finish joining Cicero’s Library.")) }
                         libraryWait = nil
                         stopWaitingForLibrary()
-                    } else { useLibraryFolder(shared, waiting: url.path) }
+                    } else { await useLibraryFolder(shared, waiting: url.path) }
                     return
                 }
                 try? await Task.sleep(for: .seconds(5))
@@ -69,7 +69,7 @@ extension AppModel {
         alert.addButton(withTitle: String(localized: "Wait for It"))
         alert.addButton(withTitle: starting ? String(localized: "Start Here") : String(localized: "Move Library Here"))
         alert.addButton(withTitle: String(localized: "Cancel"))
-        switch alert.runModal() {
+        switch syncOptions.click.confirm({ alert.runModal() }) {
         case .alertFirstButtonReturn: waitForLibrary(url, joining: starting)
         case .alertSecondButtonReturn: return true
         default: break

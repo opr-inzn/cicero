@@ -6,7 +6,6 @@ struct SyncSettings: View {
     @AppStorage("sync.dismissed") private var dismissed = ""
 
     @State private var discovered: [String]?
-    @State private var changingLibrary = false
     @State private var sharingDetails = false
 
     private struct Count: Equatable {
@@ -255,11 +254,17 @@ struct SyncSettings: View {
         setup.rows.filter { $0.library && $0.id != model.data.fontLibraryPath }
     }
 
+    private func changeLibrary(move: Bool) {
+        setup.changingLibrary = false
+        model.afterExchange { await model.changeFontLibrary(sharedMove: move, copy: !move) }
+    }
+
     private func join(_ row: SyncOptions.Row) {
         model.afterExchange { setup.begin(row, on: model) }
     }
 
     @ViewBuilder private var libraryMenu: some View {
+        @Bindable var setup = setup
         if let library = model.data.fontLibrary {
             LabeledContent {
                 let rows = alternatives
@@ -278,15 +283,15 @@ struct SyncSettings: View {
                         let row = rows[index - 1]
                         if alternatives.contains(where: { $0.id == row.id }) { join(row) }
                     } else if index == rows.count + 2, !waiting, problem != .folderMissing {
-                        model.afterExchange { changingLibrary = true }
+                        model.afterExchange { setup.changingLibrary = true }
                     } else if index == rows.count + 4 {
                         NSWorkspace.shared.activateFileViewerSelecting([library.url])
                     }
                 }
                 .fixedSize()
-                .alert("Change Cicero’s Library?", isPresented: $changingLibrary) {
-                    Button("Move for All Macs") { model.afterExchange { model.changeFontLibrary(sharedMove: true) } }
-                    Button("Leave Sync on This Mac") { model.afterExchange { model.changeFontLibrary(copy: true) } }
+                .alert("Change Cicero’s Library?", isPresented: $setup.changingLibrary) {
+                    Button("Move for All Macs") { changeLibrary(move: true) }
+                    Button("Leave Sync on This Mac") { changeLibrary(move: false) }
                     Button("Cancel", role: .cancel) {}
                 } message: {
                     Text("Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.")
@@ -376,7 +381,7 @@ struct SyncSettings: View {
         discovery
         Section {
             LabeledContent {
-                Button("Turn Off") { model.afterExchange { model.turnOffSync() } }.disabled(waiting)
+                Button("Turn Off") { model.afterExchange { await model.turnOffSync() } }.disabled(waiting)
             } label: {
                 Text("Sync across Macs")
                 if problem == nil {
@@ -386,7 +391,7 @@ struct SyncSettings: View {
             }
             libraryMenu
             Toggle(isOn: Binding(get: { model.activeSync }, set: { enabled in
-                model.afterExchange { model.changeActiveSync(enabled) }
+                model.afterExchange { await model.changeActiveSync(enabled) }
             })) {
                 Text("Sync activation")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
@@ -404,9 +409,9 @@ struct SyncSettings: View {
             }
             ForEach(flow.macs) { mac in
                 LabeledContent {
-                    Button("Remove") { model.afterExchange { model.removeMac(mac) } }
+                    Button("Remove") { model.afterExchange(removing: true) { await model.removeMac(mac) } }
                         .buttonStyle(SyncDestructiveButtonStyle())
-                        .disabled(waiting || flow.status != .on)
+                        .disabled(!model.controlsAvailable(removing: true) || flow.status != .on)
                 } label: {
                     Text(mac.name)
                     if let date = mac.changed { Text("Last synced: \(AppModel.syncTime(date))") }
@@ -432,17 +437,17 @@ struct SyncSettings: View {
                 switch issue {
                 case .folderMissing, .otherLibrary:
                     if issue == .folderMissing, canStartFresh { Button("Start Fresh") { run(.fresh) } }
-                    Button("Choose Folder") { model.afterExchange { model.changeFontLibrary(reconnect: flow.on) } }
+                    Button("Choose Folder") { model.afterExchange { await model.changeFontLibrary(reconnect: flow.on) } }
                 case .damagedFile:
                     if canStartFresh { Button("Start Fresh") { run(.fresh) } }
                     if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
-                case .needsJoin, .removed: Button("Join Again") { model.afterExchange { model.retrySync() } }
+                case .needsJoin, .removed: Button("Join Again") { model.afterExchange { await model.retrySync() } }
                 case .noAccess: Button("Open System Settings") { model.openFilesAndFoldersSettings() }
-                case .largeDeletion: Button("Review Deletions") { flow.review() }
+                case .largeDeletion: Button("Review Deletions") { model.afterExchange { flow.review() } }
                 case .newerVersion: EmptyView()
-                default: Button("Try Again") { model.afterExchange { model.retrySync() } }
+                default: Button("Try Again") { model.afterExchange { await model.retrySync() } }
                 }
             } label: {
                 if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {
@@ -474,7 +479,7 @@ struct SyncSettings: View {
 
     private func run(_ action: SyncFlow.Action) {
         guard !waiting else { return }
-        model.afterExchange { model.startSettingsSync(action) }
+        model.afterExchange { await model.runSync(action) }
     }
 
     @ViewBuilder private var damage: some View {

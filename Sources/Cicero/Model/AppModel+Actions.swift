@@ -861,49 +861,46 @@ extension AppModel {
         libraryCopy = nil
     }
 
-    func turnOffSync() {
+    func turnOffSync() async {
         guard canStartSync, syncOn else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let destination = locations.defaultFontLibrary
+        let revision = syncOptions.windowRevision
         sync.busy = true
-        Task {
-            let available = await syncOptions.canReachLibrary(current)
-            let (useDefault, count) = await Task.detached {
-                guard available, let current else { return (false, 0) }
-                let usable = ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
-                let files = ActivationEngine.filesToMove(in: current, locations: locations)
-                return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
-            }.value
-            guard current == data.fontLibrary?.url, syncOn else { sync.busy = false; return }
-            let alert = NSAlert()
-            alert.messageText = String(localized: "Turn off sync on this Mac?")
-            if !available {
-                alert.informativeText = String(localized: "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.")
-            } else if useDefault {
-                let path = SyncPlace.displayPath(destination.path)
-                alert.informativeText = count == 1
-                    ? String(localized: "Cicero copies your font to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
-                    : String(localized: "Cicero copies your \(count.plain) fonts to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
-            } else {
-                alert.informativeText = String(localized: "Choose a folder for a copy of your fonts. Cicero stops syncing here. The shared folder and your other Macs stay as they are.")
-            }
-            alert.addButton(withTitle: String(localized: "Turn Off"))
-            alert.addButton(withTitle: String(localized: "Cancel"))
-            syncOptions.confirming = true
-            let response = if let window = NSApp.keyWindow { await alert.beginSheetModal(for: window) } else { alert.runModal() }
-            syncOptions.confirming = false
-            sync.busy = false
-            if sync.retry { scheduleSync() }
-            guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
-            guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
-            guard await finishShare(stopping: true) else { return }
-            if !available { await runSync(.stop) }
-            else if useDefault { useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
-            else { changeFontLibrary(copy: true, turnOff: true) }
+        let available = await syncOptions.canReachLibrary(current)
+        let (useDefault, count) = await Task.detached {
+            guard available, let current else { return (false, 0) }
+            let usable = ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
+            let files = ActivationEngine.filesToMove(in: current, locations: locations)
+            return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
+        }.value
+        guard current == data.fontLibrary?.url, syncOn, revision == syncOptions.windowRevision else { sync.busy = false; return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Turn off sync on this Mac?")
+        if !available {
+            alert.informativeText = String(localized: "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.")
+        } else if useDefault {
+            let path = SyncPlace.displayPath(destination.path)
+            alert.informativeText = count == 1
+                ? String(localized: "Cicero copies your font to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+                : String(localized: "Cicero copies your \(count.plain) fonts to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+        } else {
+            alert.informativeText = String(localized: "Choose a folder for a copy of your fonts. Cicero stops syncing here. The shared folder and your other Macs stay as they are.")
         }
+        alert.addButton(withTitle: String(localized: "Turn Off"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let response = await syncOptions.confirmTurnOff(alert)
+        sync.busy = false
+        if sync.retry { scheduleSync() }
+        guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
+        guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done")) }
+        guard await finishShare(stopping: true) else { return }
+        if !available { await runSync(.stop) }
+        else if useDefault { await useLibraryFolder(destination, copy: true, turnOff: true, direct: true) }
+        else { await changeFontLibrary(copy: true, turnOff: true) }
     }
 
-    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) {
+    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) async {
         let sharing = reconnect || sharedMove || copy
         guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
         let panel = NSOpenPanel()
@@ -925,15 +922,13 @@ extension AppModel {
         }
         panel.delegate = checker
         sync.busy = true
-        syncOptions.confirming = true
-        let response = panel.runModal()
-        syncOptions.confirming = false
+        let response = syncOptions.click.confirm { panel.runModal() }
         sync.busy = false
         if sync.retry { scheduleSync() }
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         if url.path == former?.path {
-            enqueue { model in
+            await enqueued { model in
                 guard await model.prepareActivation() else { return }
                 guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
                     return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done"))
@@ -951,10 +946,10 @@ extension AppModel {
             }
             return
         }
-        useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
+        await useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
     }
 
-    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) {
+    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) async {
         let sharing = reconnect || sharedMove || copy
         guard syncOn == sharing, !syncBusy, job == nil else { return }
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
@@ -1020,7 +1015,7 @@ extension AppModel {
                         alert.informativeText = String(localized: "If it is, wait for it to arrive before changing folders.")
                         alert.addButton(withTitle: String(localized: "Cancel"))
                         alert.addButton(withTitle: String(localized: "Continue"))
-                        guard alert.runModal() == .alertSecondButtonReturn else { return }
+                        guard syncOptions.click.confirm({ alert.runModal() }) == .alertSecondButtonReturn else { return }
                     } else if ownSyncFile != nil, !confirmLibraryDestination(url) { return }
                 }
                 shared = nil
@@ -1165,6 +1160,7 @@ extension AppModel {
             }
         }
         if copy { copyTask = task }
+        await task.value
     }
 
     // MARK: Trash

@@ -301,7 +301,7 @@ struct LibrarySettingsRow: View {
     var body: some View {
         LabeledContent {
             Button(String(localized: "Change")) {
-                model.afterExchange { if !model.syncOn { model.changeFontLibrary() } }
+                model.afterExchange { if !model.syncOn { await model.changeFontLibrary() } }
             }
             .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable)
         } label: {
