@@ -466,9 +466,9 @@ extension AppModel {
                              checkingAdditions -= 1
                              if !new.isEmpty { rescan() }
                          }) { [self] in
-            checkingAdditions -= 1
             let shown = Set(paths).subtracting(installing)
-            enqueue { model in
+            let queued = enqueue { model in
+                model.checkingAdditions -= 1
                 guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                 model.addingFiles = .preparing
                 defer { model.addingFiles = nil }
@@ -533,6 +533,7 @@ extension AppModel {
                 then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && failed.isEmpty
                                                                            && replacements.isEmpty && skipNote.isEmpty))
             }
+            if !queued { checkingAdditions -= 1 }
         }
     }
 
