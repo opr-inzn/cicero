@@ -27,6 +27,17 @@ public struct ActiveFont: Hashable, Sendable {
     public static func asks(_ families: Int, preference: Bool) -> Bool { preference && families > 100 }
 }
 
+extension Library {
+    public func downloadsForActivation(_ edits: [ActiveFont]) -> Set<String> {
+        guard let online = onlineOnlyFiles[WatchedFolder.fontLibraryID], !online.isEmpty else { return [] }
+        var paths = Set<String>()
+        for edit in edits where edit.on {
+            if let files = unavailableStyles[edit.style] { paths.formUnion(files) }
+        }
+        return paths.intersection(online)
+    }
+}
+
 extension SyncState {
     var activeFonts: [ActiveFont] {
         entries.compactMap { key, entry in
@@ -291,6 +302,7 @@ extension ActiveFont {
                 }
             }
         }
+        var offline = Set<String>()
         for edit in edits {
             var paths = library.sharedPaths[edit.style] ?? []
             paths.formUnion(external[edit.style] ?? [])
@@ -307,7 +319,15 @@ extension ActiveFont {
                 if !permanent.isEmpty { continue }
             }
             let turningOffHere = !edit.on && !used.isEmpty
-            if !turningOffHere && (library.unavailableStyles[edit.style] != nil || !library.unreadShared.isEmpty) { continue }
+            if !turningOffHere && !library.unreadShared.isEmpty { continue }
+            if !turningOffHere, let unavailable = library.unavailableStyles[edit.style] {
+                guard edit.on, paths.isEmpty, unavailable.count == 1, let path = unavailable.first,
+                      library.missingStyles[path]?.contains(edit.style) == true,
+                      let copy = records.office[path], library.onlineShared[path]?.digest == copy.digest,
+                      copy.canActivateOffline(path, in: engine.locations.userFonts) else { continue }
+                paths.insert(path)
+                offline.insert(path)
+            }
             let group = groups[edit.style]
             guard let path = edit.path(paths, active: active, chosen: group?.chosen?.path),
                   group == nil || group?.chosen != nil || active.contains(path),
@@ -321,6 +341,9 @@ extension ActiveFont {
                   let rows = localFaces[path] ?? faces[path], !rows.isEmpty else { continue }
             if localFaces[path] != nil {
                 guard !edit.on || engine.isOn(records.office[path]?.path ?? path) else { continue }
+            } else if offline.contains(path) {
+                guard let copy = records.office[path],
+                      Set(FontFileReader.faces(atPath: copy.path).map(SharedActivation.key)) == library.missingStyles[path] else { continue }
             } else if edit.on || !active.contains(path) {
                 guard let stamp = library.sharedStamps[path], SharedFontStamp(path, previous: stamp) == stamp,
                       Set(FontFileReader.faces(atPath: path).map(SharedActivation.key)) == library.sharedNames[path],

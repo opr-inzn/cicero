@@ -1286,7 +1286,7 @@ final class AppModel {
         if hasActiveChanges { followActive() }
         if syncOn {
             unreadFonts = new.unreadShared
-            heldFonts.formIntersection(unreadFonts)
+            heldFonts.formIntersection(unreadFonts.union(new.downloadsForActivation(Array(pendingActiveEdits))))
             if unreadFonts.isEmpty { sharedFailure = nil }
             fetchSharedFonts()
         }

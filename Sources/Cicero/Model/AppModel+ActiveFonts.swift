@@ -99,6 +99,12 @@ extension AppModel {
             let records = model.data.records
             let matches = await ActiveFont.matches(ready, library: model.library, versions: model.versions, records: records, engine: model.engine)
             guard model.sharedScan == scan, model.data.records == records, model.syncOn, model.activeSync, model.sharedRoot == root else { return }
+            let matched = Set(matches.flatMap(\.edits))
+            let downloads = model.library.downloadsForActivation(ready.filter { !matched.contains($0) })
+            if !downloads.isEmpty {
+                model.unreadFonts.formUnion(downloads)
+                model.fetchSharedFonts()
+            }
             let on = matches.filter { $0.action == .turnOn }
             let off = matches.filter { $0.action == .turnOff }
             var done = matches.filter { $0.action == .done }.flatMap(\.edits)
