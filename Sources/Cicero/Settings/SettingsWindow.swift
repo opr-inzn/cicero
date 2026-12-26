@@ -26,7 +26,6 @@ struct SettingsWindow: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
             model.syncOptions.delayedBlock = model.syncSettingsBlocked
-            if model.syncOptions.delayedBlock { model.syncOptions.click.cancelWait() }
         }
         .onDisappear {
             model.syncOptions.windowRevision &+= 1

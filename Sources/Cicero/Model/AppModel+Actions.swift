@@ -952,6 +952,7 @@ extension AppModel {
     func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil) async {
         let sharing = reconnect || sharedMove || copy
         guard syncOn == sharing, !syncBusy, job == nil else { return }
+        let revision = syncOptions.windowRevision
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         sync.busy = true
         sharedPaused = true
@@ -990,7 +991,7 @@ extension AppModel {
                 }).value else { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
             }
             let arrival: LibraryArrival = direct ? .ordinary : await SyncPlace.arriving(in: url, search: false)
-            guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
+            guard waiting != nil || revision == syncOptions.windowRevision, waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {
             case .problem(let issue):
@@ -1077,7 +1078,7 @@ extension AppModel {
                     return showToast(String(localized: "Free up \(size) more space to copy your fonts, then try again."))
                 }
             }
-            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: .move, progress: { state in
+            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: .move, settingsRevision: revision, progress: { state in
                 if copy { self.copyProgress = WorkProgress(done: state.files, total: state.totalFiles) }
             }) else { return }
             await enqueued { model in
@@ -1644,9 +1645,10 @@ extension AppModel {
         Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
     }
 
-    func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, asking: () -> Void = {},
+    func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, settingsRevision: Int? = nil, asking: () -> Void = {},
                        progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
+        if let settingsRevision, settingsRevision != syncOptions.windowRevision { return false }
         guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
         asking()

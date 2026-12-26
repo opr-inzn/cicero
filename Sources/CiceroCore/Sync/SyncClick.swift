@@ -24,7 +24,7 @@ import Observation
     }
 
     @discardableResult
-    public func perform(_ state: @escaping @MainActor () -> State, timeout: Duration = .seconds(1),
+    public func perform(_ state: @escaping @MainActor () -> State, timeout: Duration = .seconds(3),
                         action: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         guard !pending, !confirming, state() != .blocked else { return nil }
         let deadline = ContinuousClock.now + timeout

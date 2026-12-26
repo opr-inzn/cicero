@@ -155,8 +155,10 @@ struct SyncSettings: View {
                         let another = String(localized: "Another Folder")
                         let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
                         PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
-                            guard model.acceptsSyncClick else { return }
-                            if rows.indices.contains(index) { setup.select(rows[index]) } else { setup.choose() }
+                            model.afterExchange {
+                                guard rows.indices.contains(index) else { return setup.choose() }
+                                if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
+                            }
                         }
                     } label: {
                         Text("Cicero’s Library")
@@ -165,7 +167,7 @@ struct SyncSettings: View {
                     if setup.selected?.library != true, !setup.fonts.isEmpty, !resuming {
                         let count = setup.fonts.count
                         Toggle(isOn: Binding(get: { setup.share }, set: { value in
-                            if model.acceptsSyncClick { setup.share = value }
+                            model.afterExchange { setup.share = value }
                         })) {
                             Text(count == 1 ? String(localized: "Also sync the font in your Fonts folder") : String(localized: "Also sync the \(count.plain) fonts in your Fonts folder"))
                             Text(count == 1 ? "It moves to the library and stays active on this Mac." : "They move to the library and stay active on this Mac.")
@@ -329,11 +331,12 @@ struct SyncSettings: View {
                 Section {
                     LabeledContent("Some synced fonts couldn’t be reactivated.") {
                         Button("Try Again") {
-                            guard model.acceptsSyncClick else { return }
-                            for path in model.failedRegistrations { model.versionRetries[path] = nil }
-                            model.failedRegistrations.removeAll()
-                            model.rescanQuietly()
-                        }
+                            model.afterExchange {
+                                for path in model.failedRegistrations { model.versionRetries[path] = nil }
+                                model.failedRegistrations.removeAll()
+                                model.rescanQuietly()
+                            }
+                        }.disabled(waiting)
                     }
                 }
             }
@@ -345,11 +348,12 @@ struct SyncSettings: View {
                     : "Something is still open or running in the main window. Finish it, then try again.")
             }
         }
-        if !model.activePrompt.isEmpty {
+        let prompt = model.activePrompt
+        if !prompt.isEmpty {
             Section {
                 LabeledContent {
-                    Button("Turn On") { if model.acceptsSyncClick { model.followActive(approved: true) } }
-                    Button { if model.acceptsSyncClick { model.followActive(dismiss: true) } } label: { Image(systemName: "xmark") }
+                    Button("Turn On") { model.afterExchange { if model.activePrompt == prompt { model.followActive(approved: true) } } }
+                    Button { model.afterExchange { if model.activePrompt == prompt { model.followActive(dismiss: true) } } } label: { Image(systemName: "xmark") }
                 } label: {
                     Text("New active fonts")
                     let count = ActiveFont.families(model.activePrompt)
@@ -390,9 +394,15 @@ struct SyncSettings: View {
                 } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
             }
             libraryMenu
-            Toggle(isOn: Binding(get: { model.activeSync }, set: { enabled in
-                model.afterExchange { await model.changeActiveSync(enabled) }
-            })) {
+            LabeledContent {
+                Button {
+                    let enabled = !model.activeSync
+                    model.afterExchange { await model.changeActiveSync(enabled) }
+                } label: {
+                    Toggle("", isOn: .constant(model.activeSync))
+                        .labelsHidden().toggleStyle(.switch).allowsHitTesting(false).contentShape(.rect)
+                }.buttonStyle(.plain)
+            } label: {
                 Text("Sync activation")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
             }.disabled(waiting)

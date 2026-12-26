@@ -366,14 +366,14 @@ extension AppModel: SyncHost {
     func removeMac(_ mac: LibrarySync.Mac) async {
         let revision = syncOptions.windowRevision
         guard syncOn, syncStatus == .on, let root = sharedRoot else { return }
-        if followingActiveOnly {
-            let idle = await sync.waitForFontWork { self.followingActiveOnly && self.syncOptions.windowRevision == revision }
-            guard syncOptions.windowRevision == revision else { return }
-            guard idle, canStartSync, syncOn, sharedRoot == root else {
-                return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
-            }
+        let idle = await sync.waitForFontWork { self.followingActiveOnly && self.syncOptions.windowRevision == revision }
+        guard revision == syncOptions.windowRevision else { return }
+        await sync.waitForExchange()
+        guard !Task.isCancelled, revision == syncOptions.windowRevision, syncOn, sharedRoot == root else { return }
+        guard idle, canStartSync else {
+            if isWorking { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+            return
         }
-        guard canStartSync else { return }
         await runSync(.exchange)
         guard let current = await removalTarget(mac, root: root), syncOptions.windowRevision == revision else { return }
         await confirmRemoval(current, root: root)
@@ -386,11 +386,11 @@ extension AppModel: SyncHost {
             showToast(String(localized: "The list of Macs changed. Check it and try again."))
             return nil
         }
-        guard idle, canStartSync else {
+        if isWorking {
             showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
             return nil
         }
-        guard syncStatus == .on, !sync.retry, !sync.blocked else {
+        guard idle, canStartSync, syncStatus == .on, !sync.retry, !sync.blocked else {
             showToast(String(localized: "Cicero couldn’t sync first. Try again when sync is up to date."))
             return nil
         }
@@ -635,6 +635,7 @@ extension AppModel: SyncHost {
             return
         }
         if syncOpening == nil {
+            let revision = syncOptions.windowRevision
             guard syncReady else { return }
             switch action {
             case .start, .join: break
@@ -642,6 +643,7 @@ extension AppModel: SyncHost {
             }
             openSync(modified: nil, whole: store.hasSavedData)
             await syncOpening?.value
+            if case .join = action, revision != syncOptions.windowRevision { return }
         }
         if case .join(let root, _) = action, !syncOn {
             guard await prepareJoinShare(in: root) else {

@@ -296,6 +296,7 @@ import CiceroCore
         search?.cancel()
         generation += 1
         message = nil
+        let revision = windowRevision
         working = row.library ? String(localized: "Joining your library in \(row.place.name)") : String(localized: "Moving your fonts to \(row.place.name)")
         Task {
             defer { working = nil }
@@ -314,7 +315,7 @@ import CiceroCore
                 if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && old.map { SyncPlace.sameFolder(shared, $0) } == true) }
                 return (url, nil, arrival, recorded && same && row.resuming)
             }
-            guard let (url, refusal, arrival, resume) = result else { return }
+            guard revision == windowRevision, let (url, refusal, arrival, resume) = result else { return }
             if let refusal { message = refusal; return }
             guard model.canStartSync, model.syncOn == wasOn, current == model.data.fontLibrary else {
                 message = String(localized: "Couldn’t turn on sync. Try again.")
@@ -340,7 +341,7 @@ import CiceroCore
                 } else {
                     guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
                     guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
-                    guard await model.downloadFirst(files, to: .move) else { return }
+                    guard await model.downloadFirst(files, to: .move, settingsRevision: revision), revision == windowRevision else { return }
                     guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
                         message = String(localized: "Couldn’t turn on sync. Try again.")
                         return
@@ -355,7 +356,7 @@ import CiceroCore
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
                         return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))
                     }
-                    guard let (found, destination) = verified else { return }
+                    guard revision == windowRevision, let (found, destination) = verified else { return }
                     if found.count == 1, let match = found.first { return offer(match.url, name: place.name) }
                     guard found.isEmpty, destination.path == root.path, model.canStartSync, current == model.data.fontLibrary, !model.syncOn else {
                         message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
@@ -365,6 +366,7 @@ import CiceroCore
                     guard let writable: Bool = await check({
                         SyncStore.prepareSyncFolder(root, support: locations.support, data: data)
                     }) else { return }
+                    guard revision == windowRevision else { return }
                     guard writable, model.canStartSync, model.canApplySync, model.data == data, !model.syncOn else {
                         message = model.syncMessage(for: .cantWrite)
                         return
@@ -408,14 +410,10 @@ extension AppModel {
     }
 
     private func clickState(removing: Bool) -> SyncClick.State {
-        guard !blockedByOtherWork(removing: removing), !syncOptions.confirming, controlsAvailable(removing: removing),
+        guard !blockedByOtherWork(removing: removing), !syncOptions.confirming,
               !syncOptions.preparingShare, syncOptions.working == nil, sync.question == nil,
-              waitingForLibrary == nil, !sync.controlsBusy else { return .blocked }
+              waitingForLibrary == nil else { return .blocked }
         return syncBusy ? .exchange : .ready
-    }
-
-    var acceptsSyncClick: Bool {
-        !syncOptions.click.pending && clickState(removing: false) == .ready
     }
 
     var canStartSync: Bool {
@@ -423,6 +421,7 @@ extension AppModel {
     }
 
     func afterExchange(removing: Bool = false, _ action: @escaping @MainActor () async -> Void) {
+        guard controlsAvailable(removing: removing), !sync.controlsBusy else { return }
         let current = data.fontLibrary, on = syncOn, status = syncStatus
         let destination = syncOptions.selected?.folder, share = syncOptions.share, selected = syncOptions.selected?.id
         syncOptions.click.perform({ self.clickState(removing: removing) }) { [self] in

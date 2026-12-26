@@ -69,6 +69,7 @@ extension AppModel {
 
     func prepareJoinShare(in root: URL) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
+        let revision = syncOptions.windowRevision
         syncOptions.preparingShare = true
         defer { syncOptions.preparingShare = false }
         syncOptions.shareFailures = []
@@ -80,6 +81,7 @@ extension AppModel {
         let known = await sync.service?.libraryID
         let id = await JoinOffer.identity(in: root)
         let damaged = await sync.service?.unreadableHistory == true
+        guard revision == syncOptions.windowRevision else { return false }
         if damaged {
             let alert = NSAlert()
             alert.messageText = String(localized: "Join without sharing personal fonts?")
@@ -94,7 +96,7 @@ extension AppModel {
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
         }
-        guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
+        guard revision == syncOptions.windowRevision, !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result, !offer.paths.isEmpty else { return true }
         if returning {
             offer.keepIdentical()
