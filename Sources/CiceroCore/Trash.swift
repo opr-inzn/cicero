@@ -72,9 +72,20 @@ public enum Trash {
     struct Interruption: Error {}
 
     static func exclusive(_ source: URL, _ destination: URL) throws {
-        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+        guard ActivationEngine.renameExclusively(source.path, to: destination.path) else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
+    }
+
+    private static func probeRename(in folder: URL) throws {
+        let start = folder.appendingPathComponent(".cicero-probe-" + UUID().uuidString)
+        let end = folder.appendingPathComponent(".cicero-probe-" + UUID().uuidString)
+        let fd = open(start.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        close(fd)
+        do { try exclusive(start, end) }
+        catch { unlink(start.path); throw error }
+        guard unlink(end.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     private static func sameSource(_ file: SharedFontStamp, as original: SharedFontStamp) -> Bool {
@@ -85,6 +96,7 @@ public enum Trash {
 
     static func localCopy(_ url: URL, in temporary: URL, support: URL? = nil,
                           checkpoint: (Step) throws -> Void = { _ in },
+                          probe: (URL) throws -> Void = probeRename(in:),
                           copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
                           trash: (URL) throws -> URL?) throws -> URL {
         let fm = FileManager.default
@@ -93,6 +105,8 @@ public enum Trash {
             if !phase.isEmpty { Signposts.sync.error("Shared Trash stopped at \(phase, privacy: .public)") }
         }
         guard writable(url) else { throw CocoaError(.fileReadUnknown) }
+        phase = "rename check"
+        try probe(url.deletingLastPathComponent())
         phase = "source read"
         guard let original = SharedFontStamp(url.path) else { throw CocoaError(.fileReadUnknown) }
         phase = "temporary copy"
@@ -118,6 +132,16 @@ public enum Trash {
               writable(url) else { throw CocoaError(.fileWriteUnknown) }
         phase = "local Trash"
         guard let location = try trash(staged) else { throw CocoaError(.fileWriteUnknown) }
+        var committed = false
+        defer {
+            if !committed, let kept = SharedFontStamp(url.path), sameSource(kept, as: original),
+               let copy = SharedFontStamp(location.path), copy == original,
+               copy.attributes.volume == Int64(info.st_dev), copy.attributes.inode == info.st_ino,
+               SharedFontStamp.Attributes(url.path) == kept.attributes,
+               SharedFontStamp.Attributes(location.path) == copy.attributes {
+                unlink(location.path)
+            }
+        }
         try checkpoint(.trashed)
         phase = "Trash verification"
         let savedFD = open(location.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
@@ -149,6 +173,7 @@ public enum Trash {
             guard SharedFontStamp.Attributes(location.path) == saved.attributes,
                   SharedFontStamp.Attributes(receipt.hidden.path) == held.attributes,
                   unlink(receipt.hidden.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            committed = true
             try checkpoint(.removed)
             try? fm.removeItem(at: note.url)
             phase = ""
