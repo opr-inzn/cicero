@@ -151,14 +151,11 @@ extension AppModel {
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
-                var shown = faces
-                if keepingOn {
-                    let kept = Set(model.stillKept(faces, since: folders, records: records).map(\.id))
-                    shown = faces.filter { kept.contains($0.id) || !model.isExpected($0, at: .off) }
-                    if shown.count < faces.count {
-                        let failed = FailedFiles(result, faces: faces, records: records)
-                        result.message = ActivationEngine.activatedMessage(for: shown) { !failed.paths(of: $0).isEmpty }
-                    }
+                let goingOff = keepingOn ? model.filesGoingOff.values.reduce(into: Set<String>()) { $0.formUnion($1) } : []
+                let shown = faces.filter { !goingOff.contains($0.face.path) || result.switched[$0.id] != nil }
+                if shown.count < faces.count {
+                    let failed = FailedFiles(result, faces: faces, records: records)
+                    result.message = ActivationEngine.activatedMessage(for: shown) { !failed.paths(of: $0).isEmpty }
                 }
                 var undo = model.undo(restoring: named ?? shown, result: result, records: records)
                 if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
@@ -1317,7 +1314,9 @@ extension AppModel {
             goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
         }
         let operation = expect(rowsOff, at: .off)
+        filesGoingOff[operation] = Set(targets.map(\.face.path))
         enqueue { model in
+            model.filesGoingOff[operation] = nil
             let targets = previous == nil ? targets : targets.filter { model.data.records.inPlace.contains($0.face.path) }
             var result = await model.engine.deactivate(targets, records: model.data.records)
             if result.failed.isEmpty { result.message = "" }
