@@ -945,8 +945,8 @@ struct PullDownButton: NSViewRepresentable {
 }
 
 private final class SteadyPopUpCell: NSPopUpButtonCell {
-    override func attachPopUp(withFrame cellFrame: NSRect, in controlView: NSView) {
-        super.attachPopUp(withFrame: cellFrame.insetBy(dx: 0, dy: -10), in: controlView)
+    override func trackMouse(with event: NSEvent, in frame: NSRect, of view: NSView, untilMouseUp flag: Bool) -> Bool {
+        super.trackMouse(with: event, in: frame.insetBy(dx: 0, dy: -10), of: view, untilMouseUp: flag)
     }
 
     override var isHighlighted: Bool {
