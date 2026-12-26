@@ -12,15 +12,12 @@ struct ProblemsView: View {
     @State private var dragWidths: [ConflictColumn: CGFloat]?
     @State private var resizing: (column: ConflictColumn, start: [ConflictColumn: CGFloat])?
     @FocusState private var focused: Bool
+    @State private var kept = KeptGroups()
 
     var body: some View {
         let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
         let shown = Self.filtered(model.problems, by: query)
-        let groups = ProblemKind.allCases.compactMap { kind -> (kind: ProblemKind, problems: [Problem])? in
-            guard kind != .duplicates else { return nil }
-            let problems = shown.filter { $0.kind == kind || kind == .installedTwice && $0.kind == .duplicates }
-            return problems.isEmpty ? nil : (kind, problems)
-        }
+        let groups = kept.groups(of: shown, from: model.problems, query: query)
         let trashing = shown.filter { $0.kind.trashesFromTable && !$0.trashable.isEmpty }
         let marked = TrashSelection.marked(in: trashing, overrides: marks)
         Group {
@@ -42,13 +39,11 @@ struct ProblemsView: View {
                             let isFirst = group.kind == groups.first?.kind
                             GroupHeading(kind: group.kind, problems: group.problems, isFirst: isFirst)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isFirst { headerTop = $0 } }
-                            let lines = ConflictLine.lines(of: group.problems)
-                            let natural = Self.naturalWidths(of: lines)
-                            let columns = Self.columns(of: lines)
-                            let widths = fitted(self.widths(natural: natural), actions: FixButtons.width(of: lines), natural: natural, columns: columns)
+                            let columns = group.columns
+                            let widths = fitted(self.widths(natural: group.natural), actions: group.actions, natural: group.natural, columns: columns)
                             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                                 Section {
-                                    ForEach(lines) { line in
+                                    ForEach(group.lines) { line in
                                         lineView(line, widths: widths, columns: columns, trashing: trashing, marked: marked)
                                     }
                                 } header: {
@@ -145,36 +140,6 @@ struct ProblemsView: View {
         for (column, width) in saved { widths[column] = width }
         for (column, width) in dragWidths ?? [:] where ConflictColumn.resizable.contains(column) { widths[column] = max(column.minimumWidth, width) }
         return widths
-    }
-
-    private static func naturalWidths(of lines: [ConflictLine]) -> [ConflictColumn: CGFloat] {
-        let font = NSFont.preferredFont(forTextStyle: .body)
-        let header = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        func width(_ text: String, _ font: NSFont) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
-        var widths: [ConflictColumn: CGFloat] = [:]
-        for column in ConflictColumn.resizable { widths[column] = width(column.title, header) }
-        var name: CGFloat = 0
-        for line in lines {
-            guard case .row(let row, _) = line.content else { continue }
-            for column in ConflictColumn.resizable { widths[column] = max(widths[column]!, width(row.text(of: column), font)) }
-            var extra: CGFloat = row.problem.kind.trashesFromTable ? 22 : 0
-            if row.isNewest { extra += 62 }
-            if !row.preferredFor.isEmpty { extra += 72 }
-            name = max(name, width(row.name, font) + extra)
-        }
-        for column in ConflictColumn.resizable {
-            widths[column] = max(column.minimumWidth, (widths[column]! + 6).rounded(.up))
-        }
-        widths[.name] = (name + 6).rounded(.up)
-        return widths
-    }
-
-    private static func columns(of lines: [ConflictLine]) -> [ConflictColumn] {
-        let hasDetails = lines.contains { line in
-            guard case .row(let row, _) = line.content else { return false }
-            return !row.details.isEmpty
-        }
-        return ConflictColumn.resizable.filter { $0 != .details || hasDetails }
     }
 
     private func fitted(_ widths: [ConflictColumn: CGFloat], actions: CGFloat, natural: [ConflictColumn: CGFloat], columns: [ConflictColumn]) -> [ConflictColumn: CGFloat] {
@@ -303,6 +268,17 @@ private extension ProblemKind {
     var listsFilesUnderTitle: Bool { self == .installedTwice || self == .duplicates || self == .sharedNames }
 }
 
+private extension Problem {
+    var managesAdobeFonts: Bool {
+        fileFixes.values.contains { fixes in
+            fixes.contains {
+                if case .removeFromAdobeFonts = $0 { return true }
+                return false
+            }
+        }
+    }
+}
+
 private extension ProblemFix {
     var isReveal: Bool {
         if case .reveal = self { return true }
@@ -401,6 +377,88 @@ private struct ConflictLine: Identifiable {
             }
         }
         return lines
+    }
+}
+
+private struct ConflictGroup {
+    var kind: ProblemKind
+    var problems: [Problem]
+    var lines: [ConflictLine]
+    var natural: [ConflictColumn: CGFloat]
+    var columns: [ConflictColumn]
+    var actions: CGFloat
+}
+
+// Never @Observable: the body fills it, and a change SwiftUI sees there would run the body again.
+private final class KeptGroups {
+    private struct Key: Equatable {
+        var problems: [Problem]
+        var query: String
+        var font = NSFont.preferredFont(forTextStyle: .body)
+        var header = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
+        var button = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        var locale = Locale.current
+        var timeZone = TimeZone.current
+        var adobeFonts: AdobeFontsPages?
+    }
+
+    private var key: Key?
+    private var groups: [ConflictGroup] = []
+
+    func groups(of shown: [Problem], from problems: [Problem], query: String) -> [ConflictGroup] {
+        var key = Key(problems: problems, query: query)
+        if self.key?.adobeFonts != nil { key.adobeFonts = CreativeCloud.pages }
+        if key == self.key {
+            self.key = key
+            return groups
+        }
+        key.adobeFonts = shown.contains(where: \.managesAdobeFonts) ? CreativeCloud.pages : nil
+        groups = ProblemKind.allCases.compactMap { kind in
+            guard kind != .duplicates else { return nil }
+            let problems = shown.filter { $0.kind == kind || kind == .installedTwice && $0.kind == .duplicates }
+            guard !problems.isEmpty else { return nil }
+            let lines = ConflictLine.lines(of: problems)
+            return ConflictGroup(kind: kind, problems: problems, lines: lines, natural: Self.naturalWidths(of: lines, font: key.font, header: key.header),
+                                 columns: Self.columns(of: lines), actions: FixButtons.width(of: lines, font: key.button))
+        }
+        self.key = key
+        return groups
+    }
+
+    private static func naturalWidths(of lines: [ConflictLine], font: NSFont, header: NSFont) -> [ConflictColumn: CGFloat] {
+        // Keyed by NSString: a String finds “ǯ” in one character and in two equal, but their widths differ.
+        var measured: [NSString: CGFloat] = [:]
+        func width(_ text: String) -> CGFloat {
+            let text = text as NSString
+            if let width = measured[text] { return width }
+            let width = text.size(withAttributes: [.font: font]).width
+            measured[text] = width
+            return width
+        }
+        var widths: [ConflictColumn: CGFloat] = [:]
+        for column in ConflictColumn.resizable { widths[column] = (column.title as NSString).size(withAttributes: [.font: header]).width }
+        var name: CGFloat = 0
+        for line in lines {
+            guard case .row(let row, _) = line.content else { continue }
+            for column in ConflictColumn.resizable { widths[column] = max(widths[column]!, width(row.text(of: column))) }
+            var extra: CGFloat = row.problem.kind.trashesFromTable ? 22 : 0
+            if row.isNewest { extra += 62 }
+            if !row.preferredFor.isEmpty { extra += 72 }
+            name = max(name, width(row.name) + extra)
+        }
+        for column in ConflictColumn.resizable {
+            widths[column] = max(column.minimumWidth, (widths[column]! + 6).rounded(.up))
+        }
+        widths[.name] = (name + 6).rounded(.up)
+        return widths
+    }
+
+    private static func columns(of lines: [ConflictLine]) -> [ConflictColumn] {
+        let hasDetails = lines.contains { line in
+            guard case .row(let row, _) = line.content else { return false }
+            return !row.details.isEmpty
+        }
+        return ConflictColumn.resizable.filter { $0 != .details || hasDetails }
     }
 }
 
@@ -667,8 +725,7 @@ private struct FixButtons: View {
     let fixes: [ProblemFix]
     let family: String?
 
-    static func width(of lines: [ConflictLine]) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    static func width(of lines: [ConflictLine], font: NSFont) -> CGFloat {
         let widest = lines.map { line -> CGFloat in
             guard case .row(let row, _) = line.content, !row.fixes.isEmpty else { return 0 }
             return row.fixes.reduce(CGFloat(6 * (row.fixes.count - 1))) { $0 + (title($1) as NSString).size(withAttributes: [.font: font]).width + 20 }

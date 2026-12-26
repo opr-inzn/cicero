@@ -27,7 +27,7 @@ enum CreativeCloud {
     private static var read: (modified: Date?, pages: AdobeFontsPages)?
     private static var checked = Date.distantPast
 
-    private static var pages: AdobeFontsPages {
+    static var pages: AdobeFontsPages {
         guard let list else { return AdobeFontsPages() }
         if let read, Date.now.timeIntervalSince(checked) < 1 { return read.pages }
         checked = .now
