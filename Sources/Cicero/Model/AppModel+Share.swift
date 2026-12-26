@@ -108,9 +108,20 @@ extension AppModel {
         let count = offer.paths.count
         let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
         let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
-        let place = own && personal ? String(localized: "your Fonts folder and this Mac’s Cicero Library") : own ? String(localized: "this Mac’s Cicero Library") : String(localized: "your Fonts folder")
         alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = count == 1 ? String(localized: "Sync the font in \(place)") : String(localized: "Sync the \(count.plain) fonts in \(place)")
+        if own && personal {
+            alert.suppressionButton?.title = count == 1
+                ? String(localized: "Sync the font in your Fonts folder and this Mac’s Cicero Library")
+                : String(localized: "Sync the \(count.plain) fonts in your Fonts folder and this Mac’s Cicero Library")
+        } else if own {
+            alert.suppressionButton?.title = count == 1
+                ? String(localized: "Sync the font in this Mac’s Cicero Library")
+                : String(localized: "Sync the \(count.plain) fonts in this Mac’s Cicero Library")
+        } else {
+            alert.suppressionButton?.title = count == 1
+                ? String(localized: "Sync the font in your Fonts folder")
+                : String(localized: "Sync the \(count.plain) fonts in your Fonts folder")
+        }
         alert.suppressionButton?.state = .on
         if returning {
             alert.messageText = count == 1
@@ -135,7 +146,9 @@ extension AppModel {
         if !trash.isEmpty, let button = alert.suppressionButton {
             let details = ShareDetails(wrappingLabelWithString: trash)
             details.checked = trash
-            details.unchecked = String(localized: "This Mac’s own copies stay where they are.")
+            details.unchecked = count == 1
+                ? String(localized: "This Mac’s own copy stays where it is.")
+                : String(localized: "This Mac’s own copies stay where they are.")
             details.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
             details.preferredMaxLayoutWidth = 320
             details.setFrameSize(details.fittingSize)

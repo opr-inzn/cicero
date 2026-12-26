@@ -358,8 +358,8 @@ struct SyncSettings: View {
                     Text("New active fonts")
                     let count = ActiveFont.families(model.activePrompt)
                     let sender = model.activeSender(model.activePrompt)
-                    if count == 1 { Text("1 font was turned on from \(sender).") }
-                    else { Text("\(count.plain) fonts were turned on from \(sender).") }
+                    if count == 1 { Text("1 font was turned on using \(sender).") }
+                    else { Text("\(count.plain) fonts were turned on using \(sender).") }
                 }.disabled(waiting)
             }
         }
