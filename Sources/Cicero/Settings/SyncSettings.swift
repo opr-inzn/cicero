@@ -457,7 +457,11 @@ struct SyncSettings: View {
             if flow.macs.isEmpty && problem == nil {
                 LabeledContent {} label: {
                     Text("Add your other Mac")
-                    Text("Open Cicero there and go to Preferences → Sync. It finds this library by itself.")
+                    if SyncPlace.providerName(for: model.data.fontLibraryPath) != nil {
+                        Text("Open Cicero there and go to Preferences → Sync. It finds this library by itself.")
+                    } else {
+                        Text("Open Cicero there, go to Preferences → Sync and choose this folder.")
+                    }
                 }
             }
         }
