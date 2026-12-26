@@ -171,26 +171,39 @@ public enum Reachability {
         return (errno == ENOENT || errno == ENOTDIR) && disconnectedVolume(of: path) == nil
     }
 
-    public static func isOnLocalDisk(_ path: String) -> Bool {
-        let all = mounts()
-        guard all.contains(where: { !$0.isLocal }) else { return true }
-        func local(_ candidate: String) -> Bool {
-            let withSlash = candidate.hasSuffix("/") ? candidate : candidate + "/"
-            var closest = (length: 0, isLocal: true)
-            for mount in all where mount.prefix.count > closest.length && withSlash.hasPrefix(mount.prefix) {
-                closest = (mount.prefix.count, mount.isLocal)
-            }
-            return closest.isLocal
+    private struct Mount: Sendable {
+        let point: String, lowercased: String, depth: Int, isLocal: Bool
+    }
+
+    private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
+        // Put together again: /Volumes//Server is /Volumes/Server too.
+        let path = path.split(separator: "/").reduce(into: "/") { $0 += $1 + "/" }, lowercased = path.lowercased()
+        // Small letters too: /Volumes/server is /Volumes/Server, as a typed path may have it.
+        return mounts().filter { lowercased.hasPrefix($0.lowercased) }.map { ($0, path.hasPrefix($0.point)) }
+    }
+
+    private static func closest(_ mounts: [(mount: Mount, isExact: Bool)], depth: Int = .max) -> Mount? {
+        var closest: (mount: Mount, isExact: Bool)?
+        for next in mounts where next.mount.depth <= depth {
+            if let found = closest, (found.mount.depth, found.isExact ? 1 : 0) >= (next.mount.depth, next.isExact ? 1 : 0) { continue }
+            closest = next
         }
-        guard local(path) else { return false }
+        return closest?.mount
+    }
+
+    static func mountPoint(of path: String) -> String { closest(mounts(above: path))?.point ?? "/" }
+
+    public static func isOnLocalDisk(_ path: String) -> Bool {
+        guard mounts().contains(where: { !$0.isLocal }) else { return true }
         var current = path
         for _ in 0..<16 {
-            let components = (current as NSString).pathComponents
+            let components = (current as NSString).pathComponents, mounts = mounts(above: current)
+            guard closest(mounts)?.isLocal != false else { return false }
             var prefix = ""
             var expanded: String?
             for (index, part) in components.enumerated() {
                 prefix = prefix.isEmpty ? part : (prefix as NSString).appendingPathComponent(part)
-                guard local(prefix) else { return false }
+                guard closest(mounts, depth: index + 1)?.isLocal != false else { return false }
                 var info = stat()
                 guard lstat(prefix, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { continue }
                 var target = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -204,13 +217,12 @@ public enum Reachability {
                 break
             }
             guard let next = expanded else { return true }
-            guard local(next) else { return false }
             current = next
         }
-        return local(current)
+        return closest(mounts(above: current))?.isLocal != false
     }
 
-    private static func mounts() -> [(prefix: String, isLocal: Bool)] {
+    private static func mounts() -> [Mount] {
         let now = ContinuousClock.now
         if let listed = mountList.withLock({ $0 }), now - listed.at < .seconds(2) { return listed.mounts }
         // macOS's own list of mounted disks, which asks none of them: a server that stopped answering holds up whatever asks it anything.
@@ -222,13 +234,14 @@ public enum Reachability {
         let mounts = entries.prefix(Int(listed)).map { entry in
             var entry = entry
             let point = withUnsafeBytes(of: &entry.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            return (prefix: point.hasSuffix("/") ? point : point + "/", isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
+            let folder = point.hasSuffix("/") ? point : point + "/"
+            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
         }
         mountList.withLock { $0 = (now, mounts) }
         return mounts
     }
 
-    private static let mountList = Mutex<(at: ContinuousClock.Instant, mounts: [(prefix: String, isLocal: Bool)])?>(nil)
+    private static let mountList = Mutex<(at: ContinuousClock.Instant, mounts: [Mount])?>(nil)
 
     public static func isOnlineOnly(_ path: String) -> Bool {
         var info = stat()

@@ -492,7 +492,9 @@ public final class LibraryScanner: Sendable {
             let registrar = registrar
             async let active = Self.activeFontURLs(registrar)
             let replaying = changes == nil && kept != nil && !rereadAll && last?.input.folders == input.folders && last?.input.files == input.files ? last?.walks : nil
-            var (found, reach, walks, replayed) = enumerateFolders(input, replaying: replaying, except: kept ?? [])
+            var (found, reach, walks, replayed) = try enumerateFolders(input, replaying: replaying, except: kept ?? [])
+            // Here, before anything keeps what was found: a canceled walk of a server ends early, without most of its files.
+            try Task.checkCancellation()
             #if CICERO_MEASURE
             if kept != nil { detail = "fontd, \(replayed) of \(walks.count) folders replayed" }
             #endif
@@ -988,7 +990,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private func enumerateFolders(_ input: ScanInput, replaying: [WalkKey: Walk]? = nil, except: Set<String> = [])
-        -> ([String: FoundFile], OutOfReach, [WalkKey: Walk], Int) {
+        throws -> ([String: FoundFile], OutOfReach, [WalkKey: Walk], Int) {
         let excluded = except.isEmpty ? except : Set(except.flatMap { [$0, Self.realPath($0)] })
         var found: [String: FoundFile] = [:]
         let expected = state.withLock { max(4096, $0.lastStamps.count) }
@@ -1033,6 +1035,7 @@ public final class LibraryScanner: Sendable {
         let inactivePaths = inactive.flatMap { [$0.path + "/", Self.realPath($0.path) + "/"] }
         let fontLibraryPaths = input.folders.filter { $0.id == WatchedFolder.fontLibraryID }.flatMap { [$0.path + "/", Self.realPath($0.path) + "/"] }
         for folder in input.folders + inactive {
+            try Task.checkCancellation()
             if folder.id != WatchedFolder.adobeAppsID && folder.id != WatchedFolder.inactiveFolderID,
                let availability = FolderAvailability.of(folder.path) {
                 if folder.id == WatchedFolder.fontLibraryID && availability == .notFound { continue }
@@ -1063,6 +1066,7 @@ public final class LibraryScanner: Sendable {
             }
         }
         for path in input.files where FontFormat.isFontFile(path) {
+            try Task.checkCancellation()
             guard let stamp = Self.fileStamp(ofPath: path) else {
                 if Reachability.disconnectedVolume(of: path) != nil {
                     reach.disconnectedFiles.insert(path)
@@ -1140,22 +1144,56 @@ public final class LibraryScanner: Sendable {
         var rootSubdirs: [(resolved: String, chosen: String)] = []
         var rootFiles: [(String, FaceStamp, Double)] = []
         var rootOnline: [String] = []
-        let supported: Bool = Reachability.listing {
-            var buffer = [UInt8](repeating: 0, count: 65_536)
-            return scanDirectoryBulk(
-                dirPath: resolved, chosenDirPath: chosen, sameRoot: sameRoot,
-                includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
-                buffer: &buffer, subdirs: &rootSubdirs, files: &rootFiles, onlineOnly: &rootOnline
-            )
+        let slots = Reachability.isOnLocalDisk(folder.path) ? nil : serverSlots(of: resolved)
+        let supported: Bool? = withSlot(slots) {
+            Reachability.listing {
+                var buffer = [UInt8](repeating: 0, count: 65_536)
+                return scanDirectoryBulk(
+                    dirPath: resolved, chosenDirPath: chosen, sameRoot: sameRoot,
+                    includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
+                    buffer: &buffer, subdirs: &rootSubdirs, files: &rootFiles, onlineOnly: &rootOnline
+                )
+            }
         }
+        guard let supported else { return }
         guard supported else {
-            enumerateWithFileManager(chosen: chosen, resolved: resolved, includingHidden: includingHidden,
-                                     skipping: skipping, onlineOnly: onlineOnly, body)
+            withSlot(slots) {
+                enumerateWithFileManager(chosen: chosen, resolved: resolved, includingHidden: includingHidden,
+                                         skipping: skipping, onlineOnly: onlineOnly, body)
+            }
             return
         }
         for file in rootFiles { body(file.0, file.1, file.2) }
         if let onlineOnly { for path in rootOnline { onlineOnly(path) } }
         guard !rootSubdirs.isEmpty else { return }
+        if let slots {
+            var walked = walkServer(rootSubdirs, slots) { next, buffer in
+                var folder = ServerFolder()
+                folder.isSupported = scanDirectoryBulk(
+                    dirPath: next.resolved, chosenDirPath: next.chosen, sameRoot: sameRoot,
+                    includingHidden: includingHidden, skipping: skipping, checkOnlineOnly: checkOnline,
+                    buffer: &buffer, subdirs: &folder.subdirs, files: &folder.files, onlineOnly: &folder.onlineOnly
+                )
+                return folder
+            }
+            // In the same order each time: two libraries whose online-only files come in another order count as different.
+            var stack = rootSubdirs, fallback: [(resolved: String, chosen: String)] = [], online: [String] = []
+            while let next = stack.popLast() {
+                guard let folder = walked.removeValue(forKey: Array(next.resolved.utf8)) else { continue }
+                if !folder.isSupported { fallback.append(next) }
+                for file in folder.files { body(file.0, file.1, file.2) }
+                online += folder.onlineOnly
+                stack += folder.subdirs
+            }
+            if let onlineOnly { online.forEach(onlineOnly) }
+            for sub in fallback {
+                withSlot(slots) {
+                    enumerateWithFileManager(chosen: sub.chosen, resolved: sub.resolved, includingHidden: includingHidden,
+                                             skipping: skipping, onlineOnly: onlineOnly, body)
+                }
+            }
+            return
+        }
         struct LaneResult: Sendable {
             var files: [(String, FaceStamp, Double)] = []
             var onlineOnly: [String] = []
@@ -1196,6 +1234,92 @@ public final class LibraryScanner: Sendable {
                                          skipping: skipping, onlineOnly: onlineOnly, body)
             }
         }
+    }
+
+    private struct ServerFolder: Sendable {
+        var files: [(String, FaceStamp, Double)] = []
+        var onlineOnly: [String] = []
+        var subdirs: [(resolved: String, chosen: String)] = []
+        var isSupported = true
+    }
+
+    private static let serverSlots = Mutex<[String: DispatchSemaphore]>([:])
+
+    // For each volume, not for all: one that stopped answering would keep the slots from the others.
+    private static func serverSlots(of root: String) -> DispatchSemaphore {
+        let volume = Reachability.mountPoint(of: root)
+        return serverSlots.withLock { slots in
+            let own = slots[volume] ?? DispatchSemaphore(value: 16)
+            slots[volume] = own
+            return own
+        }
+    }
+
+    @discardableResult
+    private static func withSlot<T>(_ slots: DispatchSemaphore?, unless isCanceled: () -> Bool = { Task.isCancelled }, _ body: () -> T) -> T? {
+        guard let slots else { return body() }
+        while !isCanceled() {
+            guard slots.wait(timeout: .now() + .milliseconds(200)) == .success else { continue }
+            defer { slots.signal() }
+            return isCanceled() ? nil : body()
+        }
+        return nil
+    }
+
+    private static func walkServer(_ roots: [(resolved: String, chosen: String)], _ slots: DispatchSemaphore,
+                                   _ read: @escaping @Sendable ((resolved: String, chosen: String), inout [UInt8]) -> ServerFolder) -> [[UInt8]: ServerFolder] {
+        final class Shared: @unchecked Sendable {
+            let condition = NSCondition()
+            var waiting: [(resolved: String, chosen: String)] = []
+            var reading = 0
+            // By its bytes: a server may have two folders named é, written in two ways, that are one String.
+            var walked: [[UInt8]: ServerFolder] = [:]
+            var isCanceled = false
+        }
+        guard !Task.isCancelled else { return [:] }
+        let shared = Shared(), lanes = DispatchGroup()
+        shared.waiting = roots
+        for _ in 0..<16 {
+            lanes.enter()
+            // Threads of their own: they only wait for the server, and Swift and Dispatch have few to give away.
+            let lane = Thread {
+                defer { lanes.leave() }
+                // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
+                Reachability.listing {
+                    var buffer = [UInt8](repeating: 0, count: 65_536)
+                    shared.condition.lock()
+                    defer { shared.condition.unlock() }
+                    while !shared.isCanceled {
+                        guard let next = shared.waiting.popLast() else {
+                            if shared.reading == 0 { return }
+                            shared.condition.wait()
+                            continue
+                        }
+                        shared.reading += 1
+                        shared.condition.unlock()
+                        let folder = withSlot(slots, unless: { shared.condition.withLock { shared.isCanceled } }) {
+                            autoreleasepool { read(next, &buffer) }
+                        } ?? ServerFolder()
+                        shared.condition.lock()
+                        shared.reading -= 1
+                        shared.walked[Array(next.resolved.utf8)] = folder
+                        shared.waiting += folder.subdirs
+                        if !folder.subdirs.isEmpty || shared.reading == 0 { shared.condition.broadcast() }
+                    }
+                }
+            }
+            lane.qualityOfService = .userInitiated
+            lane.start()
+        }
+        while lanes.wait(timeout: .now() + .milliseconds(200)) == .timedOut {
+            guard Task.isCancelled else { continue }
+            shared.condition.withLock {
+                shared.isCanceled = true
+                shared.condition.broadcast()
+            }
+            return [:]
+        }
+        return shared.walked
     }
 
     private static func hasFontExtension(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
@@ -1343,7 +1467,7 @@ public final class LibraryScanner: Sendable {
                 // Hidden files skipped, as AppleDouble "._" files look like fonts.
                 options: includingHidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants]
             ) else { return }
-            while let next = enumerator.nextObject() {
+            while !Task.isCancelled, let next = enumerator.nextObject() {
                 guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
                       let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true,
                       let modified = values.contentModificationDate, let size = values.fileSize
