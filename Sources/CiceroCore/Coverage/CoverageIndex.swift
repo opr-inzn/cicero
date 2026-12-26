@@ -102,7 +102,7 @@ public final class CoverageIndex: Sendable {
                         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
                         guard !Reachability.isOnlineOnly(face.path) else { return (face.id, stamp, nil) }
                         let coverage = self.compute(face)
-                        return (face.id, stamp, Reachability.isOnlineOnly(face.path) ? nil : coverage)
+                        return (face.id, stamp, Self.canKeep(coverage, at: face.path) ? coverage : nil)
                     }
                 }
                 for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
@@ -151,7 +151,7 @@ public final class CoverageIndex: Sendable {
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
         let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
-        if wasOnlineOnly || Reachability.isOnlineOnly(face.path) { return coverage }
+        if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
         state.withLock {
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)
             $0.dirty = true
@@ -190,6 +190,10 @@ public final class CoverageIndex: Sendable {
     private func compute(_ face: FontFace) -> FaceCoverage {
         let scalars = Self.scalars(of: face)
         return FaceCoverage(scalars: scalars, order: languages.order, bits: languages.support(in: scalars))
+    }
+
+    private static func canKeep(_ coverage: FaceCoverage, at path: String) -> Bool {
+        coverage.scalars.isEmpty ? Reachability.canReadFile(path) : !Reachability.isOnlineOnly(path)
     }
 
     static func scalars(of face: FontFace) -> ScalarRanges {

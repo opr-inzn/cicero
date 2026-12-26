@@ -197,6 +197,7 @@ final class AppModel {
     @ObservationIgnored var sharedRecheck: Task<Void, Never>?
     @ObservationIgnored var syncDelay: Task<Void, Never>?
     @ObservationIgnored var syncCheck: Task<Void, Never>?
+    @ObservationIgnored private var checkingPreviews = false
     @ObservationIgnored var syncPoll: Task<Void, Never>?
     @ObservationIgnored var lastSyncCheck: ContinuousClock.Instant?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
@@ -1451,6 +1452,22 @@ final class AppModel {
         guard measurementsDeferred else { return }
         measurementsDeferred = false
         updateCoverage()
+    }
+
+    func retryPreviews() {
+        let loader = FontLoader.shared
+        guard !checkingPreviews, let root = sharedRoot, unmountedLibrary == nil, !loader.failedPaths.isSubset(of: unreadFonts) else { return }
+        checkingPreviews = true
+        Task {
+            defer { checkingPreviews = false }
+            let paths = await loader.returnedFiles(in: root)
+            guard syncOn, sharedRoot == root, unmountedLibrary == nil, !paths.isEmpty else { return }
+            loader.invalidate(paths: paths)
+            pageContents.forget(paths: paths)
+            pageFeatures.forget(paths: paths)
+            FeatureSampleStore.shared.forget(paths: paths)
+            updateCoverage()
+        }
     }
 
     private func updateCoverage() {

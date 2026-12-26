@@ -36,10 +36,11 @@ struct FontText: View {
     var onCaps = false
     var showsPlaceholder = false
     var keepsDescenders = false
-    @State private var readPath: String?
+    @State private var readFace: FileFace?
 
     var body: some View {
-        if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+        let file = FileFace(face)
+        if readFace == file || !FontLoader.shared.wouldWait(for: face.path) {
             let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let atSize = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features, cached: cached)
             let scale = scale?(atSize) ?? 1
@@ -63,9 +64,9 @@ struct FontText: View {
                 .overlay {
                     if showsPlaceholder { SamplePlaceholder(size: size) }
                 }
-                .task(id: face.path) {
+                .task(id: file) {
                     await FontLoader.shared.read(face.path)
-                    readPath = face.path
+                    if !Task.isCancelled, FontLoader.shared.hasDescriptors(for: face.path) { readFace = file }
                 }
         }
     }
@@ -101,12 +102,13 @@ struct FontLine: View {
     var resolvesFigures = false
     let height: CGFloat
     var showsPlaceholder = false
-    @State private var readPath: String?
+    @State private var readFace: FileFace?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+        let file = FileFace(face)
+        if readFace == file || !FontLoader.shared.wouldWait(for: face.path) {
             let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let font = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features)
             let text = text.isEmpty ? " " : text
@@ -140,9 +142,9 @@ struct FontLine: View {
                             .overlay { SamplePlaceholder(size: size) }
                     }
                 }
-                .task(id: face.path) {
+                .task(id: file) {
                     await FontLoader.shared.read(face.path)
-                    readPath = face.path
+                    if !Task.isCancelled, FontLoader.shared.hasDescriptors(for: face.path) { readFace = file }
                 }
         }
     }
@@ -221,17 +223,21 @@ struct SamplePlaceholder: View {
 struct ReadingFonts<Content: View>: View {
     let paths: [String]
     @ViewBuilder let content: () -> Content
-    @State private var read: Set<String> = []
+    @State private var read: [String: Int] = [:]
 
     var body: some View {
-        let waiting = paths.filter { !read.contains($0) && FontLoader.shared.wouldWait(for: $0) }
+        let waiting = paths.reduce(into: [String: Int]()) { result, path in
+            let version = FontLoader.shared.generation(of: path)
+            if read[path] != version, FontLoader.shared.wouldWait(for: path) { result[path] = version }
+        }
         if waiting.isEmpty {
             content()
         } else {
             Color.clear
                 .task(id: waiting) {
-                    await FontLoader.shared.read(waiting)
-                    read.formUnion(waiting)
+                    await FontLoader.shared.read(Array(waiting.keys))
+                    guard !Task.isCancelled else { return }
+                    for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
                 }
         }
     }

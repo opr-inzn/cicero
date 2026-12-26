@@ -1,6 +1,7 @@
 import CoreText
 import Foundation
 import Synchronization
+import Observation
 
 public struct FeatureSetting: Hashable, Codable, Sendable {
     public enum Feature: Hashable, Codable, Sendable {
@@ -29,7 +30,8 @@ public struct FeatureSetting: Hashable, Codable, Sendable {
     }
 }
 
-public final class FontLoader: Sendable {
+public final class FontLoader: Sendable, Observable {
+    private let recovery = ObservationRegistrar()
     public static let shared = FontLoader()
 
     private let state = Mutex(State())
@@ -41,6 +43,7 @@ public final class FontLoader: Sendable {
         var descriptors: [String: FileDescriptors] = [:]
         var lastUse: [String: Int] = [:]
         var clock = 0
+        var failed: Set<String> = []
         var pending: Set<String> = []
         var queue: [String] = []
         var lanes = 0
@@ -129,13 +132,14 @@ public final class FontLoader: Sendable {
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
         let isOwn = FontFiles.isOwn(font, for: face, file: file)
         let made = MadeFont(font: font, isOwn: isOwn)
-        if cached, !list.isEmpty || !Reachability.isOnlineOnly(face.path),
+        if cached, !list.isEmpty || hasDescriptors(for: face.path),
            state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts[key] = made }
         return made
     }
 
     public func generation(of path: String) -> Int {
-        state.withLock { $0.generations[path] ?? 0 }
+        recovery.access(self, keyPath: \.failedPaths)
+        return state.withLock { $0.generations[path] ?? 0 }
     }
 
     private static func descriptor(_ descriptor: CTFontDescriptor, weight: Double?,
@@ -163,7 +167,7 @@ public final class FontLoader: Sendable {
         }
         if let cached { return cached }
         let entries = CTFontCopyVariationAxes(font(face, size: 12)) as? [[String: Any]] ?? []
-        if entries.isEmpty, Reachability.isOnlineOnly(face.path) { return [] }
+        if entries.isEmpty, !hasDescriptors(for: face.path) { return [] }
         let axes = entries.compactMap { entry -> AxisRange? in
             guard let identifier = (entry[kCTFontVariationAxisIdentifierKey as String] as? NSNumber)?.uint32Value,
                   let minimum = entry[kCTFontVariationAxisMinimumValueKey as String] as? Double,
@@ -223,9 +227,11 @@ public final class FontLoader: Sendable {
             guard let generation = state.withLock({ $0.pending.contains(path) ? $0.generations[path] ?? 0 : nil }) else { continue }
             Self.readAhead(path)
             let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
-            let keeps = !descriptors.list.isEmpty || !Reachability.isOnlineOnly(path)
+            let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(path)
             state.withLock { state in
-                if state.generations[path] ?? 0 == generation, state.pending.remove(path) != nil, keeps { state.keep(descriptors, for: path) }
+                guard state.generations[path] ?? 0 == generation, state.pending.remove(path) != nil else { return }
+                if keeps { state.keep(descriptors, for: path) }
+                else { state.failed.insert(path) }
             }
         }
     }
@@ -248,6 +254,18 @@ public final class FontLoader: Sendable {
 
     func descriptors(at path: String) -> [CTFontDescriptor] {
         state.withLock { $0.descriptors[path] }?.list ?? FontFiles.descriptors(at: path)
+    }
+
+    public var failedPaths: Set<String> { state.withLock { $0.failed } }
+
+    public func returnedFiles(in root: String) async -> Set<String> {
+        let paths = failedPaths
+        guard !paths.isEmpty else { return [] }
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: paths.filter { $0.hasPrefix(root + "/") && Reachability.canReadFile($0) })
+            }
+        }
     }
 
     public func hasDescriptors(for path: String) -> Bool {
@@ -285,7 +303,10 @@ public final class FontLoader: Sendable {
 
     public func invalidate(paths: Set<String>) {
         guard !paths.isEmpty else { return }
-        state.withLock { state in
+        let retry = state.withLock { state -> Bool in
+            let failed = state.failed.intersection(paths)
+            state.failed.subtract(failed)
+            for path in failed { state.drawn.insert(path) }
             let knownCount = state.descriptors.count + state.pending.count + state.drawn.count + state.loading.count
             if paths.count <= knownCount {
                 for path in paths {
@@ -306,7 +327,9 @@ public final class FontLoader: Sendable {
                     return !paths.contains(path)
                 }
             }
+            return !failed.isEmpty
         }
+        if retry { recovery.withMutation(of: self, keyPath: \.failedPaths) {} }
     }
 
     private func fileDescriptors(at path: String) -> FileDescriptors {
@@ -321,13 +344,14 @@ public final class FontLoader: Sendable {
         }
         let descriptors = FileDescriptors(FontFiles.descriptors(at: path))
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
-        let keeps = !descriptors.list.isEmpty || !Reachability.isOnlineOnly(path)
+        let keeps = !descriptors.list.isEmpty || Reachability.canReadFile(path)
         state.withLock { state in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
             }
             guard state.generations[path] ?? 0 == generation else { return }
             if keeps { state.keep(descriptors, for: path) }
+            else { state.failed.insert(path) }
             state.pending.remove(path)
         }
         return descriptors

@@ -354,6 +354,7 @@ extension AppModel: SyncHost {
                     do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
                 guard !Task.isCancelled, let self, syncOn, NSApp.isActive else { return }
+                retryPreviews()
                 let overdue = returning && lastSyncCheck.map { $0.duration(to: .now) > .seconds(10) } != false
                 returning = false
                 guard !syncBusy else { continue }
