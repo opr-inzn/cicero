@@ -119,7 +119,7 @@ extension UserData {
     @ObservationIgnored private var hideAfter: ContinuousClock.Instant?
     private var sending = false
     private var providerStalled = false
-    @ObservationIgnored private var sendingTimeout: Task<Void, Never>?
+    @ObservationIgnored private(set) var sendingTimeout: Task<Void, Never>?
     @ObservationIgnored var providerSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0, clock: .suspending) }
     @ObservationIgnored var providerDelay: Duration = .seconds(60)
     @ObservationIgnored private var showUntil: SuspendingClock.Instant?
@@ -219,7 +219,9 @@ extension UserData {
         let deadline = SuspendingClock.now + providerDelay
         sendingTimeout = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .suspending) } catch { return }
-            guard !Task.isCancelled, let self, ready, on, sending, !blocked, question == nil, status == .on else { return }
+            guard !Task.isCancelled, let self else { return }
+            sendingTimeout = nil
+            guard ready, on, sending, !blocked, question == nil, status == .on else { return }
             waitingForUpload = true
         }
     }

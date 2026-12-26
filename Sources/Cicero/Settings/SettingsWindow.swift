@@ -25,6 +25,7 @@ struct SettingsWindow: View {
             if model.syncSettingsBlocked {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
+            guard !Task.isCancelled else { return }
             model.syncOptions.delayedBlock = model.syncSettingsBlocked
         }
         .onDisappear {
