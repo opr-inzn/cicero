@@ -150,10 +150,14 @@ public final class UserDataStore: Sendable {
     }
 
     public static func syncToDisk(_ url: URL) -> Bool {
+        (try? syncFile(url)) != nil
+    }
+
+    static func syncFile(_ url: URL) throws {
         let fd = open(url.path, O_RDONLY)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(fd) }
-        return syncDescriptor(fd)
+        guard syncDescriptor(fd) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 
     public static func syncDirectory(_ url: URL) -> Bool { syncToDisk(url) }

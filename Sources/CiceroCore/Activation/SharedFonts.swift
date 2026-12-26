@@ -32,8 +32,13 @@ struct SharedFontStamp: Hashable, Sendable {
         }
 
         init?(_ path: String, online: Bool = false) {
+            try? self.init(reading: path, online: online)
+        }
+
+        init(reading path: String, online: Bool = false) throws {
             var info = stat()
-            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, Reachability.dataless(path, flags: info.st_flags) == online else { return nil }
+            guard lstat(path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            guard info.st_mode & S_IFMT == S_IFREG, Reachability.dataless(path, flags: info.st_flags) == online else { throw CocoaError(.fileReadUnknown) }
             volume = Int64(info.st_dev)
             modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
             inode = info.st_ino
@@ -53,41 +58,38 @@ struct SharedFontStamp: Hashable, Sendable {
     }
 
     init?(_ path: String, previous: SharedFontStamp? = nil) {
-        self.init(path, previous: previous, confirming: nil)
+        try? self.init(reading: path, previous: previous)
     }
 
-    private init?(_ path: String, previous: SharedFontStamp?, confirming: Self?) {
-        guard let current = Attributes(path) else { return nil }
+    init(reading path: String, previous: SharedFontStamp? = nil, confirming: Self? = nil) throws {
+        let current = try Attributes(reading: path)
         if let previous, previous.digest.count == SHA256.Digest.byteCount, current == previous.attributes {
             self = previous
             return
         }
         let url = URL(fileURLWithPath: path, isDirectory: false)
-        guard (try? url.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey]).ubiquitousItemIsDownloading) != true,
-              let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        guard (try? url.resourceValues(forKeys: [.ubiquitousItemIsDownloadingKey]).ubiquitousItemIsDownloading) != true else { throw CocoaError(.fileReadUnknown) }
+        let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         var hash = SHA256()
         var bytes = 0
-        do {
-            while let block = try file.read(upToCount: 262144), !block.isEmpty {
-                hash.update(data: block)
-                bytes += block.count
-            }
-        } catch { return nil }
-        guard bytes == current.size else { return nil }
+        while let block = try file.read(upToCount: 262144), !block.isEmpty {
+            hash.update(data: block)
+            bytes += block.count
+        }
+        guard bytes == current.size else { throw CocoaError(.fileReadUnknown) }
         let read = Self(attributes: current, digest: Data(hash.finalize()))
         let remote = Self.shareProbe?(path)
-        guard let latest = Attributes(path) else { return nil }
+        let latest = try Attributes(reading: path)
         if latest == current {
             self = read
         } else if let confirming {
             guard remote ?? !Reachability.isOnLocalDisk(path), read.sameSource(as: confirming),
-                  latest.sameFile(as: current) else { return nil }
+                  latest.sameFile(as: current) else { throw CocoaError(.fileReadUnknown) }
             self = read
         } else {
             // File Provider can update the change time during the first read of a new file.
-            guard let stable = Self(path, previous: nil, confirming: read) else { return nil }
-            self = stable
+            self = try Self(reading: path, confirming: read)
         }
     }
 
