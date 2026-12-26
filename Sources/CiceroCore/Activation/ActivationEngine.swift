@@ -1630,7 +1630,9 @@ public struct ActivationEngine: Sendable {
         return message("Activated", "activate", succeeded: done.count, failed: undone.count, done: names(of: faces, in: done), undone: names(of: faces, in: undone))
     }
 
-    public static func undoMessage(activated: Bool, deactivated: Bool, name: String?) -> String {
+    public static func undoMessage(activated: Bool, deactivated: Bool, returningToApp: [SwitchPosition] = [], name: String?) -> String {
+        let activated = activated || returningToApp.contains(.off)
+        let deactivated = deactivated || returningToApp.contains(.on)
         if activated && deactivated { return String(localized: "Some fonts were activated and others deactivated.") }
         return activated ? message("Activated", "activate", succeeded: 1, failed: 0, done: name)
             : message("Deactivated", "deactivate", succeeded: 1, failed: 0, done: name)

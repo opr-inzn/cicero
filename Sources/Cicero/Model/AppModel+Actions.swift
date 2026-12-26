@@ -516,7 +516,8 @@ extension AppModel {
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
             let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
             let activating = !on.isEmpty || !reactivating.isEmpty
-            let deactivating = (off + app).contains { !reactivating.contains($0.face.postScriptName) }
+            let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
+            let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
             let named = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
             enqueue { model in
                 var failed: [String] = []
@@ -575,7 +576,7 @@ extension AppModel {
                     model.data.records = res.records
                     take(res)
                 }
-                let change = ActivationEngine.undoMessage(activated: activating, deactivated: deactivating, name: FontNames.describe(named))
+                let change = ActivationEngine.undoMessage(activated: activating, deactivated: deactivating, returningToApp: returningToApp, name: FontNames.describe(named))
                 let message = failure ?? [change, kept].compactMap { $0 }.joined(separator: change.hasSuffix(".") ? " " : ". ")
                 model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
