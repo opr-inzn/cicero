@@ -63,7 +63,7 @@ Bug reports, sample fonts, sample texts, ideas and pull requests are all welcome
 
 ## Roadmap
 
-Coming next: a search field that **searches licenses and descriptions**, and a **Vault** for your licenses and the files Cicero can’t use, like web fonts, with a license for each client. How they could work, and what’s still open, is in the [roadmap](docs/ROADMAP.md).
+Coming next: a **shared library for teams**, and more ways to sync the fonts in your own folders. How they could work, what comes later and what’s still open is in the [roadmap](docs/ROADMAP.md).
 
 ## Privacy
 
