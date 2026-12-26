@@ -156,19 +156,25 @@ public enum Trash {
             return (note, fd)
         }
 
-        func recover(_ note: URL, allowAnotherName: Bool) {
+        @discardableResult
+        func recover(_ note: URL, allowAnotherName: Bool) -> Bool {
             let parent = hidden.deletingLastPathComponent()
-            guard ActivationEngine.diskIsThere(original), FolderAvailability.of(parent.path) == nil else { return }
+            guard ActivationEngine.diskIsThere(original), FolderAvailability.of(parent.path) == nil else { return false }
             if !ActivationEngine.isAbsent(hidden.path) {
                 let target = allowAnotherName ? ActivationEngine.uniqueURL(for: (original as NSString).lastPathComponent, in: parent)
                     : URL(fileURLWithPath: original)
-                guard (try? Trash.exclusive(hidden, target)) != nil else { return }
+                guard (try? Trash.exclusive(hidden, target)) != nil else { return false }
+                try? FileManager.default.removeItem(at: note)
+                return true
             }
             try? FileManager.default.removeItem(at: note)
+            return false
         }
     }
 
-    static func recover(in support: URL) {
+    @discardableResult
+    static func recover(in support: URL) -> Bool {
+        var changed = false
         let folder = support.appendingPathComponent("Held Fonts", isDirectory: true)
         for note in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
@@ -176,8 +182,9 @@ public enum Trash {
             defer { close(fd) }
             guard let data = try? Data(contentsOf: note), let receipt = try? JSONDecoder().decode(HeldFile.self, from: data),
                   note.lastPathComponent == receipt.token.uuidString + ".json" else { continue }
-            receipt.recover(note, allowAnotherName: true)
+            if receipt.recover(note, allowAnotherName: true) { changed = true }
         }
+        return changed
     }
 
     static func restore(_ source: URL, to destination: URL) throws {

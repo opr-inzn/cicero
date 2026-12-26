@@ -4,8 +4,10 @@ public struct KeptItemError: Error, Sendable {
     public var name: String
     public var isFolder: Bool
     public var noTrash = false
+    var inTrash = false
 
     public var message: String {
+        if inTrash { return String(localized: "The old file is in the Trash") }
         if noTrash {
             return isFolder
                 ? String(localized: "“\(name)” isn’t empty and that disk has no Trash, so it wasn’t replaced. Choose another name or location.")
@@ -51,10 +53,28 @@ struct ItemReplacement {
                 return
             }
         }
+        let font = FontFormat.fileExtensions.contains(destination.pathExtension.lowercased())
+        let recovery = trashed.flatMap { saved -> ActivationEngine.Replacing? in
+            guard font, let stamp = SharedFontStamp(saved.path) else { return nil }
+            return ActivationEngine.Replacing(staged: "", old: destination.path, original: stamp.digest, trashed: saved.path)
+        }
+        let note = Locations.standard.support.appendingPathComponent("Replacing/\(UUID().uuidString).json")
         do {
-            try fm.moveItem(at: staged, to: destination)
+            if let recovery {
+                try recovery.save(note)
+                try Trash.exclusive(staged, destination)
+                try? fm.removeItem(at: note)
+            } else {
+                try fm.moveItem(at: staged, to: destination)
+            }
         } catch {
-            if let trashed { try? fm.moveItem(at: trashed, to: destination) }
+            if let recovery {
+                if recovery.rollback() {
+                    recovery.complete(note)
+                } else {
+                    throw KeptItemError(name: destination.lastPathComponent, isFolder: false, inTrash: true)
+                }
+            } else if let trashed { try? Trash.restore(trashed, to: destination) }
             throw error
         }
     }

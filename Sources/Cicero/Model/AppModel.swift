@@ -623,6 +623,11 @@ final class AppModel {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.volumeChanged(volume.path, mounted: name == NSWorkspace.didMountNotification)
+                    if name == NSWorkspace.didMountNotification, self.officeAvailable {
+                        self.enqueue { model in
+                            if await model.engine.recoverReplacements() { model.rescanQuietly() }
+                        }
+                    }
                     guard self.syncOn, let root = self.data.fontLibrary?.path,
                           SyncPlace.isOnVolume(volume.path, library: root, resolved: self.resolvedLibrary) else { return }
                     if name == NSWorkspace.didUnmountNotification {
