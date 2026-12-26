@@ -635,12 +635,6 @@ final class AppModel {
                 guard let volume = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.volumeChanged(volume.path, mounted: name == NSWorkspace.didMountNotification)
-                    if name == NSWorkspace.didMountNotification, self.officeAvailable {
-                        self.enqueue { model in
-                            if await model.engine.recoverReplacements() { model.rescanQuietly() }
-                        }
-                    }
                     self.refreshWatchers(on: volume.path, mounted: name == NSWorkspace.didMountNotification)
                 }
             }
@@ -1501,16 +1495,24 @@ final class AppModel {
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
         if !mounted {
+            volumeChanged(volume, mounted: false)
             if syncOn, let root = library(on: volume) { unmountedLibrary = root.path }
             return
         }
-        guard folderWatcher.watches(volume: volume) || library(on: volume) != nil else { return }
         mountTasks[volume] = Task { [weak self] in
             let ready = await FolderWatcher.waitForMount(volume)
             guard !Task.isCancelled, let self else { return }
             self.mountTasks[volume] = nil
+            guard ready else { return }
+            self.resolvedLibrary = self.data.fontLibrary?.url.resolvingSymlinksInPath().path
+            self.volumeChanged(volume, mounted: true)
+            if self.officeAvailable {
+                self.enqueue { model in
+                    if await model.engine.recoverReplacements() { model.rescanQuietly() }
+                }
+            }
             let root = self.library(on: volume)
-            guard ready, root != nil || self.folderWatcher.watches(volume: volume) else { return }
+            guard root != nil || self.folderWatcher.watches(volume: volume) else { return }
             self.folderWatcher.restartOnNextWatch()
             if let root {
                 if self.syncWatcher != nil {

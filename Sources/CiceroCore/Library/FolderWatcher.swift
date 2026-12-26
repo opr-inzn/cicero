@@ -53,7 +53,8 @@ public final class FolderWatcher {
 
     public func watches(volume: String) -> Bool {
         let prefix = volume + "/"
-        return aliases.contains { $0.resolved.hasPrefix(prefix) || $0.given.hasPrefix(prefix) }
+        return aliases.contains { $0.resolved.hasPrefix(prefix) || $0.given.hasPrefix(prefix) } ||
+            aliases.contains { $0.resolved == $0.given && (LibraryScanner.realPath($0.given) + "/").hasPrefix(prefix) }
     }
 
     public func prefixes(on volume: String) -> Set<String> {
