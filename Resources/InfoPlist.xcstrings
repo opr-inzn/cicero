@@ -68,6 +68,40 @@
           }
         }
       }
+    },
+    "NSNetworkVolumesUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest die Schriften, die Sie hier aufbewahren. Wenn Ciceros Bibliothek in diesem Ordner liegt, speichert Cicero hier auch Schriften."
+          }
+        }
+      }
+    },
+    "NSRemovableVolumesUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest die Schriften, die Sie hier aufbewahren. Wenn Ciceros Bibliothek in diesem Ordner liegt, speichert Cicero hier auch Schriften."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

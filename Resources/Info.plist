@@ -65,6 +65,10 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Maximilian Inzinger</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>
