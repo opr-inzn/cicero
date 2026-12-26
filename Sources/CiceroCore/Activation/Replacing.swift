@@ -218,11 +218,21 @@ extension ActivationEngine {
             if !staged.isEmpty, !ActivationEngine.isAbsent(staged) {
                 guard let stage = SharedFontStamp(staged) else { return false }
                 let digest = ready ?? incoming
-                if digest == stage.digest || original == nil {
-                    let others = [source, old, new].compactMap { $0 }.filter { $0 != staged }
-                    let duplicate = others.contains { SharedFontStamp($0) == stage }
+                let token = note.deletingPathExtension().lastPathComponent
+                let ours = UUID(uuidString: token) != nil && (staged as NSString).lastPathComponent == ActivationEngine.replacementPrefix + token
+                if ready == nil, let incoming, incoming != stage.digest, ours {
+                    guard SharedFontStamp.Attributes(staged) == stage.attributes, unlink(staged) == 0 else { return false }
+                } else if digest == stage.digest || original == nil {
+                    let current = SharedFontStamp(old)
+                    let duplicate = current == stage || [source, new].compactMap { $0 }.contains { $0 != staged && SharedFontStamp($0) == stage }
+                    let unchanged = original != nil && current?.digest == original
+                    if unchanged && !duplicate {
+                        guard let date = try? note.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                              date.timeIntervalSinceNow <= -7 * 86400,
+                              SharedFontStamp.Attributes(old) == current?.attributes else { return false }
+                    }
                     guard SharedFontStamp.Attributes(staged) == stage.attributes else { return false }
-                    if duplicate {
+                    if duplicate || unchanged {
                         guard unlink(staged) == 0 else { return false }
                     } else {
                         let folder = ActivationEngine.url(old).deletingLastPathComponent()
@@ -258,8 +268,9 @@ extension ActivationEngine {
         let source = Self.realFile(added)
         guard let original = SharedFontStamp(old.path), expected == nil || original == expected,
               let incoming = SharedFontStamp(source.path) else { return nil }
-        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + UUID().uuidString, isDirectory: false)
-        let note = replacingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
+        let token = UUID().uuidString
+        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + token, isDirectory: false)
+        let note = replacingNotes.appendingPathComponent(token + ".json", isDirectory: false)
         var lock: Int32 = -1
         defer { if lock >= 0 { close(lock) } }
         var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest,
