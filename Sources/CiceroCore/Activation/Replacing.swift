@@ -191,6 +191,8 @@ extension ActivationEngine {
         var original: Data?
         var ready: Data?
         var trashed: String?
+        var source: String?
+        var incoming: Data?
 
         func save(_ note: URL, holding lock: inout Int32) throws {
             let data = try JSONEncoder().encode(self)
@@ -210,11 +212,29 @@ extension ActivationEngine {
             guard UserDataStore.syncDirectory(folder) else { throw CocoaError(.fileWriteUnknown) }
         }
 
-        func complete(_ note: URL) {
+        @discardableResult
+        func complete(_ note: URL) -> Bool {
+            var recovered = false
             if !staged.isEmpty, !ActivationEngine.isAbsent(staged) {
-                guard ready == nil || SharedFontStamp(staged)?.digest == ready, unlink(staged) == 0 else { return }
+                guard let stage = SharedFontStamp(staged) else { return false }
+                let digest = ready ?? incoming
+                if digest == stage.digest || original == nil {
+                    let others = [source, old, new].compactMap { $0 }.filter { $0 != staged }
+                    let duplicate = others.contains { SharedFontStamp($0) == stage }
+                    guard SharedFontStamp.Attributes(staged) == stage.attributes else { return false }
+                    if duplicate {
+                        guard unlink(staged) == 0 else { return false }
+                    } else {
+                        let folder = ActivationEngine.url(old).deletingLastPathComponent()
+                        let name = (new ?? old) as NSString
+                        let target = ActivationEngine.uniqueURL(for: name.lastPathComponent, in: folder)
+                        guard (try? Trash.exclusive(ActivationEngine.url(staged), target)) != nil else { return false }
+                        recovered = true
+                    }
+                }
             }
             try? FileManager.default.removeItem(at: note)
+            return recovered
         }
 
         func rollback() -> Bool {
@@ -242,7 +262,8 @@ extension ActivationEngine {
         let note = replacingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
         var lock: Int32 = -1
         defer { if lock >= 0 { close(lock) } }
-        var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest)
+        var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest,
+                               source: source.path, incoming: incoming.digest)
         do {
             try change.save(note, holding: &lock)
             try checkpoint(.staging)
@@ -298,7 +319,7 @@ extension ActivationEngine {
                 if change.rollback() {
                     changed = true
                     change.complete(note)
-                } else if let original = change.original, SharedFontStamp(change.old)?.digest == original {
+                } else if Self.exists(change.old) || change.trashed.map({ Self.diskIsThere($0) && Self.isAbsent($0) }) == true {
                     change.complete(note)
                 }
                 continue
@@ -307,14 +328,9 @@ extension ActivationEngine {
             guard (change.staged as NSString).lastPathComponent.hasPrefix(prefix),
                   (change.staged as NSString).deletingLastPathComponent == (change.old as NSString).deletingLastPathComponent else { continue }
             let target = change.new ?? change.old
-            if let original = change.original {
-                if change.ready == nil || SharedFontStamp(change.old)?.digest == original ||
-                    (Self.isAbsent(change.staged) && SharedFontStamp(target)?.digest == change.ready) {
-                    change.complete(note)
-                    continue
-                }
-            } else if Self.exists(change.old) || Self.isAbsent(change.staged) {
-                change.complete(note)
+            if Self.exists(change.old) || Self.exists(target) || (change.original != nil && change.ready == nil)
+                || (change.original == nil && Self.isAbsent(change.staged)) {
+                if change.complete(note) { changed = true }
                 continue
             }
             guard Self.isAbsent(change.old) else { continue }
