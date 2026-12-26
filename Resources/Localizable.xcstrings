@@ -933,22 +933,6 @@
         }
       }
     },
-    "%@ font files move to the Trash on all your Macs.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien werden auf allen Ihren Macs in den Papierkorb bewegt."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ font files move to the Bin on all your Macs."
-          }
-        }
-      }
-    },
     "%@ font files move to the Trash on this Mac.": {
       "localizations": {
         "de": {
@@ -2739,22 +2723,6 @@
         }
       }
     },
-    "1 font file moves to the Trash on all your Macs.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Schriftdatei wird auf allen Ihren Macs in den Papierkorb bewegt."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 font file moves to the Bin on all your Macs."
-          }
-        }
-      }
-    },
     "1 font file moves to the Trash on this Mac.": {
       "localizations": {
         "de": {
@@ -4473,22 +4441,22 @@
         }
       }
     },
-    "Also sync the %@ fonts in your Fonts folder": {
+    "Also sync the %@ fonts in your Fonts folder?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die %@ Schriften in Ihrem Schriften-Ordner auch synchronisieren"
+            "value": "Die %@ Schriften in Ihrem Schriften-Ordner auch synchronisieren?"
           }
         }
       }
     },
-    "Also sync the font in your Fonts folder": {
+    "Also sync the font in your Fonts folder?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Schrift in Ihrem Schriften-Ordner auch synchronisieren"
+            "value": "Die Schrift in Ihrem Schriften-Ordner auch synchronisieren?"
           }
         }
       }
@@ -8287,6 +8255,16 @@
         }
       }
     },
+    "Couldn’t read the fonts in your Fonts folder. Check the files and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften in Ihrem Schriften-Ordner konnten nicht gelesen werden. Prüfen Sie die Dateien und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t read the fonts in “%@”": {
       "localizations": {
         "de": {
@@ -11853,6 +11831,16 @@
         }
       }
     },
+    "It moves to the library and stays off on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wird in die Bibliothek bewegt und bleibt auf diesem Mac inaktiv."
+          }
+        }
+      }
+    },
     "It was in %@. Open %@, or choose the folder if it moved.": {
       "localizations": {
         "de": {
@@ -12109,6 +12097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jedes Muster auf einer Zeile halten und am rechten Rand abschneiden oder lange Muster auf mehreren Zeilen anzeigen"
+          }
+        }
+      }
+    },
+    "Keep on This Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac behalten"
           }
         }
       }
@@ -14711,6 +14709,16 @@
         }
       }
     },
+    "Open Cicero there, go to Preferences → Sync and choose this folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie Cicero dort, gehen Sie zu Einstellungen → Synchronisierung und wählen Sie diesen Ordner."
+          }
+        }
+      }
+    },
     "Open Preferences → Sync to continue.": {
       "localizations": {
         "de": {
@@ -15487,6 +15495,26 @@
         }
       }
     },
+    "Sync It Too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync Them Too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch synchronisieren"
+          }
+        }
+      }
+    },
     "Sync across Macs": {
       "localizations": {
         "de": {
@@ -15827,12 +15855,12 @@
         }
       }
     },
-    "The fonts in your Fonts folder changed. Check the count and try again.": {
+    "The fonts in your Fonts folder changed. Try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Schriften in Ihrem Schriften-Ordner haben sich geändert. Prüfen Sie die Anzahl und versuchen Sie es erneut."
+            "value": "Die Schriften in Ihrem Schriften-Ordner haben sich geändert. Versuchen Sie es erneut."
           }
         }
       }
@@ -15939,6 +15967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie werden in die Bibliothek bewegt und bleiben auf diesem Mac aktiv."
+          }
+        }
+      }
+    },
+    "They move to the library. Fonts that are off stay off on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in die Bibliothek bewegt. Inaktive Schriften bleiben auf diesem Mac inaktiv."
           }
         }
       }
@@ -16443,16 +16481,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warten, bis die Schriften vor dem Teilen heruntergeladen sind."
-          }
-        }
-      }
-    },
-    "Waiting for upload": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warten auf Hochladen"
           }
         }
       }
@@ -21159,38 +21187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestern"
-          }
-        }
-      }
-    },
-    "You can put it back from the Trash.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie können sie aus dem Papierkorb zurücklegen."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can put it back from the Bin."
-          }
-        }
-      }
-    },
-    "You can put them back from the Trash.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie können sie aus dem Papierkorb zurücklegen."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can put them back from the Bin."
           }
         }
       }
