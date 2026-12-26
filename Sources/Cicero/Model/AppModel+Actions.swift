@@ -1182,10 +1182,10 @@ extension AppModel {
     func requestTrash(styles: [(family: Family, face: LibraryFace)]) {
         let present = styles.filter { !$0.face.isMissingFile }
         guard !present.isEmpty else { return }
-        let families = present.reduce(into: [Family]()) { list, style in
-            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-        }
-        let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
+        var seen = Set<String>()
+        let families = present.map(\.family).filter { seen.insert($0.id).inserted }
+        let chosen = Set(present.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+        let whole = families.filter { family in family.faces.allSatisfy { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) } }
         let title: String = if present.count == 1 {
             String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
         } else if families.count == 1 {

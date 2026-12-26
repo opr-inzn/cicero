@@ -5,33 +5,38 @@ enum Names {
     static let suggestionCount = 5
 
     static func family(_ typed: String, in context: LibraryContext) throws -> Family {
-        let families = context.listedFamilies
+        guard let family = try listedFamily(typed, in: context) else { throw notFound(typed, in: context) }
+        return family
+    }
+
+    static func notFound(_ typed: String, in context: LibraryContext) -> CommandError {
         let key = fold(typed)
-        let found = families.filter { fold($0.id) == key || fold($0.name) == key }
-        if found.count == 1 { return found[0] }
-        if found.count > 1 {
-            if let own = found.first(where: { $0.id == typed }) { return own }
-            let own = found.filter { fold($0.id) == key }
-            if own.count == 1 { return own[0] }
-            throw CommandError(.ambiguous, "“\(typed)” is the name of more than one family. Use one of these names.",
-                               suggestions: found.map(\.id))
-        }
-        if let hidden = context.library.families.first(where: { fold($0.id) == key || fold($0.name) == key }) {
+        if let hidden = context.familiesByFoldedName[key]?.first {
             let (why, flag) = hidden.state == .system ? ("comes with macOS", "--system-fonts") : ("is from Adobe Fonts", "--adobe-fonts")
-            throw CommandError(.notFound, "\(hidden.id) \(why), and Cicero is set to hide those fonts. Add \(flag) to see it here.")
+            return CommandError(.notFound, "\(hidden.id) \(why), and Cicero is set to hide those fonts. Add \(flag) to see it here.")
         }
-        if let online = context.library.onlineOnlyFamilies.keys.filter({ fold($0) == key }).min() {
-            throw CommandError(.notFound, "\(online) is online only: its font files aren’t on this Mac. Download them in the Finder, or turn it on with cicero activate --yes, which downloads them first.")
+        if let online = context.onlineOnlyByFoldedName[key]?.min() {
+            return CommandError(.notFound, "\(online) is online only: its font files aren’t on this Mac. Download them in the Finder, or turn it on with cicero activate --yes, which downloads them first.")
         }
-        throw CommandError(.notFound, "No family is called “\(typed)”.", suggestions: suggestions(for: typed, among: families.flatMap { family in
+        return CommandError(.notFound, "No family is called “\(typed)”.", suggestions: suggestions(for: typed, among: context.listedFamilies.flatMap { family in
             family.name == family.id ? [family.id] : [family.id, family.name]
         }))
     }
 
-    static func onlineOnlyPaths(_ typed: String, in context: LibraryContext) -> [String] {
-        if let family = try? family(typed, in: context) { return context.library.onlineOnlyFamilies[family.id] ?? [] }
+    static func listedFamily(_ typed: String, in context: LibraryContext) throws -> Family? {
         let key = fold(typed)
-        return context.library.onlineOnlyFamilies.filter { fold($0.key) == key }.flatMap(\.value)
+        let found = (context.familiesByFoldedName[key] ?? []).filter(context.data.lists)
+        if found.count <= 1 { return found.first }
+        if let own = found.first(where: { $0.id == typed }) { return own }
+        let own = found.filter { fold($0.id) == key }
+        if own.count == 1 { return own[0] }
+        throw CommandError(.ambiguous, "“\(typed)” is the name of more than one family. Use one of these names.",
+                           suggestions: found.map(\.id))
+    }
+
+    static func onlineOnlyPaths(_ typed: String, in context: LibraryContext) -> [String] {
+        if let family = try? listedFamily(typed, in: context) { return context.library.onlineOnlyFamilies[family.id] ?? [] }
+        return (context.onlineOnlyByFoldedName[fold(typed)] ?? []).flatMap { context.library.onlineOnlyFamilies[$0] ?? [] }
     }
 
     static func style(_ typed: String, of family: Family) throws -> LibraryFace {
@@ -82,7 +87,10 @@ enum Names {
     }
 
     static func folder(_ typed: String, in data: UserData, smartToo: Bool = true) throws -> Folder {
-        let folders = folders(in: data).filter { smartToo || !$0.isSmart }
+        try folder(typed, among: folders(in: data).filter { smartToo || !$0.isSmart })
+    }
+
+    static func folder(_ typed: String, among folders: [Folder]) throws -> Folder {
         if let id = UUID(uuidString: typed), let folder = folders.first(where: { $0.id == id }) { return folder }
         func folded(_ path: String) -> String { path.split(separator: "/").map { fold(String($0)) }.joined(separator: "/") }
         let key = fold(typed), path = folded(typed)

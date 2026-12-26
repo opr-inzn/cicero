@@ -226,7 +226,8 @@ public enum WriteRunner {
             let smartToo = if case .anyFolderDelete = request.command { true } else { false }
             guard !typed.isEmpty else { throw CommandError.invalid("Give at least one folder.") }
             var seen = Set<UUID>()
-            let folders = try typed.map { try Names.folder($0, in: writer.data, smartToo: smartToo) }.filter { seen.insert($0.id).inserted }
+            let known = Names.folders(in: writer.data).filter { smartToo || !$0.isSmart }
+            let folders = try typed.map { try Names.folder($0, among: known) }.filter { seen.insert($0.id).inserted }
             let smart = Set(folders.filter(\.isSmart).map(\.id)), plain = Set(folders.filter { !$0.isSmart }.map(\.id))
             if !smart.isEmpty { writer.deleteSmartFolders(smart) }
             if !plain.isEmpty { writer.deleteFolders(plain) }

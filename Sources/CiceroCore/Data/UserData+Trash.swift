@@ -2,12 +2,21 @@ import Foundation
 
 extension UserData {
     public mutating func restoreTrashed(_ names: [String], from before: UserData, keeping: Set<String> = []) {
+        guard !names.isEmpty else { return }
+        let restored = Set(names)
+        func returning(in families: [String]) -> Set<String> {
+            names.count < 10 ? restored.filter(families.contains) : restored.intersection(families)
+        }
+        var present = sets.map { returning(in: $0.families) }
+        let folders = before.sets.compactMap { old in
+            sets.firstIndex { $0.id == old.id }.map { (index: $0, families: returning(in: old.families), styles: old.styles) }
+        }
         for name in names {
             if activations[name] == nil { activations[name] = before.activations[name] }
             if keeping.contains(name) { continue }
-            for old in before.sets where old.families.contains(name) || old.styles[name] != nil {
-                guard let index = sets.firstIndex(where: { $0.id == old.id }) else { continue }
-                if old.families.contains(name), !sets[index].families.contains(name) { sets[index].families.append(name) }
+            for old in folders {
+                let index = old.index
+                if old.families.contains(name), present[index].insert(name).inserted { sets[index].families.append(name) }
                 if let styles = old.styles[name] {
                     let present = sets[index].styles[name] ?? []
                     sets[index].styles[name] = present + styles.filter { !present.contains($0) }
