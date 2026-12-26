@@ -945,6 +945,7 @@ final class AppModel {
                 let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
+                let returned = FontLoader.shared.returnedPreviews(in: library)
                 while true {
                     try Task.checkCancellation()
                     let changes = library.activationChanges(since: previous, locations: locations)
@@ -963,7 +964,7 @@ final class AppModel {
                         self.finishScan(id)
                         if self.syncOn, let sharedRoot, sharedRoot == self.data.fontLibrary?.path { self.scannedShared = true }
                         let groups = prepared.groupRevision == self.groupRevision && prepared.guessRevision == self.guessRevision ? prepared.groups : nil
-                        self.apply(library, scan: id, changes: changes, preparedGroups: groups, preparedVersions: versions)
+                        self.apply(library, scan: id, changes: changes, preparedGroups: groups, preparedVersions: versions, returnedPreviews: returned)
                         return nil
                     }
                     guard let retry else { break }
@@ -1288,7 +1289,8 @@ final class AppModel {
         rebuildScanID = rescan()
     }
 
-    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil, preparedVersions: SharedVersions) {
+    private func apply(_ new: Library, scan id: Int, changes: Library.ActivationChanges, preparedGroups: ScannedGroups? = nil,
+                       preparedVersions: SharedVersions, returnedPreviews: FontLoader.ReturnedPreviews? = nil) {
         let signpost = Signposts.library.beginInterval("Apply")
         defer { Signposts.library.endInterval("Apply", signpost) }
         #if CICERO_MEASURE
@@ -1328,7 +1330,7 @@ final class AppModel {
         for path in unavailableOfficeSources where new.activePaths.contains(path) {
             previews[path] = data.records.office[path]?.path
         }
-        let switched = FontLoader.shared.setOfficePreviews(previews)
+        let switched = FontLoader.shared.setOfficePreviews(previews, returned: returnedPreviews)
         forgetPageContents(switched)
         if !sync.removing, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
@@ -1381,7 +1383,7 @@ final class AppModel {
         if let open = openFamilyID, new.family(open) == nil { openFamilyID = nil }
         if compareEntries.contains(where: { new.family($0.familyID) == nil }) { compareEntries.removeAll { new.family($0.familyID) == nil } }
         if let similar = similarFamilyID, new.family(similar) == nil { endSimilar() }
-        forgetPreviews(new.changedPaths)
+        forgetPreviews(new.changedPaths.subtracting(switched))
         scanner.tookChanges(new.changedPaths)
         FontLoader.shared.prefetch(visibleFamilies.prefix(Self.readAheadFirst).map(\.regular.face))
         if !first, !rebuilding, let batch = sharedBatch, batch.paths.count >= 100 {

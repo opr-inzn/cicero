@@ -44,6 +44,7 @@ public final class FontLoader: Sendable, Observable {
         var lastUse: [String: Int] = [:]
         var clock = 0
         var office: [String: String] = [:]
+        var drawnFromOffice = Set<String>()
         var failed: Set<String> = []
         var pending: Set<String> = []
         var queue: [String] = []
@@ -89,15 +90,40 @@ public final class FontLoader: Sendable, Observable {
         self.didRead = didRead
     }
 
+    public struct ReturnedPreviews: Sendable {
+        fileprivate var files: [String: (Int, FileDescriptors)] = [:]
+    }
+
+    public func returnedPreviews(in library: Library) -> ReturnedPreviews {
+        let paths = state.withLock { state in
+            state.drawnFromOffice.intersection(library.activePaths).subtracting(library.unavailableOfficeSources)
+                .subtracting(library.offlinePaths).map { ($0, state.generations[$0] ?? 0) }
+        }
+        var previews = ReturnedPreviews()
+        for (path, version) in paths {
+            guard !Task.isCancelled else { break }
+            let descriptors = FontFiles.descriptors(at: path)
+            if !descriptors.isEmpty { previews.files[path] = (version, FileDescriptors(descriptors)) }
+        }
+        return previews
+    }
+
     @discardableResult
-    public func setOfficePreviews(_ copies: [String: String]) -> Set<String> {
+    public func setOfficePreviews(_ copies: [String: String], returned: ReturnedPreviews? = nil) -> Set<String> {
         let changed = state.withLock { state in
             let paths = Set(state.office.keys).union(copies.keys).filter { state.office[$0] != copies[$0] }
+            guard !paths.isEmpty else { return paths }
+            state.drawnFromOffice.subtract(paths)
             state.office = copies
+            _ = Self.invalidate(paths, in: &state, redraw: false)
+            if let returned {
+                for (path, (version, descriptors)) in returned.files where paths.contains(path) && copies[path] == nil {
+                    if state.generations[path] == version + 1 { state.keep(descriptors, for: path) }
+                }
+            }
             return paths
         }
         guard !changed.isEmpty else { return [] }
-        invalidate(paths: changed, redraw: false)
         recovery.withMutation(of: self, keyPath: \.failedPaths) {}
         return changed
     }
@@ -123,6 +149,7 @@ public final class FontLoader: Sendable, Observable {
         let features = features.sorted { $0.key < $1.key }
         let (generation, changes) = state.withLock { state in
             state.drawn.insert(face.path)
+            if state.office[face.path] != nil { state.drawnFromOffice.insert(face.path) }
             if state.descriptors[face.path] != nil { state.use(face.path) }
             return (state.generations[face.path] ?? 0, state.changes[face.path] ?? 0)
         }
@@ -358,33 +385,35 @@ public final class FontLoader: Sendable, Observable {
     public func invalidate(paths: Set<String>, redraw: Bool? = nil) {
         guard !paths.isEmpty else { return }
         if redraw == true { FontFiles.volumeReturned(paths) }
-        let retry = state.withLock { state -> Bool in
-            let failed = state.failed.intersection(paths)
-            state.failed.subtract(failed)
-            state.drawn.formUnion(redraw == nil ? failed : paths)
-            let knownCount = state.descriptors.count + state.pending.count + state.drawn.count + state.loading.count
-            if paths.count <= knownCount {
-                for path in paths {
-                    state.forget(path)
-                    state.pending.remove(path)
-                    if state.loading[path] != nil || state.drawn.contains(path) { state.changed(path) }
-                }
-            } else {
-                for path in Array(state.descriptors.keys) where paths.contains(path) { state.forget(path) }
-                state.pending.subtract(paths)
-                for path in state.loading.keys where paths.contains(path) { state.generations[path, default: 0] += 1 }
-                for path in Array(state.drawn) where paths.contains(path) { state.changed(path) }
-            }
-            if !state.queue.isEmpty { state.queue.removeAll(where: paths.contains) }
-            if !state.axes.isEmpty {
-                state.axes = state.axes.filter { key, _ in
-                    let path = key.firstIndex(of: "#").map { String(key[..<$0]) } ?? key
-                    return !paths.contains(path)
-                }
-            }
-            return !failed.isEmpty
-        }
+        let retry = state.withLock { Self.invalidate(paths, in: &$0, redraw: redraw) }
         if redraw ?? retry { recovery.withMutation(of: self, keyPath: \.failedPaths) {} }
+    }
+
+    private static func invalidate(_ paths: Set<String>, in state: inout State, redraw: Bool?) -> Bool {
+        let failed = state.failed.intersection(paths)
+        state.failed.subtract(failed)
+        state.drawn.formUnion(redraw == nil ? failed : paths)
+        let knownCount = state.descriptors.count + state.pending.count + state.drawn.count + state.loading.count
+        if paths.count <= knownCount {
+            for path in paths {
+                state.forget(path)
+                state.pending.remove(path)
+                if state.loading[path] != nil || state.drawn.contains(path) { state.changed(path) }
+            }
+        } else {
+            for path in Array(state.descriptors.keys) where paths.contains(path) { state.forget(path) }
+            state.pending.subtract(paths)
+            for path in state.loading.keys where paths.contains(path) { state.generations[path, default: 0] += 1 }
+            for path in Array(state.drawn) where paths.contains(path) { state.changed(path) }
+        }
+        if !state.queue.isEmpty { state.queue.removeAll(where: paths.contains) }
+        if !state.axes.isEmpty {
+            state.axes = state.axes.filter { key, _ in
+                let path = key.firstIndex(of: "#").map { String(key[..<$0]) } ?? key
+                return !paths.contains(path)
+            }
+        }
+        return !failed.isEmpty
     }
 
     private func fileDescriptors(at path: String, ahead: Bool = false, cache: Bool = true) -> FileDescriptors {
@@ -456,7 +485,7 @@ enum AxisTag {
     }
 }
 
-private struct FileDescriptors: @unchecked Sendable {
+fileprivate struct FileDescriptors: @unchecked Sendable {
     let list: [CTFontDescriptor]
 
     init(_ list: [CTFontDescriptor]) {
