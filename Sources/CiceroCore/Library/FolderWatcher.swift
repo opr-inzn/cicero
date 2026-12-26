@@ -27,6 +27,10 @@ public final class FolderWatcher {
         stop()
     }
 
+    public func restartOnNextWatch() {
+        watched = []
+    }
+
     public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {
         syncDirectory = sharedLibrary.map { LibraryScanner.realPath($0) + "/" + SyncFolder.name }
         let home = FileManager.default.homeDirectoryForCurrentUser.path

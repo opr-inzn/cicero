@@ -196,6 +196,7 @@ final class AppModel {
     var libraryShared: Bool { !sync.removing && data.fontLibrary != nil && sync.libraryShared }
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
     @ObservationIgnored var sharingPath: String?
+    @ObservationIgnored var resolvedLibrary: String?
     var ownSyncFile: String? { sync.ownSyncFile }
     @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
@@ -624,12 +625,14 @@ final class AppModel {
                     guard let self else { return }
                     if name == NSWorkspace.didMountNotification { self.retryPreviews(mounted: volume.path) }
                     guard self.syncOn, let root = self.data.fontLibrary?.path,
-                          SyncPlace.isOnVolume(volume.path, library: root) else { return }
+                          SyncPlace.isOnVolume(volume.path, library: root, resolved: self.resolvedLibrary) else { return }
                     if name == NSWorkspace.didUnmountNotification {
                         self.unmountedLibrary = root
                     } else {
                         self.unmountedLibrary = nil
                         self.scannedShared = false
+                        self.folderWatcher.restartOnNextWatch()
+                        self.watchSync()
                         self.rescanQuietly()
                         self.scheduleSync()
                     }

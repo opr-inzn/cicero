@@ -530,13 +530,16 @@ extension AppModel: SyncHost {
             sync.folderShared = nil
             sync.ownSyncFile = nil
         }
+        resolvedLibrary = nil
         guard !sync.removing, officeAvailable, let url = data.fontLibrary?.url else { return }
+        let resolved = url.resolvingSymlinksInPath()
+        resolvedLibrary = resolved.path
         syncWatcher = FolderWatcher(syncFiles: true) { [weak self] _ in
             guard let self else { return }
             if syncOn { scheduleSync() } else { checkSharing() }
         }
         checkSharing()
-        syncWatcher?.watch([url.resolvingSymlinksInPath().appendingPathComponent("Cicero Sync").path])
+        syncWatcher?.watch([resolved.appendingPathComponent("Cicero Sync").path])
     }
 
     func checkSharing() {

@@ -97,8 +97,16 @@ public struct SyncPlace: Hashable, Sendable {
         return answer
     }
 
-    public static func isOnVolume(_ volume: String, library: String) -> Bool {
-        library == volume || library.hasPrefix(volume + "/")
+    public static func isOnVolume(_ volume: String, library: String, resolved: String? = nil) -> Bool {
+        func matches(_ path: String, _ root: String) -> Bool {
+            path == root || path.hasPrefix(root + "/")
+        }
+        if matches(library, volume) { return true }
+        if let resolved { return matches(resolved, volume) }
+        let root = LibraryScanner.realPath(volume)
+        let path = LibraryScanner.realPath(library)
+        if matches(path, root) { return true }
+        return path == library && matches(LibraryScanner.realPath((library as NSString).deletingLastPathComponent), root)
     }
 
     public static func libraryTitle(_ path: String) -> String {
