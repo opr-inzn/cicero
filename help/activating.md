@@ -89,14 +89,17 @@ With sync off, click **Change** next to **Cicero’s Library** in **Preferences 
 
 ### Turn on sync
 
-1. Sign in to the same account with the same cloud service on both Macs.
-2. On the Mac with your fonts, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose your service or **Another Folder** to pick a synced folder. Anyone with access can read your fonts and notes.
-3. If Cicero offers to sync fonts in your Fonts folder, leave the switch on to move them into the shared library too. Fonts in your locations stay here.
-4. Click **Turn On** and wait for the service to upload the library.
+1. If you use a cloud service, sign in to the same account on both Macs. If you use a network drive, connect both Macs to it. Anyone with access to the shared folder can read your fonts and notes.
+2. On the Mac with your fonts, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose your cloud service. To use a network drive or another synced folder, choose **Another Folder** and select the folder.
+3. Click **Turn On**. If you have fonts in your Fonts folder, Cicero asks whether to share them too. Fonts in your locations stay here.
+   - **Sync Them Too** (or **Sync It Too** for one font) moves them into the shared library. Active fonts stay active on this Mac and inactive fonts stay off.
+   - **Keep on This Mac** leaves them in your Fonts folder.
+   - **Cancel** leaves sync off.
+4. If you use a cloud service, wait for it to upload the library before you add another Mac.
 
 ### Add another Mac
 
-1. On the other Mac, open **Preferences → Sync**. Choose the shared library in the menu next to **Cicero’s Library**. If it isn’t listed, choose **Another Folder** and select your shared library folder. Click **Join**.
+1. On the other Mac, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose the shared library if it’s listed. For a network drive, choose **Another Folder** and select the same folder you chose on the first Mac. You can also use **Another Folder** if your cloud library isn’t listed. Click **Join**.
 2. If asked, clear the checkbox to keep this Mac’s own fonts here. To share them later, open **Preferences → Sync** and click **Details** next to the fonts only on this Mac.
 3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**.
 
@@ -123,7 +126,7 @@ In **Conflicts → Different Versions**, click **Use** beside the version you wa
 
 **Fonts not downloaded** (or **Online only** in the library) means Finder shows the files but their contents haven’t downloaded. Click **Download** in **Preferences → Sync** to bring down the fonts. Cicero requests the files in the hidden **Cicero Sync** folder automatically. Check that your cloud service is running.
 
-If the folder is missing, reconnect its disk or open the service. If you moved it, click **Choose Folder** and choose your shared library folder. If the library is there but its sync files are missing or damaged, **Start Fresh** lets you start over. Your other Macs will need to join again.
+If the folder is missing, reconnect the network drive or external disk, or open your cloud service. If you moved it, click **Choose Folder** and choose your shared library folder. If the library is there but its sync files are missing or damaged, **Start Fresh** lets you start over. Your other Macs will need to join again.
 
 ## Use another copy of a font
 
