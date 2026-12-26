@@ -249,10 +249,6 @@ public enum Reachability {
         flags & UInt32(SF_DATALESS) != 0 || evictedPaths.contains(path)
     }
 
-    @concurrent public static func evicted(_ paths: Set<String>, known: Set<String>) async -> Set<String> {
-        paths.subtracting(known).filter(isOnlineOnly)
-    }
-
     public static func isOnlineOnly(_ path: String) -> Bool {
         var info = stat()
         return stat(path, &info) == 0 && dataless(path, flags: info.st_flags)

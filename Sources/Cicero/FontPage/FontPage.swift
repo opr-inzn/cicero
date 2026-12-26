@@ -108,7 +108,6 @@ struct FontPage: View {
             }
             // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
-            .modifier(WatchDownloads(id: familyID, model: model))
             .task(id: FileFace(family.regular.face)) {
                 model.pageFeatures.prepare(family.regular.face)
             }

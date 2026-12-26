@@ -493,43 +493,6 @@ final class AppModel {
     @ObservationIgnored private var changeSeenBeforeScan: Int?
     @ObservationIgnored private var operationCount = 0
     @ObservationIgnored private var expectations: [Expectation] = []
-    @ObservationIgnored private var visibleCloudFamilies = [String: Int]()
-    @ObservationIgnored private var evictionCheck: Task<Void, Never>?
-
-    func watchDownloads(_ family: String, visible: Bool) {
-        if visible {
-            visibleCloudFamilies[family, default: 0] += 1
-        } else if let count = visibleCloudFamilies[family] {
-            visibleCloudFamilies[family] = count > 1 ? count - 1 : nil
-        }
-        if visibleCloudFamilies.isEmpty {
-            evictionCheck?.cancel()
-            evictionCheck = nil
-        } else if evictionCheck == nil, sharedRoot != nil {
-            evictionCheck = Task { [weak self] in
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                    guard let self else { return }
-                    guard let root = sharedRoot, runningScan == nil, runningOperations == 0,
-                          NSApp.windows.contains(where: { $0.occlusionState.contains(.visible) }) else { continue }
-                    let scan = scanCount
-                    var paths = Set<String>(), known = Set<String>()
-                    for id in visibleCloudFamilies.keys {
-                        guard let family = library.family(id) else { continue }
-                        known.formUnion(library.onlineOnlyFamilies[id] ?? [])
-                        for face in family.faces where face.face.path.hasPrefix(root + "/") && !face.state.isActive {
-                            paths.insert(face.face.path)
-                        }
-                    }
-                    guard !paths.isEmpty else { continue }
-                    let changed = await Reachability.evicted(paths, known: known)
-                    guard !Task.isCancelled, scanCount == scan, sharedRoot == root, !changed.isEmpty else { continue }
-                    fontsChanged(.files(changed))
-                }
-            }
-        }
-    }
-
     @ObservationIgnored private lazy var folderWatcher = FolderWatcher { [weak self] changed in
         self?.fontsChanged(changed.map(ScanScope.files) ?? .everything)
     }
