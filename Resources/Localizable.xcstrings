@@ -1423,6 +1423,16 @@
         }
       }
     },
+    "%@ isn’t ready yet. Open it in Finder, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist noch nicht bereit. Öffnen Sie den Ordner im Finder und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "%@ items": {
       "localizations": {
         "de": {
