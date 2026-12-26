@@ -27,6 +27,30 @@ public final class FolderWatcher {
         stop()
     }
 
+    nonisolated static func isMounted(_ volume: String) -> Bool {
+        let parent = (volume as NSString).deletingLastPathComponent
+        guard let disk = ActivationEngine.disk(of: volume), let enclosing = ActivationEngine.disk(of: parent) else { return false }
+        return disk != enclosing
+    }
+
+    @concurrent public nonisolated static func waitForMount(_ volume: String) async -> Bool {
+        for _ in 0..<40 {
+            guard !Task.isCancelled else { return false }
+            if isMounted(volume) { return true }
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
+        }
+        return false
+    }
+
+    public func restartOnNextWatch() {
+        stop()
+        watched = []
+        rawFiles = []
+        files = []
+        rawHidden = []
+        hiddenFolders = []
+    }
+
     public func prefixes(on volume: String) -> Set<String> {
         let prefix = volume + "/"
         var paths: Set<String> = [prefix]
@@ -97,7 +121,11 @@ public final class FolderWatcher {
                     guard let self, self.generation == generation, self.stream == nil else { return FSEventStreamRelease(stream) }
                     self.stream = stream
                     FSEventStreamSetDispatchQueue(stream, .main)
-                    FSEventStreamStart(stream)
+                    guard FSEventStreamStart(stream) else {
+                        self.stop()
+                        self.watched = []
+                        return
+                    }
                     // A disk without a history of its own, like a server, doesn’t report changes from before the stream was made.
                     if late { self.onChange(nil) }
                 }

@@ -197,6 +197,7 @@ final class AppModel {
     var sharedRoot: String? { libraryShared ? data.fontLibrary?.path : nil }
     @ObservationIgnored var sharingPath: String?
     @ObservationIgnored var resolvedLibrary: String?
+    @ObservationIgnored private var libraryMount: Task<Void, Never>?
     var ownSyncFile: String? { sync.ownSyncFile }
     @ObservationIgnored var sharingCheck: Task<Void, Never>?
     var syncBusy: Bool { sync.busy }
@@ -640,15 +641,25 @@ final class AppModel {
                             if await model.engine.recoverReplacements() { model.rescanQuietly() }
                         }
                     }
-                    guard self.syncOn, let root = self.data.fontLibrary?.path,
-                          SyncPlace.isOnVolume(volume.path, library: root, resolved: self.resolvedLibrary) else { return }
+                    guard let root = self.data.fontLibrary?.url,
+                          SyncPlace.isOnVolume(volume.path, library: root.path, resolved: self.resolvedLibrary) else { return }
+                    self.libraryMount?.cancel()
                     if name == NSWorkspace.didUnmountNotification {
-                        self.unmountedLibrary = root
+                        if self.syncOn { self.unmountedLibrary = root.path }
                     } else {
-                        self.unmountedLibrary = nil
-                        self.scannedShared = false
-                        self.rescanQuietly()
-                        self.scheduleSync()
+                        self.libraryMount = Task { [weak self] in
+                            guard await FolderWatcher.waitForMount(volume.path), !Task.isCancelled, let self,
+                                  self.data.fontLibrary?.path == root.path else { return }
+                            self.folderWatcher.restartOnNextWatch()
+                            if self.syncWatcher != nil {
+                                self.syncWatcher?.restartOnNextWatch()
+                                self.watchSyncDirectory(root)
+                            }
+                            self.unmountedLibrary = nil
+                            self.scannedShared = false
+                            self.rescanQuietly()
+                            if self.syncOn { self.scheduleSync() }
+                        }
                     }
                 }
             }
@@ -800,6 +811,7 @@ final class AppModel {
         sharedPaused = true
         cancelSharedDownload()
         libraryWait?.cancel()
+        libraryMount?.cancel()
         network?.cancel()
         syncDelay?.cancel()
         syncCheck?.cancel()
