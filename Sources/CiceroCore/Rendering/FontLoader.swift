@@ -338,7 +338,7 @@ public final class FontLoader: Sendable, Observable {
     public func wouldWait(for path: String) -> Bool {
         let (ready, failed, source) = state.withLock { ($0.descriptors[path] != nil, $0.failed.contains(path), $0.office[path] ?? path) }
         if ready { return false }
-        return failed || !Reachability.isOnLocalDisk(source) || Reachability.isOnlineOnly(source)
+        return failed || FontFiles.needsValidation(source) || !Reachability.isOnLocalDisk(source) || Reachability.isOnlineOnly(source)
     }
 
     public func read(_ path: String) async {
@@ -433,12 +433,13 @@ public final class FontLoader: Sendable, Observable {
         let opened = !ahead || Self.readAhead(source)
         let descriptors = FileDescriptors(opened ? FontFiles.descriptors(at: source) : [])
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
-        let keeps = opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source))
+        let deferred = descriptors.list.isEmpty && Thread.isMainThread && FontFiles.needsValidation(source)
+        let keeps = !deferred && opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source))
         state.withLock { state in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
             }
-            guard state.generations[path] ?? 0 == generation else { return }
+            guard !deferred, state.generations[path] ?? 0 == generation else { return }
             if keeps {
                 state.failed.remove(path)
                 guard cache else { return }

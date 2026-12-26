@@ -3,21 +3,32 @@ import Foundation
 import Synchronization
 
 enum FontFiles {
-    private static let remounted = Mutex(Set<String>())
+    private static let remounted = Mutex([String: UUID]())
 
     static func volumeReturned(_ paths: Set<String>) {
-        remounted.withLock { $0.formUnion(paths) }
+        let event = UUID()
+        remounted.withLock { pending in
+            for path in paths { pending[path] = event }
+        }
+    }
+
+    static func needsValidation(_ path: String) -> Bool {
+        remounted.withLock { $0[path] != nil }
     }
 
     static func descriptors(at path: String) -> [CTFontDescriptor] {
+        let event = remounted.withLock { $0[path] }
         let url = URL(fileURLWithPath: path, isDirectory: false)
         let list = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
-        guard remounted.withLock({ $0.contains(path) }) else { return list }
+        guard let event else { return list }
         // After a forced unmount Core Text can return a descriptor for the old file with no readable glyphs.
         if let first = list.first, CTFontCopyTable(CTFontCreateWithFontDescriptor(first, 12, nil), CTFontTableTag(kCTFontTableCmap), []) != nil {
+            remounted.withLock { pending in
+                if pending[path] == event { pending[path] = nil }
+            }
             return list
         }
-        guard Reachability.canReadFile(path), let data = try? Data(contentsOf: url) else { return [] }
+        guard !Thread.isMainThread, Reachability.canReadFile(path), let data = try? Data(contentsOf: url) else { return [] }
         return CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor] ?? []
     }
 
