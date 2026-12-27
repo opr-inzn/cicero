@@ -167,7 +167,7 @@ To always turn fonts on this way, set **Default activation** to **Temporary** in
 
 While fonts are on until Cicero quits, the sidebar has **Temporary**, under **Inactive**, with the families they’re in. Right-click it and choose **Activate Permanently** to keep them all, or **Deactivate** to turn them all off. Only the styles that are on until Cicero quits change; the families’ other styles stay as they are.
 
-To find temporary fonts again after they turn off, click **Temporary** and choose **Previous** above the list. It shows the styles you had on in the last 7 days, the latest first. Select the ones you need and choose **Activate Temporarily**, or click **Activate Last Session** to turn on everything that was still on when Cicero last quit. Cicero never turns them on by itself. When no temporary fonts are on and none were in the last 7 days, **Temporary** goes away.
+To find temporary fonts again after they turn off, click **Temporary**. **Last 7 Days** shows the styles you had on, the latest first. Click a switch to turn one on until Cicero quits again, or **Activate Last Session** to turn on everything that was still on when Cicero last quit. In the list, **Last Active** says when each font was on. Cicero never turns them on by itself. When no temporary fonts are on and none were in the last 7 days, **Temporary** goes away.
 
 ## Turn fonts off
 

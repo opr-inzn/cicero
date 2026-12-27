@@ -31,8 +31,12 @@ extension FontListColumn {
 struct FamilyGroup: Identifiable {
     let title: String?
     let families: ArraySlice<Family>
+    var repeated: Set<String> = []
+    var isEarlier = false
 
     var id: String { title ?? "" }
+
+    func itemID(of family: Family) -> String { repeated.contains(family.id) ? family.id + "\u{0}" : family.id }
 
     static func groups(_ families: ArraySlice<Family>, sort: FontListColumn?) -> [FamilyGroup] {
         guard !families.isEmpty else { return [FamilyGroup(title: nil, families: families)] }
@@ -113,11 +117,25 @@ struct FamilyGroup: Identifiable {
 struct FamilyGroupHeader: View {
     let group: FamilyGroup
     var isFirst = false
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !isFirst || !model.showsTemporary { Divider() }
+            FamilyGroupTitle(group: group)
+                .padding(.leading, 2)
+        }
+        .padding(.top, isFirst ? 8 : 28)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct FamilyGroupTitle: View {
+    let group: FamilyGroup
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         let count = group.families.count
-        VStack(alignment: .leading, spacing: 8) {
-            Divider()
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(group.title ?? "")
                     .font(.headline)
@@ -125,11 +143,17 @@ struct FamilyGroupHeader: View {
                 Text(count == 1 ? "1 Family" : "\(count.plain) Families")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if group.isEarlier, model.appliedSearch.isEmpty, model.searchRules.isEmpty {
+                    let last = model.lastSessionFamilies.count
+                    if last > 0 {
+                        Spacer(minLength: 12)
+                        Button("Activate Last Session (\(last.plain))") { model.activateLastSession() }
+                            .controlSize(.small)
+                            .fixedSize()
+                            .help("Turn on the fonts that were on when Cicero last quit")
+                    }
+                }
             }
-            .padding(.leading, 2)
-        }
-        .padding(.top, isFirst ? 8 : 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

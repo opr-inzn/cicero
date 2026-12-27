@@ -80,7 +80,7 @@ struct VisibleKey: Equatable {
     var document: DocumentList?
     var externalSimilar: DocumentList?
     var measurementRevision: Int
-    var previousTemporary: Int?
+    var temporary: Int?
 }
 
 struct SuggestedPlacesKey: Equatable {
@@ -143,7 +143,7 @@ extension AppModel {
     var shownLocation: UUID? { shownPlace?.location?.id }
 
     func shown(_ family: Family) -> Family {
-        if showsPreviousTemporary, openFamilyID == nil { return previousTemporary(family.id) ?? family }
+        if showsTemporary, openFamilyID == nil { return temporaryLists.allByID[family.id] ?? family }
         let places = shownPlaces
         guard !places.isEmpty else { return family }
         return onlyIn(places)[family.id] ?? family
@@ -230,7 +230,7 @@ extension AppModel {
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
         let library = shownLibrary, places = shownPlaces
-        let only = showsPreviousTemporary ? previousTemporaryByID : places.isEmpty ? nil : onlyIn(places)
+        let only = showsTemporary ? temporaryLists.allByID : places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
             return only?[family.id] ?? family
@@ -504,7 +504,7 @@ extension AppModel {
             coverageRevision: (searching ? listDependsOnCoverage : selectionDependsOnCoverage) ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
             measurementRevision: similarFamilyID == nil ? 0 : measurementRevision,
-            previousTemporary: showsPreviousTemporary ? temporaryHistoryRevision : nil
+            temporary: showsTemporary ? temporaryHistoryRevision : nil
         )
     }
 
@@ -554,6 +554,10 @@ extension AppModel {
         }
         if !order.isEmpty {
             rows.sort(using: order)
+            if showsTemporary {
+                let on = temporaryLists.onByID
+                rows = rows.filter { on[$0.id] != nil } + rows.filter { on[$0.id] == nil }
+            }
             for index in rows.indices { rows[index].position = index }
         }
         var families = order.isEmpty ? listed : rows.map(\.family)
@@ -608,8 +612,8 @@ extension AppModel {
             } else {
                 base = []
             }
-        } else if showsPreviousTemporary {
-            base = previousTemporary
+        } else if showsTemporary {
+            base = temporaryLists.all
         } else if (selectedItems.isEmpty || selectedItems == [.all]), data.showSystemFonts, data.showCreativeCloudFonts {
             base = shownLibrary.families
         } else {
@@ -637,7 +641,7 @@ extension AppModel {
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
     }
 
-    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] || showsPreviousTemporary }
+    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] || showsTemporary }
     var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }
 
     func searchSuggestions(for query: SearchQuery) -> [Family] {

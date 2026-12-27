@@ -71,7 +71,7 @@ extension AppModel {
     }
 
     func onlineOnlyStylePaths(of families: [Family], in places: Set<SidebarItem>? = nil) -> Set<String> {
-        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty, !showsPreviousTemporary || openFamilyID != nil else { return [] }
+        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty, !showsTemporary || openFamilyID != nil else { return [] }
         var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         guard !paths.isEmpty else { return [] }
         let places = places ?? shownPlaces
@@ -428,16 +428,20 @@ extension AppModel {
         family.hasActivatable || family.hasDeactivatable || (family.faces.allSatisfy(\.isMissingFile) && hasOnlineOnlyStyles([family]))
     }
 
+    private func activateBySwitch(_ families: [Family]) {
+        if showsTemporary, openFamilyID == nil { activateTemporarily(families) } else { activateByDefault(families) }
+    }
+
     func toggle(_ family: Family) {
         guard !supersedeUndo(family.faces), !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
-            return family.position == .on ? deactivate(targets) : activateByDefault(targets)
+            return family.position == .on ? deactivate(targets) : activateBySwitch(targets)
         }
         switch family.position {
         case .on: deactivate([family])
-        case .app: activateByDefault([family])
-        case .off: family.app == nil ? activateByDefault([family]) : useInAppOnly([family])
+        case .app: activateBySwitch([family])
+        case .off: family.app == nil ? activateBySwitch([family]) : useInAppOnly([family])
         }
     }
 
@@ -451,6 +455,7 @@ extension AppModel {
     func toggle(_ face: LibraryFace, in family: Family) {
         guard !supersedeUndo([face]), expectedFacePositions[face.id] == nil else { return }
         let inShownLocation = !shownPlaces.isEmpty
+        if showsTemporary, openFamilyID == nil, face.position != .on, face.app == nil { return activateTemporarily([face]) }
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
         case .app: activateByDefault([face], inShownLocation: inShownLocation)
@@ -2711,7 +2716,7 @@ extension AppModel {
             SidebarRow(key: "library.all", title: String(localized: "All Fonts"), icon: "books.vertical", item: .all),
             SidebarRow(key: "library.active", title: String(localized: "Active"), icon: "checkmark.seal", item: .active),
             SidebarRow(key: "library.inactive", title: String(localized: "Inactive"), icon: "xmark.seal", item: .inactive),
-            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary) || !previousTemporary.isEmpty
+            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary) || !temporaryLists.earlier.isEmpty
                 ? SidebarRow(key: "library.temporary", title: String(localized: "Temporary"), icon: "clock", item: .temporary) : nil,
             SidebarRow(key: "library.recent", title: String(localized: "Recents"), icon: "tray.and.arrow.down", item: .recent),
             data.showSystemFonts ? SidebarRow(key: "library.system", title: String(localized: "System Fonts"), icon: "apple.logo", item: .system) : nil,

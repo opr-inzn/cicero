@@ -92,7 +92,7 @@ struct FontGrid: View {
         let inputs = Self.sampleInputs(model: model, preview: preview)
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
-        let groups = FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
+        let groups = model.showsTemporary ? model.temporaryGroups(families) : FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: Self.spacing), count: count), spacing: Self.spacing) {
@@ -101,7 +101,7 @@ struct FontGrid: View {
                             ForEach(group.families) { family in
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
                                      wraps: wraps, slide: slide, model: model)
-                                    .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
+                                    .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor, itemID: group.itemID(of: family)) { focused = true })
                                     .onAppear { readAhead.around(family, in: families) }
                             }
                         } header: {
@@ -144,7 +144,7 @@ struct FontGrid: View {
             .focused($focused)
             .focusEffectDisabled()
             .modifier(TakesStartFocus(focused: $focused))
-            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .grid(columns: count, groups: FamilyGroup.starts(groups)), pinned: pinned?.id))
+            .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy, layout: .grid(columns: count, groups: model.showsTemporary ? model.temporaryStarts(groups) : FamilyGroup.starts(groups)), pinned: pinned?.id))
         }
     }
 
@@ -508,9 +508,10 @@ private struct Tile: View {
                             .imageScale(.small)
                             .help("\(family.rangeLabel) · \(onlineText)")
                     } else {
-                        Text(family.rangeLabel)
+                        let label = model.showsTemporary && family.faces.count == 1 ? family.faces[0].face.styleName : family.rangeLabel
+                        Text(label)
                             .lineLimit(1)
-                            .help(family.rangeLabel)
+                            .help(label)
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {

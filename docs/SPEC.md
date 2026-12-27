@@ -35,19 +35,24 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
 - Fixed rows: All Fonts (books.vertical), Active (checkmark.seal), Inactive (xmark.seal), Temporary (clock, only
   while it has fonts or is selected), Recents (tray.and.arrow.down; not a clock, which is
   Temporary's), System Fonts (apple.logo, only while system fonts are shown), Conflicts (exclamationmark.triangle; no count beside it). A saved order of these rows from before Temporary or Recents puts them last.
-- Temporary (`SidebarItem.temporary`): the families with a style on until Cicero quits (Activate Temporarily, the
-  Temporary tag), not app folders' fonts. It shows while one is on, was on in the last 7 days, or while it's selected.
-  A bar over the list switches between Active and Previous (`AppModel.temporaryView`); choosing the row opens Active
-  while a font is on until Cicero quits, else Previous if it has fonts. Active, empty: “No Temporary Fonts”, “Fonts you
-  activate temporarily appear here until Cicero quits.” Its menu, while one is on: Activate Permanently and Deactivate, for only the
-  styles on until Cicero quits (`faces(in:)`), so the families’ other styles stay as they are; no Export Fonts.
-- Previous (`AppModel.previousTemporary`): only the styles that were on until Cicero quits and are off in every copy now,
-  the latest activated first, for 7 days after they went off (`TemporaryHistory.keptDays`). By file path, so a file
-  moved or renamed since isn't found (Cicero moving its own Library takes the paths along), and a collection's styles come together. Activate Last Session turns on, until
+- Temporary (`SidebarItem.temporary`): the styles on until Cicero quits (Activate Temporarily, the Temporary tag), not app
+  folders' fonts, and the ones that were on in the last 7 days. It shows while there are any, or while it's selected.
+  One page, no switch: **Active** in the library's order, then **Last 7 Days** with the latest activated first. With only
+  active fonts there are no headings, with only earlier ones just Last 7 Days. Each section shows only its own styles of a family, so
+  a family can be in both; its two tiles are selected together, as one family (`AppModel.temporaryLists`). A tile or
+  row with one style names the style. A sort by a column sorts within the sections. A switch here turns fonts on until Cicero
+  quits, whatever Default activation is. Empty: “No Temporary Fonts”, “Fonts you activate temporarily appear here, and
+  for a week after they turn off.”
+- Last 7 Days: styles off in every copy now, for 7 days after they went off (`TemporaryHistory.keptDays`). By file path,
+  so a file moved or renamed since isn't found (Cicero moving its own Library takes the paths along), and a collection's
+  styles come together. Its heading, and the row's menu, have **Activate Last Session (3)**, with the number of families: it turns on, until
   Cicero quits, those still on when Cicero last quit or crashed with some on, not ones turned off or made permanent
-  before. Recorded from each change of `ActivationRecords.temporary` (`AppModel.noteTemporary`), whoever made it: the
-  app, the CLI or an agent. Undo puts the former entry back. Saved on this Mac only in temporary-history.json beside
-  user-data.json, which older versions don't read; not in backups or sync. Empty: “No Previous Fonts”.
+  before. The heading's isn't shown during a search. The list has a **Last Active** column, only here: Now, a grey Last Session tag, Today, Yesterday or
+  “3 days ago”. Recorded from each change of `ActivationRecords.temporary` (`AppModel.noteTemporary`), whoever made it:
+  the app, the CLI or an agent. Undo puts the former entry back. Saved on this Mac only in temporary-history.json beside
+  user-data.json, which older versions don't read; not in backups or sync.
+- The row's menu also has Activate Permanently and Deactivate while a font is on, for only the styles on until Cicero
+  quits (`faces(in:)`), so the families’ other styles stay as they are; no Export Fonts.
 - Recents (`SidebarItem.recent`): the families with a style that arrived in the last 7 days
   (`FamilyFilters.recentDays`), by `Family.lastAdded`: the latest Date Added of its styles (Finder’s, else the file’s creation
   date; see Library), leaving out styles that come with macOS or an app, whose files are as new as the last update of

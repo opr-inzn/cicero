@@ -463,12 +463,13 @@ struct FamilyItem: ViewModifier {
     let order: FamilyOrder
     let model: AppModel
     @Binding var anchor: SelectionAnchor
+    var itemID: String?
     let focus: () -> Void
     var hit: (CGPoint) -> Bool = { _ in false }
 
     func body(content: Content) -> some View {
         content
-            .id(family.id)
+            .id(itemID ?? family.id)
             .contentShape(.rect)
             // One tap gesture, which the switch's own takes precedence over: a gesture for two taps would hold every click back until it knew there was no second.
             .onTapGesture { place in

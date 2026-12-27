@@ -283,16 +283,7 @@ final class AppModel {
         didSet { if temporaryHistory != oldValue { temporaryHistoryRevision &+= 1 } }
     }
     private(set) var temporaryHistoryRevision = 0
-    var temporaryView = TemporaryView.active {
-        didSet {
-            guard temporaryView != oldValue else { return }
-            keepsOwnOrder = true
-            selectedIDs = []
-            selectedStyles = []
-            scrollsToTop += 1
-        }
-    }
-    @ObservationIgnored var previousTemporaryCache: PreviousTemporary?
+    @ObservationIgnored var temporaryListsCache: TemporaryLists?
     @ObservationIgnored var isRestoringTemporary = false
     @ObservationIgnored private(set) var isQuitting = false
 
@@ -348,7 +339,7 @@ final class AppModel {
             if selectedItems != oldValue {
                 keepsOwnOrder = true
                 if !selectedStyles.isEmpty { selectedStyles = [] }
-                if selectedItems == [.temporary] { openTemporaryView() }
+                if selectedItems == [.temporary] { temporaryHistory.prune() }
             }
         }
     }
