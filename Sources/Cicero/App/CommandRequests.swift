@@ -182,7 +182,7 @@ final class AppRequestWriter: Writer {
     }
 
     func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
-        await model.engine.lastActiveVersions(of: faces)
+        await model.activationEngine(for: faces, in: []).lastActiveVersions(of: faces)
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
@@ -190,7 +190,7 @@ final class AppRequestWriter: Writer {
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
                 let chooses = model.engine.choosesVersions(of: faces)
-                let versions = chooses ? await model.engine.lastActiveVersions(of: faces) : faces
+                let versions = chooses ? await model.activationEngine(for: faces, in: []).lastActiveVersions(of: faces) : faces
                 let found = await Reachability.onlineOnly(among: chooses ? faces + versions : faces, except: checked, copies: untilQuit ? [:] : model.data.records.office, in: model.locations.userFonts)
                 let (kept, used) = model.keptVersions(faces, as: chooses ? versions : nil)
                 let online = found.isEmpty ? [] : used.map(\.face.path).filter(found.contains)

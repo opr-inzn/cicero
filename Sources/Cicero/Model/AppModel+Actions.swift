@@ -101,6 +101,11 @@ extension AppModel {
         let ids = families.map(\.id), places = places ?? shownPlaces
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
+        if turningOn {
+            let gone = gonePrefixes
+            unlisted = unlisted.filter { path in !gone.contains(where: path.hasPrefix) }
+            if unlisted.isEmpty, families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) { return }
+        }
         var listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
         if turningOn, replaced == nil, engine.remembersVersions {
             let faces = families.flatMap(\.faces)
@@ -213,8 +218,9 @@ extension AppModel {
         let returning = UUID()
         facesReturning[returning] = faces
         choosingVersions(of: faces, exact: automatic, in: places) { [self] chosen in
-            let checked = chosen.map { Set($0.map(\.face.path)) }
-            afterDownloading((chosen ?? faces).map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+            let ready = keptVersions(faces, as: chosen, in: places).versions.map(\.face.path)
+            let checked = chosen.map { _ in Set(ready) }
+            afterDownloading(ready, to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
                 let (faces, versions) = keptVersions(faces, as: chosen, in: places)
                 guard !faces.isEmpty else {
                     facesReturning[returning] = nil
@@ -333,7 +339,7 @@ extension AppModel {
     }
 
     private func refusesGone(_ faces: [LibraryFace], in places: Set<SidebarItem>, silently: Bool = false) -> Bool {
-        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: isGone) || !engine.choosesVersions(of: faces) else { return false }
+        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: isGone) || !engine.choosesVersions(of: faces) || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
         if !silently { showGone(one: Set(faces.map(\.face.familyName)).count == 1) }
         return true
     }
@@ -410,8 +416,9 @@ extension AppModel {
     private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, places: Set<SidebarItem> = [], again: Bool = false) {
         let root = data.fontLibrary?.path
         choosingVersions(of: faces, in: places) { [self] chosen in
-            let checked = chosen.map { Set($0.map(\.face.path)) }
-            afterDownloading((chosen ?? faces).map(\.face.path), to: .turnOn) { [self] in
+            let ready = keptVersions(faces, as: chosen, in: places).versions.map(\.face.path)
+            let checked = chosen.map { _ in Set(ready) }
+            afterDownloading(ready, to: .turnOn) { [self] in
                 let (faces, versions) = keptVersions(faces, as: chosen, in: places)
                 guard !faces.isEmpty else { return }
                 let operation = expect(chosen == nil ? faces : faces + versions, at: .on)
@@ -453,7 +460,7 @@ extension AppModel {
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
-        afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+        afterDownloading(stillKept(request.plan.switches.compactMap(\.target)).map(\.face.path), to: .turnOn) { [self] in
             guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             let lockedNote = request.plan.locked.isEmpty
@@ -688,7 +695,7 @@ extension AppModel {
             releaseUndo(operation)
             return showToast(String(localized: "Nothing to undo"))
         }
-        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn, otherwise: { [self] in releaseUndo(operation) }) { [self] in
+        afterDownloading(stillKept(app + on + untilQuit).map(\.face.path), to: .turnOn, otherwise: { [self] in releaseUndo(operation) }) { [self] in
             guard let pending = waitingUndo(operation) else { return }
             guard data.fontLibrary?.path == root, !awaitingPrivateLibrary else {
                 releaseUndo(operation)
@@ -707,7 +714,7 @@ extension AppModel {
                     return
                 }
                 let on = model.stillKept(asked.on)
-                let untilQuit = model.stillKept(asked.untilQuit)
+                let untilQuit = model.withoutGoneCopies(model.stillKept(asked.untilQuit))
                 let forApps = model.stillKept(asked.forApps)
                 let gone = Set((missing + asked.on + asked.untilQuit + asked.forApps).map { SharedActivation.key($0.face) })
                     .subtracting((on + untilQuit + forApps).map { SharedActivation.key($0.face) })
@@ -837,7 +844,7 @@ extension AppModel {
     }
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
-        afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+        afterDownloading(stillKept(request.plan.switches.compactMap(\.target)).map(\.face.path), to: .turnOn) { [self] in
             guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
@@ -2392,7 +2399,7 @@ extension AppModel {
         }
     }
 
-    private func activationEngine(for faces: [LibraryFace], in places: Set<SidebarItem>) -> ActivationEngine {
+    func activationEngine(for faces: [LibraryFace], in places: Set<SidebarItem>) -> ActivationEngine {
         var engine = engine
         let inLocations = !places.isEmpty && places.allSatisfy { $0.location != nil }
         let gone = !gonePrefixes.isEmpty
@@ -2402,9 +2409,8 @@ extension AppModel {
             let matches = copyMatcher(for: places)
             copies.removeAll { matches?($0) != true }
         }
-        var allowed = Set(gone ? stillKept(copies.map(\.libraryFace)).map(\.face.path) : copies.map(\.face.path))
-        for face in faces where !face.copies.isEmpty { allowed.insert(face.face.path) }
-        engine.allowedVersionPaths = allowed
+        copies += faces.filter { !$0.copies.isEmpty }.map { FaceCopy($0) }
+        engine.allowedVersionPaths = Set(gone ? stillKept(copies.map(\.libraryFace)).map(\.face.path) : copies.map(\.face.path))
         return engine
     }
 
@@ -2421,7 +2427,7 @@ extension AppModel {
         afterDownloadingMembers(of: items, known: known) { [self] in
             guard !items.allSatisfy(isGone) else { return }
             let faces = faces(in: items, turningOn: true)
-            if faces.isEmpty, confirmed, toastUndo != nil { return }
+            if faces.isEmpty, toastUndo != nil, !gonePrefixes.isEmpty { return }
             guard !faces.isEmpty else { return showToast(self.faces(in: items).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
             activate(faces, confirmed: confirmed, places: Set(items), waited: true)
         }
@@ -2439,7 +2445,7 @@ extension AppModel {
         afterDownloadingMembers(of: items, known: known) { [self] in
             guard !items.allSatisfy(isGone) else { return }
             let faces = faces(in: items, turningOn: true)
-            if faces.isEmpty, confirmed, toastUndo != nil { return }
+            if faces.isEmpty, toastUndo != nil, !gonePrefixes.isEmpty { return }
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
             activateTemporarily(faces, confirmed: confirmed, places: Set(items), waited: true)
         }

@@ -230,8 +230,9 @@ final class AppModel {
     var data: UserData {
         didSet {
             if data.folders != oldValue.folders {
-                let paths = Set(data.folders.map(\.path))
+                let paths = Set(data.folders.map(\.path)), before = Set(oldValue.folders.map(\.path))
                 goneFolders.formUnion(oldValue.folders.filter { !paths.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
+                goneFolders.subtract(data.folders.filter { !before.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
             }
             if applyingImportData { return }
             guard data != oldValue else { return }
