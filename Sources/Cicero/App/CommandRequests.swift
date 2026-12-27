@@ -189,7 +189,8 @@ final class AppRequestWriter: Writer {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
-                let (kept, used, online, changed) = await model.versionsToTurnOn(faces, in: [], checked: model.engine.choosesVersions(of: faces) ? checked : nil, copies: !untilQuit)
+                let chooses = model.engine.choosesVersions(of: faces) || !checked.isSuperset(of: faces.map(\.face.path))
+                let (kept, used, online, changed) = await model.versionsToTurnOn(faces, in: [], checked: chooses ? checked : nil, copies: !untilQuit)
                 guard online.isEmpty else {
                     model.releaseUndo(operation)
                     var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")

@@ -195,6 +195,8 @@ extension AppModel {
             let keys = Set(faces.map { SharedActivation.key($0.face) })
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
         }
+        var engine = engine
+        engine.remembersOff = !removingLocation
         return await ActivationRunner.change(faces, on: false, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
@@ -584,7 +586,9 @@ extension AppModel {
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .app)
             enqueue { model in
+                let inApp = faces.filter { $0.app != nil }, before = await model.engine.captureVersions(inApp, records: model.data.records)
                 let result = await model.engine.useInAppOnly(faces, records: model.data.records)
+                await model.engine.rememberVersions(before, confirmed: Set(inApp.map(\.face.path)).subtracting(result.failed))
                 model.finish(result, operation: operation)
             }
         }
@@ -1751,8 +1755,12 @@ extension AppModel {
         let keptOn = keptFonts(in: removed.filter { $0.appName == nil })
         let paths = Set(keptOn.map(\.face.path)).intersection(records.inPlace)
         if !paths.isEmpty {
+            let on = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { paths.contains($0.face.path) }
+            let beforeOff = await engine.captureVersions(on, records: records)
             let wishes = await UnsettledEntry.capture(paths, wantOn: false)
-            guard let outcome = await applyWanted(wishes), paths.isSubset(of: outcome.result.confirmedOff) else {
+            let outcome = await applyWanted(wishes)
+            await engine.rememberVersions(beforeOff, confirmed: outcome?.result.confirmedOff ?? [])
+            guard let outcome, paths.isSubset(of: outcome.result.confirmedOff) else {
                 rescan()
                 showToast(String(localized: "Some fonts couldn’t be turned off, so the locations were kept."))
                 return nil
@@ -3440,12 +3448,7 @@ extension AppModel {
             reveal(paths: paths)
         case .deactivate(let ids):
             let ids = Set(ids)
-            let faces = library.families.flatMap(\.faces).flatMap { face -> [LibraryFace] in
-                var found: [LibraryFace] = []
-                if ids.contains(face.id) { found.append(face) }
-                for copy in face.copies where ids.contains(copy.face.id) { found.append(copy.libraryFace) }
-                return found
-            }
+            let faces = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { ids.contains($0.id) }
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
             guard !refusesWhileReading() else { return }

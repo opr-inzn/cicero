@@ -557,6 +557,7 @@ public struct ActivationEngine: Sendable {
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
     let lastActive: LastActiveVersions?
+    public var remembersOff = true
     public var allowedVersionPaths: Set<String>?
     public var versionChoices = [String: String]()
     var onlineOnlyFamilies = [String: [String]]()

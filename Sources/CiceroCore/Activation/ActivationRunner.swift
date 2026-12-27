@@ -380,7 +380,9 @@ extension ActivationRunner {
             if result.message.isEmpty { result.message = other.message }
         }
         if let capture, !capture.isEmpty {
-            await engine.rememberVersions(capture, confirmed: done.union(separate.map(\.face.path)).subtracting(result.failed))
+            let moved = result.records.appFolderOrigins.filter { before.appFolderOrigins[$0.key] == nil }.map { ($0.value, $0.key) }
+            await engine.rememberVersions(capture, confirmed: done.union(separate.map(\.face.path)).subtracting(result.failed),
+                                          moved: Dictionary(moved, uniquingKeysWith: { first, _ in first }))
         }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(faces) {

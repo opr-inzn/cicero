@@ -4,7 +4,7 @@ import Synchronization
 public struct VersionCapture: Sendable {
     struct Entry: Codable, Equatable, Sendable {
         let key: FaceKey
-        let path: String
+        var path: String
         let inode: UInt64
         let size: Int64
         let modified: Int64
@@ -72,7 +72,7 @@ struct LastActiveVersions: @unchecked Sendable {
 extension ActivationEngine {
     @concurrent public func captureVersions(_ faces: [LibraryFace], records: ActivationRecords) async -> VersionCapture {
         var result = VersionCapture()
-        guard let lastActive else { return result }
+        guard let lastActive, remembersOff else { return result }
         let saved = Set(lastActive.entries.map(\.key))
         func hasCopies(_ face: LibraryFace) -> Bool { !face.copies.isEmpty || onlineOnlyFamilies[face.face.familyName] != nil || saved.contains(FaceKey(face.face)) }
         guard faces.contains(where: hasCopies) else { return result }
@@ -86,7 +86,7 @@ extension ActivationEngine {
             return value
         }
         var seen = Set<FaceKey>()
-        for face in faces where face.state.isActive && hasCopies(face) {
+        for face in faces where face.state.isActive && face.state.temporaryScope == nil && hasCopies(face) {
             let key = FaceKey(face.face)
             let path = sources[face.face.path] ?? face.face.path
             if face.copies.contains(where: { $0.state.isActive && (sources[$0.face.path] ?? $0.face.path) != path }) {
@@ -111,9 +111,10 @@ extension ActivationEngine {
         return result
     }
 
-    @concurrent public func rememberVersions(_ before: VersionCapture, confirmed: Set<String>) async {
-        guard let lastActive, !before.isEmpty else { return }
-        let additions = before.entries.filter { confirmed.contains($0.path) && !before.ambiguous.contains($0.key) }
+    @concurrent public func rememberVersions(_ before: VersionCapture, confirmed: Set<String>, moved: [String: String] = [:]) async {
+        guard let lastActive, !before.isEmpty, !confirmed.isEmpty else { return }
+        var additions = before.entries.filter { confirmed.contains($0.path) && !before.ambiguous.contains($0.key) }
+        for index in additions.indices { additions[index].path = moved[additions[index].path] ?? additions[index].path }
         let replaced = before.ambiguous.union(additions.map(\.key))
         lastActive.update { saved in
             saved.removeAll { replaced.contains($0.key) }
@@ -169,16 +170,14 @@ extension ActivationEngine {
             }
             if let shared, shared.canActivate { result[index] = shared }
         }
-        var settled = false
-        while !settled {
-            settled = true
-            let going = Set(result.map(\.face.path))
+        var previous: [FaceID]
+        repeat {
+            previous = result.map(\.id)
             let left = Set(zip(faces, result).flatMap { face, version in ([face.face.path] + face.otherCopies).filter { $0 != version.face.path } })
-            for (index, face) in faces.enumerated() where result[index].id != face.id && (going.contains(face.face.path) || left.contains(result[index].face.path)) {
-                result[index] = face
-                settled = false
-            }
-        }
+            result = zip(faces, result).map { left.contains($1.face.path) ? $0 : $1 }
+            let going = Set(result.map(\.face.path))
+            result = zip(faces, result).map { going.contains($0.face.path) ? $0 : $1 }
+        } while result.map(\.id) != previous
         if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
         return result
     }
