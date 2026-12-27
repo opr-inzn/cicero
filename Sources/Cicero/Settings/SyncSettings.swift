@@ -7,7 +7,6 @@ struct SyncSettings: View {
 
     @State private var discovered: [String]?
     @State private var sharingDetails = false
-    @State private var foundPlaces = false
     @State private var checkedFonts = false
     @State private var showProgress = false
     @State private var finishedOpening = false
@@ -36,7 +35,7 @@ struct SyncSettings: View {
     }
 
     private var opening: Bool {
-        !finishedOpening && (!foundPlaces || !checkedFonts && model.data.pendingShare == nil) &&
+        !finishedOpening && (flow.on || !model.syncReady) && (!setup.loaded || !checkedFonts && model.data.pendingShare == nil) &&
             (model.syncReady || model.officeAvailable) && !flow.removing && !flow.removalNotice &&
             model.waitingForLibrary == nil && setup.working == nil && model.libraryCopy == nil && flow.question == nil
     }
@@ -124,7 +123,11 @@ struct SyncSettings: View {
             } catch {}
         }
         .onChange(of: model.data.fontLibraryPath) { discovered = nil }
-        .onChange(of: flow.on) { discovered = nil }
+        .onChange(of: flow.on, initial: true) {
+            discovered = nil
+            setup.prepare(root: model.data.fontLibraryPath, on: flow.on)
+        }
+        .onDisappear { setup.forgetSlow() }
         .onChange(of: alternatives.filter { !$0.macs.isEmpty }.map(\.id)) { _, ids in
             if flow.on && discovered?.isEmpty != false { discovered = ids }
         }
@@ -140,18 +143,15 @@ struct SyncSettings: View {
                 if !Task.isCancelled { checkedFonts = true }
             }
         }
-        .task(id: Search(root: model.data.fontLibraryPath, picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && model.waitingForLibrary == nil)) {
-            foundPlaces = false
-            guard model.syncReady, setup.working == nil, model.waitingForLibrary == nil else { return }
+        .task(id: Search(root: model.data.fontLibraryPath, picks: setup.picks, on: flow.on, ready: model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil)) {
+            guard model.syncReady, setup.working == nil, flow.question == nil, model.waitingForLibrary == nil else { return }
+            setup.prepare(root: model.data.fontLibraryPath, on: flow.on)
             while !Task.isCancelled {
-                if model.syncReady && setup.working == nil && flow.question == nil && model.waitingForLibrary == nil {
-                    await setup.refresh(model)
-                    if !Task.isCancelled && setup.loaded { foundPlaces = true }
-                    if !Task.isCancelled, flow.on, discovered == nil, !alternatives.isEmpty {
-                        discovered = alternatives.filter { !$0.macs.isEmpty }.map(\.id)
-                    }
+                await setup.refresh(model)
+                if !Task.isCancelled, flow.on, discovered == nil, !alternatives.isEmpty {
+                    discovered = alternatives.filter { !$0.macs.isEmpty }.map(\.id)
                 }
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                await setup.waitForChanges()
             }
         }
     }
@@ -165,7 +165,7 @@ struct SyncSettings: View {
                     Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
                         if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
-                    .disabled(waiting || !foundPlaces || setup.searching || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
+                    .disabled(waiting || setup.searching || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
                 } label: {
                     Text("Sync across Macs")
                     if let row = setup.selected, row.library {
@@ -177,8 +177,8 @@ struct SyncSettings: View {
                     if let message = setup.message { Text(message).foregroundStyle(.orange) }
                     if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }
                 }
-                if setup.loaded {
-                    LabeledContent {
+                LabeledContent {
+                    if setup.loaded {
                         let rows = setup.rows
                         let paths = rows.map(\.id)
                         let accounts = paths.contains { SyncPlace.account(for: $0, among: paths) != nil }
@@ -188,32 +188,44 @@ struct SyncSettings: View {
                         }
                         let another = String(localized: "Another Folder")
                         let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
-                        PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
-                            model.afterExchange {
-                                guard rows.indices.contains(index) else { return setup.choose() }
-                                if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
+                        HStack {
+                            if setup.stillLooking { ProgressView().controlSize(.small) }
+                            PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
+                                model.afterExchange {
+                                    guard rows.indices.contains(index) else { return setup.choose() }
+                                    if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
+                                }
                             }
+                            .disabled(setup.searching)
                         }
-                        .disabled(setup.searching)
-                    } label: {
-                        Text("Cicero’s Library")
-                        if let row = setup.selected {
-                            Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path))
-                        }
-                        let pending = setup.rows.contains(where: \.library) && setup.selected?.unavailable != true ? [] : setup.unanswered
-                        ForEach(Array(Set(pending)).sorted(), id: \.self) { name in
-                            Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
-                        }
+                    } else { ProgressView().controlSize(.small) }
+                } label: {
+                    Text("Cicero’s Library")
+                    if let row = setup.selected {
+                        Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path))
+                    } else if !setup.loaded { Text(verbatim: " ") }
+                    ForEach(settled ? [] : Array(Set(setup.notReady)).sorted(), id: \.self) { name in
+                        Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
+                    }
+                }
+                ForEach(settled ? [] : Array(Set(setup.denied)).sorted(), id: \.self) { name in
+                    LabeledContent("No access to “\(name)”") {
+                        Button("Open System Settings") { model.openFilesAndFoldersSettings() }
                     }
                 }
             } footer: {
-                if setup.loaded, !setup.rows.contains(where: \.library) {
+                if !setup.rows.contains(where: \.library) {
                     Text("Already syncing on another Mac? Its library will appear here.")
+                        .formFooter()
                 }
             }
             .disabled(waiting)
             if let problem { issue(problem) }
         }
+    }
+
+    private var settled: Bool {
+        setup.rows.contains(where: \.library) && setup.selected?.unavailable != true
     }
 
     private func title(_ row: SyncOptions.Row) -> String {
@@ -302,7 +314,7 @@ struct SyncSettings: View {
                 let paths = [library.path] + rows.map(\.id)
                 let current = PullDownButton.Item(title: SyncPlace.displayPath(library.path), subtitle: SyncPlace.account(for: library.path, among: paths), checked: true)
                 let others = rows.map { row in
-                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths, namesOnly: true), enabled: !waiting && foundPlaces && !setup.searching)
+                    return PullDownButton.Item(title: SyncPlace.displayPath(row.id), subtitle: row.subtitle(among: paths, namesOnly: true), enabled: !waiting && setup.loaded && !setup.searching)
                 }
                 let change = PullDownButton.Item(title: String(localized: "Another Folder"), enabled: !waiting && model.librarySettingsAvailable && problem != .folderMissing)
                 let reveal = PullDownButton.Item(title: String(localized: "Show in Finder"))
@@ -338,7 +350,7 @@ struct SyncSettings: View {
             if peers.count == 1, let row = peers.first {
                 Section {
                     LabeledContent {
-                        Button("Join") { join(row) }.disabled(waiting || !foundPlaces || setup.searching)
+                        Button("Join") { join(row) }.disabled(waiting || !setup.loaded || setup.searching)
                     } label: {
                         Text("Your other Mac uses a different library")
                         Text(row.macs.listed() + " · " + SyncPlace.displayPath(row.id))
@@ -437,7 +449,7 @@ struct SyncSettings: View {
         } footer: {
             if model.data.smartSets.contains(where: { $0.leafRules.contains(where: { $0.field == .folder }) }) {
                 Text("Smart Folder location rules may only work on the Mac that created them.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .formFooter()
             }
         }
         Section("Macs") {
