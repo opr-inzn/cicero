@@ -196,7 +196,7 @@ extension AppModel: SyncHost {
                   data.records.sharedActivations[old] == item else { continue }
             if !data.records.inPlace.contains(path), data.records.temporary[path] == nil, !new.activePaths.contains(path) {
                 if item.temporary != nil {
-                    let result = await engine.activateTemporarily(faces, records: data.records)
+                    let result = await engine.activateTemporarily(faces, records: data.records, exact: true)
                     guard result.failed.isEmpty, result.records.temporary[path] != nil else { failedRegistrations.insert(path); continue }
                     data.records = result.records
                 } else {
@@ -293,7 +293,7 @@ extension AppModel: SyncHost {
                 if model.syncOn, !replacements.isEmpty, !wishes.isEmpty {
                     failed.formUnion(await model.applySharedReplacement(wishes))
                 } else if !wishes.isEmpty {
-                    guard let outcome = await model.applyWanted(wishes) else { return }
+                    guard let outcome = await model.applyWanted(wishes, knownTargets: true) else { return }
                     failed.formUnion(outcome.result.failed)
                 }
                 let currentRecords = model.data.records

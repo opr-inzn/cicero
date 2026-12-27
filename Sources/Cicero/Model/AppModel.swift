@@ -43,6 +43,8 @@ final class AppModel {
             engine.fontLibrary = nil
             engine.installsIntoFontLibrary = false
         }
+        if syncOn { engine.versionChoices = decisions.choices }
+        engine.configureVersions(library)
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
         return engine
@@ -622,7 +624,7 @@ final class AppModel {
                     model.rescanQuietly()
                 }
             }
-        })
+        }, versionDefaults: .standard)
         begin()
         if appLock != nil {
             commandRequests = CommandRequests(model: self)
@@ -1347,7 +1349,7 @@ final class AppModel {
                     let candidates = returnedOff.subtracting(records.inPlace).union(refreshActive.intersection(records.inPlace))
                         .intersection(records.office.keys)
                     let wishes = await model.officeWishes(candidates)
-                    guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
+                    guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes, knownTargets: true) else { return }
                     if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
                 }
             }
@@ -1989,6 +1991,13 @@ final class AppModel {
         ))
         mergeExpectations()
         return operationCount
+    }
+
+    func expect(only faces: [LibraryFace], in operation: Int) {
+        guard let index = expectations.firstIndex(where: { $0.operation == operation }) else { return }
+        expectations[index].faces = Dictionary(faces.map { ($0.id, .on) }) { first, _ in first }
+        expectations[index].families = Set(faces.map(\.face.familyName))
+        mergeExpectations()
     }
 
     func settle(_ operation: Int, after id: Int) {

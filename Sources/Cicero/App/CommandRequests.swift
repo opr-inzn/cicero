@@ -181,17 +181,38 @@ final class AppRequestWriter: Writer {
         model.data = data
     }
 
-    func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
+        await model.engine.lastActiveVersions(of: faces)
+    }
+
+    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
+                let chooses = model.engine.choosesVersions(of: faces)
+                let versions = chooses ? await model.engine.lastActiveVersions(of: faces) : faces
+                let found = await Reachability.onlineOnly(among: chooses ? faces + versions : faces, except: checked, copies: untilQuit ? [:] : model.data.records.office, in: model.locations.userFonts)
+                let (kept, used) = model.keptVersions(faces, as: chooses ? versions : nil)
+                let online = found.isEmpty ? [] : used.map(\.face.path).filter(found.contains)
+                guard online.isEmpty else {
+                    model.releaseUndo(operation)
+                    var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                    result.onlineOnly = online
+                    continuation.resume(returning: (result, 0))
+                    return
+                }
+                if chooses || kept.count < faces.count { model.expect(only: kept + used, in: operation) }
                 let records = model.data.records
-                let kept = model.stillKept(faces), keptIDs = Set(kept.map(\.id))
-                var result = kept.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
-                    ? await model.engine.activateTemporarily(kept, records: records)
-                    : await model.runWantedActivation(kept, intent: model.activeIntent)
-                result.failed += faces.filter { !keptIDs.contains($0.id) }.map(\.face.path)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
+                var result = used.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
+                    ? await model.engine.activateTemporarily(used, records: records, exact: true)
+                    : await model.runWantedActivation(used, intent: model.activeIntent, exact: true)
+                let undo = model.undo(restoring: used, result: result, records: records, syncActive: !untilQuit)
+                if kept.count < faces.count {
+                    let keptIDs = Set(kept.map(\.id))
+                    result.failed += faces.filter { !keptIDs.contains($0.id) }.map(\.face.path)
+                }
+                let scan = model.finish(result, operation: operation, undo: undo)
+                result.follow(kept, as: used)
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }
