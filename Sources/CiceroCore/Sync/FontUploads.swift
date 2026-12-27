@@ -28,30 +28,54 @@ public actor FontUploads {
     }
 
     struct Retries {
-        private var entries = [String: (due: SuspendingClock.Instant, seconds: Int, unknown: Int)]()
+        private var initialPaths = Set<String>()
+        private var fresh = Set<String>()
+        private var entries = [String: (due: SuspendingClock.Instant, seconds: Int, unknown: Int, refusal: Refusal?)]()
 
-        mutating func forget(_ path: String) { entries[path] = nil }
+        mutating func add(_ path: String, initial: Bool) {
+            if initial { initialPaths.insert(path) }
+            else {
+                initialPaths.remove(path)
+                fresh.insert(path)
+            }
+        }
+
+        mutating func forget(_ path: String) {
+            initialPaths.remove(path)
+            fresh.remove(path)
+            entries[path] = nil
+        }
 
         mutating func record(_ path: String, _ reply: Reply, at now: SuspendingClock.Instant) {
+            let previous = entries[path]
+            forget(path)
             switch reply {
-            case .uploaded: forget(path)
-            case .failure: entries[path] = (now + .seconds(30), 30, 0)
+            case .uploaded: return
+            case .failure(let refusal):
+                let seconds = previous?.refusal == refusal ? min(300, max(30, (previous?.seconds ?? 0) * 2)) : 0
+                entries[path] = (now + .seconds(max(30, seconds)), seconds, 0, refusal)
             case .waiting, .unknown:
-                let previous = entries[path]
                 let unknown = reply == .unknown ? (previous?.unknown ?? 0) + 1 : 0
-                guard unknown < 3 else { return forget(path) }
-                let seconds = min(600, (previous?.seconds ?? 15) * 2)
-                entries[path] = (now + .seconds(seconds), seconds, unknown)
+                guard unknown < 3 else { return }
+                let seconds = previous?.refusal == nil ? min(600, (previous?.seconds ?? 15) * 2) : 30
+                entries[path] = (now + .seconds(seconds), seconds, unknown, nil)
             }
         }
 
         func due(at now: SuspendingClock.Instant) -> Set<String> {
-            let ready = entries.filter { $0.value.due <= now }
-            return Set(ready.sorted { $0.value.due < $1.value.due }.prefix(128).map(\.key))
+            let ready = entries.filter { $0.value.due <= now }.sorted { $0.value.due < $1.value.due }
+            var paths = Set(ready.lazy.filter { $0.value.refusal != nil }.prefix(128).map(\.key))
+            paths.formUnion(fresh.prefix(128 - paths.count))
+            let open = ready.lazy.filter { $0.value.refusal == nil }.map(\.key)
+            let reserved = min(initialPaths.count, (128 - paths.count) / 2)
+            paths.formUnion(open.prefix(128 - paths.count - reserved))
+            paths.formUnion(initialPaths.prefix(128 - paths.count))
+            return paths
         }
 
         func delay(at now: SuspendingClock.Instant) -> Duration? {
-            entries.values.lazy.map(\.due).min().map { max(.seconds(30), $0 - now) }
+            if !fresh.isEmpty || !initialPaths.isEmpty { return .seconds(1) }
+            return entries.values.lazy.map(\.due).min().map { max(.seconds(1), $0 - now) }
         }
     }
 
@@ -76,9 +100,13 @@ public actor FontUploads {
     }
 
     private static let slots = DispatchSemaphore(value: 3)
+    private let rootSearch = SyncSearch<Bool>()
+    private var lastScan: Int?
+    private var nextLook: SuspendingClock.Instant?
+    private var message: String?
     private let reads = SyncSearch<Reply>()
     private var retries = Retries()
-    private var checked = [String: SharedFontStamp]()
+    private var known = [String: SharedFontStamp]()
     private var folders = Set<String>()
     private var history = History()
     private let root: String
@@ -114,12 +142,42 @@ public actor FontUploads {
         guard let result else { return }
         if case .failure(let refusal) = result {
             history.observe(path, refusal, at: now)
-            if history.confirmed[path] != nil { retries.forget(path) }
         } else { history.forget(path) }
     }
 
-    public func inspect(_ library: Library, exchange: Bool) async -> (message: String?, retry: Duration?)? {
-        let local = await SyncSearch<Bool>().read(root) { [root] in
+    private func update(_ files: [String: SharedFontStamp]) {
+        for path in known.keys where files[path] == nil {
+            retries.forget(path)
+            history.forget(path)
+        }
+        let prefix = root + "/"
+        var next = Set<String>()
+        for (path, stamp) in files where path.hasPrefix(prefix) {
+            let folder = (path as NSString).deletingLastPathComponent
+            let changed = known[path]?.attributes != stamp.attributes
+            if folder != root {
+                next.insert(folder)
+                if changed || !folders.contains(folder) { retries.add(folder, initial: lastScan == nil) }
+            }
+            if changed {
+                history.forget(path)
+                retries.forget(path)
+                retries.add(path, initial: lastScan == nil)
+            }
+        }
+        for folder in folders.subtracting(next) {
+            history.forget(folder)
+            retries.forget(folder)
+        }
+        folders = next
+        known = files
+    }
+
+    public func inspect(_ library: Library, scan: Int) async -> (message: String?, retry: Duration?)? {
+        if let nextLook, nextLook > .now {
+            do { try await Task.sleep(until: nextLook, clock: .suspending) } catch { return nil }
+        }
+        let local = await rootSearch.read(root) { [root] in
             guard Self.slots.wait(timeout: .now()) == .success else { throw CancellationError() }
             defer { Self.slots.signal() }
             let url = URL(fileURLWithPath: root, isDirectory: true)
@@ -128,57 +186,32 @@ public actor FontUploads {
         }
         guard let local else { return nil }
         guard local else { return (nil, nil) }
-        let due = retries.due(at: .now)
-        func needsCheck(_ path: String) -> Bool {
-            due.contains(path) || exchange && history.confirmed[path] != nil
+        let changed = lastScan != scan
+        if changed {
+            update(library.sharedStamps)
+            lastScan = scan
         }
-        let files = library.sharedStamps
-        var next = Set<String>()
-        var paths = [String]()
-        var parents = Set<String>()
-        for path in Array(checked.keys) where files[path] == nil {
-            checked[path] = nil
-            retries.forget(path)
-            history.forget(path)
-        }
-        let prefix = root + "/"
-        for (path, stamp) in files where path.hasPrefix(prefix) {
-            let folder = (path as NSString).deletingLastPathComponent
-            let changed = checked[path]?.attributes != stamp.attributes
-            if folder != root {
-                next.insert(folder)
-                if changed || !folders.contains(folder) || needsCheck(folder) { parents.insert(folder) }
-            }
-            if changed || needsCheck(path) {
-                if changed {
-                    history.forget(path)
-                    retries.forget(path)
-                }
-                paths.append(path)
-            }
-        }
-        for folder in folders.subtracting(next) {
-            history.forget(folder)
-            retries.forget(folder)
-        }
-        folders.formIntersection(next)
-        paths.append(contentsOf: parents)
+        let previous = history.confirmed
+        let paths = retries.due(at: .now)
         for (index, path) in paths.enumerated() {
             if Task.isCancelled { return nil }
             if index > 0 && index.isMultiple(of: 32) {
                 do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
             }
-            let folder = next.contains(path)
-            await read(path, folder: folder)
-            if folder { folders.insert(path) }
-            else { checked[path] = files[path] }
+            await read(path, folder: folders.contains(path))
         }
+        if !paths.isEmpty { nextLook = .now + .seconds(1) }
+        if changed || previous != history.confirmed { message = detail(library) }
+        return (message, retries.delay(at: .now))
+    }
+
+    private func detail(_ library: Library) -> String? {
         let issues = history.confirmed
         var names = Set<String>()
         if !issues.isEmpty {
             for family in library.families {
                 for row in family.faces {
-                    for face in [row.face] + row.copies.map(\.face) where files[face.path] != nil {
+                    for face in [row.face] + row.copies.map(\.face) where known[face.path] != nil {
                         if issues[face.path] != nil || issues[(face.path as NSString).deletingLastPathComponent] != nil {
                             names.insert(family.name)
                         }
@@ -186,6 +219,6 @@ public actor FontUploads {
                 }
             }
         }
-        return (Self.detail(root: providerPath, full: issues.values.contains(.full), names: names.sorted()), retries.delay(at: .now))
+        return Self.detail(root: providerPath, full: issues.values.contains(.full), names: names.sorted())
     }
 }

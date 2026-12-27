@@ -219,6 +219,7 @@ extension AppModel: SyncHost {
     func refreshSharedFiles(_ new: Library) {
         guard !sync.removing else { return }
         sharedScan &+= 1
+        if uploadChecks != nil { checkUploads() }
         let scan = sharedScan
         sharedRecheck?.cancel()
         sharedRecheck = nil
@@ -523,25 +524,21 @@ extension AppModel: SyncHost {
         uploadTask?.cancel()
         uploadTask = nil
         uploadChecks = nil
-        checkUploadsAgain = false
         uploadWarning = nil
     }
 
-    private func retryUploads(after delay: Duration, exchange: Bool) {
+    private func retryUploads(after delay: Duration) {
         uploadRetry = Task(priority: .utility) { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
             guard !Task.isCancelled else { return }
-            self?.checkUploads(exchange: exchange)
+            self?.checkUploads()
         }
     }
 
-    private func checkUploads(exchange: Bool = true) {
+    private func checkUploads() {
         guard syncOn, !sharedPaused || uploadChecks != nil, !sync.removing, let root = data.fontLibrary?.path,
               ActivationEngine.cloudService(ofPath: resolvedLibrary ?? root) != nil else { return }
-        guard uploadTask == nil else {
-            checkUploadsAgain = true
-            return
-        }
+        guard uploadTask == nil else { return }
         uploadRetry?.cancel()
         uploadRetry = nil
         let first = uploadChecks == nil
@@ -552,23 +549,17 @@ extension AppModel: SyncHost {
             if first {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
-            var exchanged = exchange
-            while !Task.isCancelled {
-                guard let self, syncOn, !sync.removing, data.fontLibrary?.path == root else { return }
-                guard !sharedPaused, scannedShared, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
-                    return retryUploads(after: .seconds(30), exchange: exchanged || checkUploadsAgain)
-                }
-                exchanged = exchanged || checkUploadsAgain
-                checkUploadsAgain = false
-                let scan = sharedScan
-                let result = await checks.inspect(library, exchange: exchanged)
-                guard !Task.isCancelled, uploadChecks === checks, syncOn else { return }
-                guard let result else { return retryUploads(after: .seconds(30), exchange: exchanged || checkUploadsAgain) }
-                if scan != sharedScan || checkUploadsAgain { continue }
-                if uploadWarning != result.message { uploadWarning = result.message }
-                if let delay = result.retry { retryUploads(after: delay, exchange: false) }
-                return
+            guard let self, syncOn, !sync.removing, data.fontLibrary?.path == root else { return }
+            guard !sharedPaused, scannedShared, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
+                return retryUploads(after: .seconds(30))
             }
+            let scan = sharedScan
+            let result = await checks.inspect(library, scan: scan)
+            guard !Task.isCancelled, uploadChecks === checks, syncOn else { return }
+            guard let result else { return retryUploads(after: .seconds(30)) }
+            if uploadWarning != result.message { uploadWarning = result.message }
+            if scan != sharedScan { retryUploads(after: .seconds(1)) }
+            else if let delay = result.retry { retryUploads(after: delay) }
         }
     }
 
