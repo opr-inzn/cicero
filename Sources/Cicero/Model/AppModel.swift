@@ -205,7 +205,7 @@ final class AppModel {
     var selectedIDs: Set<String> = [] {
         didSet {
             if !selectedIDs.isEmpty, !selectedStyles.isEmpty { selectedStyles = [] }
-            if let id = selectedBySearch, selectedIDs != [id] { selectedBySearch = nil }
+            selectedBySearch = nil
         }
     }
     @ObservationIgnored var selectedBySearch: String?
@@ -1301,8 +1301,8 @@ final class AppModel {
                     families.first { $0.name.lowercased() == name }
                 }
                 if let match {
+                    if self.selectedIDs != [match.id] { self.selectedBySearch = match.id }
                     self.jumpTargets = [match.id]
-                    self.selectedBySearch = match.id
                 }
             }
             #if CICERO_MEASURE

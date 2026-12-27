@@ -303,7 +303,9 @@ struct FamilyKeys: ViewModifier {
             }
             .onChange(of: model.jumpTargets, initial: true) { _, targets in
                 guard let targets, let first = families.first(where: { targets.contains($0.id) }) else { return }
+                let isBySearch = model.selectedBySearch == first.id
                 model.selectedIDs = [first.id]
+                if isBySearch { model.selectedBySearch = first.id }
                 anchor = SelectionAnchor(id: first.id)
                 scrollToTop(first.id)
                 lastJump = (first.id, .now)
