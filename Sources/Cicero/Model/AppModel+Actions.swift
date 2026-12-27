@@ -554,7 +554,7 @@ extension AppModel {
             return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library"))
         }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
-        var forApps = Set<String>()
+        var forApps: [LibraryFace] = []
         for (old, current) in found {
             let state = EarlierState(old)
             guard !state.matches(current) else { continue }
@@ -572,7 +572,7 @@ extension AppModel {
                         continue
                     }
                 }
-                if state == .untilQuit { untilQuit.append(current) } else { forApps.insert(current.face.postScriptName) }
+                if state == .untilQuit { untilQuit.append(current) } else { forApps.append(current) }
             }
         }
         guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else {
@@ -590,23 +590,27 @@ extension AppModel {
             let intent = intent?.including(on + off)
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
-            let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
-            let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
             let changing = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
-            let (wanted, leaving) = (on, off)
+            let asked = (on: on, off: off, app: app, untilQuit: untilQuit, forApps: forApps)
             enqueue { model in
                 guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root else {
                     model.finish(model.removalInProgress(earlier), operations: operations)
                     return
                 }
-                let on = model.stillKept(wanted, since: folders)
-                let gone = Set(wanted.map { SharedActivation.key($0.face) }).subtracting(on.map { SharedActivation.key($0.face) })
-                let off = leaving.filter { !gone.contains(SharedActivation.key($0.face)) }
-                let named = changing.filter { !gone.contains(SharedActivation.key($0.face)) }
+                let on = model.stillKept(asked.on, since: folders)
+                let untilQuit = model.stillKept(asked.untilQuit, since: folders)
+                let forApps = model.stillKept(asked.forApps, since: folders)
+                let gone = Set((asked.on + asked.untilQuit + asked.forApps).map { SharedActivation.key($0.face) })
+                    .subtracting((on + untilQuit + forApps).map { SharedActivation.key($0.face) })
+                let isLeft = { (face: LibraryFace) in !gone.contains(SharedActivation.key(face.face)) }
+                let off = asked.off.filter(isLeft), app = asked.app.filter(isLeft), named = changing.filter(isLeft)
                 guard !named.isEmpty else {
                     model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operations: operations)
                     return
                 }
+                let namesForApps = Set(forApps.map(\.face.postScriptName))
+                let reactivating = namesForApps.union(untilQuit.map(\.face.postScriptName))
+                let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
                 let activating = !on.isEmpty || !reactivating.isEmpty
                 let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
                 var failed: [String] = []
@@ -668,7 +672,7 @@ extension AppModel {
                 let change = ActivationEngine.undoMessage(activated: activating, deactivated: deactivating, returningToApp: returningToApp, name: FontNames.describe(named))
                 let message = failure ?? [change, kept].compactMap { $0 }.joined(separator: change.hasSuffix(".") ? " " : ". ")
                 model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: failed, message: message), operations: operations)
-                model.appSets.allow(forApps)
+                model.appSets.allow(namesForApps)
             }
         }
     }
