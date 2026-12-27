@@ -1648,7 +1648,7 @@ extension AppModel {
                 return
             }
             let operation = expect(faces, at: .on)
-            enqueue { model in
+            let queued = enqueue { model in
                 var on: [LibraryFace] = []
                 if !kept(faces, model).isEmpty {
                     let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
@@ -1675,6 +1675,7 @@ extension AppModel {
                     model.facesReturning[returning] = nil
                 }
             }
+            if !queued { facesReturning[returning] = nil }
         }
     }
 
