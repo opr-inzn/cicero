@@ -50,7 +50,10 @@ public struct TemporaryHistory: Equatable, Sendable {
     }
 
     public mutating func move(from old: String, to new: String) {
-        func moved(_ path: String) -> String { path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path }
+        move { $0.hasPrefix(old + "/") ? new + $0.dropFirst(old.count) : $0 }
+    }
+
+    public mutating func move(_ moved: (String) -> String) {
         entries = Dictionary(entries.map { (moved($0.key), $0.value) }, uniquingKeysWith: { $0.activated > $1.activated ? $0 : $1 })
         replaced = Dictionary(replaced.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
     }

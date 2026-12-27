@@ -83,8 +83,15 @@ extension AppModel {
 
     func moveTemporaryHistory(from old: String?, to new: String) {
         guard let old, old != new else { return }
-        temporaryHistory.move(from: old, to: new)
-        temporaryHistoryFile.save(temporaryHistory)
+        setTemporaryHistory { $0.move(from: old, to: new) }
+    }
+
+    func setTemporaryHistory(_ change: (inout TemporaryHistory) -> Void) {
+        var history = temporaryHistory
+        change(&history)
+        guard history != temporaryHistory else { return }
+        temporaryHistory = history
+        temporaryHistoryFile.save(history)
     }
 
     func openTemporaryView() {
