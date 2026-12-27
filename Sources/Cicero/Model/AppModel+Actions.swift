@@ -207,7 +207,7 @@ extension AppModel {
             facesReturning[returning] = faces
             let operation = expect(faces, at: .on)
             let queued = enqueue { model in
-                model.facesReturning[returning] = nil
+                defer { model.facesReturning[returning] = nil }
                 let records = model.data.records
                 let faces = model.stillKept(faces, since: folders)
                 guard !faces.isEmpty else {
@@ -1609,7 +1609,7 @@ extension AppModel {
     private func removingFolders(_ ids: Set<UUID>) async -> (() -> Void)? {
         let records = data.records
         let removed = data.folders.filter { ids.contains($0.id) }
-        let keptOn = keptFonts(in: removed.filter { $0.appName == nil }, turningOn: facesReturning.values.flatMap(\.self))
+        let keptOn = keptFonts(in: removed.filter { $0.appName == nil })
         let paths = Set(keptOn.map(\.face.path)).intersection(records.inPlace)
         if !paths.isEmpty {
             let wishes = await UnsettledEntry.capture(paths, wantOn: false)
@@ -1944,7 +1944,7 @@ extension AppModel {
             .flatMap(\.everyCopy)
             .filter { data.records.inPlace.contains($0.face.path) && ($0.state == .active(.inPlace) || isExpected($0, at: .on)) }
         var seen = Set<FaceID>()
-        let candidates = (on + turningOn)
+        let candidates = (on + turningOn + facesReturning.values.flatMap(\.self))
             .filter { $0.app == nil && inRemoved($0.face.path) && !locations.isInInactiveFolder($0.face.path) && seen.insert($0.id).inserted }
             .map { LibraryFace(face: $0.face, state: .active(.inPlace)) }
         guard !candidates.isEmpty else { return [] }
