@@ -9475,7 +9475,16 @@
         }
       }
     },
-    "Download and Copy": {},
+    "Download and Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen und kopieren"
+          }
+        }
+      }
+    },
     "Download and Export": {
       "localizations": {
         "de": {
@@ -12002,7 +12011,16 @@
         }
       }
     },
-    "It’s online only, so it isn’t on this Mac. To copy it, Cicero downloads %@.": {},
+    "It’s online only, so it isn’t on this Mac. To copy it, Cicero downloads %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist nur online verfügbar und daher nicht auf diesem Mac. Um sie zu kopieren, lädt Cicero %@."
+          }
+        }
+      }
+    },
     "It’s online only, so it isn’t on this Mac. To export it, Cicero downloads %@.": {
       "localizations": {
         "de": {
@@ -20261,7 +20279,16 @@
         }
       }
     },
-    "They’re online only, so they aren’t on this Mac. To copy them, Cicero downloads %@.": {},
+    "They’re online only, so they aren’t on this Mac. To copy them, Cicero downloads %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind nur online verfügbar und daher nicht auf diesem Mac. Um sie zu kopieren, lädt Cicero %@."
+          }
+        }
+      }
+    },
     "They’re online only, so they aren’t on this Mac. To export them, Cicero downloads %@.": {
       "localizations": {
         "de": {
