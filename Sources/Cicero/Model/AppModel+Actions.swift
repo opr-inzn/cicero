@@ -57,7 +57,7 @@ extension AppModel {
             return
         }
         let intent = activeIntent
-        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true, turningOn: true) { [self] families in
             activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, places: places, source: source, intent: intent)
         }
     }
@@ -95,12 +95,22 @@ extension AppModel {
         !onlineOnlyStylePaths(of: families, in: places).isEmpty
     }
 
-    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, usingCopies: Bool = false, then work: @escaping ([Family]) -> Void) {
+    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, usingCopies: Bool = false, turningOn: Bool = false, replaced: Set<String>? = nil, then work: @escaping ([Family]) -> Void) {
         if reason == .export, refusesWhileReading() { return }
         let ids = families.map(\.id), places = places ?? shownPlaces
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
-        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
+        var listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
+        if turningOn, replaced == nil {
+            let faces = families.flatMap(\.faces)
+            return choosingVersions(of: faces, in: places) { [self] versions in
+                afterDownloadingOnlineStyles(of: families, in: places, to: reason, usingCopies: usingCopies, turningOn: true, replaced: replacedPaths(faces, by: versions), then: work)
+            }
+        }
+        if let replaced {
+            unlisted.subtract(replaced)
+            listed.removeAll(where: replaced.contains)
+        }
         if usingCopies { unlisted.subtract(listed) }
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
@@ -200,44 +210,87 @@ extension AppModel {
         }, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil, exact: Bool = true, places: Set<SidebarItem> = []) {
-        let folders = data.folders
+    func performActivation(_ faces: [LibraryFace], note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil, exact: Bool = true, places: Set<SidebarItem> = [], since earlier: [WatchedFolder]? = nil) {
+        let folders = earlier ?? data.folders
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         let returning = UUID()
         facesReturning[returning] = faces
-        afterDownloading(faces.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
-            let faces = stillKept(faces, since: folders)
-            guard !faces.isEmpty else {
-                facesReturning[returning] = nil
-                return
-            }
-            facesReturning[returning] = faces
-            let operation = expect(faces, at: .on)
-            let queued = enqueue { model in
-                defer { model.facesReturning[returning] = nil }
-                let faces = model.stillKept(faces, since: folders)
+        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] versions in
+            afterDownloading(versions.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+                let (faces, versions) = keptVersions(faces, as: versions, since: folders)
                 guard !faces.isEmpty else {
-                    model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    facesReturning[returning] = nil
                     return
                 }
-                let versions = exact ? faces : await model.lastActiveVersions(of: faces, in: places, since: folders)
-                model.facesReturning[returning] = versions
-                model.expectOn(versions, in: operation)
-                let records = model.data.records
-                var result = await model.runWantedActivation(versions, intent: intent?.including(versions), named: named, exact: true)
-                let shown = model.leaveOutGoingOff(versions, from: &result, records: records)
-                if let note, result.failed.isEmpty, !result.message.isEmpty {
-                    result.message += ". " + note
+                facesReturning[returning] = versions
+                let operation = expect(faces, at: .on)
+                expect(only: faces + versions, in: operation)
+                let queued = enqueue { model in
+                    defer { model.facesReturning[returning] = nil }
+                    let (faces, versions, online) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, copies: true)
+                    model.facesReturning[returning] = versions
+                    model.expect(only: faces + versions, in: operation)
+                    guard !faces.isEmpty else {
+                        model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
+                        return
+                    }
+                    guard online.isEmpty else {
+                        if earlier != nil { return model.finishUndownloaded(online, of: versions, operation: operation) }
+                        model.releaseUndo(operation)
+                        return model.performActivation(faces, note: note, automatic: automatic, reserved: intent, added: added, exact: exact, places: places, since: folders)
+                    }
+                    let records = model.data.records
+                    var result = await model.runWantedActivation(versions, intent: intent?.including(versions), exact: true)
+                    let shown = model.leaveOutGoingOff(versions, from: &result, records: records)
+                    if let note, result.failed.isEmpty, !result.message.isEmpty {
+                        result.message += ". " + note
+                    }
+                    var undo = model.undo(restoring: shown, result: result, records: records, syncActive: !automatic)
+                    if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                        result.message = added.message.withFullStop + " " + result.message
+                        undo = { _ in added.undo() }
+                    }
+                    model.finish(result, operation: operation, undo: undo)
                 }
-                var undo = model.undo(restoring: named ?? shown, result: result, records: records, syncActive: !automatic)
-                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
-                    result.message = added.message.withFullStop + " " + result.message
-                    undo = { _ in added.undo() }
-                }
-                model.finish(result, operation: operation, undo: undo)
+                if !queued { facesReturning[returning] = nil }
             }
-            if !queued { facesReturning[returning] = nil }
         }
+    }
+
+    private func choosingVersions(of faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, since folders: [WatchedFolder]? = nil, then work: @escaping ([LibraryFace]) -> Void) {
+        guard !exact, engine.choosesVersions(of: faces) else { return work(faces) }
+        let engine = activationEngine(for: faces, in: places, since: folders ?? data.folders)
+        Task { work(await engine.lastActiveVersions(of: faces)) }
+    }
+
+    private func keptVersions(_ faces: [LibraryFace], as versions: [LibraryFace], since folders: [WatchedFolder]) -> (faces: [LibraryFace], versions: [LibraryFace]) {
+        guard folders.contains(where: { !data.folders.contains($0) }) else { return (faces, versions) }
+        let kept = Set(stillKept(faces + versions, since: folders).map(\.id))
+        let pairs = zip(faces, versions).compactMap { face, version in
+            kept.contains(version.id) ? (face, version) : kept.contains(face.id) ? (face, face) : nil
+        }
+        return (pairs.map(\.0), pairs.map(\.1))
+    }
+
+    private func versionsToTurnOn(_ faces: [LibraryFace], exact: Bool, in places: Set<SidebarItem>, since folders: [WatchedFolder],
+                                  copies: Bool) async -> (faces: [LibraryFace], versions: [LibraryFace], online: [String]) {
+        let chosen = exact ? faces : await activationEngine(for: faces, in: places, since: folders).lastActiveVersions(of: faces)
+        let paths = Set((faces + chosen).map(\.face.path)), folder = locations.userFonts
+        let office = copies ? data.records.office : [:]
+        let found = Set(await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value)
+        let (faces, versions) = keptVersions(faces, as: chosen, since: folders)
+        return (faces, versions, versions.map(\.face.path).filter(found.contains))
+    }
+
+    private func finishUndownloaded(_ online: [String], of versions: [LibraryFace], operation: Int) {
+        let failed = Set(online).count, count = Set(versions.map(\.face.path)).count
+        let message = failed == 1 ? String(localized: "Couldn’t download the font file. Check your connection and try again")
+            : String(localized: "Couldn’t download \(failed.plain) of \(count.plain) files. Check your connection and try again")
+        finish(ActivationResult(records: data.records, succeeded: 0, failed: online, message: message), operation: operation)
+    }
+
+    private func replacedPaths(_ faces: [LibraryFace], by versions: [LibraryFace]) -> Set<String> {
+        Set(faces.map(\.face.path)).subtracting(versions.map(\.face.path))
     }
 
     private func leaveOutGoingOff(_ faces: [LibraryFace], from result: inout ActivationResult, records: ActivationRecords) -> [LibraryFace] {
@@ -282,7 +335,7 @@ extension AppModel {
         }) {
             return
         }
-        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, turningOn: true) { [self] families in
             activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, places: places)
         }
     }
@@ -315,21 +368,37 @@ extension AppModel {
         performTemporaryActivation(targets, exact: false, places: places)
     }
 
-    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, exact: Bool = true, places: Set<SidebarItem> = []) {
-        let root = data.fontLibrary?.path, folders = data.folders
-        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
-            let operation = expect(faces, at: .on)
-            enqueue { model in
-                guard !model.awaitingPrivateLibrary, root == model.data.fontLibrary?.path else {
-                    model.finish(model.removalInProgress(faces), operation: operation)
-                    return
+    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, exact: Bool = true, places: Set<SidebarItem> = [], since earlier: [WatchedFolder]? = nil) {
+        let root = data.fontLibrary?.path, folders = earlier ?? data.folders
+        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] versions in
+            afterDownloading(versions.map(\.face.path), to: .turnOn) { [self] in
+                let (faces, versions) = keptVersions(faces, as: versions, since: folders)
+                guard !faces.isEmpty else { return }
+                let operation = expect(faces, at: .on)
+                expect(only: faces + versions, in: operation)
+                enqueue { model in
+                    let (faces, versions, online) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, copies: false)
+                    model.expect(only: faces + versions, in: operation)
+                    guard !model.awaitingPrivateLibrary, root == model.data.fontLibrary?.path else {
+                        model.finish(model.removalInProgress(faces), operation: operation)
+                        return
+                    }
+                    guard !faces.isEmpty else {
+                        model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
+                        return
+                    }
+                    guard online.isEmpty else {
+                        if earlier != nil { return model.finishUndownloaded(online, of: versions, operation: operation) }
+                        model.releaseUndo(operation)
+                        return model.performTemporaryActivation(faces, note: note, exact: exact, places: places, since: folders)
+                    }
+                    let records = model.data.records
+                    var result = await model.engine.activateTemporarily(versions, records: records, exact: true)
+                    if let note, result.failed.isEmpty, !result.message.isEmpty {
+                        result.message += ". " + note
+                    }
+                    model.finish(result, operation: operation, undo: model.undo(restoring: versions, result: result, records: records))
                 }
-                let records = model.data.records
-                var result = await model.activationEngine(for: faces, in: places, since: folders).activateTemporarily(faces, records: records, exact: exact)
-                if let note, result.failed.isEmpty, !result.message.isEmpty {
-                    result.message += ". " + note
-                }
-                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
             }
         }
     }
@@ -2263,23 +2332,15 @@ extension AppModel {
         let inLocations = !places.isEmpty && places.allSatisfy { $0.location != nil }
         let gone = folders.contains { !data.folders.contains($0) }
         guard inLocations || gone else { return engine }
-        let matches = inLocations ? copyMatcher(for: places) : nil
-        var allowed = Set<String>()
-        for face in faces where !face.copies.isEmpty {
-            allowed.insert(face.face.path)
-            var copies = face.copies
-            if inLocations { copies.removeAll { matches?($0) != true } }
-            if gone { copies = stillKept(copies.map(\.libraryFace), since: folders).map { FaceCopy($0) } }
-            allowed.formUnion(copies.map(\.face.path))
+        var copies = faces.flatMap(\.copies)
+        if inLocations {
+            let matches = copyMatcher(for: places)
+            copies.removeAll { matches?($0) != true }
         }
+        var allowed = Set(gone ? stillKept(copies.map(\.libraryFace), since: folders).map(\.face.path) : copies.map(\.face.path))
+        for face in faces where !face.copies.isEmpty { allowed.insert(face.face.path) }
         engine.allowedVersionPaths = allowed
         return engine
-    }
-
-    private func lastActiveVersions(of faces: [LibraryFace], in places: Set<SidebarItem>, since folders: [WatchedFolder]) async -> [LibraryFace] {
-        let versions = await activationEngine(for: faces, in: places, since: folders).lastActiveVersions(of: faces)
-        let kept = Set(stillKept(versions, since: folders).map(\.id))
-        return zip(faces, versions).map { face, version in kept.contains(version.id) ? version : face }
     }
 
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
@@ -2483,7 +2544,16 @@ extension AppModel {
                 turningOnFolders.subtract(folders)
                 fetchingStyles.subtract(tags)
             }
-            let online = await Task.detached { Reachability.onlineOnly(among: Array(unlisted.union(listed))) }.value
+            var paths = unlisted.union(listed)
+            if reason == .turnOn {
+                let faces = faces(in: items, turningOn: true)
+                if engine.choosesVersions(of: faces) {
+                    let replaced = replacedPaths(faces, by: await activationEngine(for: faces, in: Set(items), since: data.folders).lastActiveVersions(of: faces))
+                    unlisted.subtract(replaced)
+                    paths.subtract(replaced)
+                }
+            }
+            let online = await Task.detached { [paths] in Reachability.onlineOnly(among: Array(paths)) }.value
             if online.paths.isEmpty, unlisted.isEmpty { return work() }
             if !online.paths.isEmpty {
                 guard !isDownloadingMembers else { return showToast(String(localized: "Wait for the download to finish first")) }

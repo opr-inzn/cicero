@@ -48,7 +48,7 @@ extension AppModel {
         let candidates = paths.intersection(data.records.office.keys)
         let wishes = await officeWishes(candidates)
         guard !wishes.isEmpty else { return [] }
-        guard let outcome = await applyWanted(wishes) else { return candidates }
+        guard let outcome = await applyWanted(wishes, knownTargets: true) else { return candidates }
         if !outcome.result.failed.isEmpty {
             showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
         }

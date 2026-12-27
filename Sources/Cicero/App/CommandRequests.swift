@@ -181,18 +181,32 @@ final class AppRequestWriter: Writer {
         model.data = data
     }
 
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
+        await model.engine.lastActiveVersions(of: faces)
+    }
+
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
+                let versions = await model.engine.lastActiveVersions(of: faces)
+                let paths = versions.map(\.face.path), folder = model.locations.userFonts
+                let office = untilQuit ? [:] : model.data.records.office
+                let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value
+                guard online.isEmpty else {
+                    model.releaseUndo(operation)
+                    var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                    result.onlineOnly = online
+                    continuation.resume(returning: (result, 0))
+                    return
+                }
+                model.expect(only: faces + versions, in: operation)
                 let records = model.data.records
-                let result = untilQuit
-                    ? await model.engine.activateTemporarily(faces, records: records)
-                    : await model.runWantedActivation(faces, intent: model.activeIntent)
-                model.expectOn(faces.compactMap { face in
-                    result.switched[face.id].flatMap { path in face.copy(where: { $0.face.path == path }) }
-                }, in: operation)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
+                var result = untilQuit
+                    ? await model.engine.activateTemporarily(versions, records: records, exact: true)
+                    : await model.runWantedActivation(versions, intent: model.activeIntent, exact: true)
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: versions, result: result, records: records, syncActive: !untilQuit))
+                result.follow(faces, as: versions)
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }

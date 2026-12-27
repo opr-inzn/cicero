@@ -76,6 +76,7 @@ public struct WriteRequest: Codable, Sendable, Equatable {
 public protocol Writer: AnyObject {
     var data: UserData { get }
     func update(_ change: (inout UserData) -> Void)
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace]
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult
     @discardableResult func rescan(shown: ShownFonts) async -> Library?
@@ -373,8 +374,9 @@ public enum WriteRunner {
         let listed = Set(found.faces.map(\.face.path))
         let unlisted = Set(found.onlineOnly.values.joined()).subtracting(listed)
         if !unlisted.isEmpty {
-            let copies = untilQuit ? [:] : writer.data.records.office.filter { listed.contains($0.key) }
-            let cloud = await Task.detached { Reachability.onlineOnly(among: unlisted.union(listed), copies: copies, in: folder) }.value
+            let versions = await writer.versionsToTurnOn(found.faces).map(\.face.path)
+            let copies = untilQuit ? [:] : writer.data.records.office.filter { !unlisted.contains($0.key) }
+            let cloud = await Task.detached { Reachability.onlineOnly(among: unlisted.union(versions), copies: copies, in: folder) }.value
             if !request.confirmed, !cloud.paths.isEmpty {
                 let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnlyFamilies ?? Set(found.onlineOnly.keys)).count
                 throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
@@ -387,21 +389,34 @@ public enum WriteRunner {
         }
         let wanted = found.faces.filter(canTurnOn)
         let copies = untilQuit ? [:] : writer.data.records.office
-        let paths = wanted.map(\.face.path)
-        let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
+        func online() async -> (paths: [String], bytes: Int64) {
+            let paths = await writer.versionsToTurnOn(wanted).map(\.face.path)
+            return await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
+        }
+        let cloud = await online()
         let many = ActivationQuestions.many(for: wanted, temporarily: untilQuit, data: writer.data)
-        if !request.confirmed, !online.paths.isEmpty {
-            throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
+        if !request.confirmed, !cloud.paths.isEmpty {
+            throw onlineOnlyQuestion(cloud, also: many.map { manyNote($0.families) } ?? "")
         }
         if !request.confirmed, let prompt = many {
             throw CommandError(.needsConfirmation, "Turning on \(prompt.families.plain) families asks first. Add --yes to turn them on.",
                                question: .init(kind: "manyFamilies", title: "Activate \(prompt.families.plain) Families?",
                                                message: "Apps load every font that’s on as they open, so this many at once can slow them down."))
         }
-        try await download(online.paths, writer: writer)
+        try await download(cloud.paths, writer: writer)
         if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
         let records = writer.data.records
-        let result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
+        var result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
+        if result?.onlineOnly.isEmpty == false {
+            let cloud = await online()
+            guard request.confirmed || cloud.paths.isEmpty else { throw onlineOnlyQuestion(cloud) }
+            try await download(cloud.paths, writer: writer)
+            if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+            result = try await writer.activate(wanted, untilQuit: untilQuit)
+            guard result?.onlineOnly.isEmpty != false else {
+                throw CommandError(.failed, "Couldn’t download the font files, so nothing changed. Check your connection and try again.")
+            }
+        }
         return answer(faces: found.faces, wanted: wanted, result: result, records: records, on: true, missing: found.missing)
     }
 

@@ -7,8 +7,7 @@ public struct VersionCapture: Sendable {
         let attributes: SharedFontStamp.Attributes
 
         func matches(_ current: SharedFontStamp.Attributes?) -> Bool {
-            guard let current else { return false }
-            return attributes.sameFile(as: current)
+            current.map(attributes.sameFile) ?? false
         }
     }
 
@@ -20,6 +19,8 @@ struct LastActiveVersions: @unchecked Sendable {
     private static let key = "lastActiveVersions"
     private static let lock = NSLock()
     let defaults: UserDefaults
+
+    var isEmpty: Bool { defaults.object(forKey: Self.key) == nil }
 
     var entries: [VersionCapture.Entry] {
         guard let data = defaults.data(forKey: Self.key) else { return [] }
@@ -44,14 +45,22 @@ struct LastActiveVersions: @unchecked Sendable {
     }
 
     func forget(_ versions: [LibraryFace], done: Set<String>) {
-        guard !done.isEmpty, defaults.object(forKey: Self.key) != nil else { return }
+        guard !done.isEmpty, !isEmpty else { return }
         let keys = Set(versions.compactMap { done.contains($0.face.path) ? FaceKey($0.face) : nil })
         update { $0.removeAll { keys.contains($0.key) } }
     }
 
     @concurrent func forgetFiles(_ paths: Set<String>) async {
-        guard !paths.isEmpty, defaults.object(forKey: Self.key) != nil else { return }
-        let keys = Set(paths.flatMap { FontFileReader.faces(atPath: $0).map(FaceKey.init) })
+        guard !paths.isEmpty, !isEmpty else { return }
+        let paths = Array(paths)
+        var keys = Set<FaceKey>(), saved = Set(entries.map(\.key))
+        for start in stride(from: 0, to: paths.count, by: 64) where !saved.isEmpty {
+            let read = Array(paths[start..<min(start + 64, paths.count)]).concurrentMap { path in
+                Reachability.isOnlineOnly(path) ? [] : FontFileReader.faces(atPath: path).map(FaceKey.init)
+            }
+            keys.formUnion(read.joined())
+            saved.subtract(keys)
+        }
         update { $0.removeAll { keys.contains($0.key) } }
     }
 }
@@ -59,7 +68,8 @@ struct LastActiveVersions: @unchecked Sendable {
 extension ActivationEngine {
     @concurrent public func captureVersions(_ faces: [LibraryFace], records: ActivationRecords) async -> VersionCapture {
         var result = VersionCapture()
-        guard lastActive != nil, faces.contains(where: { !$0.copies.isEmpty }) else { return result }
+        func hasCopies(_ face: LibraryFace) -> Bool { !face.copies.isEmpty || onlineOnlyFamilies[face.face.familyName] != nil }
+        guard lastActive != nil, faces.contains(where: hasCopies) else { return result }
         var sources = [String: String]()
         for (source, copy) in records.office { sources[copy.path] = source }
         var files = [String: SharedFontStamp.Attributes]()
@@ -70,14 +80,16 @@ extension ActivationEngine {
             return value
         }
         var seen = Set<FaceKey>()
-        for face in faces where face.state.isActive && !face.copies.isEmpty {
+        for face in faces where face.state.isActive && hasCopies(face) {
             let key = FaceKey(face.face)
             let path = sources[face.face.path] ?? face.face.path
             if face.copies.contains(where: { $0.state.isActive && (sources[$0.face.path] ?? $0.face.path) != path }) {
                 result.ambiguous.insert(key)
                 continue
             }
-            guard face.copies.contains(where: { (sources[$0.face.path] ?? $0.face.path) != path && attributes($0.face.path) != nil }),
+            guard onlineOnlyFamilies[face.face.familyName] != nil || face.copies.contains(where: {
+                      (sources[$0.face.path] ?? $0.face.path) != path && (attributes($0.face.path) != nil || Reachability.isOnlineOnly($0.face.path))
+                  }),
                   let file = attributes(path), seen.insert(key).inserted else { continue }
             if let office = records.office[path],
                office.sourceInode.map({ $0 != file.inode }) == true ||
@@ -105,39 +117,57 @@ extension ActivationEngine {
         lastActive?.forget(faces, done: confirmed)
     }
 
+    public func choosesVersions(of faces: [LibraryFace]) -> Bool {
+        (!versionChoices.isEmpty || lastActive?.isEmpty == false) && faces.contains { !$0.copies.isEmpty }
+    }
+
     @concurrent public func lastActiveVersions(of faces: [LibraryFace]) async -> [LibraryFace] {
         preferredVersions(faces)
     }
 
     func preferredVersions(_ faces: [LibraryFace]) -> [LibraryFace] {
-        guard faces.contains(where: { !$0.copies.isEmpty }) else { return faces }
+        guard choosesVersions(of: faces) else { return faces }
         let saved = Dictionary((lastActive?.entries ?? []).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
-        guard !saved.isEmpty || !versionChoices.isEmpty else { return faces }
         var invalid = [FaceKey: VersionCapture.Entry]()
         var digests = [String: String]()
-        let result = faces.map { face in
-            guard !face.state.isActive, !face.copies.isEmpty else { return face }
-            if let answer = versionChoices[SharedActivation.key(face.face)],
-               let digest = answer.split(separator: ",").first, digest != "both" {
-                let chosen = face.copy { copy in
-                    let path = copy.face.path
-                    guard allowedVersionPaths?.contains(path) != false, copy.libraryFace.canActivate, !copy.state.isActive, isInFontLibrary(path) else { return false }
-                    if digests[path] == nil { digests[path] = SharedVersions.Item.digest(path) ?? "" }
-                    return digests[path] == String(digest)
-                }
-                if let chosen, chosen.canActivate { return chosen }
-            }
+        func digest(_ path: String) -> String {
+            if let known = digests[path] { return known }
+            let read = SharedVersions.Item.digest(path) ?? ""
+            digests[path] = read
+            return read
+        }
+        func remembered(_ face: LibraryFace) -> LibraryFace? {
             let key = FaceKey(face.face)
             guard let entry = saved[key], allowedVersionPaths?.contains(entry.path) != false,
                   let choice = face.copy(where: { $0.face.path == entry.path }),
-                  choice.canActivate, !choice.state.isActive else { return face }
-            guard entry.matches(SharedFontStamp.Attributes(entry.path)) else {
-                invalid[key] = entry
-                return face
+                  choice.canActivate, !choice.state.isActive else { return nil }
+            if entry.matches(SharedFontStamp.Attributes(entry.path)) { return choice }
+            if !entry.matches(SharedFontStamp.Attributes(entry.path, online: true)) { invalid[key] = entry }
+            return nil
+        }
+        let result = faces.map { face in
+            guard !face.state.isActive, !face.copies.isEmpty else { return face }
+            let version = remembered(face) ?? face
+            guard isInFontLibrary(version.face.path),
+                  let answer = versionChoices[SharedActivation.key(face.face)]?.components(separatedBy: ","), answer[0] != "both" else { return version }
+            let seen = Set(answer.dropFirst())
+            guard ([face.face.path] + face.otherCopies).filter(isInFontLibrary).allSatisfy({ seen.contains(digest($0)) }) else { return version }
+            let shared = face.copy { copy in
+                let path = copy.face.path
+                return allowedVersionPaths?.contains(path) != false && copy.libraryFace.canActivate && !copy.state.isActive
+                    && isInFontLibrary(path) && digest(path) == answer[0]
             }
-            return choice
+            return shared.flatMap { $0.canActivate ? $0 : nil } ?? version
         }
         if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
         return result
+    }
+}
+
+extension ActivationResult {
+    public mutating func follow(_ faces: [LibraryFace], as versions: [LibraryFace]) {
+        for (face, version) in zip(faces, versions) where face.id != version.id {
+            switched[face.id] = switched[version.id] ?? version.face.path
+        }
     }
 }

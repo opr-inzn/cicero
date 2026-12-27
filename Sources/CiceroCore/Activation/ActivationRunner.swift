@@ -42,7 +42,7 @@ public enum ActivationRunner {
             for path in wishes.keys { wishes[path]?.useCopy = true }
             guard !cancelled(), !Task.isCancelled else { break }
             if !wishes.isEmpty {
-                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: true)
+                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: true, knownTargets: true)
                 failed.formUnion(outcome.result.failed)
                 guard outcome.saved else { return (failed, mixed, false) }
             }
@@ -517,7 +517,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
-        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: on) }
+        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: result.confirmedOn) }
         let message = outcome.saved && !failed.isEmpty && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
         return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }

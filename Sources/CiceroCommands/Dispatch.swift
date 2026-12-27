@@ -108,7 +108,7 @@ public enum WriteDispatcher {
         let context = request.command.needsLibrary
             ? try await LibraryContext.load(environment, rescan: request.command.activates, shown: request.shown)
             : LibraryContext(library: .empty, data: try LibraryContext.loadUserData(environment), shown: request.shown, environment: environment)
-        let writer = ClosedAppWriter(environment: environment, data: context.savedData)
+        let writer = ClosedAppWriter(environment: environment, data: context.savedData, onlineOnlyFamilies: context.library.onlineOnlyFamilies)
         let answer = try await WriteRunner.run(request, in: context, writer: writer)
         if writer.activated { _ = try? await LibraryContext.load(environment, rescan: true) }
         if writer.saveFailed {
@@ -170,8 +170,10 @@ final class ClosedAppWriter: Writer {
     private(set) var data: UserData
     private(set) var activated = false
     private(set) var saveFailed = false
+    private let onlineOnlyFamilies: [String: [String]]
 
-    init(environment: ToolEnvironment, data: UserData) {
+    init(environment: ToolEnvironment, data: UserData, onlineOnlyFamilies: [String: [String]] = [:]) {
+        self.onlineOnlyFamilies = onlineOnlyFamilies
         self.environment = environment
         self.data = data
         store = UserDataStore(locations: environment.locations)
@@ -202,7 +204,16 @@ final class ClosedAppWriter: Writer {
     private var engine: ActivationEngine {
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
         engine.configureLibrary(data)
+        engine.onlineOnlyFamilies = onlineOnlyFamilies
         return engine
+    }
+
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
+        var engine = engine
+        if faces.contains(where: { !$0.copies.isEmpty }) {
+            engine.versionChoices = SyncStore.versionChoices(for: data, support: environment.locations.support)
+        }
+        return await engine.lastActiveVersions(of: faces)
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
@@ -210,25 +221,31 @@ final class ClosedAppWriter: Writer {
             let result = await engine.activateTemporarily(faces, records: data.records)
             return await finish(result)
         }
-        return try await change(faces, on: true)
+        let versions = await versionsToTurnOn(faces)
+        let paths = versions.map(\.face.path), office = data.records.office, folder = environment.locations.userFonts
+        let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value
+        guard online.isEmpty else {
+            var result = ActivationResult(records: data.records, succeeded: 0, failed: [], message: "")
+            result.onlineOnly = online
+            return result
+        }
+        var result = try await change(versions, on: true)
+        result.follow(faces, as: versions)
+        return result
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
         try await change(faces, on: false)
     }
 
-    private func change(_ faces: [LibraryFace], on: Bool, exact: Bool = false) async throws -> ActivationResult {
+    private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
         let support = environment.locations.support
         let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent(data: data, support: support) { edits, date, stamp in
             let saved = SyncStore.publishActive(edits, at: date, stamp: stamp, data: self.data, support: support)
             if !saved { self.saveFailed = true }
             return saved
         } : nil
-        var engine = engine
-        if on, !exact, intent != nil, faces.contains(where: { !$0.copies.isEmpty }) {
-            engine.versionChoices = SyncStore.versionChoices(for: data, support: support)
-        }
-        let result = await ActivationRunner.change(faces, on: on, exact: exact, intent: intent, store: store, engine: engine, current: { self.data },
+        let result = await ActivationRunner.change(faces, on: on, exact: true, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })
         guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
         activated = true
@@ -270,7 +287,7 @@ final class ClosedAppWriter: Writer {
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
         guard !faces.isEmpty else { return [] }
-        let result = try await change(faces, on: true, exact: true)
+        let result = try await change(faces, on: true)
         return result.failed.map { failure($0, "macOS didn’t turn it on.") }
     }
 
