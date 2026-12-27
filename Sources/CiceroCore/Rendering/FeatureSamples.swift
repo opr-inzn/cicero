@@ -153,12 +153,9 @@ public enum FeatureSamples {
             samples[key(control, choice)] = search(others ?? [], spacing: false) ?? search(others ?? [], spacing: true)
         }
         let glyphCount = CTFontGetGlyphCount(base)
-        var brokenCache: [CGGlyph: Bool] = [:]
+        let dottedCircle = glyphs(for: "◌", in: base)?.first
         func isBroken(_ glyph: CGGlyph) -> Bool {
-            if let cached = brokenCache[glyph] { return cached }
-            let broken = Int(glyph) >= glyphCount || isMissing(glyph) || hasDottedCircle(glyph, in: base)
-            brokenCache[glyph] = broken
-            return broken
+            Int(glyph) >= glyphCount || glyph == dottedCircle || isMissing(glyph)
         }
         func moreSample(for choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, from texts: [String]) -> FeatureSample? {
             let on = control.choosing(choice, in: [])
@@ -171,7 +168,7 @@ public enum FeatureSamples {
                           spaced == nil || before.shape != after.shape,
                           !(before.glyphs + after.glyphs).contains(where: isBroken),
                           let offFont = font(off), let onFont = font(on), !Task.isCancelled else { continue }
-                    budget -= 2
+                    budget -= 4
                     guard visibleChange(of: text, from: offFont, to: onFont) >= leastVisibleChange else { continue }
                     let sample = FeatureSample(text: text, off: off, on: on)
                     if before.shape != after.shape { return sample }
@@ -183,13 +180,13 @@ public enum FeatureSamples {
         budget = moreShapingBudget
         for item in shown where samples[key(item.control, item.choice)] == nil && !isSkipped(item.choice, in: item.control) {
             guard !Task.isCancelled else { return nil }
-            let texts = moreTexts(for: item.choice, in: item.control).filter { hasGlyphs(for: $0, in: base) }
+            let texts = moreTexts(for: item.choice, in: item.control).filter { glyphs(for: $0, in: base) != nil }
             if texts.isEmpty { continue }
             featured.removeAll(keepingCapacity: true)
             samples[key(item.control, item.choice)] = moreSample(for: item.choice, in: item.control, from: texts)
         }
         guard !Task.isCancelled else { return nil }
-        if hasGlyphs(for: "x", in: base) {
+        if glyphs(for: "x", in: base) != nil {
             for item in shown where isRaisedOrLowered(item.choice) { samples[key(item.control, item.choice)]?.lead = "x" }
         }
         return FontLoader.shared.generation(of: face.path) == generation ? samples : nil
@@ -244,7 +241,7 @@ public enum FeatureSamples {
     private static let armenianPairs = ["մն"]
     private static let arabicPairs = ["لا", "بب", "تح", "بم", "بر", "بج"]
     private static let markedLetters = ["אָ", "אֽ"]
-    private static let conjuncts = ["क्त", "द्ध", "কে", "ਕ੍ਯ", "રુ", "ର୍କ", "ତ୍ତ", "ணா", "ಕ್ಕ", "ರ್ಕ", "ക്ക"]
+    private static let conjuncts = ["क्त", "द्ध", "ਕ੍ਯ", "રુ", "ର୍କ", "ணா", "ಕ್ಕ", "ക്ക"]
 
     private static func moreTexts(for choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> [String] {
         switch (choice.setting ?? control.choices[0].setting)?.feature {
@@ -255,39 +252,15 @@ public enum FeatureSamples {
         case .type(Int(kDiacriticsType)): markedLetters + conjuncts
         case .type(Int(kStylisticAlternativesType)): arabicPairs + conjuncts
         // Oriya MN has its Two-part Conjuncts under Number Spacing.
-        case .type(Int(kNumberSpacingType)): choice.tag == nil ? conjuncts : []
+        case .type(Int(kNumberSpacingType)): choice.tag == nil ? ["ତ୍ତ"] : []
         default: []
         }
     }
 
-    private static func hasGlyphs(for text: String, in font: CTFont) -> Bool {
+    private static func glyphs(for text: String, in font: CTFont) -> [CGGlyph]? {
         let units = Array(text.utf16)
         var glyphs = [CGGlyph](repeating: 0, count: units.count)
-        return CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count)
-    }
-
-    // Kannada MN and Bangla MN draw the dotted circle inside a vowel sign's own glyph, so looking for the glyph of ◌ misses it.
-    static func hasDottedCircle(_ glyph: CGGlyph, in font: CTFont) -> Bool {
-        guard let path = CTFontCreatePathForGlyph(font, glyph, nil) else { return false }
-        let widest = CTFontGetSize(font) / 10
-        var dots = 0
-        var box = CGRect.null
-        func endContour() {
-            if !box.isNull, max(box.width, box.height) < widest { dots += 1 }
-            box = .null
-        }
-        path.applyWithBlock { element in
-            let count = switch element.pointee.type {
-            case .moveToPoint, .addLineToPoint: 1
-            case .addQuadCurveToPoint: 2
-            case .addCurveToPoint: 3
-            default: 0
-            }
-            if element.pointee.type == .moveToPoint { endContour() }
-            for index in 0..<count { box = box.union(CGRect(origin: element.pointee.points[index], size: .zero)) }
-        }
-        endContour()
-        return dots >= 8
+        return CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count) ? glyphs : nil
     }
 
     static func visibleChange(of text: String, from off: CTFont, to on: CTFont) -> Double {
@@ -296,34 +269,34 @@ public enum FeatureSamples {
             return CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font]) as CFAttributedString)
         }
         let inks = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }
+        // A broken font can have null, infinite, huge or NaN bounds, and Int(_:) crashes on them.
+        guard inks.allSatisfy({ ink in !ink.isEmpty && [ink.minX, ink.minY, ink.maxX, ink.maxY].allSatisfy { abs($0) < previewSize * 20 } }) else { return 0 }
         let ink = inks[0].union(inks[1])
-        // A broken font can have null, infinite or huge bounds, and Int(_:) crashes on them.
-        guard inks.allSatisfy({ !$0.isNull && !$0.isInfinite && !$0.isEmpty }),
-              [ink.minX, ink.minY, ink.maxX, ink.maxY].allSatisfy({ abs($0) < previewSize * 20 }) else { return 0 }
-        let bottom = ink.minY
-        let width = Int((max(inks[0].width, inks[1].width) * pixelsPerPoint).rounded(.up)) + 2
+        let widest = max(inks[0].width, inks[1].width)
+        let width = Int((widest * pixelsPerPoint).rounded(.up)) + 2
         let height = Int((ink.height * pixelsPerPoint).rounded(.up)) + 2
-        let drawn = zip(lines, inks).map { line, ink in
-            var pixels = [UInt8](repeating: 0, count: width * height)
-            pixels.withUnsafeMutableBytes { bytes in
-                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
-                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return }
-                context.setAllowsFontSubpixelPositioning(true)
-                context.setShouldSubpixelPositionFonts(true)
-                context.setAllowsFontSubpixelQuantization(false)
-                context.setShouldSubpixelQuantizeFonts(false)
-                context.scaleBy(x: pixelsPerPoint, y: pixelsPerPoint)
-                context.textPosition = CGPoint(x: 1 / pixelsPerPoint - ink.minX, y: 1 / pixelsPerPoint - bottom)
-                CTLineDraw(line, context)
+        func change(alignedRight: Bool) -> Double {
+            let drawn = zip(lines, inks).map { line, own in
+                var pixels = [UInt8](repeating: 0, count: width * height)
+                pixels.withUnsafeMutableBytes { bytes in
+                    guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                                  space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return }
+                    context.setAllowsFontSubpixelPositioning(true)
+                    context.setShouldSubpixelPositionFonts(true)
+                    context.setAllowsFontSubpixelQuantization(false)
+                    context.setShouldSubpixelQuantizeFonts(false)
+                    context.scaleBy(x: pixelsPerPoint, y: pixelsPerPoint)
+                    let start = alignedRight ? widest - own.width : 0
+                    context.textPosition = CGPoint(x: 1 / pixelsPerPoint + start - own.minX, y: 1 / pixelsPerPoint - ink.minY)
+                    CTLineDraw(line, context)
+                }
+                return pixels
             }
-            return pixels
+            let inked = zip(drawn[0], drawn[1]).count { max($0, $1) > 127 }
+            let changed = zip(drawn[0], drawn[1]).count { abs(Int($0) - Int($1)) > 127 }
+            return inked == 0 ? 0 : Double(changed) / Double(inked)
         }
-        var inked = 0, changed = 0
-        for (a, b) in zip(drawn[0], drawn[1]) {
-            if max(a, b) > 127 { inked += 1 }
-            if abs(Int(a) - Int(b)) > 127 { changed += 1 }
-        }
-        return inked == 0 ? 0 : Double(changed) / Double(inked)
+        return min(change(alignedRight: false), change(alignedRight: true))
     }
 
     public static let previewSize: CGFloat = 15
