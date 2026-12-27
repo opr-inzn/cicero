@@ -6,12 +6,11 @@ import Synchronization
 final class FontCopy: Sendable {
     private static let held = Mutex(0)
 
-    let volume: String
     private let address: UInt
-    private let count: Int
+    let count: Int
 
-    private init(volume: String, address: UInt, count: Int) {
-        (self.volume, self.address, self.count) = (volume, address, count)
+    private init(address: UInt, count: Int) {
+        (self.address, self.count) = (address, count)
     }
 
     deinit {
@@ -19,13 +18,13 @@ final class FontCopy: Sendable {
         Self.held.withLock { $0 -= count }
     }
 
-    enum Failure: Error { case full, unreadable }
+    enum Failure: Error { case full(Int), changed, unreadable }
 
-    static func make(of path: String, on volume: String) throws(Failure) -> FontCopy {
+    static func make(of path: String) throws(Failure) -> FontCopy {
         let file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)
         guard file >= 0 else { throw .unreadable }
         defer { close(file) }
-        var before = stat(), after = stat(), copied = stat()
+        var before = stat(), now = stat(), copied = stat()
         guard fstat(file, &before) == 0, before.st_mode & S_IFMT == S_IFREG, before.st_size > 0,
               !Reachability.dataless(path, flags: before.st_flags) else { throw .unreadable }
         let count = Int(before.st_size), folder = NSTemporaryDirectory()
@@ -33,10 +32,10 @@ final class FontCopy: Sendable {
         guard statfs(folder, &disk) == 0 else { throw .unreadable }
         let limit = min(1 << 30, Int(clamping: disk.f_bavail) / 10 * Int(disk.f_bsize))
         guard held.withLock({ held in
-            guard held + count <= limit else { return false }
+            guard count <= limit - held else { return false }
             held += count
             return true
-        }) else { throw .full }
+        }) else { throw .full(count) }
         var address = MAP_FAILED
         defer { if address == MAP_FAILED { held.withLock { $0 -= count } } }
         let name = folder + "Cicero \(UUID().uuidString)"
@@ -44,12 +43,15 @@ final class FontCopy: Sendable {
         guard copy >= 0 else { throw .unreadable }
         defer { close(copy) }
         // Font files are licensed: without a name before its first byte, none can stay behind, not even after a crash.
-        guard unlink(name) == 0, fcopyfile(file, copy, nil, copyfile_flags_t(COPYFILE_DATA)) == 0,
-              fstat(file, &after) == 0, after.st_size == before.st_size, after.st_mtimespec.tv_sec == before.st_mtimespec.tv_sec,
-              after.st_mtimespec.tv_nsec == before.st_mtimespec.tv_nsec, fstat(copy, &copied) == 0, copied.st_size == before.st_size else { throw .unreadable }
+        guard unlink(name) == 0 else { throw .unreadable }
+        guard fcopyfile(file, copy, nil, copyfile_flags_t(COPYFILE_DATA)) == 0 else { throw errno == ENOSPC ? .full(count) : .unreadable }
+        // By its path, not the open file: a font saved anew is another file under the same name.
+        guard stat(path, &now) == 0, now.st_dev == before.st_dev, now.st_ino == before.st_ino, now.st_size == before.st_size,
+              now.st_mtimespec.tv_sec == before.st_mtimespec.tv_sec, now.st_mtimespec.tv_nsec == before.st_mtimespec.tv_nsec,
+              fstat(copy, &copied) == 0, copied.st_size == before.st_size else { throw .changed }
         address = mmap(nil, count, PROT_READ, MAP_PRIVATE, copy, 0)
         guard let start = address, start != MAP_FAILED else { throw .unreadable }
-        return FontCopy(volume: volume, address: UInt(bitPattern: start), count: count)
+        return FontCopy(address: UInt(bitPattern: start), count: count)
     }
 
     var descriptors: [CTFontDescriptor] {

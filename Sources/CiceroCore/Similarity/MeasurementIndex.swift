@@ -113,16 +113,20 @@ public final class MeasurementIndex: Sendable {
                         guard !Task.isCancelled, let fileWork = pending.next() else { return }
                         group.addTask(priority: .utility) {
                             let path = fileWork[0].0.path
-                            if MappedFonts.isLeaving(path) || Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
-                            let descriptors = FontFiles.descriptors(at: path)
-                            // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
-                            if descriptors.isEmpty, !Reachability.canReadFile(path) { return (fileWork.count, []) }
-                            let results = fileWork.map { face, stamp in
-                                let font = Self.font(face, in: descriptors)
-                                return (face, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
-                            }
-                            if Reachability.isOnlineOnly(path) || results.contains(where: { $0.2 == nil }) && !Reachability.canReadFile(path) { return (fileWork.count, []) }
-                            return (0, results)
+                            return MappedFonts.readUnlessLeaving(path) {
+                                if Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
+                                let descriptors = FontFiles.descriptors(at: path)
+                                // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
+                                if descriptors.isEmpty, !Reachability.canReadFile(path) { return (fileWork.count, []) }
+                                let results = fileWork.map { face, stamp in
+                                    let font = Self.font(face, in: descriptors)
+                                    return (face, stamp, font.flatMap { LetterMeasurements.measure($0) }, font.flatMap { embedder?.outcome($0) })
+                                }
+                                if Reachability.isOnlineOnly(path) { return (fileWork.count, []) }
+                                let isDrawn = results.allSatisfy { if case .undrawable = $0.3 { false } else { $0.2 != nil } }
+                                if !isDrawn, !Reachability.canReadFile(path) { return (fileWork.count, []) }
+                                return (0, results)
+                            } ?? (fileWork.count, [])
                         }
                     }
                     for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }

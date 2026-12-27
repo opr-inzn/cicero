@@ -40,9 +40,9 @@ public final class FontLoader: Sendable, Observable {
     static let keptFiles = 3000
 
     private struct State: Sendable {
-        var copying = false
-        var copies: [String: WeakCopy] = [:]
+        var copies: [String: KeptCopy] = [:]
         var awaited: Set<String> = []
+        var arriving = false
         var descriptors: [String: FileDescriptors] = [:]
         var lastUse: [String: Int] = [:]
         var clock = 0
@@ -61,11 +61,12 @@ public final class FontLoader: Sendable, Observable {
         mutating func use(_ path: String) {
             clock += 1
             lastUse[path] = clock
+            if !copies.isEmpty { copies[path]?.used = .now }
         }
 
         mutating func keep(_ fileDescriptors: FileDescriptors, for path: String) {
             descriptors[path] = fileDescriptors
-            if let copy = fileDescriptors.copy { copies[path] = WeakCopy(copy) }
+            if let copy = fileDescriptors.copy { copies[path] = KeptCopy(copy) }
             use(path)
             guard descriptors.count > FontLoader.keptFiles else { return }
             let drop = descriptors.count - FontLoader.keptFiles * 9 / 10
@@ -75,7 +76,7 @@ public final class FontLoader: Sendable, Observable {
             }
         }
 
-        func copy(of path: String) -> FontCopy? { copies[path]?.copy }
+        func isRead(_ path: String) -> Bool { descriptors[path] != nil || copies[path]?.copy != nil }
 
         mutating func forget(_ path: String) {
             descriptors[path] = nil
@@ -108,7 +109,7 @@ public final class FontLoader: Sendable, Observable {
         var previews = ReturnedPreviews()
         for (path, version) in paths {
             guard !Task.isCancelled else { break }
-            let descriptors = readFile(path)
+            let descriptors = MappedFonts.readWhenStaying(path) { readFile(path) }
             if !descriptors.list.isEmpty { previews.files[path] = (version, descriptors) }
         }
         return previews
@@ -121,6 +122,7 @@ public final class FontLoader: Sendable, Observable {
             guard !paths.isEmpty else { return paths }
             state.drawnFromOffice.subtract(paths)
             state.office = copies
+            fonts.forget(paths.intersection(state.copies.keys))
             _ = Self.invalidate(paths, in: &state, redraw: false)
             if let returned {
                 for (path, (version, descriptors)) in returned.files where paths.contains(path) && copies[path] == nil {
@@ -181,7 +183,7 @@ public final class FontLoader: Sendable, Observable {
         let fromFile = FontFiles.descriptor(for: face, in: list)
         var descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         // Its name before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin".
-        let file = FontFiles.postScriptName(of: descriptor) == face.postScriptName
+        let file = read.copy != nil ? nil : FontFiles.postScriptName(of: descriptor) == face.postScriptName
             ? FontFiles.fileURL(of: descriptor)
             : FontFiles.ownFile(of: fromFile, for: face, in: list)
         if face.weightAxis != nil || !face.axes.isEmpty {
@@ -352,36 +354,38 @@ public final class FontLoader: Sendable, Observable {
     }
 
     public func hasDescriptors(for path: String) -> Bool {
-        state.withLock { $0.descriptors[path] != nil || $0.copy(of: path) != nil }
+        state.withLock { $0.isRead(path) }
     }
-
-    public func copyFromDrives() { state.withLock { $0.copying = true } }
 
     var arrivals: Int { 0 }
 
     func waitsAndTells(for path: String) -> Bool {
         guard wouldWait(for: path) else { return false }
         recovery.access(self, keyPath: \.arrivals)
-        state.withLock { _ = $0.awaited.insert(path) }
-        return true
+        return state.withLock { state in
+            guard !state.isRead(path) else { return false }
+            state.awaited.insert(path)
+            return true
+        }
     }
 
     private func arrived() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
+            state.withLock { $0.arriving = false }
             recovery.withMutation(of: self, keyPath: \.arrivals) {}
         }
     }
 
-    public func copiedPaths(from volume: String) -> Set<String> {
-        state.withLock { Set($0.copies.filter { $0.value.volume == volume }.keys) }
-    }
-
     public func wouldWait(for path: String) -> Bool {
-        recovery.access(self, keyPath: \.failedPaths)
-        let (ready, failed, source, copying) = state.withLock { ($0.descriptors[path] != nil || $0.copy(of: path) != nil, $0.failed.contains(path), $0.office[path] ?? path, $0.copying) }
+        if MappedFonts.volume(of: path) != nil {
+            recovery.access(self, keyPath: \.failedPaths)
+            let (isRead, source) = state.withLock { ($0.isRead(path), $0.office[path] ?? path) }
+            if isRead { return false }
+            if MappedFonts.volume(of: source) != nil { return true }
+        }
+        let (ready, failed, source) = state.withLock { ($0.descriptors[path] != nil, $0.failed.contains(path), $0.office[path] ?? path) }
         if ready { return false }
-        if copying, Reachability.ejectable(source) != nil { return true }
         return failed || FontFiles.needsValidation(source) || !Reachability.isOnLocalDisk(source) || Reachability.isOnlineOnly(source)
     }
 
@@ -430,7 +434,8 @@ public final class FontLoader: Sendable, Observable {
     public func invalidate(paths: Set<String>, redraw: Bool? = nil) {
         guard !paths.isEmpty else { return }
         if redraw == true { FontFiles.volumeReturned(paths) }
-        let retry = state.withLock { Self.invalidate(paths, in: &$0, redraw: redraw) }
+        let (copied, retry) = state.withLock { (paths.intersection($0.copies.keys), Self.invalidate(paths, in: &$0, redraw: redraw)) }
+        if !copied.isEmpty { fonts.forget(copied) }
         if redraw ?? retry { notifyRecovery() }
     }
 
@@ -442,17 +447,16 @@ public final class FontLoader: Sendable, Observable {
         if paths.count <= knownCount {
             for path in paths {
                 state.forget(path)
-                state.copies[path] = nil
                 state.pending.remove(path)
                 if state.loading[path] != nil || state.drawn.contains(path) { state.changed(path) }
             }
         } else {
             for path in Array(state.descriptors.keys) where paths.contains(path) { state.forget(path) }
-            for path in Array(state.copies.keys) where paths.contains(path) { state.copies[path] = nil }
             state.pending.subtract(paths)
             for path in state.loading.keys where paths.contains(path) { state.generations[path, default: 0] += 1 }
             for path in Array(state.drawn) where paths.contains(path) { state.changed(path) }
         }
+        for path in paths.intersection(state.copies.keys) { state.copies[path] = nil }
         if !state.queue.isEmpty { state.queue.removeAll(where: paths.contains) }
         if !state.axes.isEmpty {
             state.axes = state.axes.filter { key, _ in
@@ -464,13 +468,14 @@ public final class FontLoader: Sendable, Observable {
     }
 
     private func readFile(_ path: String) -> FileDescriptors {
-        if !Thread.isMainThread, state.withLock({ $0.copying }), let volume = Reachability.ejectable(path) {
-            for again in [true, false] {
+        if !Thread.isMainThread, MappedFonts.volume(of: path) != nil {
+            for _ in 0..<5 {
                 do throws(FontCopy.Failure) {
-                    let copy = try MappedFonts.whileStaying(path, { () throws(FontCopy.Failure) in try FontCopy.make(of: path, on: volume) }), list = copy.descriptors
+                    let copy = try FontCopy.make(of: path), list = copy.descriptors
                     if !list.isEmpty { return FileDescriptors(list, copy: copy) }
                 } catch {
-                    if error == .full, again { makeRoom(); continue }
+                    if case .changed = error { continue }
+                    if case .full(let bytes) = error, makeRoom(for: bytes) { continue }
                 }
                 break
             }
@@ -479,13 +484,27 @@ public final class FontLoader: Sendable, Observable {
     }
 
     // Only the references kept here: a font still drawn somewhere keeps its copy, which is found again without reading.
-    private func makeRoom() {
+    private func makeRoom(for bytes: Int) -> Bool {
+        let old = ContinuousClock.now - .seconds(3)
         let dropped = state.withLock { state in
-            let old = state.lastUse.sorted { $0.value > $1.value }.dropFirst(64).map(\.key).filter { state.descriptors[$0]?.copy != nil }
-            for path in old { state.forget(path) }
-            return Set(old)
+            var left = bytes, dropped = Set<String>()
+            for (path, kept) in state.copies.filter({ $0.value.used < old }).sorted(by: { $0.value.used < $1.value.used }) where left > 0 {
+                left -= kept.copy?.count ?? 0
+                state.forget(path)
+                state.copies[path]?.used = .now
+                dropped.insert(path)
+            }
+            return dropped
         }
-        if !dropped.isEmpty { fonts.forget(dropped) }
+        fonts.forget(dropped)
+        // A view that waited for one of them, or remembers it as read, has to ask again.
+        let asks = state.withLock { state in
+            let gone = dropped.filter { state.copies[$0]?.copy == nil }
+            for path in gone { state.copies[path] = nil; state.generations[path, default: 0] += 1 }
+            return !gone.isSubset(of: state.drawn)
+        }
+        if asks { notifyRecovery() }
+        return !dropped.isEmpty
     }
 
     private func fileDescriptors(at path: String, ahead: Bool = false, cache: Bool = true) -> FileDescriptors {
@@ -493,7 +512,7 @@ public final class FontLoader: Sendable, Observable {
             if let cached = state.descriptors[path] { return (cached, 0, path, nil) }
             if state.failed.contains(path) { return (FileDescriptors([]), 0, path, nil) }
             state.loading[path, default: 0] += 1
-            return (nil, state.generations[path] ?? 0, state.office[path] ?? path, state.copy(of: path))
+            return (nil, state.generations[path] ?? 0, state.office[path] ?? path, state.copies[path]?.copy)
         }
         if let cached { return cached }
         #if CICERO_MEASURE
@@ -501,13 +520,16 @@ public final class FontLoader: Sendable, Observable {
         defer { measuring?.end(detail: path) }
         #endif
         if copy == nil { didRead?(source) }
-        let opened = copy != nil || !ahead || Self.readAhead(source)
-        let descriptors = copy.map { FileDescriptors($0.descriptors, copy: $0) }
-            ?? (!opened ? FileDescriptors([]) : cache ? readFile(source) : FileDescriptors(FontFiles.descriptors(at: source)))
-        // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
-        let deferred = descriptors.list.isEmpty && Thread.isMainThread && FontFiles.needsValidation(source)
-        let keeps = !deferred && opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source))
-        let wasAwaited = state.withLock { state -> Bool in
+        func load() -> (FileDescriptors, deferred: Bool, keeps: Bool) {
+            let opened = copy != nil || !ahead || Self.readAhead(source)
+            let descriptors = copy.map { FileDescriptors($0.descriptors, copy: $0) }
+                ?? (!opened ? FileDescriptors([]) : cache ? readFile(source) : FileDescriptors(FontFiles.descriptors(at: source)))
+            // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
+            let deferred = descriptors.list.isEmpty && Thread.isMainThread && FontFiles.needsValidation(source)
+            return (descriptors, deferred, !deferred && opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source)))
+        }
+        let (descriptors, deferred, keeps) = copy != nil || !cache || Thread.isMainThread ? load() : MappedFonts.readWhenStaying(source, load)
+        let tells = state.withLock { state -> Bool in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
             }
@@ -520,9 +542,11 @@ public final class FontLoader: Sendable, Observable {
                 state.failed.insert(path)
             }
             state.pending.remove(path)
-            return keeps && state.awaited.remove(path) != nil
+            guard state.awaited.remove(path) != nil, keeps, !state.arriving else { return false }
+            state.arriving = true
+            return true
         }
-        if wasAwaited { arrived() }
+        if tells { arrived() }
         return descriptors
     }
 }
@@ -571,14 +595,11 @@ fileprivate struct FileDescriptors: @unchecked Sendable {
     }
 }
 
-private struct WeakCopy: Sendable {
+private struct KeptCopy: Sendable {
     private(set) weak var copy: FontCopy?
-    let volume: String
+    var used = ContinuousClock.now
 
-    init(_ copy: FontCopy) {
-        self.copy = copy
-        volume = copy.volume
-    }
+    init(_ copy: FontCopy) { self.copy = copy }
 }
 
 private final class MadeFont {

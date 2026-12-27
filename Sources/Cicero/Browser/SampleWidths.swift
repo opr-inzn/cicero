@@ -241,7 +241,6 @@ final class SampleWidths {
         for (index, sample) in samples.enumerated() {
             if index % 8 == 0, Task.isCancelled { return nil }
             let path = sample.face.path
-            if MappedFonts.isLeaving(path) { continue }
             // Not a file on a server, which asking anything could hold up, unless it was read already.
             var file = stat()
             let local = Reachability.isOnLocalDisk(path)
@@ -258,8 +257,9 @@ final class SampleWidths {
             }
             // Nor one a cloud service keeps online only, which reads as empty and would leave a wrong width.
             if local, Reachability.isOnlineOnly(path), !FontLoader.shared.hasDescriptors(for: path) { continue }
-            let font = FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations,
-                                              features: sample.features, cached: false)
+            guard let font = MappedFonts.readUnlessLeaving(path, {
+                FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations, features: sample.features, cached: false)
+            }) else { continue }
             let text = scriptSamples.text(sample.filledText, for: sample.face, cached: false, font: font)
             let key = sample.key(text: text)
             let ratio: CGFloat

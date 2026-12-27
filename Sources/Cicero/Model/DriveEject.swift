@@ -22,19 +22,17 @@ nonisolated final class DriveEject: Sendable {
             return nil
         }, Unmanaged.passRetained(self).toOpaque())
         DASessionSetDispatchQueue(Unmanaged.passRetained(session).takeUnretainedValue(), queue)
-        FontLoader.shared.copyFromDrives()
+        MappedFonts.copyFromDrives()
     }
 
     private func letGo(of volume: String) {
-        guard volume != "/" else { return }
+        guard MappedFonts.holdsFonts(on: volume) else { return }
         let deadline = ContinuousClock.now + Self.longest, done = DispatchSemaphore(value: 0)
         // A silent server holds up whatever asks it anything, but never the answer.
         Task.detached(priority: .userInitiated) { [leave] in
-            while ContinuousClock.now < deadline {
-                if await leave(volume), MappedFonts.letGo(on: volume, until: deadline) { break }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            done.signal()
+            defer { done.signal() }
+            while !(await MainActor.run { ContinuousClock.now >= deadline || leave(volume) }) { try? await Task.sleep(for: .milliseconds(50)) }
+            if ContinuousClock.now < deadline { MappedFonts.letGo(of: volume, until: deadline) }
         }
         _ = done.wait(timeout: .now() + Self.longest / .seconds(1))
     }

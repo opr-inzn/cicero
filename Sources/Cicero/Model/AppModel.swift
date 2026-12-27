@@ -763,6 +763,7 @@ final class AppModel {
         restoring = read
         Task.detached(priority: .utility) { [weak self] in
             await read.finished()
+            await MappedFonts.learn(scanner.knownStamps().keys)
             let loadedCoverage = coverage.loadSaved(removingOldFile: true)
             measurements.loadSaved(upgrading: true)
             guard loadedCoverage else { return }
@@ -943,6 +944,7 @@ final class AppModel {
                 let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
+                await MappedFonts.learn(scanner.knownStamps().keys)
                 let returned = FontLoader.shared.returnedPreviews(in: library)
                 while true {
                     try Task.checkCancellation()
@@ -1190,7 +1192,7 @@ final class AppModel {
             return
         }
         var scope = scope
-        if case .fontd = scope, Date().timeIntervalSince(lastScan) > ScanScope.walkEvery { scope = .everything }
+        if case .fontd = scope, leaving.isEmpty, Date().timeIntervalSince(lastScan) > ScanScope.walkEvery { scope = .everything }
         pendingScope = pendingScope.map { $0.adding(scope) } ?? scope
         if let sharedBatch, pendingScope?.isFilesOnly == true {
             if rescanTask == nil { scheduleRescan(after: SharedDownloads.scanDelay(files: sharedBatch.paths.count)) }
@@ -1517,6 +1519,7 @@ final class AppModel {
 
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
+        Reachability.mountsChanged()
         if !mounted {
             volumeChanged(volume, mounted: false)
             if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
@@ -1527,6 +1530,8 @@ final class AppModel {
             guard !Task.isCancelled, let self else { return }
             defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
+            await MappedFonts.learn(self.scanner.knownStamps().keys)
+            guard !Task.isCancelled else { return }
             var pending = false
             if self.library(on: volume) == nil, !self.folderWatcher.watches(volume: volume) {
                 let paths = self.officeAvailable ? await self.engine.replacementPaths() : []
@@ -1543,7 +1548,7 @@ final class AppModel {
                 pending = pending || !paths.isDisjoint(with: matches.keys)
             }
             let root = self.library(on: volume)
-            let watched = root != nil || self.folderWatcher.watches(volume: volume)
+            let watched = root != nil || self.folderWatcher.watches(volume: volume) || MappedFonts.holdsFonts(on: volume)
             self.volumeChanged(volume, mounted: true)
             if self.officeAvailable, watched || pending {
                 self.enqueue { model in
@@ -1560,18 +1565,9 @@ final class AppModel {
         }
     }
 
-    private func prefixes(on volume: String) -> Set<String> {
-        var prefixes = folderWatcher.prefixes(on: volume)
-        if let resolvedLibrary, resolvedLibrary.hasPrefix(volume + "/"), let root = data.fontLibrary?.path {
-            prefixes.insert(root + "/")
-        }
-        return prefixes
-    }
-
     private func leave(_ volume: String) -> Bool {
-        guard folderWatcher.watches(volume: volume) || library(on: volume) != nil else { return true }
         guard runningOperations == 0, runningScan == nil else { return false }
-        MappedFonts.leave(volume, prefixes: prefixes(on: volume))
+        MappedFonts.leave(volume)
         // macOS doesn't say when another app refused and the drive stays.
         leaving[volume]?.cancel()
         leaving[volume] = Task { [weak self] in
@@ -1587,9 +1583,12 @@ final class AppModel {
     private func volumeChanged(_ volume: String, mounted: Bool) {
         leaving.removeValue(forKey: volume)?.cancel()
         MappedFonts.stay(volume)
-        Reachability.mountsChanged()
-        let paths = FontLoader.shared.paths(under: prefixes(on: volume), including: scanner.knownStamps().keys)
-            .union(FontLoader.shared.copiedPaths(from: volume))
+        var prefixes = folderWatcher.prefixes(on: volume)
+        if let resolvedLibrary, resolvedLibrary.hasPrefix(volume + "/"), let root = data.fontLibrary?.path {
+            prefixes.insert(root + "/")
+        }
+        let known = scanner.knownStamps().keys
+        let paths = FontLoader.shared.paths(under: prefixes, including: known).union(MappedFonts.paths(known, on: volume))
         guard !paths.isEmpty else { return }
         coverage.forget(paths: paths)
         forgetPreviews(paths, redraw: mounted)
