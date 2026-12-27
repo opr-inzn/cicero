@@ -77,23 +77,6 @@ in a folder you added as a location are turned on where they are, and Office doe
 - Folders on a server or another disk: copying takes time and space, and the copy may outlive the folder.
 - Whether it's for all locations, or a choice for each.
 
-### Feature samples for more texts
-
-**What.** Some checkboxes in the Features panel change the glyphs but show no sample, because the search for a sample
-text tries only single characters and a short list of pairs. Contextual Alternates keep showing no sample.
-
-**How.** Try more texts for each kind of feature:
-- Fractions with the fraction slash: "1⁄2" as well as "1/2" (Songti).
-- Arabic words, since one letter can't show joining or ligatures: "لا", "بب", "الله" (Geeza Pro, Al Nile).
-- Letters with marks: "אָ" for Lucida Grande's Hide Hebrew Diacritics.
-- Conjuncts: "क्त" for Kohinoor Devanagari's stylistic sets.
-- Pairs found in old Apple fonts: "or" for Geneva's r rotunda.
-- Text with a space, for features that change the space: "a a".
-
-**Open.**
-- How many texts the search may try before the panel opens without waiting.
-- Whether a sample may show a whole word when only one glyph in it changes.
-
 ### Cases to check
 
 - A temporary activation followed by a permanent one in Font Book. Ending the temporary activation should
