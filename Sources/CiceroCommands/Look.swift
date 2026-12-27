@@ -6,21 +6,7 @@ public enum SimilarCommand {
         let family = try Names.family(name, in: context)
         let face = try style.map { try Names.style($0, of: family) } ?? family.regular
         guard let index = context.measurements else { throw CommandError(.failed, "Cicero’s letter data can’t be found.") }
-        let snapshot = index.snapshot()
-        let unclassified = context.data.name(of: .unclassified)
-        let classificationName = context.classificationName
-        let table = SimilarFonts(
-            families: context.listedFamilies,
-            measurements: { snapshot.measurements(of: $0.regular.face.id) },
-            embeddings: { snapshot.embedding(of: $0.regular.face.id) },
-            styleMeasurements: { snapshot.measurements(of: $0.id) },
-            styleEmbeddings: { snapshot.embedding(of: $0.id) },
-            tags: { snapshot.tags(of: $0.regular.face.id) },
-            styleTags: { snapshot.tags(of: $0.id) },
-            tagNames: index.tagNames,
-            classification: { let name = classificationName($0); return name == unclassified ? nil : name },
-            decorativeClassifications: [context.data.name(of: .script), context.data.name(of: .ornamental)]
-        )
+        let table = SimilarFonts(families: context.listedFamilies, index: index, data: context.data, classification: context.classificationName)
         let kind = face.id == family.regular.id ? nil : family.kind(of: face)
         guard table.contains(family.id, kind: kind) else {
             throw CommandError(.failed, "Cicero hasn’t measured the letters of \(family.id) \(face.face.styleName), or it has too few Latin letters to compare. Cicero measures new fonts while it’s open.")

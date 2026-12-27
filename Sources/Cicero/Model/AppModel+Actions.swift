@@ -63,7 +63,7 @@ extension AppModel {
     }
 
     private func askFirstAboutMany(_ families: [Family], in places: Set<SidebarItem>, temporarily: Bool, then run: @escaping () -> Void) -> Bool {
-        guard data.asksBeforeActivatingMany, families.count > UserData.manyFamilies else { return false }
+        guard data.asksBeforeActivating(families.count) else { return false }
         let online = onlineOnlyStylePaths(of: families, in: places)
         guard !online.isEmpty else { return false }
         let ids = families.filter { library.onlineOnlyFamilies[$0.id]?.contains(where: online.contains) == true }.map(\.id)
@@ -2016,17 +2016,11 @@ extension AppModel {
         guard !removed.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
-        var allSets = ids
-        var allSmartSets = Set<UUID>()
-        for id in ids {
-            allSets.formUnion(data.descendants(ofSet: id))
-            allSmartSets.formUnion(data.subtreeSmartSets(of: id))
-        }
-        data.deleteSets(ids)
+        let deleted = data.deleteSets(ids)
         deselect { item in
             switch item {
-            case .set(let id): allSets.contains(id)
-            case .smartSet(let id): allSmartSets.contains(id)
+            case .set(let id): deleted.sets.contains(id)
+            case .smartSet(let id): deleted.smartSets.contains(id)
             default: false
             }
         }
@@ -2289,9 +2283,7 @@ extension AppModel {
     private func askFirstAboutMany(faces: [LibraryFace], alsoTurningOn ids: [String], temporarily: Bool,
                                    then run: @escaping () -> Void) -> Bool {
         let targets = faces.filter(temporarily ? \.canActivateTemporarily : \.canActivate)
-        let count = Set(targets.map(\.face.familyName)).union(ids).count
-        guard data.asksBeforeActivatingMany, count > UserData.manyFamilies else { return false }
-        let prompt = ManyActivationPrompt(faces: targets, families: count, temporarily: temporarily)
+        guard let prompt = ActivationQuestions.many(for: targets, alsoTurningOn: ids, temporarily: temporarily, data: data) else { return false }
         afterManyConfirmed[prompt.id] = run
         ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         return true

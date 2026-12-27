@@ -377,7 +377,7 @@ public enum WriteRunner {
             let cloud = await Task.detached { Reachability.onlineOnly(among: unlisted.union(listed), copies: copies, in: folder) }.value
             if !request.confirmed, !cloud.paths.isEmpty {
                 let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnlyFamilies ?? Set(found.onlineOnly.keys)).count
-                throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
+                throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivating(count) ? manyNote(count) : "")
             }
             try await download(cloud.paths, writer: writer)
             let library = await writer.rescan(shown: request.shown)
