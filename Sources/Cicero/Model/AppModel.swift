@@ -292,7 +292,7 @@ final class AppModel {
             scrollsToTop += 1
         }
     }
-    @ObservationIgnored var previousTemporaryCache: (key: [Int], families: [Family])?
+    @ObservationIgnored var previousTemporaryCache: PreviousTemporary?
     @ObservationIgnored var isRestoringTemporary = false
     @ObservationIgnored private(set) var isQuitting = false
 

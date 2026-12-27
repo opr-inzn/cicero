@@ -143,6 +143,7 @@ extension AppModel {
     var shownLocation: UUID? { shownPlace?.location?.id }
 
     func shown(_ family: Family) -> Family {
+        if showsPreviousTemporary, openFamilyID == nil { return previousTemporary(family.id) ?? family }
         let places = shownPlaces
         guard !places.isEmpty else { return family }
         return onlyIn(places)[family.id] ?? family
@@ -229,8 +230,7 @@ extension AppModel {
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
         let library = shownLibrary, places = shownPlaces
-        let only = showsPreviousTemporary ? Dictionary(uniqueKeysWithValues: previousTemporary.map { ($0.id, $0) })
-            : places.isEmpty ? nil : onlyIn(places)
+        let only = showsPreviousTemporary ? previousTemporaryByID : places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
             return only?[family.id] ?? family

@@ -43,7 +43,7 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
   styles on until Cicero quits (`faces(in:)`), so the families’ other styles stay as they are; no Export Fonts.
 - Previous (`AppModel.previousTemporary`): only the styles that were on until Cicero quits and are off in every copy now,
   the latest activated first, for 7 days after they went off (`TemporaryHistory.keptDays`). By file path, so a file
-  moved or renamed since isn't found, and a collection's styles come together. Activate Last Session turns on, until
+  moved or renamed since isn't found (Cicero moving its own Library takes the paths along), and a collection's styles come together. Activate Last Session turns on, until
   Cicero quits, those still on when Cicero last quit or crashed with some on, not ones turned off or made permanent
   before. Recorded from each change of `ActivationRecords.temporary` (`AppModel.noteTemporary`), whoever made it: the
   app, the CLI or an agent. Undo puts the former entry back. Saved on this Mac only in temporary-history.json beside

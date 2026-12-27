@@ -49,6 +49,12 @@ public struct TemporaryHistory: Equatable, Sendable {
         prune(at: now)
     }
 
+    public mutating func move(from old: String, to new: String) {
+        func moved(_ path: String) -> String { path.hasPrefix(old + "/") ? new + path.dropFirst(old.count) : path }
+        entries = Dictionary(entries.map { (moved($0.key), $0.value) }, uniquingKeysWith: { $0.activated > $1.activated ? $0 : $1 })
+        replaced = Dictionary(replaced.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
     public mutating func prune(at now: Date = Date()) {
         let cutoff = now.addingTimeInterval(-Double(Self.keptDays) * 86_400)
         entries = entries.filter { $0.value.ended.map { $0 > cutoff } ?? true }

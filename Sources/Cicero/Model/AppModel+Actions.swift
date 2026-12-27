@@ -1129,7 +1129,8 @@ extension AppModel {
                     if waiting != nil { model.stopWaitingForLibrary() }
                     if reconnect {
                         let result = await model.engine.reconnect(to: shared, records: model.data.records)
-                        model.data.records = result.records
+                        model.moveTemporaryHistory(from: current?.path, to: shared.path)
+                        model.restoringTemporary { model.data.records = result.records }
                         if result.failed { model.showToast(String(localized: "Some fonts stayed off. Try turning them on again.")) }
                     } else {
                         model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.union(model.data.records.temporary.keys).contains { $0.hasPrefix(url.path + "/") } } == true)
@@ -1213,15 +1214,19 @@ extension AppModel {
                         if progress?.isCancelled != true { model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed.")) }
                         return
                     }
-                    model.data = next
-                    model.data.pendingShare = nil
-                    model.finish(result)
+                    model.moveTemporaryHistory(from: current.path, to: destination.path)
+                    model.restoringTemporary {
+                        model.data = next
+                        model.data.pendingShare = nil
+                        model.finish(result)
+                    }
                     await model.sync.service?.finishLeaving(retire: !turnOff)
                     engine.forgetLibraryMove()
                     model.scheduleSync()
                     return
                 }
                 if moved {
+                    model.moveTemporaryHistory(from: current?.path, to: destination.path)
                     model.data.fontLibraryPath = destination.path
                     model.data.installsIntoFontLibrary = true
                     if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
@@ -1229,7 +1234,7 @@ extension AppModel {
                     model.watchSync()
                     model.scheduleSync()
                 }
-                model.finish(result)
+                model.restoringTemporary { model.finish(result) }
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
                     let store = model.store
@@ -1358,7 +1363,7 @@ extension AppModel {
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty {
                     let result = await model.engine.activateTemporarily(forNow, records: model.data.records)
-                    model.data.records = result.records
+                    model.restoringTemporary { model.data.records = result.records }
                     if !result.failed.isEmpty { note = [note, result.message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
                 }
             }

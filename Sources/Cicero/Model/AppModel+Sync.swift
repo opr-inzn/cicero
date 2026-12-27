@@ -198,9 +198,7 @@ extension AppModel: SyncHost {
                 if item.temporary != nil {
                     let result = await engine.activateTemporarily(faces, records: data.records)
                     guard result.failed.isEmpty, result.records.temporary[path] != nil else { failedRegistrations.insert(path); continue }
-                    isRestoringTemporary = true
-                    data.records = result.records
-                    isRestoringTemporary = false
+                    restoringTemporary { data.records = result.records }
                 } else {
                     var wishes = await UnsettledEntry.capture([path], wantOn: true)
                     wishes[path]?.useCopy = true
