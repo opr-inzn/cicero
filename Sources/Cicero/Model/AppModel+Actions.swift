@@ -1193,6 +1193,7 @@ extension AppModel {
                     next.fontLibraryPath = destination.path
                     next.installsIntoFontLibrary = true
                     next.records = result.records
+                    next.forgetSync()
                     let encoded = await Task.detached(priority: .userInitiated) { [next] in try? UserDataStore.encoded(next) }.value
                     model.sync.busy = false
                     let left = await model.sync.leave(on: model) {
@@ -1201,6 +1202,7 @@ extension AppModel {
                             next = model.data
                             next.fontLibraryPath = destination.path
                             next.records = result.records
+                            next.forgetSync()
                             return model.store.saveLibraryCopy(next)
                         }
                         return model.store.saveLibraryCopy(next, encoded: encoded)
