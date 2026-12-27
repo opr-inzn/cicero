@@ -1602,8 +1602,7 @@ extension AppModel {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
-        let before = data
-        guard let bringBack = await removingFolders(ids) else { return }
+        guard let (before, bringBack) = await removingFolders(ids) else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
         showToast(message) { [weak self, after = data] in
@@ -1613,7 +1612,7 @@ extension AppModel {
         }
     }
 
-    private func removingFolders(_ ids: Set<UUID>) async -> (() -> Void)? {
+    private func removingFolders(_ ids: Set<UUID>) async -> (before: UserData, bringBack: () -> Void)? {
         let records = data.records
         let removed = data.folders.filter { ids.contains($0.id) }
         let keptOn = keptFonts(in: removed.filter { $0.appName == nil })
@@ -1626,6 +1625,7 @@ extension AppModel {
                 return nil
             }
         }
+        let before = data
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
         for index in data.smartSets.indices {
@@ -1644,11 +1644,11 @@ extension AppModel {
             library.hasRead(folder.id) || quietLocations[folder.id] != nil || !hasScanned && library.families.isEmpty || !faces(in: [folder], of: own).isEmpty
         }
         rescan()
-        return { [weak self] in
+        return (before, { [weak self] in
             guard let self else { return }
             rescanQuietly(read.map(\.id))
             turnOnAgain(keptOn, records: records)
-        }
+        })
     }
 
     func turnOnAgain(_ faces: [LibraryFace], records: ActivationRecords? = nil, added: AddedLocations? = nil) {
@@ -2969,7 +2969,7 @@ extension AppModel {
         let rows = rows.filter { $0.canHide && isVisible($0.key) }
         guard !rows.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
-        let before = data
+        var before = data
         var locations: [SidebarRow] = [], deleted: [SidebarRow] = [], hidden: [SidebarRow] = []
         for row in rows {
             switch row.item {
@@ -2981,8 +2981,8 @@ extension AppModel {
         let ids = Set(locations.compactMap(\.folderID))
         var bringBack: (() -> Void)?
         if !ids.isEmpty {
-            bringBack = await removingFolders(ids)
-            guard bringBack != nil else { return }
+            guard let removal = await removingFolders(ids) else { return }
+            (before, bringBack) = removal
         }
         let sets = Set(deleted.compactMap(\.setID))
         if !sets.isEmpty { deleteSets(sets, undoable: false) }
@@ -3010,7 +3010,7 @@ extension AppModel {
         case (false, false, false): ""
         }
         let after = data
-        showToast(message) { [weak self] in
+        showToast(message) { [weak self, before] in
             guard let self else { return }
             self.data.undoChange(from: before, to: after)
             bringBack?()
