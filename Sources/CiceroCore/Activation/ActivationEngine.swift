@@ -6,6 +6,7 @@ import Security
 public protocol FontRegistrar: Sendable {
     func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
     func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>)
+    func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>)
     func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
     func unregisterNow(_ urls: [URL], scope: CTFontManagerScope)
     func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String>
@@ -20,6 +21,10 @@ public protocol FontRegistrar: Sendable {
 extension FontRegistrar {
     public func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
         (await register(urls, scope: .persistent), [])
+    }
+
+    public func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        (await register(urls, scope: .session), [])
     }
 
     public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool { isActive(url) }
@@ -86,6 +91,10 @@ public struct CoreTextRegistrar: FontRegistrar {
 
     public func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
         await register(urls, scope: .persistent, underSession: true)
+    }
+
+    public func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        await register(urls, scope: .session, underSession: false)
     }
 
     private func register(_ urls: [URL], scope: CTFontManagerScope, underSession: Bool) async -> (failed: Set<String>, already: Set<String>) {
@@ -795,7 +804,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        guard await cancelTurningOff(targets.map(\.face.path)) else {
+        guard await cancelTurningOff(targets.map(\.face.path), untilQuit: true) else {
             return ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path),
                                     message: Self.message("Activated", "activate", succeeded: 0, failed: targets.count))
         }
@@ -1396,7 +1405,16 @@ public struct ActivationEngine: Sendable {
         let other: CTFontManagerScope = scope == .session ? .persistent : .session
         let occupied = Set(paths.concurrentFilter { registrar.isActive(Self.url($0), scope: other) })
         let available = paths.filter { !occupied.contains($0) }
-        let stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
+        var refused = occupied
+        if !available.isEmpty, scope == .session {
+            let reply = await registrar.registerForSession(available.map(Self.url))
+            refused.formUnion(reply.failed)
+            let muted = listedOff(reply.already.filter { isInsideFontsFolder($0) && !registrar.isActive(Self.url($0)) }.sorted())
+            if !muted.isEmpty { refused.formUnion(await registerMuted(muted.sorted())) }
+        } else if !available.isEmpty {
+            refused.formUnion(await registrar.register(available.map(Self.url), scope: scope))
+        }
+        let stuck = refused
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
         var pending = paths.concurrentFilter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }

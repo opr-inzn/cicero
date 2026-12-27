@@ -10813,16 +10813,6 @@
         }
       }
     },
-    "Fonts you activate temporarily appear here until Cicero quits.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorübergehend aktivierte Schriften erscheinen hier, bis Cicero beendet wird."
-          }
-        }
-      }
-    },
     "Fonts you deleted from the shared library aren’t listed.": {
       "localizations": {
         "de": {
@@ -22765,6 +22755,92 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ verwendet dieselben Schriften und Daten. Beenden Sie sie, um diese Kopie von Cicero zu öffnen."
+          }
+        }
+      }
+    },
+    "Turn on the fonts that were on when Cicero last quit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aktivieren, die beim letzten Beenden von Cicero aktiv waren"
+          }
+        }
+      }
+    },
+    "Last 7 Days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 7 Tage"
+          }
+        }
+      }
+    },
+    "Activate Last Session (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Sitzung aktivieren (%@)"
+          }
+        }
+      }
+    },
+    "Last Active": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt aktiv"
+          }
+        }
+      }
+    },
+    "Last Session": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Sitzung"
+          }
+        }
+      }
+    },
+    "temporary.now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        }
+      }
+    },
+    "%@ days ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor %@ Tagen"
+          }
+        }
+      }
+    },
+    "Fonts you activate temporarily appear here, and for a week after they turn off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorübergehend aktivierte Schriften erscheinen hier und bleiben nach dem Deaktivieren noch eine Woche."
           }
         }
       }
