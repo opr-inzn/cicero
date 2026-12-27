@@ -718,7 +718,9 @@ final class AppModel {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
+            let temporary = model.data.records.temporary
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
+            let endedTemporary = model.data.records.temporary != temporary
             model.engine.clearTemporaryCopies(model.data)
             if renaming { await model.moveFormerInactiveFolders() }
             await model.engine.finishInterruptedImports()
@@ -729,7 +731,7 @@ final class AppModel {
             }
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
-            if renaming || reassembling || settled || repairedLegacy { model.rescan(check: true) }
+            if renaming || reassembling || settled || repairedLegacy || endedTemporary { model.rescan(check: true) }
         }
         if !renaming && !reassembling { rescan(check: true) }
     }
