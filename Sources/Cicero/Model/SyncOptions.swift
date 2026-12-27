@@ -20,7 +20,9 @@ import CiceroCore
             let parts = [SyncPlace.account(for: id, among: paths), text.isEmpty ? nil : text].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
-        var unavailable = false
+        enum Trouble: Sendable { case slow, failed, denied }
+        var trouble: Trouble?
+        var unavailable: Bool { trouble != nil }
         var resuming = false
         var target: URL?
         var folder: URL { target ?? place.url }
@@ -168,6 +170,25 @@ import CiceroCore
         return result == true
     }
 
+    func prepare(root: String, on: Bool) {
+        if let scope, scope == (root, on) { return }
+        if scope?.on != on {
+            rows = []
+            troubled = []
+            selected = nil
+            chosen = false
+            missingStorage = false
+            forgetSlow()
+        }
+        scope = (root, on)
+        loaded = false
+    }
+
+    func forgetSlow() {
+        slowSince = [:]
+        overdue = []
+    }
+
     func refresh(_ model: AppModel) async {
         let previous = search
         previous?.cancel()
@@ -186,18 +207,70 @@ import CiceroCore
     @ObservationIgnored private var details: Task<Void, Never>?
     private(set) var searching = false
     private var missingStorage = false
+    private var troubled = [Row]()
+    @ObservationIgnored private var scope: (root: String, on: Bool)?
+    private(set) var overdue = Set<String>()
+    @ObservationIgnored private var searchKeys = [String: String]()
+    @ObservationIgnored private var slowSince = [String: ContinuousClock.Instant]()
+
+    private var slow: Set<String> {
+        Set(troubled.filter { $0.trouble == .slow }.map(\.id) + (missingStorage ? ["services"] : []))
+    }
+
+    var stillLooking: Bool { !slow.subtracting(overdue).isEmpty }
+
+    var notReady: [String] {
+        troubled.filter { $0.trouble == .failed || $0.trouble == .slow && overdue.contains($0.id) }.map(\.place.name) +
+            (missingStorage && overdue.contains("services") ? ["CloudStorage"] : [])
+    }
+
+    var denied: [String] { troubled.filter { $0.trouble == .denied }.map(\.place.name) }
+
+    private func updateOverdue(since start: ContinuousClock.Instant = .now) {
+        let slow = slow
+        slowSince = slowSince.filter { slow.contains($0.key) }
+        for path in slow where slowSince[path] == nil { slowSince[path] = start }
+        let late = Set(slowSince.filter { ContinuousClock.now - $0.value >= .seconds(30) }.keys)
+        if late != overdue { overdue = late }
+    }
+
+    func waitForChanges() async {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while !Task.isCancelled && ContinuousClock.now < deadline {
+            let slow = slow
+            let warning = slow.subtracting(overdue).compactMap { slowSince[$0] }.min().map { $0 + .seconds(30) }
+            let end = min(deadline, warning ?? deadline)
+            let answered = await withTaskGroup(of: Bool.self) { [discovery, providers, searchKeys] group in
+                for path in slow {
+                    group.addTask {
+                        if path == "services" { await providers.waitUntilFinished(path) } else { await discovery.waitUntilFinished(searchKeys[path] ?? path) }
+                        return true
+                    }
+                }
+                group.addTask {
+                    try? await Task.sleep(until: end, clock: .continuous)
+                    return false
+                }
+                defer { group.cancelAll() }
+                return await group.next() ?? false
+            }
+            if answered { return }
+            updateOverdue()
+        }
+    }
 
     var unanswered: [String] {
-        var names = rows.filter(\.unavailable).map(\.place.name)
+        var names = troubled.map(\.place.name)
         if missingStorage { names.append("CloudStorage") }
-        return names
+        return Array(Set(names)).sorted()
     }
 
     private func find(_ model: AppModel) async {
         details?.cancel()
         generation += 1
         let ticket = generation
-        searching = true
+        let start = ContinuousClock.now
+        searching = !loaded || working != nil
         defer { searching = false }
         let on = model.syncOn
         if on {
@@ -210,7 +283,7 @@ import CiceroCore
         let manual = manual, selected = chosen ? selected : nil
         let previous = rows
         let home = NSHomeDirectory()
-        let available = await providers.read(on ? base.path : "services", timeout: .seconds(2)) {
+        let available = await providers.read(on ? base.path : "services", timeout: .seconds(2), keepsLate: true) {
             SyncPlace.serviceRoots(containing: on ? base : nil)
         }
         let services = available ?? SyncPlace.serviceRoots(containing: on ? base : nil, includeStorage: false)
@@ -227,23 +300,37 @@ import CiceroCore
             }
         }
 
+        func isExplicit(_ root: SyncPlace) -> Bool { manual?.url.path == root.url.path || selected?.id == root.url.path }
+        let keys = Dictionary(uniqueKeysWithValues: roots.map { root in
+            (root.url.path, "\(on)\n\(recorded)\n\(isExplicit(root))\n\(current?.path ?? "")\n\(root.url.path)")
+        })
+        searchKeys = keys
         let scanned = await withTaskGroup(of: (Int, [Row]).self) { group in
             for (index, root) in roots.enumerated() {
                 let service = index < services.count
-                let explicit = manual?.url.path == root.url.path || selected?.id == root.url.path
+                let explicit = isExplicit(root), picked = manual?.url.path == root.url.path
+                let key = keys[root.url.path] ?? root.url.path
                 group.addTask { [discovery] in
-                    let rows = await discovery.read(root.url.path) { () throws -> [Row] in
+                    let rows = await discovery.read(key, keepsLate: true) { () throws -> [Row] in
                         let local = Reachability.isOnLocalDisk(root.url.path)
                         if !local && !explicit && !(recorded && root.url == current) {
                             return []
                         }
                         if !explicit && (service || !recorded) && !SyncPlace.directory(root.url) { return [] }
-                        try root.checkRoot()
-                        guard let place = service ? root.serviceFolder() : root else {
-                            if explicit { throw CocoaError(.fileReadUnknown) }
-                            return []
+                        if service && !on && !picked && root.isDisconnected { return [] }
+                        let place: SyncPlace
+                        do {
+                            try root.checkRoot()
+                            guard let folder = service ? root.serviceFolder() : root else {
+                                if explicit { throw CocoaError(.fileReadUnknown) }
+                                return []
+                            }
+                            if folder != root { try folder.checkRoot() }
+                            place = folder
+                        } catch {
+                            let denied = (error as? CocoaError)?.code == .fileReadNoPermission
+                            return [Row(place: root, library: false, service: service, trouble: denied ? .denied : .failed)]
                         }
-                        if place != root { try place.checkRoot() }
                         let resume = recorded && current?.path == place.url.path && SyncPlace.hasMarker(place.url)
                         if resume { return [Row(place: place, library: false, service: service, resuming: true)] }
                         let found = SyncPlace.libraries(in: [place], limit: 100, local: local)
@@ -260,11 +347,13 @@ import CiceroCore
                         let target = place.library(current: current, service: service, resolvingLinks: false)
                         return [Row(place: place, library: false, service: service, target: target)]
                     }
-                    if let rows { return (index, rows) }
-                    let known = previous.filter { $0.library && (!on || $0.id != current?.path) && ($0.id == root.url.path || $0.id.hasPrefix(root.url.path + "/")) }
-                    if !known.isEmpty { return (index, known) }
+                    let trouble = rows == nil ? .slow : rows?.first?.trouble
+                    if let rows, trouble == nil { return (index, rows) }
+                    let row = Row(place: root, library: false, service: service, trouble: trouble)
+                    let known = trouble == .denied ? [] : previous.filter { $0.library && (!on || $0.id != current?.path) && ($0.id == root.url.path || $0.id.hasPrefix(root.url.path + "/")) }
+                    if !known.isEmpty { return (index, on ? known : known + [row]) }
                     guard !on, service || explicit || recorded && current == root.url else { return (index, []) }
-                    return (index, [Row(place: root, library: false, service: service, unavailable: true)])
+                    return (index, [row])
                 }
             }
             var ordered = [(Int, [Row])]()
@@ -281,6 +370,7 @@ import CiceroCore
         let resumes = results.contains(where: \.resuming)
         var seen = Set<String>()
         var list = results.filter { row in
+            if row.unavailable && row.id != wanted { return false }
             if row.service && !row.library && !row.resuming && hasLibrary && !resumes && row.id != wanted { return false }
             return seen.insert(row.id).inserted
         }
@@ -295,9 +385,12 @@ import CiceroCore
             chosen = false
             self.manual = nil
         }
-        rows = list
-        self.selected = match ?? list.first
-        loaded = true
+        let unavailable = results.filter(\.unavailable)
+        if troubled != unavailable { troubled = unavailable }
+        if rows != list { rows = list }
+        if self.selected != match ?? list.first { self.selected = match ?? list.first }
+        updateOverdue(since: start)
+        if !loaded { loaded = true }
         let libraries = list.filter(\.library)
         details = Task { [weak self, previews] in
             await withTaskGroup(of: (String, SyncPlace.Details?).self) { group in
@@ -323,6 +416,7 @@ import CiceroCore
     private func confirmNewLibrary(_ model: AppModel, revision: Int) async -> Bool {
         guard !unanswered.isEmpty else { return true }
         let before = generation
+        chosen = true
         await find(model)
         guard generation == before + 1, !Task.isCancelled, model.canStartSync, !model.syncOn else { return false }
         if let library = rows.first(where: { $0.library || $0.resuming }) {
@@ -334,8 +428,9 @@ import CiceroCore
             guard model.canAskAboutSync(revision) else { return false }
             let alert = NSAlert()
             alert.messageText = String(localized: "Is your library in \(name)?")
-            alert.informativeText = String(localized: "\(name) isn’t ready yet. If your library is there, wait for it. Otherwise you’d have two.")
-            alert.addButton(withTitle: String(localized: "Wait"))
+            let denied = denied.contains(name)
+            alert.informativeText = denied ? String(localized: "No access to “\(name)”") : String(localized: "\(name) isn’t ready yet. If your library is there, wait for it. Otherwise you’d have two.")
+            alert.addButton(withTitle: denied ? String(localized: "Cancel") : String(localized: "Wait"))
             alert.addButton(withTitle: String(localized: "Turn On"))
             guard click.confirm({ alert.runModal() }) == .alertSecondButtonReturn else { return false }
         }
