@@ -21,6 +21,18 @@ extension SyncFlow.Indicator {
 
 extension AppModel: SyncHost {
     var syncIndicator: SyncFlow.Indicator? {
+        uploadDetail == nil ? transferIndicator : .problem
+    }
+
+    var uploadDetail: String? {
+        guard syncOn, syncStatus == .on, !sync.removing, !sync.removalNotice, waitingForLibrary == nil,
+              sync.question == nil, sync.damaged.isEmpty, !sync.blocked, sharedFailure == nil, failedRegistrations.isEmpty,
+              sync.unmountedLibrary == nil, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
+              data.pendingShare?.paused != true else { return nil }
+        return uploadWarning
+    }
+
+    var transferIndicator: SyncFlow.Indicator? {
         if sync.removalNotice { return .waiting }
         let state = sync.indicator(waiting: waitingForLibrary != nil)
         if syncOn, !failedRegistrations.isEmpty { return .problem }
@@ -43,6 +55,7 @@ extension AppModel: SyncHost {
         if let syncMessage { return syncMessage }
         if let sharedFailure { return sharedFailure }
         if data.pendingShare?.paused == true { return String(localized: "Sharing is paused. Resume it in Preferences → Sync.") }
+        if let uploadDetail { return uploadDetail }
         guard let last = sync.lastExchange else { return nil }
         return String(localized: "Last synced: \(Self.syncTime(last))")
     }
@@ -504,6 +517,43 @@ extension AppModel: SyncHost {
         showToast(removalMessage)
     }
 
+    func stopCheckingUploads() {
+        uploadTask?.cancel()
+        uploadTask = nil
+        uploadChecks = nil
+        checkUploadsAgain = false
+        uploadWarning = nil
+    }
+
+    private func checkUploads() {
+        guard syncOn, !sharedPaused, !sync.removing, let root = data.fontLibrary?.path,
+              ActivationEngine.cloudService(ofPath: resolvedLibrary ?? root) != nil else { return }
+        guard uploadTask == nil else {
+            checkUploadsAgain = true
+            return
+        }
+        let first = uploadChecks == nil
+        let checks = uploadChecks ?? FontUploads(root: root, providerPath: resolvedLibrary ?? root)
+        uploadChecks = checks
+        uploadTask = Task(priority: .utility) { [weak self] in
+            defer { if self?.uploadChecks === checks { self?.uploadTask = nil } }
+            if first {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            }
+            while !Task.isCancelled {
+                guard let self, syncOn, !sharedPaused, !sync.removing, data.fontLibrary?.path == root,
+                      scannedShared, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
+                checkUploadsAgain = false
+                let scan = sharedScan
+                guard let result = await checks.inspect(library), !Task.isCancelled, uploadChecks === checks, syncOn else { return }
+                if scan != sharedScan || checkUploadsAgain { continue }
+                if uploadWarning != result.message { uploadWarning = result.message }
+                guard result.pending else { return }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            }
+        }
+    }
+
     func watchSync() {
         pollSync(activated: false)
         let root = syncOn ? data.fontLibrary?.path : nil
@@ -512,6 +562,7 @@ extension AppModel: SyncHost {
             sharedDownloads.stopped = false
         }
         defaults.set(root, forKey: "sync.downloadRoot")
+        if !syncOn || sync.removing || recheckRoot != root { stopCheckingUploads() }
         if recheckRoot != root {
             sync.unmountedLibrary = nil
             scannedShared = false
@@ -699,6 +750,7 @@ extension AppModel: SyncHost {
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
             lastSyncCheck = .now
+            checkUploads()
         }
         if wasOn != syncOn || syncOn && former != data.fontLibrary?.path {
             watchSync()

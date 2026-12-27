@@ -215,6 +215,10 @@ final class AppModel {
     @ObservationIgnored private var checkingPreviews = false
     @ObservationIgnored var syncPoll: Task<Void, Never>?
     @ObservationIgnored var lastSyncCheck: ContinuousClock.Instant?
+    @ObservationIgnored var uploadChecks: FontUploads?
+    @ObservationIgnored var uploadTask: Task<Void, Never>?
+    @ObservationIgnored var checkUploadsAgain = false
+    var uploadWarning: String?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
     @ObservationIgnored var syncWatcher: FolderWatcher?
     @ObservationIgnored var network: NWPathMonitor?
@@ -791,6 +795,7 @@ final class AppModel {
         syncDelay?.cancel()
         syncCheck?.cancel()
         sharingCheck?.cancel()
+        stopCheckingUploads()
         syncTimer?.cancel()
         syncPoll?.cancel()
         sharedRecheck?.cancel()

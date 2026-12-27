@@ -248,7 +248,7 @@ private struct OnlineOnlyBar: View {
         let paths = model.onlineOnlyFiles(in: scope)
         let progress = model.downloadProgress(in: scope)
         let shared = folderID == WatchedFolder.fontLibraryID && model.syncOn
-        let pending = model.syncIndicator == .syncing && !model.unreadFonts.isDisjoint(with: paths)
+        let pending = model.transferIndicator == .syncing && !model.unreadFonts.isDisjoint(with: paths)
         if !shared || (progress == nil && !pending) {
             OnlineOnlyBanner(paths: paths, service: model.cloudService(holding: paths), locationName: locationName,
                              progress: progress.map { String(localized: "Downloading \($0.done.plain) of \($0.total.plain)…") }) {

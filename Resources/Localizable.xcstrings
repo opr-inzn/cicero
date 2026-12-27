@@ -637,6 +637,8 @@
         }
       }
     },
+    "%@ couldn’t upload %@ fonts, so your other Macs don’t have them: %@. Check %@.": {},
+    "%@ couldn’t upload “%@”, so your other Macs don’t have it. Check %@.": {},
     "%@ coverage sets": {
       "localizations": {
         "de": {
@@ -1387,6 +1389,7 @@
         }
       }
     },
+    "%@ is full, so your other Macs don’t get new fonts.": {},
     "%@ is shared now.": {
       "localizations": {
         "de": {
@@ -19613,6 +19616,7 @@
         }
       }
     },
+    "The cloud service": {},
     "The copies are inactive, as the fonts are now.": {
       "localizations": {
         "de": {
@@ -22237,6 +22241,7 @@
         }
       }
     },
+    "the cloud service": {},
     "the collection %@": {
       "localizations": {
         "de": {

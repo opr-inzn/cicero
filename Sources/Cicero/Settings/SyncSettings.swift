@@ -390,7 +390,7 @@ struct SyncSettings: View {
                 }.disabled(waiting)
             }
         }
-        if canDownload && !waitingShare && model.syncIndicator == .fonts {
+        if canDownload && !waitingShare && model.transferIndicator == .fonts {
             Section {
                 LabeledContent("Fonts not downloaded") {
                     Button("Download") { model.downloadOnlineOnlyFonts(in: DownloadScope(folder: WatchedFolder.fontLibraryID)) }
@@ -418,6 +418,7 @@ struct SyncSettings: View {
                 if problem == nil {
                     let state = model.syncIndicator ?? .waiting
                     Text(state == .synced ? model.syncDetail ?? state.title(in: model.data.fontLibraryPath) : state.title(in: model.data.fontLibraryPath))
+                    if let detail = model.uploadDetail { Text(detail) }
                 } else if let date = flow.lastExchange { Text("Last synced: \(AppModel.syncTime(date))") }
             }
             libraryMenu
