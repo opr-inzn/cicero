@@ -102,8 +102,8 @@ extension AppModel {
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
         if turningOn, !gonePrefixes.isEmpty {
-            let gone = gonePrefixes, read = data.folders.flatMap { FolderPath.prefixes(of: $0) }
-            unlisted = unlisted.filter { path in read.contains(where: path.hasPrefix) || !gone.contains(where: path.hasPrefix) }
+            let gone = gonePrefixes, isListed = libraryPaths()
+            unlisted = unlisted.filter { path in !gone.contains(where: path.hasPrefix) || isListed(path) }
             if unlisted.isEmpty, families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) { return }
         }
         var listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
@@ -358,11 +358,16 @@ extension AppModel {
     }
 
     private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
+        let isListed = libraryPaths(without: leaving)
+        return faces.filter { $0.app != nil || isListed($0.face.path) }
+    }
+
+    private func libraryPaths(without leaving: Set<UUID> = []) -> (String) -> Bool {
         let prefixes = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
             + [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
         let files = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
-        return faces.filter { face in
-            face.app != nil || FolderPath.spellings(of: face.face.path).contains { path in
+        return { path in
+            FolderPath.spellings(of: path).contains { path in
                 files.contains(path) || prefixes.contains(where: path.hasPrefix) || WatchedFolder.detectAppName(forPath: path) != nil
             }
         }
