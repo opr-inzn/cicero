@@ -22121,6 +22121,16 @@
         }
       }
     },
+    "macOS": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS"
+          }
+        }
+      }
+    },
     "macOS (all users)": {
       "localizations": {
         "de": {
