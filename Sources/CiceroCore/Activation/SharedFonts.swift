@@ -79,12 +79,12 @@ struct SharedFontStamp: Hashable, Sendable {
         }
         guard bytes == current.size else { throw CocoaError(.fileReadUnknown) }
         let read = Self(attributes: current, digest: Data(hash.finalize()))
-        let remote = Self.shareProbe?(path)
+        Self.beforeCheck?(path)
         let latest = try Attributes(reading: path)
         if latest == current {
             self = read
         } else if let confirming {
-            guard remote ?? !Reachability.isOnLocalDisk(path), read.sameSource(as: confirming),
+            guard read.sameSource(as: confirming),
                   latest.sameFile(as: current) else { throw CocoaError(.fileReadUnknown) }
             self = read
         } else {
@@ -93,18 +93,18 @@ struct SharedFontStamp: Hashable, Sendable {
         }
     }
 
-    @TaskLocal static var shareProbe: (@Sendable (String) -> Bool)?
+    @TaskLocal static var beforeCheck: (@Sendable (String) -> Void)?
 
     func sameSource(as other: Self) -> Bool {
         attributes.sameFile(as: other.attributes) && self == other
     }
 
     func unchanged(at path: String) -> Bool {
-        let remote = Self.shareProbe?(path)
+        Self.beforeCheck?(path)
         guard let current = Attributes(path) else { return false }
         if current == attributes { return true }
-        // SMB can change the change time between two reads of an untouched file.
-        guard remote ?? !Reachability.isOnLocalDisk(path), let verified = Self(path) else { return false }
+        // macOS can update the change time of a file in the Trash seconds after moving it.
+        guard current.sameFile(as: attributes), let verified = Self(path) else { return false }
         return sameSource(as: verified)
     }
 

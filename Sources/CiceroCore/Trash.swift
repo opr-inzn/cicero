@@ -226,7 +226,7 @@ public enum Trash {
                 guard let held = SharedFontStamp(receipt.hidden.path), held.sameSource(as: original) else { throw CocoaError(.fileWriteUnknown) }
                 phase = "held file removal"
                 try checkpoint(.verified)
-                guard SharedFontStamp.Attributes(location.path) == saved.attributes,
+                guard saved.unchanged(at: location.path),
                       held.unchanged(at: receipt.hidden.path),
                       unlink(receipt.hidden.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
                 committed = true
@@ -250,7 +250,7 @@ public enum Trash {
             guard !committed, let kept = SharedFontStamp(url.path), kept.sameSource(as: original),
                   let copy = SharedFontStamp(location.path), copy == original,
                   copy.attributes.volume == Int64(info.st_dev), copy.attributes.inode == info.st_ino,
-                  kept.unchanged(at: url.path), SharedFontStamp.Attributes(location.path) == copy.attributes,
+                  kept.unchanged(at: url.path), copy.unchanged(at: location.path),
                   unlink(location.path) == 0 else {
                 if interrupted { throw CocoaError(.fileWriteUnknown) }
                 throw error
