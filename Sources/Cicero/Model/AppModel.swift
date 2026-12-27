@@ -2523,6 +2523,7 @@ struct DropLocation: Equatable {
 
 struct CopySwitchRequest: Identifiable {
     let libraryRoot: String?
+    let folders: [WatchedFolder]
     let id = UUID()
     var source: String
     var plan: CopySwitchPlan
@@ -2530,6 +2531,7 @@ struct CopySwitchRequest: Identifiable {
 
 struct LocationSwitchRequest: Identifiable {
     let libraryRoot: String?
+    let folders: [WatchedFolder]
     let id = UUID()
     var source: String
     var plan: LocationSwitchPlan

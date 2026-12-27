@@ -42,6 +42,7 @@ public struct CopySource: Identifiable, Hashable, Sendable {
 public struct CopySwitch: Sendable {
     public var target: LibraryFace?
     public var others: [LibraryFace]
+    public var leavesOtherCopiesOn = false
     var replacesPermanent: Bool { others.contains { $0.state.isActive && $0.state.temporaryScope == nil } }
 }
 
@@ -49,8 +50,8 @@ public struct CopySwitchPlan: Sendable {
     public var switches: [CopySwitch]
     public var styles: [LibraryFace]
     public var alsoTurnsOff: [String]
-    public var leavesOtherCopiesOn: Bool
 
+    public var leavesOtherCopiesOn: Bool { switches.contains(where: \.leavesOtherCopiesOn) }
     public var isEmpty: Bool { switches.allSatisfy { $0.target == nil && $0.others.isEmpty } }
 }
 
@@ -131,13 +132,13 @@ public enum CopyChooser {
 
     public static func plan(_ source: CopySource, records: ActivationRecords, library: Library) -> CopySwitchPlan {
         var switches: [CopySwitch] = []
-        var leavesOtherCopiesOn = false
         var leaving = Set<String>()
         for choice in source.choices {
             let all = [FaceCopy(choice.style)] + choice.style.copies
             let chosen = choice.copy.face.path
             let staying = Set([chosen] + all.filter { $0.state.isActive && records.installedCopies[$0.face.path] == chosen }.map(\.face.path))
             var others: [LibraryFace] = []
+            var leavesOtherCopiesOn = false
             for copy in all where copy.state.isActive && !staying.contains(copy.face.path) {
                 if isManaged(copy, records: records) {
                     others.append(copy.libraryFace(among: all))
@@ -146,15 +147,14 @@ public enum CopyChooser {
                     leavesOtherCopiesOn = true
                 }
             }
-            var change = CopySwitch(target: choice.copy.libraryFace, others: others)
+            var change = CopySwitch(target: choice.copy.libraryFace, others: others, leavesOtherCopiesOn: leavesOtherCopiesOn)
             let becomesPermanent = choice.copy.state.temporaryScope != nil && change.replacesPermanent
             if choice.isInUse, !becomesPermanent { change.target = nil }
             switches.append(change)
         }
         let styles = source.choices.map(\.style)
         let (alsoTurnsOff, _) = affectedStyles(moving: styles, leaving: leaving, library: library)
-        return CopySwitchPlan(switches: switches, styles: styles, alsoTurnsOff: alsoTurnsOff,
-                              leavesOtherCopiesOn: leavesOtherCopiesOn)
+        return CopySwitchPlan(switches: switches, styles: styles, alsoTurnsOff: alsoTurnsOff)
     }
 
     public static func canSwapOff(_ copy: FaceCopy) -> Bool {

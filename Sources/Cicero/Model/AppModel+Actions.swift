@@ -335,12 +335,11 @@ extension AppModel {
             guard !plan.styles.isEmpty else { return showToast(note) }
             return performActivation(plan.styles, note: note)
         }
-        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, source: source, plan: plan)
+        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, folders: data.folders, source: source, plan: plan)
         ask { $0.locationSwitchPrompt = request }
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
-        let folders = data.folders
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
@@ -353,7 +352,7 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
-                let kept = Set(model.stillKept(request.plan.styles, since: folders).map(\.id))
+                let kept = Set(model.stillKept(request.plan.styles, since: request.folders).map(\.id))
                 let switches = request.plan.switches.filter { $0.target.map { kept.contains($0.id) } ?? true }
                 let styles = switches.compactMap(\.target)
                 guard !styles.isEmpty else {
@@ -714,7 +713,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
-        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, source: source.name, plan: plan)
+        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, folders: data.folders, source: source.name, plan: plan)
         if plan.alsoTurnsOff.isEmpty {
             confirmCopySwitch(request)
         } else {
@@ -731,9 +730,16 @@ extension AppModel {
                     model.finish(model.removalInProgress(request.plan.styles), operation: operation)
                     return
                 }
-                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
+                var plan = request.plan
+                let kept = Set(model.stillKept(plan.switches.compactMap(\.target), since: request.folders).map(\.id))
+                plan.switches.removeAll { $0.target.map { !kept.contains($0.id) } ?? false }
+                guard !plan.isEmpty else {
+                    model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
+                var result = await model.runWantedSwitch(plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
                 if result.failed.isEmpty, result.message.isEmpty {
-                    result.message = request.plan.leavesOtherCopiesOn
+                    result.message = plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
                         : String(localized: "Using copies from \(request.source)")
                 }
