@@ -2076,12 +2076,14 @@ final class AppModel {
         }
         let message = messages.joined(separator: " ")
         guard canUndo else { return presentToast(message, remote: true, undo: nil) }
+        let folders = data.folders
         presentToast(message, remote: true) { [weak self] in
             self?.enqueue { model in
                 let changed = String(localized: "The font changed since then.")
                 guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return model.showToast(changed) }
                 let records = model.data.records
-                let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine)
+                let kept = Set(model.stillKept(changes.flatMap(\.faces), since: folders).map(\.face.path))
+                let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine).filter { !$0.value.wantOn || kept.contains($0.key) }
                 guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return model.showToast(changed) }
                 let faces = changes.filter { wishes[$0.path] != nil }.flatMap(\.faces)
                 if let result = await model.applyWanted(wishes, intent: model.activeIntent?.including(faces)) {
