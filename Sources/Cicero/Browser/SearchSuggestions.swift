@@ -14,7 +14,7 @@ struct SearchSuggestions: View {
                     Label {
                         Text(suggestion.title)
                     } icon: {
-                        PlaceIcon(row: match.row)
+                        SidebarIcon(row: match.row).font(.system(size: 13))
                             .frame(width: 28)
                             .padding(.trailing, 2)
                     }
@@ -65,17 +65,5 @@ private struct SuggestionsHeader: View {
         Text(title)
             .padding(.top, 7)
             .padding(.bottom, -3)
-    }
-}
-
-private struct PlaceIcon: View {
-    let row: SidebarRow
-
-    var body: some View {
-        if let color = row.color {
-            Image(nsImage: color.menuImage)
-        } else {
-            Image(systemName: row.icon).font(.system(size: 13))
-        }
     }
 }

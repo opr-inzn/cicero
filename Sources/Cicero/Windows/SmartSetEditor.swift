@@ -241,10 +241,6 @@ private struct RuleRow: View {
         }
     }
 
-    private var folderOptions: [(id: String, title: String)] {
-        model.folderRuleOptions(including: rule.value)
-    }
-
     private var fields: [SmartRule.Field] {
         SmartRule.Field.offered.contains(rule.field) ? SmartRule.Field.offered : SmartRule.Field.offered + [rule.field]
     }
@@ -296,7 +292,7 @@ private struct RuleRow: View {
         case .set:
             options(setOptions, empty: String(localized: "No folders yet"))
         case .folder:
-            options(folderOptions, empty: String(localized: "No locations yet"))
+            options(model.folderRuleOptions(including: rule.value), empty: String(localized: "No locations yet"))
         case .status:
             options(SmartRuleValue.statuses.map { ($0, SmartRuleValue.statusTitle($0)) })
         case .kind:
@@ -398,10 +394,10 @@ private struct RuleRow: View {
                 options = SearchToken.allWidths.filter { extra.value == $0.value || options.contains($0) }
             }
             var result = options.map { (id: $0.value, title: $0.title) }
-            if current == "condensed", !result.contains(where: { $0.id == "condensed" }) {
+            if current == "condensed" {
                 result.append(("condensed", String(localized: "Any Condensed")))
             }
-            if current == "extended", !result.contains(where: { $0.id == "extended" }) {
+            if current == "extended" {
                 result.append(("extended", String(localized: "Any Extended")))
             }
             return result
@@ -493,9 +489,7 @@ private struct LanguagePicker: View {
     private var languages: [Language] {
         let query = search.trimmingCharacters(in: .whitespaces)
         let all = catalog.languages
-        let found = query.isEmpty ? all : all.filter {
-            $0.name.localizedCaseInsensitiveContains(query) || ($0.autonym?.localizedCaseInsensitiveContains(query) ?? false)
-        }
+        let found = query.isEmpty ? all : all.filter { $0.matches(query, includingScripts: false) }
         return found.sorted { a, b in
             a.speakers == b.speakers ? a.name.localizedStandardCompare(b.name) == .orderedAscending : a.speakers > b.speakers
         }

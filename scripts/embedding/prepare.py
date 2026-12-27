@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Lists the Google Fonts families to learn letter embeddings from, and the styles of each to draw.
 
-    python3 -I scripts/embedding/prepare.py ~/Downloads/cicero-training/google-fonts ~/Downloads/cicero-training/work [--other-scripts]
+    python3 -I scripts/embedding/prepare.py ~/Downloads/cicero-training/google-fonts ~/Downloads/cicero-training/work [--other-scripts] \
+        [--extra <folder of open-license font repositories>] [--inspect-bin <compiled inspect-fonts.swift>]
 
 Takes a family only when its license file says OFL, Apache or UFL, and only families for Latin (no primary script
 of another, unless --other-scripts: many draw Latin letters of their own, and train.py takes those that borrow
-another family's as that family), without symbol fonts and Playwrite's Guides, which draw lines with the letters.
+another family's as that family), without symbol fonts and Playwrite's Guides, which draw lines with the letters. --extra
+also takes families under the MIT license, from their own repositories.
 
 Of each it draws the upright and the italic styles from Light to Bold, a variable font at 300, 400, 500, 600 and 700
-as far as its weight axis goes and at the normal width, whatever its default; a family with none of those weights,
+as far as its weight axis goes and at the normal width, whatever its default. A family with none of those weights,
 the nearest to 400 it has. A variable font with a width axis is drawn narrower and wider too, at 300, 400 and 500:
 extra condensed and condensed (62.5 and 75, or as narrow as it goes past 87.5) and expanded and extra expanded (125
 and 150, or as wide as it goes past 112.5). One with an optical size axis is drawn at its own (its default) and,
@@ -213,7 +215,6 @@ def extra_families(extra_dir, inspect_bin, known_names, manifest):
         known_names.add(name.lower())
         added.append({
             "name": name,
-            "directory": f"extra/{name}",
             "category": None,
             "classifications": [],
             "stroke": None,
@@ -266,7 +267,6 @@ def main():
                 continue
             families.append({
                 "name": name,
-                "directory": f"{kind}/{directory.name}",
                 "category": first(meta, "category"),
                 "classifications": meta.get("classifications", []),
                 "stroke": first(meta, "stroke"),

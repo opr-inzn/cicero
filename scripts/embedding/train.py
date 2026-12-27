@@ -6,7 +6,7 @@ Core ML for Cicero (Sources/CiceroCore/Similarity/LetterEmbedding.swift).
     python3 -I scripts/embedding/train.py classify ~/Downloads/cicero-training/work
     python3 -I scripts/embedding/train.py export   ~/Downloads/cicero-training/work Resources/LetterEmbedding.mlpackage
 
-A small network looks at each of a style's 16 letters (see LetterImages.swift) the same way, then at all of them
+A small network looks at each of a style's 19 letters (see LetterImages.swift) the same way, then at all of them
 together, and gives 128 numbers of length 1: the embedding. It learns designs: a family's uprights at one width or
 optical size, or its italics. Two styles of a design a weight or so apart should come out close and other designs far (a contrastive
 loss), a family's italics and other widths too, which share a batch with its uprights, so that slant and width
@@ -53,8 +53,6 @@ KINDS = ("/Sans/", "/Serif/", "/Slab/", "/Script/", "/Theme/", "/Monospace/")
 CLASSES = ["Serif", "Sans Serif", "Script", "Ornamental"]
 ORNAMENTAL = {"Blackletter", "Stencil", "Inline", "Shaded", "Distressed", "Pixel", "Blobby", "Wacky", "Art Deco",
               "Art Nouveau", "Tuscan", "Medieval"}
-X_HEIGHT, X_HEIGHT_STEP = 0, 0.04
-CONTRAST, CONTRAST_STEP = 4, 0.10
 WIDTH, WIDTH_STEP = 6, 0.08
 MONOSPACED = 17
 WIDTHS = [6, 7, 8]

@@ -15,6 +15,8 @@
 #                  build/dSYMs/<version>-<build> for crash reports
 # Apple silicon only.
 set -euo pipefail
+WORK=$(mktemp -d)
+trap 'rm -rf "${WORK:?}"' EXIT
 cd "$(dirname "$0")/.."
 
 INSTALL= CONFIGURATION=release
@@ -98,7 +100,7 @@ cp .build/artifacts/sparkle/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LIC
 xcrun coremlcompiler compile Resources/LetterEmbedding.mlpackage "$APP/Contents/Resources" >/dev/null
 
 # actool runs through a helper process, so it needs absolute paths.
-PARTIAL="$(mktemp -d)/partial.plist"
+PARTIAL="$WORK/partial.plist"
 xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$PWD/$APP/Contents/Resources" \
     --platform macosx --minimum-deployment-target 15.0 --app-icon AppIcon \
     --output-partial-info-plist "$PARTIAL" >/dev/null
@@ -108,7 +110,7 @@ if [[ "$IDENTITY" == "-" ]]; then
     # macOS forgets an ad-hoc build's folder permissions (Downloads, Documents) with every build, as its signature changes: a certificate keeps them.
     DEV_IDENTITY="${DEV_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/"Apple Development: / && !found { print $2; found = 1 }' || true)}"
     if [[ "${DEV_IDENTITY:--}" != "-" ]]; then
-        PROBE="$(mktemp -d)/probe"
+        PROBE="$WORK/probe"
         cp /usr/bin/true "$PROBE"
         codesign --force --sign "$DEV_IDENTITY" "$PROBE" 2>/dev/null || DEV_IDENTITY=-
     fi
@@ -126,7 +128,7 @@ codesign --verify --deep --strict "$APP"
 
 if [[ -n "$INSTALL" ]]; then
     NEW=$(mktemp -d /Applications/.Cicero.XXXXXX)
-    trap 'rm -rf "${NEW:?}"' EXIT
+    trap 'rm -rf "${NEW:?}" "${WORK:?}"' EXIT
     trap 'exit 1' INT TERM
     cp -R "$APP" "$NEW/Cicero.app"
     if [[ -e /Applications/Cicero.app ]]; then mv /Applications/Cicero.app "$NEW/old.app"; fi

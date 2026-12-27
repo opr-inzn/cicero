@@ -151,14 +151,9 @@ public enum CopyChooser {
             if choice.isInUse, !becomesPermanent { change.target = nil }
             switches.append(change)
         }
-        let moving = Set(source.choices.flatMap { [$0.style.id] + $0.style.copies.map(\.face.id) })
-        var alsoTurnsOff: [String] = []
-        for family in library.families {
-            for face in family.faces where face.state.isActive && !moving.contains(face.id) && leaving.contains(face.face.path) {
-                alsoTurnsOff.append("\(family.name) \(face.face.styleName)")
-            }
-        }
-        return CopySwitchPlan(switches: switches, styles: source.choices.map(\.style), alsoTurnsOff: alsoTurnsOff,
+        let styles = source.choices.map(\.style)
+        let (alsoTurnsOff, _) = affectedStyles(moving: styles, leaving: leaving, library: library)
+        return CopySwitchPlan(switches: switches, styles: styles, alsoTurnsOff: alsoTurnsOff,
                               leavesOtherCopiesOn: leavesOtherCopiesOn)
     }
 
@@ -177,13 +172,8 @@ public enum CopyChooser {
         var locked: [(face: LibraryFace, copies: [FaceCopy])] = []
         var leaving = Set<String>()
         for face in faces {
-            guard !face.state.isActive else {
-                switches.append(CopySwitch(target: face, others: []))
-                styles.append(face)
-                continue
-            }
             let chosen = face.face.path
-            let otherActive = face.copies.filter { $0.state.isActive && records.installedCopies[$0.face.path] != chosen }
+            let otherActive = face.state.isActive ? [] : face.copies.filter { $0.state.isActive && records.installedCopies[$0.face.path] != chosen }
             guard !otherActive.isEmpty else {
                 switches.append(CopySwitch(target: face, others: []))
                 styles.append(face)
@@ -202,6 +192,11 @@ public enum CopyChooser {
             leaving.formUnion(deactivating.map(\.face.path))
         }
         guard !others.isEmpty || !locked.isEmpty else { return nil }
+        let (alsoTurnsOff, sharedFiles) = affectedStyles(moving: styles, leaving: leaving, library: library)
+        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, sharedFiles: sharedFiles, locked: locked)
+    }
+
+    private static func affectedStyles(moving styles: [LibraryFace], leaving: Set<String>, library: Library) -> ([String], Set<String>) {
         let moving = Set(styles.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var alsoTurnsOff: [String] = []
         var sharedFiles = Set<String>()
@@ -211,7 +206,7 @@ public enum CopyChooser {
                 sharedFiles.insert(face.face.path)
             }
         }
-        return LocationSwitchPlan(switches: switches, styles: styles, others: others, alsoTurnsOff: alsoTurnsOff, sharedFiles: sharedFiles, locked: locked)
+        return (alsoTurnsOff, sharedFiles)
     }
 
     static func isChoosable(_ copy: FaceCopy, installedFrom origin: String?, locations: Locations) -> Bool {
@@ -369,7 +364,7 @@ extension LibraryFace {
         }.map { $0.face.path == face.path ? self : $0.libraryFace(among: all) }
     }
 
-    private static func precedes(_ a: FaceCopy, _ b: FaceCopy) -> Bool {
+    static func precedes(_ a: FaceCopy, _ b: FaceCopy) -> Bool {
         let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
         let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
         return rankA != rankB ? rankA < rankB : a.face.id < b.face.id

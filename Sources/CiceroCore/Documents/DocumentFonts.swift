@@ -191,7 +191,7 @@ public enum DocumentFonts {
     }
 
     static func idmlFonts(_ fonts: Data, applying applied: Data) -> [DocumentFont] {
-        let reader = ElementReader(names: ["Font"])
+        let reader = ElementReader()
         reader.parse(fonts)
         let listed = reader.elements.compactMap { attributes -> DocumentFont? in
             let font = DocumentFont(
@@ -239,8 +239,7 @@ public enum DocumentFonts {
             let raw = String(decoding: data, as: UTF8.self)
             // unzip -p concatenates multiple XML files, so parse each document on its own so one bad file doesn't stop the rest.
             let parts = raw.split(separator: "<?xml", omittingEmptySubsequences: true)
-            let documents = parts.isEmpty ? [Substring(raw)] : parts
-            for part in documents {
+            for part in parts {
                 let stripped = String(part).replacing(#/^[^>]*\?>/#, with: "").replacing(#/<\?[^?]*\?>/#, with: "")
                 let wrapped = "<idml-root>\(stripped)</idml-root>"
                 reader.stack.removeAll()
@@ -337,23 +336,31 @@ public enum DocumentFonts {
 
 // MARK: - Readers
 
-private enum PDFFontCollector {
-    static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
+enum PDFFontCollector {
+    static func details(_ font: CGPDFDictionaryRef) -> (String, CGPDFDictionaryRef, Bool, CGPDFDictionaryRef?)? {
         var name: UnsafePointer<CChar>?
         guard CGPDFDictionaryGetName(font, "BaseFont", &name), let name else { return nil }  // Type 3 fonts have none
         var base = DocumentFonts.withoutSubsetTag(String(cString: name))
         var descriptorOwner = font
+        var isCID = false
         var descendants: CGPDFArrayRef?
         var descendant: CGPDFDictionaryRef?
         if CGPDFDictionaryGetArray(font, "DescendantFonts", &descendants), let descendants,
            CGPDFArrayGetDictionary(descendants, 0, &descendant), let descendant {
             descriptorOwner = descendant
+            isCID = true
             // A composite font's name may end in its encoding: "MinionPro-Regular-Identity-H".
             for suffix in ["-Identity-H", "-Identity-V"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
         }
         var descriptor: CGPDFDictionaryRef?
+        let found = CGPDFDictionaryGetDictionary(descriptorOwner, "FontDescriptor", &descriptor)
+        return (base, descriptorOwner, isCID, found ? descriptor : nil)
+    }
+
+    static func font(_ font: CGPDFDictionaryRef) -> DocumentFont? {
+        guard let (base, _, _, descriptor) = details(font) else { return nil }
         var embedded = false
-        if CGPDFDictionaryGetDictionary(descriptorOwner, "FontDescriptor", &descriptor), let descriptor {
+        if let descriptor {
             var file: CGPDFStreamRef?
             for key in ["FontFile", "FontFile2", "FontFile3"] where CGPDFDictionaryGetStream(descriptor, key, &file) { embedded = true }
         }
@@ -365,12 +372,7 @@ private enum PDFFontCollector {
 }
 
 private final class ElementReader: NSObject, XMLParserDelegate {
-    let names: Set<String>
     var elements: [[String: String]] = []
-
-    init(names: Set<String>) {
-        self.names = names
-    }
 
     func parse(_ data: Data) {
         let parser = XMLParser(data: data)
@@ -380,7 +382,7 @@ private final class ElementReader: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
-        if names.contains(name) { elements.append(attributes) }
+        if name == "Font" { elements.append(attributes) }
     }
 }
 
@@ -474,7 +476,7 @@ extension DocumentFonts {
         return Set(library.onlineOnlyFamilies.keys.filter { keys.contains(familyKey($0)) })
     }
 
-    private static func familyKey(_ name: String) -> String { name.lowercased().filter { $0.isLetter || $0.isNumber } }
+    private static func familyKey(_ name: String) -> String { FontMatcher.letters(name) }
 
     private static func familyKey(of font: DocumentFont) -> String? {
         // A PDF gives only PostScript names, whose part before the hyphen is mostly the family name without spaces.

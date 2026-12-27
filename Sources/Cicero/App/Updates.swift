@@ -5,9 +5,8 @@ import Sparkle
 
 @Observable
 final class Updates {
-    enum Track: String, CaseIterable, Identifiable {
+    enum Track: String, CaseIterable {
         case stable, nightly
-        var id: Self { self }
         var title: String { self == .stable ? String(localized: "Stable") : String(localized: "Nightly") }
     }
 
@@ -49,7 +48,7 @@ final class Updates {
     @ObservationIgnored private var hoverTask: Task<Void, Never>?
     var switchOffer: Release?
     var showsGeneralSettings = false
-    private(set) var switching: Switching?
+    private(set) var switching: String?
     var switchFailure: (release: Release, message: String)?
 
     var checksAutomatically: Bool {
@@ -93,8 +92,6 @@ final class Updates {
     @ObservationIgnored private var removal: Task<Void, Never>?
     @ObservationIgnored private var removals = 0
     @ObservationIgnored private var lastLook = Date()
-    @ObservationIgnored private var lookTimer: Timer?
-    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     private(set) var latest: [Track: Release] = [:]
     @ObservationIgnored private var checkingNewTrack = false
     @ObservationIgnored private var showsTrackResult = false
@@ -118,12 +115,6 @@ final class Updates {
         }
         track = Channels.getsNightlies ? .nightly : .stable
         channels.owner = self
-        #if CICERO_DEV
-        if let preview = ProcessInfo.processInfo.environment["CICERO_PREVIEW_UPDATE"], !preview.isEmpty {
-            readyVersion = preview
-            readyNotes = ReleaseNotes.bundled?.first?.notes
-        }
-        #endif
         guard isAvailable else { return }
         controller.startUpdater()
         if checksAutomatically, controller.updater.canCheckForUpdates {
@@ -131,10 +122,10 @@ final class Updates {
             checkOnLaunch = true
             DispatchQueue.main.async { [weak self] in self?.checkIfWaiting() }
         }
-        lookTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+        _ = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lookIfDue() }
         }
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+        _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.lookIfDue() }
             }
@@ -186,7 +177,7 @@ final class Updates {
     func restartToUpdate() {
         guard canQuitNow(), switching == nil, restartsToUpdate || available != nil else { return }
         let track = track
-        switching = Switching(full: String(localized: "Checking for a newer version…"))
+        switching = String(localized: "Checking for a newer version…")
         Task {
             await lookForNewer()
             guard self.track == track, canQuitNow() else {
@@ -213,7 +204,7 @@ final class Updates {
 
     private func installNow(_ installReady: () -> Void) {
         isInstalling = true
-        switching = Switching(full: String(localized: "Restarting to install Cicero \(readyVersion ?? "")…"))
+        switching = String(localized: "Restarting to install Cicero \(readyVersion ?? "")…")
         installTimeout?.cancel()
         let timeout = DispatchWorkItem { [weak self] in self?.stopInstalling() }
         installTimeout = timeout
@@ -233,7 +224,7 @@ final class Updates {
     }
 
     private func switchDirectly(to release: Release) {
-        switching = Switching(full: String(localized: "Downloading Cicero \(release.version)…"))
+        switching = String(localized: "Downloading Cicero \(release.version)…")
         Task {
             await removal?.value
             guard matchesTrack(release.isNightly) else {
@@ -263,7 +254,7 @@ final class Updates {
         }
         installWhenReady = thenInstall
         if thenInstall, let version = newer?.version ?? available?.version {
-            switching = Switching(full: String(localized: "Downloading Cicero \(version)…"))
+            switching = String(localized: "Downloading Cicero \(version)…")
         }
         downloadNewestWhenReady = true
         checkIfWaiting()
@@ -519,21 +510,10 @@ final class Updates {
     }
 
     nonisolated private static func launchctl(_ arguments: String...) -> Bool {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { return false }
-        process.waitUntilExit()
-        return process.terminationStatus == 0
+        VersionSwitch.runSilently("/bin/launchctl", arguments)
     }
 
     // MARK: Switching
-
-    struct Switching {
-        let full: String
-    }
 
     func switchTo(_ release: Release) async {
         guard isAvailable, readyVersion == nil, switching == nil, canQuitNow() else { return }
@@ -546,7 +526,7 @@ final class Updates {
 
     private func replace(with release: Release) async throws {
         isReplacing = true
-        switching = Switching(full: String(localized: "Downloading Cicero \(release.version)…"))
+        switching = String(localized: "Downloading Cicero \(release.version)…")
         var staged: URL?
         do {
             let copied = try await VersionSwitch.stage(release) { [weak self] step in
@@ -554,7 +534,7 @@ final class Updates {
                 case .checking: String(localized: "Checking Cicero \(release.version)…")
                 case .copying: String(localized: "Copying Cicero \(release.version)…")
                 }
-                self?.switching = Switching(full: full)
+                self?.switching = full
             }
             staged = copied
             guard matchesTrack(release.isNightly) else {
@@ -564,7 +544,7 @@ final class Updates {
                 return trackChanged()
             }
             await removal?.value
-            switching = Switching(full: String(localized: "Opening Cicero \(release.version)…"))
+            switching = String(localized: "Opening Cicero \(release.version)…")
             try VersionSwitch.replaceAfterQuit(current: Bundle.main.bundleURL, with: copied)
             NSApp.terminateFromRunLoop(ifCancelled: { [weak self] in
                 VersionSwitch.cancelReplace()

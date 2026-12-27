@@ -33,7 +33,7 @@ public struct PDFEmbeddedFont: Sendable {
         return (ctFont, lookup)
     }
 
-    private static func postScriptName(for character: Character) -> String? {
+    fileprivate static func postScriptName(for character: Character) -> String? {
         if character.isASCII && character.isLetter { return String(character) }
         switch character {
         case "0": return "zero"; case "1": return "one"; case "2": return "two"; case "3": return "three"; case "4": return "four"
@@ -64,20 +64,7 @@ private enum EmbeddedCollector {
     private static let maxMapBytes = 1024 * 1024
 
     static func extractFont(_ font: CGPDFDictionaryRef) -> (String, PDFEmbeddedFont)? {
-        var namePtr: UnsafePointer<CChar>?
-        guard CGPDFDictionaryGetName(font, "BaseFont", &namePtr), let namePtr else { return nil }
-        var base = DocumentFonts.withoutSubsetTag(String(cString: namePtr))
-        var descriptorOwner = font
-        var isCID = false
-        var descendants: CGPDFArrayRef?, descendant: CGPDFDictionaryRef?
-        if CGPDFDictionaryGetArray(font, "DescendantFonts", &descendants), let descendants,
-           CGPDFArrayGetDictionary(descendants, 0, &descendant), let descendant {
-            descriptorOwner = descendant
-            isCID = true
-            for suffix in ["-Identity-H", "-Identity-V"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
-        }
-        var descriptor: CGPDFDictionaryRef?
-        guard CGPDFDictionaryGetDictionary(descriptorOwner, "FontDescriptor", &descriptor), let descriptor else { return nil }
+        guard let (base, descriptorOwner, isCID, descriptor) = PDFFontCollector.details(font), let descriptor else { return nil }
 
         var rawData: Data?
         var isBareCFF = false
@@ -131,7 +118,7 @@ private enum EmbeddedCollector {
             } else {
                 gidWidths = [:]
             }
-            guard var wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: gidWidths) else { return nil }
+            var wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: gidWidths)
             if !isCID, !widths.isEmpty,
                let provider = CGDataProvider(data: wrapped as CFData),
                let cgFont = CGFont(provider) {
@@ -144,8 +131,8 @@ private enum EmbeddedCollector {
                         if gid != 0 { remapped[Int(gid)] = width }
                     }
                 }
-                if !remapped.isEmpty, let rewrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: remapped) {
-                    wrapped = rewrapped
+                if !remapped.isEmpty {
+                    wrapped = SFNTWrapper.wrapCFF(fontData, numGlyphs: info.numGlyphs, widths: remapped)
                 }
             }
             fontData = wrapped
@@ -300,19 +287,10 @@ private enum EmbeddedCollector {
     }
 
     private static func hexTokens(_ text: String) -> [String] {
-        var tokens: [String] = []
-        var current: String?
-        for ch in text {
-            if ch == "<" {
-                current = ""
-            } else if ch == ">", let token = current {
-                if !token.isEmpty { tokens.append(token) }
-                current = nil
-            } else if current != nil && !ch.isWhitespace {
-                current?.append(ch)
-            }
+        rangeTokens(text).compactMap { token in
+            guard case .hex(let value) = token, !value.isEmpty else { return nil }
+            return value
         }
-        return tokens
     }
 
     private static func unicodeChar(fromHex hex: String) -> Character? {
@@ -344,13 +322,7 @@ private enum EmbeddedCollector {
 
     private static func standardASCIIName(for code: Int) -> String? {
         guard code >= 0x30 && code <= 0x7A, let scalar = UnicodeScalar(code) else { return nil }
-        let ch = Character(scalar)
-        if ch.isASCII && ch.isLetter { return String(ch) }
-        switch ch {
-        case "0": return "zero"; case "1": return "one"; case "2": return "two"; case "3": return "three"; case "4": return "four"
-        case "5": return "five"; case "6": return "six"; case "7": return "seven"; case "8": return "eight"; case "9": return "nine"
-        default: return nil
-        }
+        return PDFEmbeddedFont.postScriptName(for: Character(scalar))
     }
 
     private static func adobeGlyphNameToASCII(_ name: String) -> Character? {
@@ -382,8 +354,8 @@ private enum EmbeddedCollector {
             if CGPDFArrayGetArray(wArray, i + 1, &nested), let nested {
                 if startCID >= 0, startCID <= 65535 {
                     for j in 0..<CGPDFArrayGetCount(nested) {
-                        let (cid, overflow) = Int(startCID).addingReportingOverflow(j)
-                        guard !overflow, cid <= 65535 else { break }
+                        let cid = Int(startCID) + j
+                        guard cid <= 65535 else { break }
                         var w: CGPDFReal = 0
                         if CGPDFArrayGetNumber(nested, j, &w), let clamped = clampedWidth(w) {
                             widths[cid] = clamped
@@ -411,8 +383,8 @@ private enum EmbeddedCollector {
               firstChar >= 0, firstChar <= 65535,
               CGPDFDictionaryGetArray(font, "Widths", &wArray), let wArray else { return widths }
         for j in 0..<CGPDFArrayGetCount(wArray) {
-            let (code, overflow) = Int(firstChar).addingReportingOverflow(j)
-            guard !overflow, code <= 65535 else { break }
+            let code = Int(firstChar) + j
+            guard code <= 65535 else { break }
             var w: CGPDFReal = 0
             if CGPDFArrayGetNumber(wArray, j, &w), let clamped = clampedWidth(w) {
                 widths[code] = clamped
@@ -429,8 +401,7 @@ private enum SFNTWrapper {
     }
 
     // CoreGraphics CGFont requires an OpenType SFNT container around bare PDF FontFile3 CFF streams.
-    static func wrapCFF(_ cff: Data, numGlyphs: Int, widths: [Int: UInt16]) -> Data? {
-        guard numGlyphs > 0, numGlyphs <= Int(UInt16.max) else { return nil }
+    static func wrapCFF(_ cff: Data, numGlyphs: Int, widths: [Int: UInt16]) -> Data {
         var head = Data(repeating: 0, count: 54)
         writeU32(&head, 0, 0x0001_0000)
         writeU32(&head, 12, 0x5F0F_3CF5)
@@ -455,7 +426,7 @@ private enum SFNTWrapper {
 
         let tables: [(String, Data)] = [
             ("CFF ", cff), ("head", head), ("hhea", hhea), ("hmtx", hmtx), ("maxp", maxp),
-        ].sorted { $0.0 < $1.0 }
+        ]
 
         let count = tables.count
         var out = Data()
@@ -568,21 +539,12 @@ private enum SFNTWrapper {
                 p += 2
                 gid += 1
             }
-        case 1:
-            while gid < numGlyphs, p + 3 <= cff.count {
+        case 1, 2:
+            let size = format == 1 ? 3 : 4
+            while gid < numGlyphs, p + size <= cff.count {
                 let first = UInt32(cff[p]) << 8 | UInt32(cff[p + 1])
-                let nLeft = Int(cff[p + 2])
-                p += 3
-                for k in 0...nLeft where gid < numGlyphs {
-                    map[first + UInt32(k)] = CGGlyph(gid)
-                    gid += 1
-                }
-            }
-        case 2:
-            while gid < numGlyphs, p + 4 <= cff.count {
-                let first = UInt32(cff[p]) << 8 | UInt32(cff[p + 1])
-                let nLeft = Int(cff[p + 2]) << 8 | Int(cff[p + 3])
-                p += 4
+                let nLeft = format == 1 ? Int(cff[p + 2]) : Int(cff[p + 2]) << 8 | Int(cff[p + 3])
+                p += size
                 for k in 0...nLeft where gid < numGlyphs {
                     map[first + UInt32(k)] = CGGlyph(gid)
                     gid += 1

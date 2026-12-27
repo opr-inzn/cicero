@@ -1,6 +1,5 @@
 import AppKit
 
-@MainActor
 enum DockIcon {
     static let showsKey = "dock.showsIcon"
     static let showsMenuBarKey = "dock.alsoShowsMenuBarIcon"
@@ -58,7 +57,6 @@ enum DockIcon {
         }
     }
 
-    @MainActor
     private final class ClickTarget: NSObject {
         @objc func clicked() {
             NSApp.bringForward { DockIcon.openMainWindow() }

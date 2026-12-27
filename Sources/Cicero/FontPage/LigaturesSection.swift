@@ -1,5 +1,4 @@
 import CiceroCore
-import CoreText
 import SwiftUI
 
 struct LigaturesSection: View {
@@ -9,7 +8,7 @@ struct LigaturesSection: View {
     let weight: Double
     let variations: [String: Double]
     let columns: Int
-    let groups: [LigatureGroup]
+    let group: LigatureGroup
     let characters: [CGGlyph: UInt32]
     let generation: Int
     let selection: GlyphSelection
@@ -26,20 +25,17 @@ struct LigaturesSection: View {
     let lifted: Set<Int>
     @State private var popover: (tag: String, ligature: Ligature)?
 
-    private static var spacing: CGFloat { GlyphsSection.spacing }
-    private static var inset: CGFloat { GlyphsSection.inset }
-
     var body: some View {
-        ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
-            let heading = GlyphHeading(index: firstIndex + index, category: category, name: group.name,
-                                       detail: "– \(group.ligatures.count.plain)", after: index == 0 ? after : category,
-                                       previousIsBar: index == 0 ? previousIsBar : groups[index - 1].name == category)
+        ForEach([group]) { group in
+            let heading = GlyphHeading(index: firstIndex, category: category, name: group.name,
+                                       detail: "– \(group.ligatures.count.plain)", after: after,
+                                       previousIsBar: previousIsBar)
             Section {
                 let rows = (group.ligatures.count + columns - 1) / columns
                 ForEach(0..<rows, id: \.self) { row in
                     ligatureRow(group.ligatures[row * columns ..< min((row + 1) * columns, group.ligatures.count)], in: group)
-                        .padding(.horizontal, Self.inset)
-                        .padding(.bottom, row == rows - 1 ? GlyphsSection.bottom(of: firstIndex + index, in: categories, lifted: lifted) : Self.spacing)
+                        .padding(.horizontal, GlyphsSection.inset)
+                        .padding(.bottom, row == rows - 1 ? GlyphsSection.bottom(of: firstIndex, in: categories, lifted: lifted) : GlyphsSection.spacing)
                         .id(GlyphsSection.LigatureRowID(group: group.id, row: row))
                 }
             } header: {
@@ -75,7 +71,7 @@ struct LigaturesSection: View {
             GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(ligature) != nil) { copyVector(ligature, in: group) },
         ]
         if let character = characters[ligature.glyph] {
-            items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character)) })
+            items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { GlyphsSection.copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character), model: model) })
         }
         return items
     }
@@ -112,12 +108,6 @@ struct LigaturesSection: View {
         .multilineTextAlignment(.center)
         .padding(GlyphsSection.popoverPadding)
         .frame(width: GlyphMetrics.popoverWidth(face: face, glyph: ligature.glyph, weight: weight, variations: variations))
-    }
-
-    private func copy(_ text: String, shown: String) {
-        GlyphsSection.copy(text)
-        CellPopover.shared.close()
-        model.showToast(String(localized: "\(shown) copied to clipboard"))
     }
 
     private func copyCharacters(_ ligature: Ligature, in group: LigatureGroup) {

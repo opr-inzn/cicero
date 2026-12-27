@@ -6,7 +6,7 @@ struct CharacterSetEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var draft: CustomCharacterSet
-    @State private var deleting: CustomCharacterSet?
+    @State private var deleting: [CustomCharacterSet] = []
     @State private var openedAsNew: Bool?
 
     private static let previewLimit = 600
@@ -55,7 +55,7 @@ struct CharacterSetEditor: View {
             }
             HStack {
                 if !isNew {
-                    Button("Delete", role: .destructive) { deleting = original }
+                    Button("Delete", role: .destructive) { deleting = [original] }
                         .foregroundStyle(.red)
                 }
                 Spacer()
@@ -81,11 +81,6 @@ struct CharacterSetEditor: View {
 }
 
 extension View {
-    func confirmsCoverageSetDeletion(_ set: Binding<CustomCharacterSet?>, deleted: @escaping () -> Void = {}) -> some View {
-        confirmsCoverageSetDeletion(Binding(get: { set.wrappedValue.map { [$0] } ?? [] }, set: { set.wrappedValue = $0.first }),
-                                    deleted: deleted)
-    }
-
     func confirmsCoverageSetDeletion(_ sets: Binding<[CustomCharacterSet]>, deleted: @escaping () -> Void = {}) -> some View {
         modifier(CoverageSetDeletion(sets: sets, deleted: deleted))
     }

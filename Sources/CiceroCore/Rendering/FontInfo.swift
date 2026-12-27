@@ -5,10 +5,6 @@ import Synchronization
 public struct FontInfo: Sendable {
     public let rows: [(label: String, value: String)]
 
-    public init(rows: [(label: String, value: String)]) {
-        self.rows = rows
-    }
-
     private static let cache = Mutex<[CacheKey: FontInfo]>([:])
 
     private struct CacheKey: Hashable {

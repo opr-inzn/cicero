@@ -7479,16 +7479,6 @@
         }
       }
     },
-    "Copy missing from %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopie fehlt in %@"
-          }
-        }
-      }
-    },
     "Copy missing from %@.": {
       "localizations": {
         "de": {
@@ -8821,16 +8811,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Währung"
-          }
-        }
-      }
-    },
-    "Currently unavailable": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Derzeit nicht verfügbar"
           }
         }
       }
@@ -11777,16 +11757,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Von einer anderen Kopie von Cicero installiert"
-          }
-        }
-      }
-    },
-    "Installed from its own folder, now missing": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus eigenem Ordner installiert, jetzt fehlend"
           }
         }
       }
@@ -22473,16 +22443,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie haben keine Berechtigung, den Ordner dieser Schriften zu ändern."
-          }
-        }
-      }
-    },
-    "your Fonts folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihr Schriften-Ordner"
           }
         }
       }

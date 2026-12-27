@@ -134,7 +134,7 @@ public struct FontExporter: Sendable {
         let single = plan.items.count == 1 && plan.items[0].folder.isEmpty
         for item in plan.items {
             let place = item.folder.reduce(folder) { $0.appendingPathComponent($1, isDirectory: true) }
-            let target = single ? folder : place.appendingPathComponent(folderName(for: item.family), isDirectory: true)
+            let target = single ? folder : place.appendingPathComponent(ActivationEngine.folderName(forFamily: item.family), isDirectory: true)
             try fm.createDirectory(at: target, withIntermediateDirectories: true)
             for path in item.paths {
                 try Task.checkCancellation()
@@ -144,10 +144,6 @@ public struct FontExporter: Sendable {
                 ActivationEngine.unlock(destination)
             }
         }
-    }
-
-    static func folderName(for name: String) -> String {
-        ActivationEngine.folderName(forFamily: name)
     }
 }
 

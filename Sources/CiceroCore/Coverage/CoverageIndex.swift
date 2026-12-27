@@ -7,16 +7,6 @@ public struct FaceCoverage: Sendable {
     let order: LanguageOrder
     let bits: LanguageBits
 
-    public init(scalars: ScalarRanges, languageSupport: [String: LanguageSupport]) {
-        let order = LanguageOrder(ids: languageSupport.keys.sorted())
-        var bits = LanguageBits(count: order.ids.count)
-        for (position, id) in order.ids.enumerated() {
-            LanguageBits.set(&bits.base, position)
-            if languageSupport[id] == .full { LanguageBits.set(&bits.full, position) }
-        }
-        self.init(scalars: scalars, order: order, bits: bits)
-    }
-
     init(scalars: ScalarRanges, order: LanguageOrder, bits: LanguageBits) {
         self.scalars = scalars
         self.order = order
@@ -30,10 +20,6 @@ public struct FaceCoverage: Sendable {
 
     public var supportedLanguages: [String] {
         order.ids.indices.filter { LanguageBits.isSet(bits.base, $0) }.map { order.ids[$0] }
-    }
-
-    public var supportedLanguageCount: Int {
-        bits.base.reduce(0) { $0 + $1.nonzeroBitCount }
     }
 }
 
@@ -215,10 +201,7 @@ public final class CoverageIndex: Sendable {
     static func scalars(of face: FontFace) -> ScalarRanges {
         // From the file's own descriptors, never those kept for drawing: the outline of every glyph asked for its bounds stays as long as the font does.
         let list = FontFiles.descriptors(at: face.path)
-        let fromFile = FontFiles.descriptor(for: face, in: list)
-        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
-        let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return .empty }
+        guard let (font, _) = FontFiles.ownFont(for: face, in: list) else { return .empty }
         return EmptyGlyphs(font: font).drawn(CharacterMap.characters(of: font))
     }
 
@@ -228,7 +211,6 @@ public final class CoverageIndex: Sendable {
     private static let binaryVersion: UInt32 = 2
     private static let previousBinaryVersion: UInt32 = 1
 
-    @discardableResult
     private func loadIfNeeded(removingOldFile: Bool = true) -> Bool {
         if state.withLock({ $0.loaded }) { return false }
         return loadLock.withLock { _ in
@@ -338,7 +320,6 @@ public final class CoverageIndex: Sendable {
         }
     }
 
-    @discardableResult
     private func write(_ entries: [FaceID: Entry]) -> Bool {
         let signpost = Signposts.library.beginInterval("Save coverage")
         defer { Signposts.library.endInterval("Save coverage", signpost) }
@@ -416,7 +397,6 @@ struct BinaryCacheFiles: Sendable {
         return nil
     }
 
-    @discardableResult
     func write(_ data: Data) -> Bool {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return false }

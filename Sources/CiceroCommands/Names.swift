@@ -74,7 +74,7 @@ enum Names {
         data.sets.map { Folder(id: $0.id, name: $0.name, parentID: $0.parentID, path: data.path(ofSet: $0.id), isSmart: false) }
             + data.smartSets.map { smart in
                 Folder(id: smart.id, name: smart.name, parentID: smart.parentID,
-                       path: (smart.parentID.map { [data.path(ofSet: $0)] } ?? []).joined() + (smart.parentID == nil ? "" : " / ") + smart.name, isSmart: true)
+                       path: (smart.parentID.map { data.path(ofSet: $0) + " / " } ?? "") + smart.name, isSmart: true)
             }
     }
 
@@ -199,7 +199,7 @@ enum Names {
         name.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
-    static func distance(_ a: String, _ b: String, limit: Int = .max) -> Int {
+    static func distance(_ a: String, _ b: String, limit: Int) -> Int {
         let a = Array(a), b = Array(b)
         if abs(a.count - b.count) > limit { return limit &+ 1 }
         if a.isEmpty { return b.count }

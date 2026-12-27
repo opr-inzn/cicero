@@ -63,19 +63,19 @@ final class SampleWidths {
         var filledText: String { PreviewVariable.filled(text, family: family, face: face) }
 
         func key(text: String) -> String {
-            var key = "\(face.id)|\(FontLoader.shared.generation(of: face.path))|"
-            if face.weightAxis != nil { key += "w\(weight)" }
-            for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
-            for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
-            return key + "|" + text
+            "\(face.id)|\(FontLoader.shared.generation(of: face.path))|" + styleKey + "|" + text
         }
 
         func savedKey(_ file: stat) -> String {
-            var key = "\(face.id.path)|\(face.id.index)|\(file.st_mtimespec.tv_sec).\(file.st_mtimespec.tv_nsec)|\(file.st_size)|"
+            "\(face.id.path)|\(face.id.index)|\(file.st_mtimespec.tv_sec).\(file.st_mtimespec.tv_nsec)|\(file.st_size)|" + styleKey + "|" + filledText
+        }
+
+        private var styleKey: String {
+            var key = ""
             if face.weightAxis != nil { key += "w\(weight)" }
             for (tag, value) in variations.sorted(by: { $0.key < $1.key }) { key += "|\(tag)=\(value)" }
             for feature in features.sorted(by: { $0.key < $1.key }) { key += "|\(feature.key)" }
-            return key + "|" + filledText
+            return key
         }
     }
 
@@ -157,7 +157,6 @@ final class SampleWidths {
         static let url = Locations.standard.caches.appendingPathComponent("sample-widths.cache", isDirectory: false)
         static var version: String {
             let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-            // For this build of Cicero on this version of macOS only: a new one may put other text in a font's own script, or CoreText measure it differently.
             return "2|\(build)|\(ProcessInfo.processInfo.operatingSystemVersionString)"
         }
 
@@ -206,7 +205,7 @@ final class SampleWidths {
     nonisolated private static func listRatio(_ samples: [Sample], known: [String: CGFloat], scriptSamples: ScriptSamples) async -> Measured? {
         let lanes = ProcessInfo.processInfo.activeProcessorCount
         let share = max(1, (samples.count + lanes - 1) / lanes)
-        let measured = await withTaskGroup(of: Lane?.self) { group -> Measured? in
+        return await withTaskGroup(of: Lane?.self) { group -> Measured? in
             for start in stride(from: 0, to: samples.count, by: share) {
                 let part = samples[start..<min(start + share, samples.count)]
                 group.addTask { widths(of: part, known: known, scriptSamples: scriptSamples) }
@@ -224,7 +223,6 @@ final class SampleWidths {
             }
             return Measured(ratio: widest(all), used: used, new: new)
         }
-        return measured
     }
 
     nonisolated private struct Lane: Sendable {

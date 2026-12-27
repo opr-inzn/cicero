@@ -10,16 +10,24 @@ extension UTType {
 extension AppModel {
     // MARK: Export
 
+    func families(of styles: [(family: Family, face: LibraryFace)]) -> [Family] {
+        styles.reduce(into: [Family]()) { list, style in
+            if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
+        }
+    }
+
+    func exportStyles(_ styles: [(family: Family, face: LibraryFace)], families: [Family], named name: String?) {
+        let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+        exportFonts(families, named: name, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
+    }
+
     func exportSelectionOrList() {
         let styles = selectedStyleTargets
         if !styles.isEmpty {
-            let families = styles.reduce(into: [Family]()) { list, style in
-                if !list.contains(where: { $0.id == style.family.id }) { list.append(style.family) }
-            }
-            let chosen = Set(styles.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+            let families = families(of: styles)
             let name = styles.count == 1 ? "\(styles[0].family.name) \(styles[0].face.face.styleName)"
                 : families.count == 1 ? families[0].name : String(localized: "\(styles.count.plain) Styles")
-            exportFonts(families, named: name, including: { chosen.contains(SelectedStyle(familyID: $0.id, faceID: $1.id)) })
+            exportStyles(styles, families: families, named: name)
             return
         }
         let selected = selectedFamilies
@@ -163,7 +171,14 @@ extension AppModel {
 
     // MARK: Restore
 
-    func chooseBackupToRestore() async -> BackupContents? {
+    func restoreBackup() {
+        Task {
+            guard let contents = await chooseBackupToRestore() else { return }
+            ask { $0.restorePrompt = contents }
+        }
+    }
+
+    private func chooseBackupToRestore() async -> BackupContents? {
         if let job {
             showToast(job.waitMessage)
             return nil
@@ -312,6 +327,15 @@ extension AppModel {
         }
     }
 
+    static func settingsCounts(sets: Int, smartSets: Int, tags: Int, locations: Int) -> [String] {
+        var parts: [String] = []
+        if case let n = sets, n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
+        if case let n = smartSets, n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
+        if case let n = tags, n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
+        if case let n = locations, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
+        return parts
+    }
+
     private static func restoreSummary(settings: Bool, data: UserData, fonts: FontRestoreResult?) -> String {
         var parts: [String] = []
         if settings {
@@ -328,11 +352,7 @@ extension AppModel {
     }
 
     private static func mergeSummary(_ summary: UserData.MergeSummary, fonts: FontRestoreResult?) -> String {
-        var parts: [String] = []
-        if case let n = summary.sets, n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
-        if case let n = summary.smartSets, n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
-        if case let n = summary.tags, n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
-        if case let n = summary.locations, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
+        var parts = settingsCounts(sets: summary.sets, smartSets: summary.smartSets, tags: summary.tags, locations: summary.locations)
         if case let n = summary.characterSets, n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
         if case let n = summary.fontFiles, n > 0 { parts.append(n == 1 ? String(localized: "1 added font") : String(localized: "\(n.plain) added fonts")) }
         if let fonts, case let n = fonts.restored + fonts.fallback, n > 0 {

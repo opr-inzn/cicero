@@ -29,10 +29,8 @@ enum AgentSetup: CaseIterable, Identifiable {
     }
 
     func text(tool: URL) -> String {
-        let arguments = ["mcp"]
-        let command = Self.commandLine(tool, arguments)
-        let list = arguments.map(Self.quoted).joined(separator: ", ")
-        let server = "\"command\": \(Self.quoted(tool.path)), \"args\": [\(list)]"
+        let command = Self.commandLine(tool)
+        let server = "\"command\": \(Self.quoted(tool.path)), \"args\": [\"mcp\"]"
         let configuration = """
             {
               "mcpServers": {
@@ -56,7 +54,7 @@ enum AgentSetup: CaseIterable, Identifiable {
 
                 Name: cicero
                 Command: \(tool.path)
-                Arguments: \(arguments.joined(separator: " "))
+                Arguments: mcp
                 Transport: stdio
 
                 If you have a command for adding MCP servers, use it. If not, add it to your MCP config file and keep everything that’s there. Then call Cicero’s status tool to check that it works. If you can’t see the tool yet, tell me to restart you and ask again.
@@ -64,10 +62,10 @@ enum AgentSetup: CaseIterable, Identifiable {
         }
     }
 
-    private static func commandLine(_ tool: URL, _ arguments: [String]) -> String {
+    private static func commandLine(_ tool: URL) -> String {
         let plain = tool.path.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "/._-".unicodeScalars.contains($0) }
         let path = plain ? tool.path : shellQuoted(tool.path)
-        return ([path] + arguments).joined(separator: " ")
+        return path + " mcp"
     }
 
     private static func shellQuoted(_ text: String) -> String {

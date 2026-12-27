@@ -124,7 +124,6 @@ struct DrawnRow<Parts: View, Waiting: View>: View {
     @ViewBuilder let parts: () -> Parts
 
     var body: some View {
-        // The real parts, for their tooltips, only under a pointer at rest.
         let resting = pointer.row(id)
         if resting.isResting {
             parts()

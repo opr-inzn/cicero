@@ -163,7 +163,7 @@ public enum AddedDuplicates {
         return replacements.isEmpty ? ([], .unchangeable) : (replacements, nil)
     }
 
-    static func mayReplace(_ copy: FaceCopy, isWritable: (String) -> Bool = isWritableFolder) -> Bool {
+    private static func mayReplace(_ copy: FaceCopy, isWritable: (String) -> Bool) -> Bool {
         guard !ActivationEngine.isProtected(copy.face.path) else { return false }
         switch copy.state.source {
         case .macOS?, .allUsers?, .adobeFonts?: return false

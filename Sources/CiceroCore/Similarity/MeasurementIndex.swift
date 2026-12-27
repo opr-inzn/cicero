@@ -42,6 +42,18 @@ public final class MeasurementIndex: Sendable {
         var isOnOwnScale = false
     }
 
+    private static let measureCount = LetterMeasurements.Measure.allCases.count
+
+    private static func entry(stamp: CoverageStamp, values: [Float], embedding: [Float], classification: [Float], tags: [Float],
+                              undrawable: Bool, isOnOwnScale: Bool = false, dropEmpty: Bool) -> Entry? {
+        guard values.isEmpty ? !dropEmpty : values.count == measureCount,
+              embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
+              classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { return nil }
+        return Entry(stamp: stamp, measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
+                     embedding: embedding.isEmpty ? nil : embedding, classification: classification.isEmpty ? nil : classification,
+                     tags: tags.isEmpty ? nil : tags, undrawable: undrawable, isOnOwnScale: isOnOwnScale)
+    }
+
     private struct State: Sendable {
         var entries: [FaceID: Entry] = [:]
         var loaded = false
@@ -201,16 +213,6 @@ public final class MeasurementIndex: Sendable {
         if done { embedder?.unload { self.state.withLock { $0.active == 0 } } }
     }
 
-    public func classifications(of face: FaceID) -> [Float]? {
-        state.withLock { $0.entries[face]?.classification }
-    }
-
-    public func classification(of face: FaceID) -> (classification: Classification, likelihood: Float)? {
-        guard let chances = classifications(of: face),
-              let best = chances.indices.max(by: { chances[$0] < chances[$1] }) else { return nil }
-        return (LetterEmbedding.classifications[best], chances[best])
-    }
-
     public func hasMeasured(_ faces: [FaceID]) -> Bool {
         state.withLock { state in faces.allSatisfy { state.entries[$0] != nil } }
     }
@@ -250,10 +252,7 @@ public final class MeasurementIndex: Sendable {
     static func font(_ face: FontFace, in descriptors: [CTFontDescriptor]? = nil) -> CTFont? {
         // From the file's own descriptors, never those kept for drawing, so what CoreText works out for measuring goes with the font.
         let list = descriptors ?? FontFiles.descriptors(at: face.path)
-        let fromFile = FontFiles.descriptor(for: face, in: list)
-        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
-        let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
+        guard let (font, descriptor) = FontFiles.ownFont(for: face, in: list) else { return nil }
         guard let axis = face.weightAxis else { return font }
         let weighted = CTFontDescriptorCreateCopyWithVariation(descriptor, NSNumber(value: AxisTag.weight), min(max(face.drawnWeight(400), axis.minimum), axis.maximum))
         return CTFontCreateWithFontDescriptor(weighted, 0, nil)
@@ -276,26 +275,17 @@ public final class MeasurementIndex: Sendable {
                     tagNames = binary.tagNames
                     needsUpgrade = binary.needsUpgrade
                 } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-                          cache.version == Self.version || cache.version == Self.previousVersion {
-                    let dropEmpty = cache.version == Self.previousVersion
-                    let count = LetterMeasurements.Measure.allCases.count
+                          cache.version == Self.previousVersion {
                     decoded.reserveCapacity(cache.entries.count)
                     tagNames = cache.tagNames
                     for entry in cache.entries {
                         let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
                         let classification = entry.classification.array(of: Float.self)
                         let tags = (entry.tags ?? Data()).array(of: Float.self)
-                        guard values.isEmpty || values.count == count, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
-                              classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                        if dropEmpty, values.isEmpty { continue }
-                        decoded[FaceID(path: entry.path, index: entry.index)] = Entry(
-                            stamp: CoverageStamp(modified: entry.modified, size: entry.size),
-                            measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
-                            embedding: embedding.isEmpty ? nil : embedding,
-                            classification: classification.isEmpty ? nil : classification,
-                            tags: tags.isEmpty ? nil : tags,
-                            undrawable: entry.undrawable ?? false
-                        )
+                        let stamp = CoverageStamp(modified: entry.modified, size: entry.size)
+                        guard let value = Self.entry(stamp: stamp, values: values, embedding: embedding, classification: classification,
+                                                     tags: tags, undrawable: entry.undrawable ?? false, dropEmpty: true) else { continue }
+                        decoded[FaceID(path: entry.path, index: entry.index)] = value
                     }
                     needsUpgrade = true
                 }
@@ -321,15 +311,10 @@ public final class MeasurementIndex: Sendable {
                 let dropEmpty = version == Self.previousVersion
                 let tagNames: [String]?
                 if try reader.u8() == 1 {
-                    let n = Int(try reader.u32())
-                    var names: [String] = []
-                    names.reserveCapacity(min(n, reader.remaining))
-                    for _ in 0..<n { names.append(try reader.string()) }
-                    tagNames = names
+                    tagNames = try reader.strings()
                 } else {
                     tagNames = nil
                 }
-                let measureCount = LetterMeasurements.Measure.allCases.count
                 let entryCount = Int(try reader.u32())
                 var decoded: [FaceID: Entry] = [:]
                 decoded.reserveCapacity(min(entryCount, reader.remaining / 32))
@@ -343,18 +328,10 @@ public final class MeasurementIndex: Sendable {
                     let embedding = flags & 4 != 0 ? try reader.array(of: Float.self) : []
                     let classification = flags & 8 != 0 ? try reader.array(of: Float.self) : []
                     let tags = flags & 16 != 0 ? try reader.array(of: Float.self) : []
-                    guard values.isEmpty || values.count == measureCount, embedding.isEmpty || embedding.count == LetterEmbedding.dimensions,
-                          classification.isEmpty || classification.count == LetterEmbedding.classifications.count else { continue }
-                    if dropEmpty, values.isEmpty { continue }
-                    decoded[FaceID(path: path, index: index)] = Entry(
-                        stamp: CoverageStamp(modified: modified, size: size),
-                        measurements: values.isEmpty ? nil : LetterMeasurements(values: values),
-                        embedding: embedding.isEmpty ? nil : embedding,
-                        classification: classification.isEmpty ? nil : classification,
-                        tags: tags.isEmpty ? nil : tags,
-                        undrawable: flags & 1 != 0,
-                        isOnOwnScale: flags & 32 != 0
-                    )
+                    let stamp = CoverageStamp(modified: modified, size: size)
+                    guard let entry = Self.entry(stamp: stamp, values: values, embedding: embedding, classification: classification, tags: tags,
+                                                 undrawable: flags & 1 != 0, isOnOwnScale: flags & 32 != 0, dropEmpty: dropEmpty) else { continue }
+                    decoded[FaceID(path: path, index: index)] = entry
                 }
                 return (decoded, tagNames, dropEmpty)
             } catch {
@@ -399,7 +376,6 @@ public final class MeasurementIndex: Sendable {
         }
     }
 
-    @discardableResult
     private func write(_ entries: [FaceID: Entry], tagNames: [String]?) -> Bool {
         let signpost = Signposts.library.beginInterval("Save letters")
         defer { Signposts.library.endInterval("Save letters", signpost) }
@@ -409,8 +385,7 @@ public final class MeasurementIndex: Sendable {
         writer.write(UInt32(Self.version))
         if let tagNames {
             writer.write(UInt8(1))
-            writer.write(UInt32(tagNames.count))
-            for name in tagNames { writer.write(name) }
+            writer.write(tagNames)
         } else {
             writer.write(UInt8(0))
         }

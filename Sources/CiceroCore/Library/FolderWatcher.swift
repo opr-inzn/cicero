@@ -111,7 +111,6 @@ public final class FolderWatcher {
         stop()
         self.watched = watched
         guard !watched.isEmpty else { return }
-        generation += 1
         let generation = generation
         nonisolated(unsafe) let info = Unmanaged.passUnretained(self).toOpaque()
         let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in

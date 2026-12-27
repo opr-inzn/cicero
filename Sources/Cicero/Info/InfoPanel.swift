@@ -318,7 +318,7 @@ struct KeepsTopOnResize: ViewModifier {
                                 before.similar == model.similarFamilyID,
                                 before.preview == PreviewSnapshot(preview, rowHeight: rowHeight),
                                 before.count == order.families.count,
-                                let index = tracker.position(of: id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true),
+                                let index = position(of: id),
                                 before.index == index,
                                 before.prefix == Self.prefixFingerprint(before: index, in: order.families, sort: model.shownSort) {
                                 SavedOffset(y: y, width: before.width)
@@ -398,12 +398,16 @@ struct KeepsTopOnResize: ViewModifier {
         }
     }
 
+    private func position(of id: String) -> Int? {
+        let dir = libraryOrderDirection
+        return tracker.position(of: id, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true)
+    }
+
     private func syncUnfiltered() {
         guard !SearchState(model).isActive else { return }
         tracker.unfilteredOrder = order
         tracker.unfilteredFingerprint = model.shownLibrary.fingerprint
-        let dir = libraryOrderDirection
-        tracker.unfilteredTopID = topID.flatMap { tracker.position(of: $0, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) != nil ? $0 : nil }
+        tracker.unfilteredTopID = topID.flatMap { position(of: $0) != nil ? $0 : nil }
         tracker.unfilteredIsAtTop = scroll.isAtTop ?? isAtTop
         tracker.unfilteredY = scroll.y
         tracker.unfilteredWidth = width
@@ -428,7 +432,7 @@ struct KeepsTopOnResize: ViewModifier {
             settling = nil
             let moved = finished?.appliedY.flatMap { applied in scroll.y.map { abs($0 - applied) >= 1 } } ?? false
             if let finished, finished.usedOffset, !moved,
-               tracker.position(of: finished.id, in: order, library: libraryOrderDirection != nil ? model.shownLibrary : nil, ascending: libraryOrderDirection ?? true) != nil,
+               position(of: finished.id) != nil,
                topID != finished.id || !tracker.visibleIDs.contains(finished.id),
                model.jumpTargets == nil, !FamilyKeys.jumpedRecently {
                 restore(finished.id)
@@ -494,30 +498,20 @@ private final class ScrollOrderTracker {
     var lastIdleMove: (from: CGFloat, to: CGFloat, date: Date)?
     var selfMoveTarget: CGFloat?
 
-    func position(of id: String, in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> Int? {
+    func position(of id: String, in order: FamilyOrder, library: Library?, ascending: Bool) -> Int? {
         if let library {
             return Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending)
         }
         return map(for: order)[id]
     }
 
-    func first(among ids: [String], in order: FamilyOrder, library: Library? = nil, ascending: Bool = true) -> String? {
-        if let library {
-            var bestID: String?
-            var bestIndex = Int.max
-            for id in ids {
-                if let index = Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending), index < bestIndex {
-                    bestIndex = index
-                    bestID = id
-                }
-            }
-            return bestID
-        }
-        let positions = map(for: order)
+    func first(among ids: [String], in order: FamilyOrder, library: Library?, ascending: Bool) -> String? {
+        let positions = library == nil ? map(for: order) : nil
         var bestID: String?
         var bestIndex = Int.max
         for id in ids {
-            if let index = positions[id], index < bestIndex {
+            let index = if let library { Self.libraryOrderIndex(of: id, in: order.families, library: library, ascending: ascending) } else { positions?[id] }
+            if let index, index < bestIndex {
                 bestIndex = index
                 bestID = id
             }
@@ -569,7 +563,6 @@ private struct InfoPanel: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        // The same view from one family to the next, so what its rows work out stays until the next family's is ready.
         if let open = model.openFamily {
             FamilyInfo(family: open, face: open.regular)
         } else if model.selectedStyles.count > 1 {
@@ -664,7 +657,7 @@ private struct InfoRows: View {
                 VStack(alignment: .leading, spacing: 4) {
                     label(String(localized: "Location"))
                     Text(face.face.path).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    Button("Reveal in Finder") { model.reveal(path: face.face.path) }
+                    Button("Reveal in Finder") { model.reveal(paths: [face.face.path]) }
                         .controlSize(.small)
                         .padding(.top, 2)
                 }
@@ -673,7 +666,7 @@ private struct InfoRows: View {
                 VStack(alignment: .leading, spacing: 4) {
                     label(String(localized: "Other Copies"))
                     ForEach(face.otherCopies, id: \.self) { path in
-                        Button(path) { model.reveal(path: path) }
+                        Button(path) { model.reveal(paths: [path]) }
                             .buttonStyle(.link)
                             .font(.callout)
                             .multilineTextAlignment(.leading)
@@ -702,21 +695,25 @@ private struct InfoRows: View {
     }
 }
 
+private func changeHeader(_ title: LocalizedStringKey, @ViewBuilder items: () -> some View) -> some View {
+    HStack {
+        Text(title).font(.caption).foregroundStyle(.secondary)
+        Spacer()
+        Menu("Change", content: items)
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .controlSize(.small)
+            .fixedSize()
+    }
+}
+
 private struct ClassificationRow: View {
     @Environment(AppModel.self) private var model
     let family: Family
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Classification").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Change") { ClassificationMenuItems(families: [family], model: model) }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .fixedSize()
-            }
+            changeHeader("Classification") { ClassificationMenuItems(families: [family], model: model) }
             Text(Classification.localizedName(model.classificationName(of: family))).font(.callout)
             if model.data.classificationOverrides[family.id] == nil, let guess = model.guessedClassification(of: family) {
                 Text(guess.source == .name ? "Recognized from its name by Apple Intelligence" : "Recognized from the shapes of its letters")
@@ -733,15 +730,7 @@ private struct TagsRow: View {
     var body: some View {
         let tags = model.data.tags(of: family.id)
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("Tags").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Change") { TagMenuItems(families: [family], model: model) }
-                    .menuStyle(.button)
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .fixedSize()
-            }
+            changeHeader("Tags") { TagMenuItems(families: [family], model: model) }
             if tags.isEmpty {
                 Text("None").font(.callout).foregroundStyle(.secondary)
             } else {
@@ -867,7 +856,7 @@ struct Loaded<Value> {
 }
 
 extension View {
-    func loading<ID: Hashable, Value>(_ state: Binding<Loaded<Value>?>, for id: ID, cached: @escaping @MainActor () -> Value? = { nil },
+    func loading<ID: Hashable, Value>(_ state: Binding<Loaded<Value>?>, for id: ID, cached: @escaping @MainActor () -> Value?,
                                       _ work: @escaping @MainActor () async -> Value) -> some View {
         let useCached = {
             if state.wrappedValue?.id != AnyHashable(id), let value = cached() { state.wrappedValue = Loaded(id: id, value: value) }

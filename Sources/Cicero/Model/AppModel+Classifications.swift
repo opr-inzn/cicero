@@ -82,9 +82,7 @@ extension AppModel {
         data.sidebar.rename("classification.\(old)", to: "classification.\(trimmed)")
         if !store.isReadOnly { renameSearchPlace(.classification(old), to: .classification(trimmed)) }
         self.data = data
-        if selectedItems.contains(.classification(old)) {
-            selectSidebarItems(Set(selectedItems.map { $0 == .classification(old) ? .classification(trimmed) : $0 }))
-        }
+        renameSelection(.classification(old), to: .classification(trimmed))
     }
 
     func deleteClassifications(_ names: Set<String>) {

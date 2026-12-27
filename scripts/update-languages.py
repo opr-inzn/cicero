@@ -9,7 +9,7 @@ Hyperglot release is out, then commit the three files:
     scripts/update-languages.py --python /opt/homebrew/bin/python3.13
 
 Hyperglot needs Python 3.11 or newer (`brew install python@3.13`). The script makes its own venv
-in .build/update-languages-venv, installs hyperglot there and re-runs itself inside it. The app never downloads language data; it reads
+in .build/update-languages-venv, installs hyperglot there and re-runs itself inside it. The app never downloads language data. It reads
 the bundled JSON and nothing else.
 
 What gets exported, using Hyperglot's own API so the resolution matches its checker exactly:
@@ -22,7 +22,7 @@ What gets exported, using Hyperglot's own API so the resolution matches its chec
     auxiliary ∪ marks ∪ auxiliaryMarks   -> what "fully supported" adds (check=base,auxiliary)
 Orthographies with no base characters are left out since nothing can be checked against them.
 Shaping checks (mark attachment, Arabic joining, Indic conjuncts) need HarfBuzz and are not part of
-this data; Cicero only checks character coverage.
+this data. Cicero only checks character coverage.
 """
 
 import argparse
@@ -92,7 +92,6 @@ def export():
     from hyperglot import Languages, OrthographyStatus
     from hyperglot.parse import list_unique
 
-    # Hyperglot writes a pickle cache into the working directory. Keep it out of the repo.
     os.chdir(tempfile.mkdtemp(prefix="update-languages-"))
 
     languages = Languages()
@@ -180,16 +179,14 @@ def export():
 def main():
     args = parse_args()
     try:
-        import hyperglot  # noqa: F401
+        import hyperglot
     except ImportError:
         if args.in_venv:
             sys.exit("hyperglot is not importable inside the venv; delete .build/update-languages-venv and retry.")
         bootstrap(args)
         return
-    if args.hyperglot and not args.in_venv:
-        import hyperglot
-        if hyperglot.__version__ != args.hyperglot:
-            sys.exit(f"This interpreter has hyperglot {hyperglot.__version__}, not {args.hyperglot}.")
+    if args.hyperglot and not args.in_venv and hyperglot.__version__ != args.hyperglot:
+        sys.exit(f"This interpreter has hyperglot {hyperglot.__version__}, not {args.hyperglot}.")
     export()
 
 

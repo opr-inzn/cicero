@@ -31,7 +31,7 @@ public struct ImportedLibrary: Sendable {
 
     public var source: Source
     public var fontFolder: String?
-    public var fontFolderCount = 0
+    public var fontFolderCount: Int { fontFolderFiles.count }
     public var fontFolderFiles: [String] = []
     public var otherFiles: [String] = []
     public var sets: [ImportedSet] = []

@@ -13,12 +13,6 @@ struct DocumentFontsReport: Identifiable {
     let fonts: [DocumentFont]
     let embedded: [String: PDFEmbeddedFont]
 
-    init(url: URL, fonts: [DocumentFont], embedded: [String: PDFEmbeddedFont] = [:]) {
-        self.url = url
-        self.fonts = fonts
-        self.embedded = embedded
-    }
-
     var name: String { url.lastPathComponent }
 }
 
@@ -138,6 +132,6 @@ extension AppModel {
     func activateAll(in report: DocumentFontsReport) {
         let faces = documentMatches(report).compactMap(\.face).filter(\.canActivate)
         guard !faces.isEmpty else { return }
-        activateByDefault(faces, title: "the Fonts in “\(report.name)”")
+        activateByDefault(faces)
     }
 }

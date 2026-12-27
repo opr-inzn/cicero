@@ -59,11 +59,6 @@ public enum AppFontCaches {
         public var items: [URL]
         public var size: Int64
 
-        public init(items: [URL], size: Int64) {
-            self.items = items
-            self.size = size
-        }
-
         public var isEmpty: Bool { items.isEmpty }
     }
 

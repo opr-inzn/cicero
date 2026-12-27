@@ -11,7 +11,7 @@ Run by hand when GlyphsInfo changes (the app never downloads it):
 Characters go by category, letters, numbers, punctuation, symbols, then marks, the script's own first, then by case,
 capitals first, and subcategory. Within those, Latin letters go by glyph name, as Glyphs' font view sorts them: those
 with a suffix after the others, each in code point order, so names starting with a capital, like Bsmall for ʙ, come
-first; and the letters in LATIN_AFTER after the letter they're read as, like Æ after the A's. Greek and Cyrillic
+first, and the letters in LATIN_AFTER after the letter they're read as, like Æ after the A's. Greek and Cyrillic
 letters go by alphabet (see greek_place and cyrillic_place), other characters by code point.
 """
 

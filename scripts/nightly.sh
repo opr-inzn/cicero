@@ -10,7 +10,7 @@
 # help/version-history.md change in this copy only, for the build, and are put back after it, so nothing is committed: the nightly's
 # tag is main's commit.
 # After it publishes, it deletes the GitHub releases of all but the 3 newest nightlies, after it adds their download counts to
-# docs/downloads.tsv. It keeps their tags, because nightly-notes.sh and the next nightly's number read them.
+# docs/downloads.tsv. It keeps their tags, because nightly-notes.sh reads them.
 #   ./scripts/nightly.sh            build and publish a nightly
 #   ./scripts/nightly.sh --dry-run  say which version and notes (all the sections) it would publish, and stop
 #   SPARKLE_KEY_FILE                sign the update with the key in this file, not the keychain's (see make-appcast.sh)

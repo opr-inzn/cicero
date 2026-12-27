@@ -71,8 +71,6 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
         }
     }
 
-    public var title: String { category == name ? name : "\(category) › \(name)" }
-
     public var category: String {
         switch self {
         case .uppercase, .lowercase, .uppercaseAccents, .lowercaseAccents, .smallCaps, .phoneticLetters, .ligatures, .localizedForms: String(localized: "Latin")
@@ -331,8 +329,7 @@ public enum GlyphGroup: Hashable, Comparable, Sendable {
     }
 
     private static func isRaisedOrLowered(_ name: String) -> Bool {
-        name.contains("SUBSCRIPT") || name.contains("SUPERSCRIPT") || name.hasPrefix("MODIFIER LETTER SMALL")
-            || name.hasPrefix("MODIFIER LETTER CAPITAL")
+        name.contains("SUBSCRIPT") || name.contains("SUPERSCRIPT") || isModifierLetter(name)
     }
 
     public static func scripts(of coverage: ScalarRanges) -> [String: Int] {
@@ -393,7 +390,6 @@ public struct GlyphSection: Identifiable, Sendable {
     public let scalars: [UInt32]
     public let glyphs: [FeatureGlyph]
     public let others: [CGGlyph]
-    public var title: String { group.title }
     public var category: String { group.category }
     public var name: String { group.name }
     public var kind: String? { group.kind }
@@ -682,7 +678,7 @@ public struct GlyphSection: Identifiable, Sendable {
         return resolvePrivateUse(collected, characters: LigatureGroup.characterGlyphs(of: font, needed: collected.needed))
     }
 
-    private static func isLetter(_ character: UInt32) -> Bool {
+    static func isLetter(_ character: UInt32) -> Bool {
         switch Unicode.Scalar(character)?.properties.generalCategory {
         // Not modifier letters: Unicode counts accents like ˆ as ones.
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .otherLetter: true

@@ -166,7 +166,6 @@ final class DocumentFontWatcher {
                 guard n.count == f.count, n.count == s.count else { return .fonts([]) }
                 return .fonts(n.indices.map { DocumentFont(postScriptName: n[$0], family: f[$0], style: s[$0]) })
             case .illustrator, .photoshop:
-                // Illustrator names an unsaved document like "/Untitled-1".
                 let filePath = app == .illustrator ? "aiFS" : "Dpth"
                 func paths(_ result: NSAppleEventDescriptor) -> [String] {
                     items(result).compactMap { $0.fileURLValue?.path }.filter { FileManager.default.fileExists(atPath: $0) }
@@ -174,7 +173,6 @@ final class DocumentFontWatcher {
                 do {
                     return .files(paths(try get(property(filePath, of: documents), from: pid)))
                 } catch let error as NSError where error.code != errAEEventNotPermitted {
-                    // Photoshop fails them all for one that's unsaved: then each document is asked in turn.
                     let each = items(try get(documents, from: pid))
                     return .files(each.flatMap { (try? paths(get(property(filePath, of: $0), from: pid))) ?? [] })
                 }

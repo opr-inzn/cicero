@@ -29,10 +29,6 @@ public struct LetterMeasurements: Equatable, Sendable {
         case outline
     }
 
-    init(values: [Float]) {
-        self.values = values
-    }
-
     public subscript(_ measure: Measure) -> Float { values[measure.rawValue] }
 
     private static let fewest = 10
@@ -142,13 +138,12 @@ public struct LetterMeasurements: Equatable, Sendable {
         return LetterMeasurements(values: values)
     }
 
-    // Symmetric letters have zero x-y covariance when upright, so cov(x,y)/var(y) equals tan(slant) even on curved scripts.
     private static func covarianceSlant(_ font: CTFont, lookup: (Character) -> CGGlyph?) -> CGFloat? {
         var leans: [CGFloat] = []
         let size = 48
         for character in ["o", "O", "H", "x", "X", "n"] as [Character] {
             guard let glyph = lookup(character), let path = CTFontCreatePathForGlyph(font, glyph, nil),
-                  let pixels = renderAspect(path, size: size) else { continue }
+                  let pixels = render(path, size: size, keepsAspect: true) else { continue }
             var sx: CGFloat = 0, sy: CGFloat = 0, sw: CGFloat = 0
             for y in 0..<size {
                 for x in 0..<size {
@@ -194,7 +189,7 @@ public struct LetterMeasurements: Equatable, Sendable {
                 continue
             }
             guard let pu = CTFontCreatePathForGlyph(font, gu, nil), let pl = CTFontCreatePathForGlyph(font, gl, nil),
-                  let bu = renderFit(pu, size: 24), let bl = renderFit(pl, size: 24) else { continue }
+                  let bu = render(pu, size: 24, keepsAspect: false), let bl = render(pl, size: 24, keepsAspect: false) else { continue }
             tested += 1
             if pearson(bu, bl) >= 0.72 { matched += 1 }
         }
@@ -202,14 +197,13 @@ public struct LetterMeasurements: Equatable, Sendable {
         return CGFloat(matched) / CGFloat(tested) >= 0.66 ? 1 : 0
     }
 
-    // Rasterized connected components merge variable fonts' overlapping contours while catching stencil gaps and hollow outline stems.
     private static func detectTopology(_ font: CTFont, lookup: (Character) -> CGGlyph?) -> (stencil: CGFloat?, outline: CGFloat?) {
         let size = 64
         var rasters: [Character: [UInt8]] = [:]
         func raster(_ character: Character) -> [UInt8]? {
             if let known = rasters[character] { return known }
             guard let glyph = lookup(character), let path = CTFontCreatePathForGlyph(font, glyph, nil),
-                  let pixels = renderAspect(path, size: size) else { return nil }
+                  let pixels = render(path, size: size, keepsAspect: true) else { return nil }
             rasters[character] = pixels
             return pixels
         }
@@ -244,7 +238,7 @@ public struct LetterMeasurements: Equatable, Sendable {
         return (stencil, outline)
     }
 
-    private static func renderFit(_ path: CGPath, size: Int) -> [UInt8]? {
+    private static func render(_ path: CGPath, size: Int, keepsAspect: Bool) -> [UInt8]? {
         let box = path.boundingBoxOfPath
         guard box.width > 1, box.height > 1 else { return nil }
         var pixels = [UInt8](repeating: 0, count: size * size)
@@ -253,34 +247,18 @@ public struct LetterMeasurements: Equatable, Sendable {
                                           space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
             context.setAllowsAntialiasing(true)
             context.setShouldAntialias(true)
-            let margin: CGFloat = 2
+            let margin: CGFloat = keepsAspect ? 3 : 2
             let inner = CGFloat(size) - margin * 2
             let sx = inner / box.width, sy = inner / box.height
-            var transform = CGAffineTransform(translationX: margin - box.minX * sx, y: margin - box.minY * sy).scaledBy(x: sx, y: sy)
-            guard let placed = path.copy(using: &transform) else { return false }
-            context.setFillColor(gray: 1, alpha: 1)
-            context.addPath(placed)
-            context.fillPath()
-            return true
-        }
-        return ok ? pixels : nil
-    }
-
-    private static func renderAspect(_ path: CGPath, size: Int) -> [UInt8]? {
-        let box = path.boundingBoxOfPath
-        guard box.width > 1, box.height > 1 else { return nil }
-        var pixels = [UInt8](repeating: 0, count: size * size)
-        let ok = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(data: buffer.baseAddress, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size,
-                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
-            context.setAllowsAntialiasing(true)
-            context.setShouldAntialias(true)
-            let margin: CGFloat = 3
-            let inner = CGFloat(size) - margin * 2
-            let scale = min(inner / box.width, inner / box.height)
-            let dx = (CGFloat(size) - box.width * scale) / 2 - box.minX * scale
-            let dy = (CGFloat(size) - box.height * scale) / 2 - box.minY * scale
-            var transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+            var transform: CGAffineTransform
+            if keepsAspect {
+                let scale = min(sx, sy)
+                let dx = (CGFloat(size) - box.width * scale) / 2 - box.minX * scale
+                let dy = (CGFloat(size) - box.height * scale) / 2 - box.minY * scale
+                transform = CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+            } else {
+                transform = CGAffineTransform(translationX: margin - box.minX * sx, y: margin - box.minY * sy).scaledBy(x: sx, y: sy)
+            }
             guard let placed = path.copy(using: &transform) else { return false }
             context.setFillColor(gray: 1, alpha: 1)
             context.addPath(placed)
@@ -430,18 +408,8 @@ private struct Letter {
     }
 
     var straightStem: Stem? {
-        let stem = ([0.3, 0.5, 0.7] as [CGFloat]).compactMap { fraction -> ClosedRange<CGFloat>? in
-            let runs = rows(at: y(fraction))
-            return runs.count == 1 ? runs[0] : nil
-        }
-        guard stem.count == 3 else { return nil }
-        let widths = stem.map(\.length)
-        let width = widths[1]
-        guard widths.min()! > 0, widths.max()! / widths.min()! < 1.3, width < box.height * 0.4 else { return nil }
-        let centers = stem.map { ($0.lowerBound + $0.upperBound) / 2 }
-        guard abs(centers[1] - (centers[0] + centers[2]) / 2) < width * 0.15 else { return nil }
-        let lean = (centers[2] - centers[0]) / (box.height * 0.4)
-        return Stem(lean: lean, foot: foot(of: stem[1], lean: lean, from: box.minY, height: box.height))
+        guard let (stem, _, lean) = horizontal.straightStem(in: box) else { return nil }
+        return Stem(lean: lean, foot: foot(of: stem, lean: lean, from: box.minY, height: box.height))
     }
 
     struct Stem {
@@ -617,16 +585,10 @@ private struct Letter {
             case .addLineToPoint:
                 edges.append((current, element.points[0]))
                 current = element.points[0]
-            case .addQuadCurveToPoint:
-                edges.append((current, element.points[1]))
-                current = element.points[1]
-            case .addCurveToPoint:
-                edges.append((current, element.points[2]))
-                current = element.points[2]
             case .closeSubpath:
                 if current != start { edges.append((current, start)) }
                 current = start
-            @unknown default:
+            default:
                 break
             }
         }

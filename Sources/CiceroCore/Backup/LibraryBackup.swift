@@ -93,7 +93,7 @@ public struct LibraryBackup: Sendable {
     public enum Failure: Error, Sendable {
         case notABackup
         case newerFormat
-        case archive(String)
+        case archive
         case noSpace(needed: Int64, disk: String?)
 
         public var message: String {
@@ -586,7 +586,7 @@ enum Archive {
     private static func ditto(_ arguments: [String]) async throws {
         let result = try await Process.run("/usr/bin/ditto", arguments)
         try Task.checkCancellation()
-        guard result.status == 0 else { throw LibraryBackup.Failure.archive(result.stderr) }
+        guard result.status == 0 else { throw LibraryBackup.Failure.archive }
     }
 }
 

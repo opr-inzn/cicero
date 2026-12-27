@@ -257,10 +257,8 @@ private struct CompareSample: Identifiable {
     init(_ entry: CompareEntry, family: Family, text: String, size: Double, model: AppModel) {
         self.family = family
         id = entry.id
-        let chosen = Self.chosenStyle(of: entry, in: family)
         face = Self.face(for: entry, in: family)
-        let weight = chosen?.face.styleWeight ?? face.face.styleWeight
-        let font = FontLoader.shared.font(face.face, size: size, weight: weight, variations: model.variations(for: family, face: face.id))
+        let font = FontLoader.shared.font(face.face, size: size, weight: face.face.styleWeight, variations: model.variations(for: family, face: face.id))
         line = TextLine(PreviewVariable.filled(text, family: family.name, face: face.face), font: font, kerning: 0)
         letterAscent = max(line.inkAscent, (GlyphMetrics.ascenderHeight(of: font) ?? 0).rounded(.up))
         tintIndex = entry.tint % Self.tints.count
@@ -275,7 +273,7 @@ private struct CompareSample: Identifiable {
     }
 
     static func face(for entry: CompareEntry, in family: Family) -> LibraryFace {
-        chosenStyle(of: entry, in: family) ?? family.regular
+        entry.style.flatMap { style in family.faces.first { $0.id == style } } ?? family.regular
     }
 }
 
@@ -318,7 +316,8 @@ private struct OverlayLayout: View {
         let ascent = CompareSample.topAscent(of: samples)
         let descent = samples.map(\.line.descent).max() ?? 0
         let stems = samples.map { FirstStem.x(in: $0.line.line, text: $0.line.text) ?? 0 }
-        let starts = stems.map { (stems.max() ?? 0) - $0 }
+        let maxStem = stems.max() ?? 0
+        let starts = stems.map { maxStem - $0 }
         let overhang = zip(samples, starts).map { max(0, $0.line.overhang - $1) }.max() ?? 0
         let width = (zip(samples, starts).map { $0.line.width + $1 }.max() ?? 0) + 2
         VStack(alignment: .leading, spacing: 6 - Self.chipPadding.height) {
@@ -461,10 +460,7 @@ private struct SampleCaption: View {
             Text(sample.family.name).fontWeight(.semibold)
             styleMenu
             Button("Remove", systemImage: "xmark") { model.removeFromCompare(sample.id) }
-                .labelStyle(.iconOnly)
-                .imageScale(.small)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .closeButtonStyle()
                 .help("Remove from Compare")
         }
     }
@@ -570,7 +566,7 @@ private final class TintMenuView: NSView {
             item.state = index == chosen ? .on : .off
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
     }
 
     @objc private func chooseTint(_ item: NSMenuItem) {

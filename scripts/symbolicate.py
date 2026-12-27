@@ -15,6 +15,13 @@ import sys
 LOAD = 0x1000
 
 
+def output(command):
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"{command[0]} failed: {result.stderr.strip()}", file=sys.stderr)
+    return result.stdout
+
+
 def dwarf_files(folders):
     found = {}
     for folder in folders:
@@ -22,7 +29,7 @@ def dwarf_files(folders):
             for name in dirs:
                 if not name.endswith(".dSYM"):
                     continue
-                out = subprocess.run(["dwarfdump", "--uuid", os.path.join(root, name)], capture_output=True, text=True).stdout
+                out = output(["dwarfdump", "--uuid", os.path.join(root, name)])
                 for uuid, path in re.findall(r"UUID: ([0-9A-F-]+) \(arm64\) (.+)", out):
                     found[uuid.replace("-", "").lower()] = path.strip()
     return found
@@ -31,8 +38,7 @@ def dwarf_files(folders):
 def names(dwarf, offsets):
     if not offsets:
         return {}
-    out = subprocess.run(["atos", "-o", dwarf, "-arch", "arm64", "-l", hex(LOAD)] + [hex(LOAD + o) for o in offsets],
-                         capture_output=True, text=True).stdout.splitlines()
+    out = output(["atos", "-o", dwarf, "-arch", "arm64", "-l", hex(LOAD)] + [hex(LOAD + o) for o in offsets]).splitlines()
     return dict(zip(offsets, out))
 
 
@@ -111,7 +117,7 @@ def places(lines, dwarfs):
 
 def main():
     if len(sys.argv) < 2:
-        sys.exit(__doc__ or "usage: scripts/symbolicate.py <report> [<dSYM folder>...]")
+        sys.exit("usage: scripts/symbolicate.py <report> [<dSYM folder>...]\n       scripts/symbolicate.py --places [<dSYM folder>...] < places.txt")
     folders = sys.argv[2:] or [
         os.environ.get("DSYM_ARCHIVE", os.path.expanduser("~/Library/Application Support/Cicero Releases/dSYMs")),
         os.path.join(os.path.dirname(__file__), "..", "build", "dSYMs"),

@@ -75,10 +75,6 @@ private struct FeatureChoices {
         saved + search.filter { feature in !saved.contains { $0.feature == feature.feature } }
     }
 
-    private func chooseOverSearch(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        change(to: choosingOverSearch(choice, in: control, over: search))
-    }
-
     func hasEffect(in groups: [FontFeatureGroup]) -> Bool {
         let controls = groups.flatMap(\.controls)
         let search = self.search
@@ -96,7 +92,7 @@ private struct FeatureChoices {
     }
 
     func set(_ control: FontFeatureGroup.Control, on: Bool) {
-        if on { chooseOverSearch(control.choices[1], in: control) } else { toDefault(control) }
+        if on { change(to: choosingOverSearch(control.choices[1], in: control, over: search)) } else { toDefault(control) }
     }
 
     func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }
@@ -279,7 +275,7 @@ private struct FeatureList: View {
         .fixedSize()
     }
 
-    private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil, isDefault: Bool = false) -> some View {
+    private func label(_ name: String, tag: String?, sample: SamplePair.Images?, column: SamplePair.Columns?, isDefault: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if let column {
                 Color.clear
@@ -332,7 +328,7 @@ struct SamplePair: View, Equatable {
         let features: [FeatureSetting]
     }
 
-    nonisolated struct Found: @unchecked Sendable {
+    nonisolated struct Found: Sendable {
         var pairs: [String: Images] = [:]
         var figureSamples: [String: FeatureSample] = [:]
         var figures: [FigureKey: Images] = [:]
@@ -500,8 +496,6 @@ final class FeatureSampleStore {
     }
 
     func wait(for face: FontFace, shown: [FeatureSamples.Shown], timeout: Duration) async {
-        let key = FileFace(face)
-        if ready[key] != nil { return }
         guard let task = start(for: face, shown: shown) else { return }
         let (ended, end) = AsyncStream.makeStream(of: Void.self)
         let done = Task {
@@ -512,11 +506,7 @@ final class FeatureSampleStore {
             try? await Task.sleep(for: timeout)
             end.finish()
         }
-        await withTaskCancellationHandler {
-            for await _ in ended {}
-        } onCancel: {
-            end.finish()
-        }
+        for await _ in ended {}
         done.cancel()
         timer.cancel()
     }
@@ -692,7 +682,6 @@ struct PanelAnchor: NSViewRepresentable {
     }
 }
 
-@MainActor
 final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private let anchors = NSMapTable<NSString, NSView>.strongToWeakObjects()
     private var shownID: String?

@@ -389,7 +389,7 @@ public enum WriteRunner {
         let copies = untilQuit ? [:] : writer.data.records.office
         let paths = wanted.map(\.face.path)
         let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
-        let many = ActivationQuestions.many(for: wanted, title: found.title, temporarily: untilQuit, data: writer.data)
+        let many = ActivationQuestions.many(for: wanted, temporarily: untilQuit, data: writer.data)
         if !request.confirmed, !online.paths.isEmpty {
             throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
         }
@@ -436,25 +436,14 @@ public enum WriteRunner {
             }
             var paths = Set<String>()
             for path in failedPaths.joined() where paths.insert(path).inserted {
-                var object = JSONObject()
-                object.set("family", family)
-                object.set("path", path)
-                object.set("reason", on ? "macOS didn’t turn it on." : "It couldn’t be turned off.")
-                failed.append(object.json)
+                failed.append(JSONObject.failure(family, on ? "macOS didn’t turn it on." : "It couldn’t be turned off.", path: path))
             }
             for face in turned where kept.contains(face.face.path) && paths.insert(face.face.path).inserted {
-                var object = JSONObject()
-                object.set("family", family)
-                object.set("path", face.face.path)
-                object.set("reason", "Its folder is shared, so it stays on in \(face.app.map { $0 == "Adobe" ? "Adobe apps" : $0 } ?? "its app").")
-                failed.append(object.json)
+                failed.append(JSONObject.failure(family, "Its folder is shared, so it stays on in \(face.app.map { $0 == "Adobe" ? "Adobe apps" : $0 } ?? "its app").", path: face.face.path))
             }
         }
         for name in missing {
-            var object = JSONObject()
-            object.set("family", name)
-            object.set("reason", "It isn’t in the library.")
-            failed.append(object.json)
+            failed.append(JSONObject.failure(name, "It isn’t in the library."))
         }
         return changes(changed: changed, unchanged: unchanged, failed: failed)
     }

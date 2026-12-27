@@ -235,7 +235,6 @@ extension UserData {
                     var seen = Set(own)
                     sets[index].styles[family] = own + styles.filter { seen.insert($0).inserted }
                 }
-                // Only an app folder gets apps: a folder that isn't one here would start to turn its fonts on by itself.
                 guard !sets[index].apps.isEmpty else { continue }
                 for app in step.apps where !sets[index].apps.contains(where: { $0.bundleID == app.bundleID }) { sets[index].apps.append(app) }
             }

@@ -1,8 +1,8 @@
 import Foundation
 
 public enum KnownFamilies {
-    public static func of(_ onlineOnly: [String: [String]], caches: URL, listed: [Family] = [], folders: [WatchedFolder] = [],
-                          addedFiles: Set<String> = []) -> [Family] {
+    public static func of(_ onlineOnly: [String: [String]], caches: URL, listed: [Family], folders: [WatchedFolder],
+                          addedFiles: Set<String>) -> [Family] {
         guard !onlineOnly.isEmpty,
               let data = try? Data(contentsOf: caches.appendingPathComponent("faces.cache", isDirectory: false), options: .mappedIfSafe),
               let files = FaceCache.decode(data)

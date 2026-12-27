@@ -1,4 +1,4 @@
-// Reads basic family, style, weight, width, italic and variation axis metadata from font files in a folder
+// Reads basic family, weight, italic and variation axis metadata from font files in a folder
 // (for prepare.py --extra), using CoreText without installing or activating anything.
 //
 //   swiftc -O -parse-as-library scripts/embedding/inspect-fonts.swift -o /tmp/inspect-fonts
@@ -17,7 +17,6 @@ struct InspectFonts {
     struct Face: Encodable {
         var file: String
         var family: String
-        var style: String
         var weight: Int
         var italic: Bool
         var axes: [Axis]
@@ -31,7 +30,7 @@ struct InspectFonts {
         let root = URL(fileURLWithPath: CommandLine.arguments[1])
         let fm = FileManager.default
         var files: [URL] = []
-        if let e = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) {
+        if let e = fm.enumerator(at: root, includingPropertiesForKeys: nil) {
             for case let url as URL in e {
                 let ext = url.pathExtension.lowercased()
                 if ext == "otf" || ext == "ttf" { files.append(url) }
@@ -66,7 +65,7 @@ struct InspectFonts {
                     axes.append(Axis(tag: tag, min_value: low, max_value: high))
                 }
             }
-            faces.append(Face(file: url.path, family: family, style: style, weight: weight, italic: italic, axes: axes))
+            faces.append(Face(file: url.path, family: family, weight: weight, italic: italic, axes: axes))
         }
         let data = try JSONEncoder().encode(faces)
         FileHandle.standardOutput.write(data)

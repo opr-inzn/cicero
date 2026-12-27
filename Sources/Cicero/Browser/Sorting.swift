@@ -19,7 +19,7 @@ extension AppModel {
 
     var sortedFamilies: [Family] {
         guard let column = shownSort, column != .name || !sortsAscending || !listsInLibraryOrder else { return visibleFamilies }
-        let coverage = column.isSeries || column.isSingleSet ? [column] : []
+        let coverage = column.isCoverage ? [column] : []
         return fontRows(sortedBy: sortOrder(column), coverageColumns: coverage).families
     }
 }
@@ -124,7 +124,7 @@ struct FamilyGroupHeader: View {
                     .modifier(WindowTitleTint())
                 Text(count == 1 ? "1 Family" : "\(count.plain) Families")
                     .font(.subheadline)
-                    .modifier(WindowSubtitleTint())
+                    .foregroundStyle(.secondary)
             }
             .padding(.leading, 2)
         }

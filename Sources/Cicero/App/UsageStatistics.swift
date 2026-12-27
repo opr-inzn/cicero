@@ -66,7 +66,7 @@ enum UsageStatistics {
             "TelemetryDeck.AppInfo.version": version,
             "TelemetryDeck.AppInfo.buildNumber": build,
             "TelemetryDeck.Device.platform": "macOS",
-            "TelemetryDeck.Device.systemVersion": "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion)",
+            "TelemetryDeck.Device.systemVersion": ProblemReports.macOSVersion,
             "TelemetryDeck.Device.systemMajorVersion": "macOS \(system.majorVersion)",
             "TelemetryDeck.UserPreference.language": languages.first ?? "zz",
         ]

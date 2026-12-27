@@ -115,7 +115,7 @@ private struct CategoryBar: View {
         HStack(spacing: 4) {
             Text(heading.category).font(.headline).modifier(WindowTitleTint())
             if heading.name == nil {
-                Text(heading.detail).font(.callout).modifier(WindowSubtitleTint())
+                Text(heading.detail).font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
         }

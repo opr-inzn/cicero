@@ -214,7 +214,6 @@ async function optimize(file) {
   for (const start = Date.now(); Date.now() - start < 240_000;) {
     await wait(5000);
     const now = statSync(file).size;
-    // It may take a while to open. A file it couldn't make smaller stays the same size throughout.
     if (now === size && !busy() && (now !== before || Date.now() - start > 60_000)) break;
     size = now;
   }

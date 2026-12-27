@@ -261,6 +261,30 @@ nonisolated struct UnclippedText: TextRenderer {
     }
 }
 
+func styleSwitch(_ style: LibraryFace, in family: Family, model: AppModel) -> some View {
+    MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty),
+               isEnabled: style.canActivate || style.canDeactivate) {
+        model.toggle(style, in: family)
+    }
+}
+
+extension View {
+    func toolbarCover(_ solidTop: Bool) -> some View {
+        overlay(alignment: .top) {
+            if solidTop {
+                Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
+            }
+        }
+    }
+
+    func closeButtonStyle() -> some View {
+        self.labelStyle(.iconOnly)
+            .imageScale(.small)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+    }
+}
+
 struct MiniSwitch: View {
     let position: SwitchPosition
     let isEnabled: Bool
@@ -437,8 +461,8 @@ extension EmptyState where Actions == EmptyView {
         self.init(title, systemImage: systemImage, description: description) {}
     }
 
-    static func search(text: String = "") -> Self {
-        EmptyState(text.isEmpty ? "No Results" : "No Results for “\(text)”", systemImage: "magnifyingglass",
+    static func search(text: String) -> Self {
+        EmptyState("No Results for “\(text)”", systemImage: "magnifyingglass",
                    description: Text("Check the spelling or try a new search."))
     }
 }
@@ -643,7 +667,6 @@ struct ValueField: View {
         let target = target ?? owner ?? ($value, range, step)
         edited = false
         let clamped = min(max((new / target.step).rounded() * target.step, target.range.lowerBound), target.range.upperBound)
-        // Within a thousandth of a step: rounding to the step can leave the same number a hair apart.
         if abs(clamped - target.binding.wrappedValue) > target.step / 1000 { target.binding.wrappedValue = clamped }
         text = formatted(value)
     }
@@ -653,12 +676,10 @@ struct ValueField: View {
     }
 
     private static func formatted(_ value: Double, step: Double) -> String {
-        let decimals = step < 0.1 ? 2 : step < 1 ? 1 : 0
-        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...max(decimals, 1))))
+        return value.formatted(.number.grouping(.never).precision(.fractionLength(0...(step < 0.1 ? 2 : 1))))
     }
 }
 
-@MainActor
 private final class FieldOutsideClicks {
     nonisolated(unsafe) private var monitor: Any?
 
@@ -811,6 +832,16 @@ extension View {
     }
 }
 
+private extension NSPopUpButton {
+    func setTitles(_ titles: [String]) {
+        guard itemTitles != titles else { return }
+        removeAllItems()
+        for title in titles {
+            menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        }
+    }
+}
+
 struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
@@ -825,12 +856,7 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
 
     func updateNSView(_ button: NSPopUpButton, context: Context) {
         let titles = options.map(\.title)
-        if button.itemTitles != titles {
-            button.removeAllItems()
-            for title in titles {
-                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
-            }
-        }
+        button.setTitles(titles)
         button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
         button.isEnabled = context.environment.isEnabled
         context.coordinator.onChoose = { index in
@@ -1097,10 +1123,6 @@ struct FlowLayout: Layout {
         }
     }
 
-    func updateCache(_ cache: inout [Child], subviews: Subviews) {
-        cache = makeCache(subviews: subviews)
-    }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [Child]) -> CGSize {
         let width = proposal.width ?? .infinity
         let fitted = fittedChildren(cache, subviews: subviews, width: width)
@@ -1144,8 +1166,7 @@ struct FlowLayout: Layout {
     private func lines(of children: [Child], width: CGFloat) -> [Line] {
         var lines: [Line] = []
         for (index, child) in children.enumerated() {
-            let gap = lines.last.map { $0.children.isEmpty ? 0 : spacing } ?? 0
-            if lines.isEmpty || (lines[lines.count - 1].width > 0 && lines[lines.count - 1].width + gap + child.size.width > width) {
+            if lines.isEmpty || (lines[lines.count - 1].width > 0 && lines[lines.count - 1].width + spacing + child.size.width > width) {
                 lines.append(Line())
             }
             var line = lines.removeLast()
@@ -1344,7 +1365,7 @@ private struct PreviewOptions: View {
             .help("Line spacing, as a percentage of the font size, when a sample takes more than one line")
     }
 
-    private func row(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String = "") -> some View {
+    private func row(_ title: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1, unit: String) -> some View {
         LabeledContent(title) {
             HStack {
                 ValueSlider(value: value, range: range, step: step)
@@ -1354,7 +1375,6 @@ private struct PreviewOptions: View {
     }
 }
 
-@MainActor
 private final class PreviewFieldController {
     weak var field: NSTextField?
     var lastSelection: NSRange?
@@ -1388,14 +1408,10 @@ private final class PreviewFieldController {
         closeObserver = nil
     }
 
-    func resetCursor() {
-        lastSelection = nil
-    }
-
     func replace(_ text: Binding<String>, with sample: String) {
         if let field, field.currentEditor() != nil { field.window?.makeFirstResponder(nil) }
         let old = text.wrappedValue
-        resetCursor()
+        lastSelection = nil
         text.wrappedValue = sample
         // A popover window that lost its parent has an undo manager of its own, which would hide the steps left on the parent's.
         guard isOpen, let window = field?.window, window.parent != nil, let manager = window.undoManager else { return }
@@ -1447,7 +1463,6 @@ private final class PreviewFieldController {
     }
 }
 
-// AppKit NSTextField rather than SwiftUI's TextField with TextSelection, whose selection updates before text on macOS and uses UTF-16 indices that reject or trap against the previous string.
 private struct PreviewTextField: NSViewRepresentable {
     let text: Binding<String>
     let prompt: String
@@ -1508,7 +1523,6 @@ private struct PreviewTextField: NSViewRepresentable {
         }
     }
 
-    @MainActor
     final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PreviewTextField
         weak var field: NSTextField?
@@ -1578,12 +1592,6 @@ struct WindowTitleTint: ViewModifier {
         } else {
             content.foregroundStyle(.primary.opacity(0.83))
         }
-    }
-}
-
-struct WindowSubtitleTint: ViewModifier {
-    func body(content: Content) -> some View {
-        content.foregroundStyle(.secondary)
     }
 }
 

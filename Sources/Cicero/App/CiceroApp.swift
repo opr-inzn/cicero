@@ -115,7 +115,7 @@ struct CiceroCommands: Commands {
 
     var body: some Commands {
         // The menu bar's commands are made at launch and have these even while no window is open.
-        let _ = promptWatcher.connect(openWindow: openWindow)
+        let _ = promptWatcher.openWindow = openWindow
         let _ = updates.connect { openSettings() }
         // The actions read these, not the focused values of this copy of the menu, because SwiftUI can keep an earlier closure when a menu item's title and disabled state do not change.
         let _ = MenuTargets.shared.keep(focusSearch: focusSearch, fitColumns: fitColumnsToWindow, expandFamilies: expandFamilies, previewPane: previewPane, compareSize: compareSize, glyphTileSize: glyphTileSize, deselectOnPage: deselectOnPage)
@@ -168,10 +168,7 @@ struct CiceroCommands: Commands {
             Button("Back Up Library", systemImage: "externaldrive") { model.ask { $0.showsBackupSheet = true } }
                 .disabled(model.job != nil || model.isShowingPrompt)
             Button("Restore Library", systemImage: "clock.arrow.circlepath") {
-                Task {
-                    guard let contents = await model.chooseBackupToRestore() else { return }
-                    model.ask { $0.restorePrompt = contents }
-                }
+                model.restoreBackup()
             }
             .disabled(model.job != nil || model.isShowingPrompt)
         }
@@ -191,7 +188,6 @@ struct CiceroCommands: Commands {
                 .disabled(search == nil)
         }
         SidebarCommands()
-        // The menu bar matches ⌘+ to the keyboard's own keys: ⌘= (or ⇧⌘=) on a US keyboard, the + key on a German one.
         CommandGroup(after: .sidebar) {
             Divider()
             Menu("Sort By", systemImage: "arrow.up.arrow.down") { SortMenuItems(model: model) }
@@ -215,6 +211,7 @@ struct CiceroCommands: Commands {
                     preview[keyPath: target.size] = bigger
                 }
             }
+            // The menu bar matches ⌘+ to the keyboard’s own keys: ⌘= (or ⇧⌘=) on a US keyboard, the + key on a German one.
             .keyboardShortcut("+", modifiers: .command)
             .disabled(compare.map { $0 >= CompareWindow.sizes.upperBound } ?? tile.map { GlyphsSection.bigger(than: $0) == nil }
                       ?? browser.map { BrowserZoom.bigger(than: $0.size, in: $0.steps) == nil } ?? true)
@@ -269,8 +266,7 @@ struct CiceroCommands: Commands {
             let canActivateTemporarily = faces.map { $0.contains(where: \.canActivateTemporarily) } ?? (selection.contains(where: \.hasTemporarilyActivatable) || online)
             Button("Activate", systemImage: temporarily ? "clock" : "checkmark.seal") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
-                    model.activateByDefault(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateByDefault(targets.map(\.face), inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateByDefault(model.selectedFamilies)
                 }
@@ -279,8 +275,7 @@ struct CiceroCommands: Commands {
             .disabled(temporarily ? !canActivateTemporarily : !canActivate)
             Button(temporarily ? "Activate Permanently" : "Activate Temporarily", systemImage: temporarily ? "checkmark.seal" : "clock") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
-                    let title = targets.count == 1 ? "\(targets[0].family.name) \(targets[0].face.face.styleName)" : String(localized: "\(targets.count.plain) Styles")
-                    model.activateOtherWay(targets.map(\.face), title: title, inShownLocation: !model.shownPlaces.isEmpty)
+                    model.activateOtherWay(targets.map(\.face), inShownLocation: !model.shownPlaces.isEmpty)
                 } else {
                     model.activateOtherWay(model.selectedFamilies)
                 }
@@ -344,7 +339,7 @@ struct CiceroCommands: Commands {
                     if selection.count > 1 {
                         model.compare(selection)
                     } else {
-                        _ = model.addToCompare(selection.map(\.id))
+                        model.addToCompare(selection.map(\.id))
                     }
                 }
                 openWindow(id: WindowID.compare)
@@ -401,8 +396,8 @@ struct CiceroCommands: Commands {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
-    @MainActor static var launchModel: AppModel?
-    @MainActor static var launchUpdates: Updates?
+    static var launchModel: AppModel?
+    static var launchUpdates: Updates?
     var model: AppModel? {
         didSet { flush() }
     }
@@ -493,7 +488,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 }
 
-@MainActor
 enum BrowserZoom {
     static let listSteps: [Double] = [12, 14, 17, 20, 24, 28, 32, 40, 48, 56, 64, 72, 84, 96]
     static let gridSteps: [Double] = [24, 28, 32, 40, 48, 56, 64, 72, 84, 96, 120, 144, 168, 200]
@@ -514,7 +508,6 @@ enum BrowserZoom {
     static func smaller(than size: Double, in steps: [Double]) -> Double? { steps.last { $0 < size - 0.5 } }
 }
 
-@MainActor
 final class MenuTargets {
     static let shared = MenuTargets()
     private(set) var focusSearch: FocusSearchAction?

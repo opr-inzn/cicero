@@ -91,12 +91,7 @@ public enum CompareCommand {
             object.set("path", sample.style.face.path)
             if sample.font == nil { object.set("unreadable", true) }
             object.set("missingCount", sample.missing.count)
-            object.set("missing", sample.missing.map { value -> JSON in
-                var character = JSONObject()
-                character.set("character", Unicode.Scalar(value).map { String(Character($0)) } ?? "")
-                character.set("unicode", String(format: "U+%04X", value))
-                return character.json
-            })
+            object.set("missing", sample.missing.map(JSONObject.missingCharacter))
             return object.json
         })
         return answer.json

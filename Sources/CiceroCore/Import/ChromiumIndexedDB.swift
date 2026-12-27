@@ -70,7 +70,7 @@ enum ChromiumIndexedDB {
 
     static func blobNumber(_ entry: [UInt8], index: Int) -> Int? {
         var reader = IndexedDBBytes(entry)
-        for position in 0... {
+        for position in 0...1001 {
             guard let isFile = try? reader.byte(), let number = try? reader.varint(), (try? reader.stringWithLength()) != nil else { return nil }
             if position == index { return number }
             if isFile != 0 {
@@ -78,7 +78,6 @@ enum ChromiumIndexedDB {
             } else {
                 guard (try? reader.varint()) != nil else { return nil }
             }
-            if position > 1000 { return nil }
         }
         return nil
     }
@@ -97,25 +96,13 @@ enum ChromiumIndexedDB {
     }
 }
 
-public indirect enum JSValue: Equatable, Sendable {
+public indirect enum JSValue: Sendable {
     case null
     case bool(Bool)
     case number(Double)
     case string(String)
     case array([JSValue])
     case object([(key: String, value: JSValue)])
-
-    public static func == (lhs: JSValue, rhs: JSValue) -> Bool {
-        switch (lhs, rhs) {
-        case (.null, .null): true
-        case let (.bool(a), .bool(b)): a == b
-        case let (.number(a), .number(b)): a == b
-        case let (.string(a), .string(b)): a == b
-        case let (.array(a), .array(b)): a == b
-        case let (.object(a), .object(b)): a.count == b.count && zip(a, b).allSatisfy { $0.key == $1.key && $0.value == $1.value }
-        default: false
-        }
-    }
 
     public subscript(key: String) -> JSValue? {
         if case .object(let properties) = self { return properties.first { $0.key == key }?.value }
@@ -194,8 +181,6 @@ struct IndexedDBBytes {
         guard result <= UInt64(Int.max) else { throw Failure.malformed }
         return Int(result)
     }
-
-    mutating func uint32() throws -> UInt32 { UInt32(try littleEndian(4)) }
 
     mutating func stringWithLength() throws -> String {
         let count = try varint()
@@ -298,8 +283,8 @@ enum LevelDB {
             var complete = false
             defer { if !complete { unreadable() } }
             var reader = IndexedDBBytes(record)
-            guard let sequence = try? reader.littleEndian(8), let count = try? reader.uint32() else { return }
-            for index in 0..<Int(count) {
+            guard let sequence = try? reader.littleEndian(8), let count = try? reader.littleEndian(4) else { return }
+            for index in 0..<count {
                 guard let kind = try? reader.byte(), let keyLength = try? reader.varint(), let key = try? reader.take(keyLength) else { return }
                 switch kind {
                 case 1:
@@ -400,7 +385,7 @@ enum LevelDB {
     private static func entries(_ block: [UInt8], _ body: ([UInt8], [UInt8]) throws -> Void) throws {
         guard block.count >= 4 else { throw IndexedDBBytes.Failure.truncated }
         var tail = IndexedDBBytes(Array(block.suffix(4)))
-        let restarts = Int(try tail.uint32())
+        let restarts = try tail.littleEndian(4)
         guard restarts <= (block.count - 4) / 4 else { throw IndexedDBBytes.Failure.malformed }
         let end = block.count - 4 - restarts * 4
         var reader = IndexedDBBytes(Array(block[..<end]))

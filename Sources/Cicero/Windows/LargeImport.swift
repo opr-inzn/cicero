@@ -5,7 +5,7 @@ struct CopyingProgressLine: View {
     let done: Int
     let total: Int
     let estimate: CopyTimeEstimate
-    var stacked = false
+    var stacked: Bool
 
     var body: some View {
         let count = Text("Copying fonts, \(done.plain) of \(total.plain)…").fixedSize()

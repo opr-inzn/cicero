@@ -459,7 +459,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var otherFamilies: [String]
     public var protectedCount: Int
     public var removedFamilies: [String]
-    public var includesCopies: Bool
+    public var includesCopies = true
     public var spareCopiesOf: Library?
     var stamps: [String: SharedFontStamp] = [:]
     var unstamped: [String: SharedFontStamp.Attributes] = [:]

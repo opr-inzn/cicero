@@ -98,10 +98,10 @@ def main():
     lines += ["    ]", "}", ""]
     OUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"Wrote {len(blocks)} blocks (Unicode {version.group(1)}) to {OUT.relative_to(OUT.parents[3])}")
-    write_scripts(scripts, shared_scripts(extensions_text, aliases_text, scripts), version.group(1))
+    write_scripts(scripts, shared_scripts(extensions_text, aliases_text), version.group(1))
 
 
-def shared_scripts(extensions_text, aliases_text, scripts):
+def shared_scripts(extensions_text, aliases_text):
     long_names = {short: long.replace("_", " ") for short, long in re.findall(r"^sc ; (\w+)\s*; (\w+)", aliases_text, re.M)}
     shared = {}
     for first, last, codes in re.findall(r"^([0-9A-F]+)(?:\.\.([0-9A-F]+))?\s*; ([\w ]+?)\s*#", extensions_text, re.M):
@@ -110,16 +110,18 @@ def shared_scripts(extensions_text, aliases_text, scripts):
     return shared
 
 
-def write_scripts(scripts, shared, version):
+def runs(names):
     ranges = []
-    for value in sorted(scripts):
-        script = scripts[value]
-        if script in ("Common", "Inherited"):
-            continue
-        if ranges and ranges[-1][2] == script and ranges[-1][1] + 1 == value:
+    for value, name in sorted(names.items()):
+        if ranges and ranges[-1][2] == name and ranges[-1][1] + 1 == value:
             ranges[-1][1] = value
         else:
-            ranges.append([value, value, script])
+            ranges.append([value, value, name])
+    return ranges
+
+
+def write_scripts(scripts, shared, version):
+    ranges = runs({value: script for value, script in scripts.items() if script not in ("Common", "Inherited")})
     names = sorted({script for _, _, script in ranges})
     index = {name: number for number, name in enumerate(names)}
     lines = [
@@ -158,12 +160,7 @@ def write_scripts(scripts, shared, version):
     lines += ["    ]", "", "    /// First, last and script, by its place in `names`, for each run of characters in one script, in code point order.",
               "    static let ranges: [UInt32] = ["]
     lines += [f"        0x{first:X}, 0x{last:X}, {index[script]}," for first, last, script in ranges]
-    shared_ranges = []
-    for value in sorted(shared):
-        if shared_ranges and shared_ranges[-1][2] == shared[value] and shared_ranges[-1][1] + 1 == value:
-            shared_ranges[-1][1] = value
-        else:
-            shared_ranges.append([value, value, shared[value]])
+    shared_ranges = runs(shared)
     sets = sorted({names for _, _, names in shared_ranges})
     set_index = {names: number for number, names in enumerate(sets)}
     lines += ["    ]", "", "    /// The scripts sharing characters, joined by |.", "    static let sharedBy: [String] = ["]

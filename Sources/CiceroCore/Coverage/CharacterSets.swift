@@ -8,15 +8,6 @@ public struct CharacterSetDefinition: Identifiable, Hashable, Sendable {
     public let level: Int
     public let scalars: [UInt32]
 
-    public init(id: String, name: String, summary: String, groupID: String, level: Int, scalars: [UInt32]) {
-        self.id = id
-        self.name = name
-        self.summary = summary
-        self.groupID = groupID
-        self.level = level
-        self.scalars = scalars
-    }
-
     public static let customGroupID = "custom"
     public var isCustom: Bool { groupID == Self.customGroupID }
 }
@@ -28,15 +19,6 @@ public struct CharacterSetGroup: Identifiable, Sendable {
     public let url: String
     public let sets: [CharacterSetDefinition]
     public let isSeries: Bool
-
-    public init(id: String, name: String, credit: String, url: String, sets: [CharacterSetDefinition], isSeries: Bool) {
-        self.id = id
-        self.name = name
-        self.credit = credit
-        self.url = url
-        self.sets = sets
-        self.isSeries = isSeries
-    }
 }
 
 public struct CharacterSetSeries: Identifiable, Sendable {

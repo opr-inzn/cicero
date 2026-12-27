@@ -80,7 +80,7 @@ struct ImportSheet: View {
     // MARK: Waiting for the other app
 
     private var waitsForBundleID: String? {
-        prompt.waitsForQuit && prompt.source == .fontBase ? FontBaseImport.bundleIdentifier : nil
+        prompt.waitsForQuit ? FontBaseImport.bundleIdentifier : nil
     }
 
     private var isAppRunning: Bool {

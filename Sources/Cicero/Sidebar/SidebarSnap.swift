@@ -59,7 +59,6 @@ enum SidebarSnap {
         guard let delegate = splitView.delegate, let type = object_getClass(delegate),
               !snapping.contains(ObjectIdentifier(type)) else { return }
         let selector = #selector(NSSplitViewDelegate.splitView(_:constrainSplitPosition:ofSubviewAt:))
-        // The class's own, or its superclass's, which the one added to the class hands on to.
         let previous = class_getInstanceMethod(type, selector).map { unsafeBitCast(method_getImplementation($0), to: Constrain.self) }
         let answer: @convention(block) (AnyObject, NSSplitView, CGFloat, Int) -> CGFloat = { delegate, splitView, proposed, index in
             let position = previous?(delegate, selector, splitView, proposed, index) ?? proposed

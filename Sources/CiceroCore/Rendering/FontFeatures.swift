@@ -3,10 +3,8 @@ import Foundation
 import Synchronization
 
 public struct FontFeatureGroup: Identifiable, Sendable {
-    public enum Kind: Int, Sendable, Comparable {
+    public enum Kind: Sendable, Comparable {
         case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, localized, characterVariants
-
-        public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
         public var name: String {
             switch self {
@@ -45,7 +43,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let isOpenType: Bool
             let defaultSetting: FeatureSetting?
-            let otherSettings: Set<FeatureSetting>
             let otherOrderedSettings: [FeatureSetting]
             let otherDefaultSetting: FeatureSetting?
             let otherOwns: [FeatureSetting.Feature]
@@ -97,7 +94,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         public func shown(in settings: [FeatureSetting]) -> String? {
             if let context = figureContext {
                 let mine = chosen(in: settings).setting
-                let other = settings.first { context.otherSettings.contains($0) }
+                let other = settings.first { context.otherOrderedSettings.contains($0) }
                 if let mine, !context.isMasked(mine, by: other, mySettings: self.settings) {
                     return mine.key
                 }
@@ -114,7 +111,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             if shown(in: settings) == targetID { return false }
             let targetSetting = choices.first { $0.id == targetID }?.setting
             let mine = chosen(in: settings).setting
-            let other = settings.first { context.otherSettings.contains($0) }
+            let other = settings.first { context.otherOrderedSettings.contains($0) }
             return context.drawings[FigureContext.Pair(mine: targetSetting, other: other)]
                 == context.drawings[FigureContext.Pair(mine: mine, other: other)]
         }
@@ -141,9 +138,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let mine = self.settings
             let currentSavedA = chosen(in: settings).setting
-            let currentSavedB = settings.first { context.otherSettings.contains($0) }
+            let currentSavedB = settings.first { context.otherOrderedSettings.contains($0) }
             let searchA = search.first { mine.contains($0) }
-            let searchB = search.first { context.otherSettings.contains($0) }
+            let searchB = search.first { context.otherOrderedSettings.contains($0) }
             let beforeA = currentSavedA ?? searchA
             let beforeB = currentSavedB ?? searchB
 
@@ -215,7 +212,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
             let hasStale = settings.contains { setting in
                 let isMine = mine.contains(setting) || setting == resting || owns.contains(setting.feature)
-                let isOther = context.otherSettings.contains(setting) || setting == context.otherResting || context.otherOwns.contains(setting.feature)
+                let isOther = context.otherOrderedSettings.contains(setting) || setting == context.otherResting || context.otherOwns.contains(setting.feature)
                 return (isMine && setting != currentSavedA) || (isOther && setting != currentSavedB)
             }
             if !hasStale, saveA == currentSavedA, saveB == currentSavedB {
@@ -223,7 +220,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             }
             let kept = settings.filter { setting in
                 !mine.contains(setting) && setting != resting && !owns.contains(setting.feature)
-                    && !context.otherSettings.contains(setting) && setting != context.otherResting && !context.otherOwns.contains(setting.feature)
+                    && !context.otherOrderedSettings.contains(setting) && setting != context.otherResting && !context.otherOwns.contains(setting.feature)
             }
             let added = saveB != nil && saveB == currentSavedB
                 ? [saveB, saveA].compactMap { $0 }
@@ -268,7 +265,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                         let otTags = FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?)
                             .union(FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGPOS), []) as Data?))
                         if otTags.contains("pwid") && !otTags.contains("pkna") {
-                            return AATOption(option, tag: "pwid")
+                            var option = option
+                            option.tag = "pwid"
+                            return option
                         }
                     }
                     return option
@@ -372,12 +371,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let rank = { (choice: Choice, offset: Int) in positionOrder.firstIndex(of: choice.name) ?? positionOrder.count + offset }
             return rank(a.element, a.offset) < rank(b.element, b.offset)
         }.map(\.element)
-        let isInferior = { (choice: Choice) in
-            choice.name == "Inferiors"
-        }
-        let isScientific = { (choice: Choice) in
-            choice.name == "Scientific Inferiors"
-        }
+        let isInferior = { (choice: Choice) in choice.name == "Inferiors" }
+        let isScientific = { (choice: Choice) in choice.name == "Scientific Inferiors" }
         if let inferior = positions.first(where: isInferior)?.setting, let scientific = positions.first(where: isScientific)?.setting,
            draws(face, with: inferior, sameAs: scientific) {
             positions.removeAll(where: isScientific)
@@ -534,8 +529,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     private struct AATOption {
         let selector: Int
         let name: String
-        let tag: String?
-        let isDefault: Bool
+        var tag: String?
+        var isDefault: Bool
 
         init?(_ selector: [String: Any]) {
             guard let id = selector[kCTFontFeatureSelectorIdentifierKey as String] as? Int,
@@ -544,20 +539,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             self.name = name
             tag = selector[kCTFontOpenTypeFeatureTag as String] as? String
             isDefault = selector[kCTFontFeatureSelectorDefaultKey as String] as? Bool ?? false
-        }
-
-        init(_ option: AATOption, isDefault: Bool) {
-            selector = option.selector
-            name = option.name
-            tag = option.tag
-            self.isDefault = isDefault
-        }
-
-        init(_ option: AATOption, tag: String?) {
-            selector = option.selector
-            name = option.name
-            self.tag = tag
-            isDefault = option.isDefault
         }
     }
 
@@ -579,10 +560,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 (typeName, nil)
             } else {
                 switch type {
-                case Int(kNumberCaseType): (String(localized: "Style"), 0)
-                case Int(kNumberSpacingType): (String(localized: "Width"), 1)
-                case Int(kVerticalPositionType): (String(localized: "Position"), 2)
-                case Int(kFractionsType): (String(localized: "Fractions"), 3)
                 case Int(kLowerCaseType): (String(localized: "Lowercase"), 0)
                 case Int(kUpperCaseType): (String(localized: "Capitals"), 1)
                 default: (typeName, nil)
@@ -591,7 +568,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             name = named.0
             rank = named.1
             let fallback = defaultOption?.selector
-            let defaultName = kindOverride == nil && type == Int(kFractionsType) ? String(localized: "Off") : String(localized: "Default")
+            let defaultName = String(localized: "Default")
             let listed = options.map { option in
                 option.selector == fallback
                     ? Choice(name: defaultName, tag: nil, setting: nil)
@@ -651,7 +628,9 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         guard !on.isEmpty, off.keys.allSatisfy({ key in on.contains { $0.selector == key } }) else { return [] }
         return on.map { option in
             guard let offIsDefault = off[option.selector] else { return option }
-            return AATOption(option, isDefault: option.isDefault || !offIsDefault)
+            var option = option
+            option.isDefault = option.isDefault || !offIsDefault
+            return option
         }
     }
 
@@ -739,6 +718,14 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let list = candidates(for: figure)
         guard !list.isEmpty else { return nil }
         let controlName = figure.type == Int(kNumberCaseType) ? "Style" : "Width"
+        func control(_ choices: [Choice], defaultID: String? = nil, resting: FeatureSetting? = nil) -> Control {
+            var control = Control(id: "\(figure.type)", name: controlName,
+                                  choices: [Choice(name: "Default", tag: nil, setting: nil)] + choices, isSwitch: false).owning([.type(figure.type)])
+            control.isFigurePair = true
+            control.defaultChoice = defaultID
+            control.resting = resting
+            return control
+        }
         if digits.text.isEmpty {
             let real = list.filter { $0.option.map { !Menu.isUndoing($0.name) } == true }
             let plain = list.first { $0.option == nil || Menu.isUndoing($0.option!.name) }
@@ -747,22 +734,13 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 let (plainName, altName) = fallbackPairNames(type: figure.type, first: plain?.option, second: real[0].option)
                 let plainChoice = Choice(name: plainName, tag: plain?.option?.tag, setting: plain?.setting)
                 let altChoice = Choice(name: altName, tag: real[0].option?.tag, setting: real[0].setting)
-                var control = Control(id: "\(figure.type)", name: controlName,
-                                      choices: [Choice(name: "Default", tag: nil, setting: nil), plainChoice, altChoice], isSwitch: false).owning([.type(figure.type)])
-                control.isFigurePair = true
-                control.defaultChoice = plainChoice.id
-                control.resting = plain?.setting
-                return control
+                return control([plainChoice, altChoice], defaultID: plainChoice.id, resting: plain?.setting)
             }
             let names = uniqueFigureNames(real.map { figureClass(type: figure.type, sample: nil, option: $0.option) })
             let choices = zip(real, names).map { candidate, name in
                 Choice(name: name, tag: candidate.option?.tag, setting: candidate.setting)
             }
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil)] + choices, isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            control.resting = plain?.setting
-            return control
+            return control(choices, resting: plain?.setting)
         }
 
         let plainHasInk = digits.layout([]).hasInk
@@ -808,12 +786,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 : namePair(type: figure.type, first: (found.plain, found.base), second: (alt.candidate, alt.sample))
             let plainChoice = Choice(name: plainName, tag: found.plain?.option?.tag, setting: found.plain?.setting)
             let altChoice = Choice(name: altName, tag: alt.candidate.option?.tag, setting: alt.candidate.setting)
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil), plainChoice, altChoice], isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            control.defaultChoice = plainChoice.id
-            control.resting = found.plain?.setting
-            return control
+            return control([plainChoice, altChoice], defaultID: plainChoice.id, resting: found.plain?.setting)
         }
 
         if found.alternates.count == 2, found.plain == nil {
@@ -823,10 +796,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 : namePair(type: figure.type, first: (first.candidate, first.sample), second: (second.candidate, second.sample))
             let firstChoice = Choice(name: firstName, tag: first.candidate.option?.tag, setting: first.candidate.setting)
             let secondChoice = Choice(name: secondName, tag: second.candidate.option?.tag, setting: second.candidate.setting)
-            var control = Control(id: "\(figure.type)", name: controlName,
-                                  choices: [Choice(name: "Default", tag: nil, setting: nil), firstChoice, secondChoice], isSwitch: false).owning([.type(figure.type)])
-            control.isFigurePair = true
-            return control
+            return control([firstChoice, secondChoice])
         }
 
         var entries: [(candidate: FigureCandidate, sample: Digits.Sample, isPlain: Bool)] = []
@@ -848,12 +818,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             listed.append(choice)
             if entry.isPlain { defaultID = choice.id }
         }
-        var control = Control(id: "\(figure.type)", name: controlName,
-                              choices: [Choice(name: "Default", tag: nil, setting: nil)] + listed, isSwitch: false).owning([.type(figure.type)])
-        control.isFigurePair = true
-        control.defaultChoice = defaultID
-        control.resting = found.plain?.setting
-        return control
+        return control(listed, defaultID: defaultID, resting: found.plain?.setting)
     }
 
     private static func figureChoiceClasses(for control: Control, type: Int, digits: Digits) -> [String: String] {
@@ -960,7 +925,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let styleContext = Control.FigureContext(
             isOpenType: isOpenType,
             defaultSetting: styleDefaultSetting,
-            otherSettings: Set(widthSettings),
             otherOrderedSettings: widthSettings,
             otherDefaultSetting: widthDefaultSetting,
             otherOwns: width.owns,
@@ -973,7 +937,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         let widthContext = Control.FigureContext(
             isOpenType: isOpenType,
             defaultSetting: widthDefaultSetting,
-            otherSettings: Set(styleSettings),
             otherOrderedSettings: styleSettings,
             otherDefaultSetting: styleDefaultSetting,
             otherOwns: style.owns,
@@ -1109,11 +1072,10 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
     }
 
-    private static func positionChoices(for options: [AATOption]) -> (choices: [Choice], off: FeatureSetting?, defaultID: String?, resting: FeatureSetting?) {
-        let offOption = options.first { positionName(for: $0) == nil }
+    private static func namedOptions(_ options: [AATOption], using nameOf: (AATOption) -> String?) -> [(option: AATOption, name: String)] {
         var onOptions: [(option: AATOption, name: String)] = []
         for option in options {
-            guard let name = positionName(for: option) else { continue }
+            guard let name = nameOf(option) else { continue }
             if let existing = onOptions.firstIndex(where: { $0.name == name }) {
                 if option.isDefault || (option.tag != nil && onOptions[existing].option.tag == nil) {
                     onOptions[existing] = (option, name)
@@ -1122,6 +1084,12 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 onOptions.append((option, name))
             }
         }
+        return onOptions
+    }
+
+    private static func positionChoices(for options: [AATOption]) -> (choices: [Choice], off: FeatureSetting?, defaultID: String?, resting: FeatureSetting?) {
+        let offOption = options.first { positionName(for: $0) == nil }
+        let onOptions = namedOptions(options, using: positionName)
         let defaultOn = onOptions.first { $0.option.isDefault }?.option
         let offSetting = offOption.map { FeatureSetting(type: Int(kVerticalPositionType), selector: $0.selector) }
         let choices = onOptions.map { entry -> Choice in
@@ -1149,17 +1117,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
 
     private static func fractionControl(for options: [AATOption]) -> Control? {
         let offOption = options.first { fractionName(for: $0) == nil }
-        var onOptions: [(option: AATOption, name: String)] = []
-        for option in options {
-            guard let name = fractionName(for: option) else { continue }
-            if let existing = onOptions.firstIndex(where: { $0.name == name }) {
-                if option.isDefault || (option.tag != nil && onOptions[existing].option.tag == nil) {
-                    onOptions[existing] = (option, name)
-                }
-            } else {
-                onOptions.append((option, name))
-            }
-        }
+        var onOptions = namedOptions(options, using: fractionName)
         guard !onOptions.isEmpty else { return nil }
         let order = ["Fractions", "Stacked Fractions"]
         onOptions.sort { (order.firstIndex(of: $0.name) ?? order.count) < (order.firstIndex(of: $1.name) ?? order.count) }

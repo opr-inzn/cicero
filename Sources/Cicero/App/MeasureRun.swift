@@ -247,19 +247,7 @@ enum MeasureRun {
             }
         }
 
-        var applied: MainSettle?
-        model.searchApplies = { applied = MainSettle.begin() }
-        for query in ["ga", "sans", "bold", "mono", "hel", "variable", "perf 1", "zz"] {
-            applied = nil
-            model.searchText = query
-            guard await until(seconds: 2, { applied != nil && model.appliedSearch == query }), let settle = applied else { continue }
-            let settled = await settle.wait()
-            Measurements.record("search", ms: settled.ms, detail: "\(query): \(model.visibleFamilies.count)")
-            Measurements.record("search.work", ms: settled.workMs)
-            Measurements.record("search.longest", ms: settled.longestMs)
-            await step("search.clear") { model.searchText = "" }
-        }
-        model.searchApplies = nil
+        await search(["ga", "sans", "bold", "mono", "hel", "variable", "perf 1", "zz"], model: model)
 
         let picks = pagePicks(model)
         for family in picks {
@@ -305,13 +293,17 @@ enum MeasureRun {
 
     // MARK: Actions
 
+    private static func record(_ settled: MainSettle.Result, name: String, detail: String) {
+        Measurements.record(name, ms: settled.ms, detail: settled.timedOut ? "\(detail) (limit)" : detail)
+        Measurements.record("\(name).work", ms: settled.workMs, detail: detail)
+        Measurements.record("\(name).longest", ms: settled.longestMs, detail: detail)
+    }
+
     private static func action(_ name: String, detail: String = "", _ change: () async -> Void) async {
         let settle = MainSettle.begin()
         await change()
         let settled = await settle.wait(quiet: .milliseconds(400), limit: .seconds(30))
-        Measurements.record(name, ms: settled.ms, detail: settled.timedOut ? "\(detail) (limit)" : detail)
-        Measurements.record("\(name).work", ms: settled.workMs, detail: detail)
-        Measurements.record("\(name).longest", ms: settled.longestMs, detail: detail)
+        record(settled, name: name, detail: detail)
     }
 
     private static func measureActions(model: AppModel) async {
@@ -742,23 +734,28 @@ enum MeasureRun {
     private static func measureSearch(model: AppModel, defaults: UserDefaults) async {
         let exact = model.library.families.isEmpty ? "Helvetica" : model.library.families[model.library.families.count / 2].name
         let queries = ["ga", "sans", "bold", "mono", "hel", "variable", "perf 1", "zz", exact]
-        var applied: MainSettle?
-        model.searchApplies = { applied = MainSettle.begin() }
-        defer { model.searchApplies = nil }
         for mode in [BrowserMode.list, .grid] {
             await step("mode", detail: mode.rawValue) { defaults.set(mode.rawValue, forKey: "browser.mode") }
             _ = await MainSettle.wait(quiet: .milliseconds(400), limit: .seconds(10))
-            for query in queries {
-                applied = nil
-                model.searchText = query
-                guard await until(seconds: 2, { applied != nil && model.appliedSearch == query }), let settle = applied else { continue }
-                let settled = await settle.wait()
-                let tag = "search.\(mode.rawValue)"
-                Measurements.record(tag, ms: settled.ms, detail: "\(query): \(model.visibleFamilies.count)")
-                Measurements.record("\(tag).work", ms: settled.workMs, detail: query)
-                Measurements.record("\(tag).longest", ms: settled.longestMs, detail: query)
-                await step("search.clear.\(mode.rawValue)") { model.searchText = "" }
-            }
+            await search(queries, model: model, mode: mode)
+        }
+    }
+
+    private static func search(_ queries: [String], model: AppModel, mode: BrowserMode? = nil) async {
+        let suffix = mode.map { ".\($0.rawValue)" } ?? ""
+        let tag = "search" + suffix
+        var applied: MainSettle?
+        model.searchApplies = { applied = MainSettle.begin() }
+        defer { model.searchApplies = nil }
+        for query in queries {
+            applied = nil
+            model.searchText = query
+            guard await until(seconds: 2, { applied != nil && model.appliedSearch == query }), let settle = applied else { continue }
+            let settled = await settle.wait()
+            Measurements.record(tag, ms: settled.ms, detail: "\(query): \(model.visibleFamilies.count)")
+            Measurements.record("\(tag).work", ms: settled.workMs, detail: mode == nil ? "" : query)
+            Measurements.record("\(tag).longest", ms: settled.longestMs, detail: mode == nil ? "" : query)
+            await step("search.clear" + suffix) { model.searchText = "" }
         }
     }
 
@@ -818,9 +815,7 @@ enum MeasureRun {
         change()
         let settled = await settle.wait()
         Measurements.signposter.endInterval("Step", signpost)
-        Measurements.record(name, ms: settled.ms, detail: settled.timedOut ? "\(detail) (limit)" : detail)
-        Measurements.record("\(name).work", ms: settled.workMs, detail: detail)
-        Measurements.record("\(name).longest", ms: settled.longestMs, detail: detail)
+        record(settled, name: name, detail: detail)
         Measurements.record("\(name).slow", ms: Double(settled.slowTurns), detail: detail)
     }
 

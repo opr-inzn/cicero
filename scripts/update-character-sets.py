@@ -158,6 +158,7 @@ def main():
         lines.append('      "sets": [')
         for s, (set_id, name, summary, scalars) in enumerate(group["sets"]):
             entry = {"id": set_id, "name": name, "summary": summary, "scalars": visible(scalars)}
+            print(f"{name}: {len(entry['scalars'])} characters")
             comma = "," if s < len(group["sets"]) - 1 else ""
             lines.append(f"        {json.dumps(entry, ensure_ascii=False, separators=(',', ':'))}{comma}")
         lines.append("      ]")
@@ -165,9 +166,6 @@ def main():
     lines += ["  ]", "}", ""]
     out = ROOT / "Resources" / "CharacterSets.json"
     out.write_text("\n".join(lines), encoding="utf-8")
-    for group in groups:
-        for set_id, name, _, scalars in group["sets"]:
-            print(f"{name}: {len(visible(scalars))} characters")
     print(f"Wrote {out.relative_to(ROOT)}")
 
 

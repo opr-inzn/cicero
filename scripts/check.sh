@@ -33,9 +33,7 @@ grep -E "Test run with" "$OUT/tests.txt" | tail -1
 echo "== Performance probes (release build, about two minutes)"
 BASELINE=Tests/E2E/perf-probes/baseline.txt
 PROBES=$OUT/probes.txt
-{
-    echo "# $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Sources || echo +dirty), $(date), load $(sysctl -n vm.loadavg | tr -d '{}')"
-} >"$PROBES"
+echo "# $(git rev-parse --short HEAD)$(git diff --quiet HEAD -- Sources || echo +dirty), $(date), load $(sysctl -n vm.loadavg | tr -d '{}')" >"$PROBES"
 if ! CICERO_PERF=all CICERO_PERF_OUT="$PROBES" swift test -c release -Xswiftc -enable-testing --filter PerfProbes >"$OUT/probes-run.txt" 2>&1; then
     tail -20 "$OUT/probes-run.txt"
     echo "FAIL: the probes didn't run (full output: $OUT/probes-run.txt)"

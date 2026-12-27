@@ -2,6 +2,10 @@ import AppKit
 import CiceroCore
 import SwiftUI
 
+private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
+    var withoutGlyphs: Self { filter { $0.key != .sampleGlyph && $0.key != .glyphInfo } }
+}
+
 struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     @Binding var text: String
     @Binding var glyphs: [SampleGlyphRun]
@@ -173,10 +177,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         let font: CTFont
         let former: CTFont
         let text: String
-
-        static func == (a: Marks, b: Marks) -> Bool {
-            CFEqual(a.font, b.font) && CFEqual(a.former, b.former) && a.text == b.text
-        }
     }
 
     struct GlyphStyle: Equatable {
@@ -208,10 +208,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
         var raise: CGFloat {
             (lineHeight - CTFontGetAscent(font).rounded() - CTFontGetDescent(font).rounded()) / 2
-        }
-
-        static func == (a: Style, b: Style) -> Bool {
-            CFEqual(a.font, b.font) && a.kerning == b.kerning && a.lineHeight == b.lineHeight && a.alignment == b.alignment
         }
     }
 
@@ -282,7 +278,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
         func textView(_ view: NSTextView, shouldChangeTypingAttributes oldAttributes: [String: Any],
                       toAttributes newAttributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-            newAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }
+            newAttributes.withoutGlyphs
         }
 
         func textContentStorage(_ content: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
@@ -462,7 +458,7 @@ final class SampleTextView: NSTextView {
         let all = NSRange(location: 0, length: storage.length)
         breakUndoCoalescing()
         guard shouldChangeText(in: all, replacementString: string) else { return }
-        let attributes = typingAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }
+        let attributes = typingAttributes.withoutGlyphs
         storage.replaceCharacters(in: all, with: NSAttributedString(string: string, attributes: attributes))
         didChangeText()
         breakUndoCoalescing()
@@ -482,13 +478,13 @@ final class SampleTextView: NSTextView {
         var capitalSharpS: UniChar = 0x1E9E, glyph: CGGlyph = 0
         let converted = conversion.apply(to: old.string, capitalSharpS: CTFontGetGlyphsForCharacters(font, &capitalSharpS, &glyph, 1))
         guard converted != old.string else { return false }
-        let new = NSMutableAttributedString(string: converted, attributes: typingAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo })
+        let new = NSMutableAttributedString(string: converted, attributes: typingAttributes.withoutGlyphs)
         // Letter for letter, unless one became two, like ß as SS.
         if (converted as NSString).length == old.length {
             let oldString = old.string as NSString, newString = converted as NSString
             old.enumerateAttributes(in: NSRange(location: 0, length: old.length)) { attributes, run, _ in
                 let same = oldString.substring(with: run) == newString.substring(with: run)
-                new.setAttributes(same ? attributes : attributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }, range: run)
+                new.setAttributes(same ? attributes : attributes.withoutGlyphs, range: run)
             }
         }
         breakUndoCoalescing()
@@ -509,7 +505,7 @@ final class SampleTextView: NSTextView {
         guard range.location != NSNotFound, let storage = textStorage else { return false }
         breakUndoCoalescing()
         guard shouldChangeText(in: range, replacementString: clip.text) else { return false }
-        let attributes = typingAttributes.filter { $0.key != .sampleGlyph && $0.key != .glyphInfo }
+        let attributes = typingAttributes.withoutGlyphs
         let pasted = NSMutableAttributedString(string: clip.text, attributes: attributes)
         pasted.addSampleGlyphs(clip.glyphs)
         storage.replaceCharacters(in: range, with: pasted)

@@ -53,13 +53,13 @@ public enum FeatureAlternates {
         return ["salt": 2, "swsh": 3, "cswh": 4][tag]
     }
 
-    public static func read(_ face: FontFace, excluding: Set<CGGlyph> = []) -> [UInt32: [FeatureAlternate]] {
+    public static func read(_ face: FontFace) -> [UInt32: [FeatureAlternate]] {
         guard let font = FontLoader.shared.ownFont(face, size: 12),
               let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [:] }
         let found = GSUBSubstitutions.read(table) { rank(of: $0) != nil }.mapValues { $0.filter { $0.components.count == 1 } }
         let glyphs = Set(found.values.flatMap { $0.flatMap { [$0.glyph] + $0.components } })
         guard !glyphs.isEmpty else { return [:] }
-        return resolve(found, characters: LigatureGroup.characterGlyphs(of: font, needed: glyphs), excluding: excluding,
+        return resolve(found, characters: LigatureGroup.characterGlyphs(of: font, needed: glyphs),
                        names: names(in: font))
     }
 
@@ -80,7 +80,7 @@ public enum FeatureAlternates {
 
     static let chainLength = 3
 
-    static func resolve(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32], excluding: Set<CGGlyph>,
+    static func resolve(_ found: [String: [GSUBSubstitutions.Entry]], characters: [CGGlyph: UInt32],
                         names: [String: String]) -> [UInt32: [FeatureAlternate]] {
         var order: [CGGlyph] = []
         var drawnFor: [CGGlyph: UInt32] = [:]
@@ -90,7 +90,7 @@ public enum FeatureAlternates {
         for feature in features {
             for entry in found[feature] ?? [] {
                 guard let input = entry.components.first, let character = characters[input], entry.glyph != input,
-                      characters[entry.glyph] == nil, !excluding.contains(entry.glyph)
+                      characters[entry.glyph] == nil
                 else { continue }
                 if let first = drawnFor[entry.glyph] {
                     if first == character, tags[entry.glyph]?.contains(feature) == false { tags[entry.glyph]?.append(feature) }
@@ -108,8 +108,7 @@ public enum FeatureAlternates {
             for feature in features {
                 for entry in found[feature] ?? [] {
                     guard let input = entry.components.first, frontier.contains(input), let character = drawnFor[input],
-                          entry.glyph != input, drawnFor[entry.glyph] == nil, characters[entry.glyph] == nil,
-                          !excluding.contains(entry.glyph)
+                          entry.glyph != input, drawnFor[entry.glyph] == nil, characters[entry.glyph] == nil
                     else { continue }
                     let before = together[input] ?? Array(tags[input]!.prefix(1))
                     guard !before.contains(feature), !before.contains(where: { FeatureGlyph.opposites[$0] == feature }) else { continue }
@@ -165,17 +164,15 @@ public enum FeatureAlternates {
             if tag.hasPrefix("ss") { return String(localized: "Stylistic Set \(number.plain)") }
             if tag.hasPrefix("cv") { return String(localized: "Character Variant \(number.plain)") }
         }
-        return standardNames[tag] ?? tag
+        return standardNames[tag] ?? FeatureGlyph.features.first { $0.tag == tag }?.name ?? tag
     }
 
     private static let standardNames: [String: String] = [
             "salt": String(localized: "Stylistic Alternates"),
             "swsh": String(localized: "Swash"),
             "cswh": String(localized: "Contextual Swash"),
-            "smcp": String(localized: "Small Capitals"),
             "pcap": String(localized: "Petite Capitals"),
             "unic": String(localized: "Unicase"),
-            "c2sc": String(localized: "Capitals to Small Capitals"),
             "c2pc": String(localized: "Capitals to Petite Capitals"),
             "onum": String(localized: "Old-Style Figures"),
             "lnum": String(localized: "Lining Figures"),
@@ -188,18 +185,6 @@ public enum FeatureAlternates {
             "nalt": String(localized: "Alternate Annotation Forms"),
             "ornm": String(localized: "Ornaments"),
             "jalt": String(localized: "Justification Alternates"),
-            "locl": String(localized: "Localized Forms"),
-            "tnum": String(localized: "Tabular Figures"),
-            "init": String(localized: "Initial Forms"),
-            "medi": String(localized: "Medial Forms"),
             "fina": String(localized: "Terminal Forms"),
-            "isol": String(localized: "Isolated Forms"),
-            "case": String(localized: "Case-Sensitive Forms"),
-            "sups": String(localized: "Superscript"),
-            "subs": String(localized: "Subscript"),
-            "sinf": String(localized: "Scientific Inferiors"),
-            "numr": String(localized: "Numerators"),
-            "dnom": String(localized: "Denominators"),
-            "ordn": String(localized: "Ordinals"),
         ]
 }

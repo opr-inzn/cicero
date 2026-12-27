@@ -30,8 +30,6 @@ public struct CoverageAnswers {
         self.missingCount = missingCount
         self.supports = supports
     }
-
-    public static var none: CoverageAnswers { CoverageAnswers(characterSet: { _ in nil }, missingCount: { _, _ in nil }, supports: { _, _ in nil }) }
 }
 
 public struct FamilyFilters {
@@ -43,8 +41,8 @@ public struct FamilyFilters {
 
     public static let recentDays = 7
 
-    public init(library: Library, data: UserData, classificationGuess: @escaping @Sendable (Family) -> Classification? = { _ in nil },
-                coverage: CoverageAnswers = .none, now: Date = .now) {
+    public init(library: Library, data: UserData, classificationGuess: @escaping @Sendable (Family) -> Classification?,
+                coverage: CoverageAnswers, now: Date = .now) {
         self.library = library
         self.data = data
         self.classificationGuess = classificationGuess

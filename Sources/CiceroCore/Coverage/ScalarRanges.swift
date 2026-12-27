@@ -140,21 +140,6 @@ public struct ScalarRanges: Sendable, Equatable {
         }
     }
 
-    public func filter(_ isIncluded: (UInt32) -> Bool) -> ScalarRanges {
-        var kept: [UInt32] = []
-        for i in stride(from: 0, to: bounds.count, by: 2) {
-            for scalar in bounds[i]...bounds[i + 1] where isIncluded(scalar) {
-                if let last = kept.last, last + 1 == scalar {
-                    kept[kept.count - 1] = scalar
-                } else {
-                    kept.append(scalar)
-                    kept.append(scalar)
-                }
-            }
-        }
-        return ScalarRanges(bounds: kept)
-    }
-
     public func intersection(_ other: ScalarRanges) -> ScalarRanges {
         var kept: [UInt32] = []
         var mine = 0, theirs = 0
@@ -168,14 +153,5 @@ public struct ScalarRanges: Sendable, Equatable {
             if bounds[mine + 1] < other.bounds[theirs + 1] { mine += 2 } else { theirs += 2 }
         }
         return ScalarRanges(bounds: kept)
-    }
-
-    public var scalars: [UInt32] {
-        var all: [UInt32] = []
-        all.reserveCapacity(count)
-        for i in stride(from: 0, to: bounds.count, by: 2) {
-            all.append(contentsOf: bounds[i]...bounds[i + 1])
-        }
-        return all
     }
 }

@@ -270,7 +270,7 @@ struct GlyphsSection: View {
                 self.section(prepared, style: style, index: index, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
             case .ligatures(let group, let category):
                 LigaturesSection(family: family.id, face: style.face, weight: style.weight, variations: style.variations,
-                                 columns: columns, groups: [group], characters: ligatureCharacters, generation: generation,
+                                 columns: columns, group: group, characters: ligatureCharacters, generation: generation,
                                  selection: selection, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) }, copyVectors: { copyVectors($0, style: style) },
                                  copyCharacters: { copyCharacters($0, style: style) }, overlay: { overlay($0, solid: $1, style: style) },
                                  firstIndex: index, category: category, after: previous, previousIsBar: previousIsBar, categories: categories, lifted: lifted)
@@ -344,6 +344,22 @@ struct GlyphsSection: View {
                             weight: style.weight, variations: style.variations, selected: selected, marked: marked, actions: actions)
     }
 
+    private func metrics(_ glyph: CGGlyph, cell: Cell, style: Style) -> some View {
+        GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
+            .onDrag { dragItem(cell, style: style) }
+    }
+
+    private func caption(_ scalar: UInt32, names: [String], tags: [String]) -> some View {
+        VStack(spacing: 0) {
+            Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed"))
+            Text(zip(names, tags).map { "\($0) (\($1))" }.joined(separator: "\n"))
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout).multilineTextAlignment(.center)
+    }
+
     private func details(_ cell: Cell, style: Style) -> some View {
         VStack(spacing: 10) {
             switch cell {
@@ -352,7 +368,7 @@ struct GlyphsSection: View {
                     if let glyph = GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)) {
                         GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
                     } else {
-                        character(scalar, style: style, size: 96)
+                        character(scalar, style: style)
                             .frame(minHeight: 130)
                     }
                 }
@@ -362,22 +378,14 @@ struct GlyphsSection: View {
                 Text(GlyphSection.shownName(of: scalar) ?? String(localized: "Unnamed")).font(.callout).multilineTextAlignment(.center)
                 CharacterCodesGrid(scalar: scalar)
                 VStack {
-                    Button("Copy Character", systemImage: "doc.on.doc") { copy(Self.text(scalar), shown: Self.shown(scalar)) }
+                    Button("Copy Character", systemImage: "doc.on.doc") { Self.copy(Self.text(scalar), shown: Self.shown(scalar), model: model) }
                         .help("Copy \(Self.shown(scalar))")
                     copyVectorButton(cell, style: style)
                 }
                 .buttonStyle(StillPushButtonStyle())
             case .feature(let glyph):
-                GlyphMetrics(face: style.face, glyph: glyph.glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
-                VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: glyph.character) ?? String(localized: "Unnamed"))
-                    Text(zip(glyph.featureNames, glyph.featureTags).map { "\($0) (\($1))" }.joined(separator: "\n"))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout).multilineTextAlignment(.center)
+                metrics(glyph.glyph, cell: cell, style: style)
+                caption(glyph.character, names: glyph.featureNames, tags: glyph.featureTags)
                 CharacterCodesGrid(scalar: glyph.character)
                 VStack {
                     let shown = Self.shown(glyph.character)
@@ -390,16 +398,8 @@ struct GlyphsSection: View {
                 .buttonStyle(StillPushButtonStyle())
             case .alternate(let alternate):
                 let names = alternate.listedNames
-                GlyphMetrics(face: style.face, glyph: alternate.glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
-                VStack(spacing: 0) {
-                    Text(GlyphSection.shownName(of: alternate.character) ?? String(localized: "Unnamed"))
-                    Text(zip(alternate.allFeatureNames, alternate.allFeatures).map { "\($0) (\($1))" }.joined(separator: "\n"))
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout).multilineTextAlignment(.center)
+                metrics(alternate.glyph, cell: cell, style: style)
+                caption(alternate.character, names: alternate.allFeatureNames, tags: alternate.allFeatures)
                 CharacterCodesGrid(scalar: alternate.character)
                 VStack {
                     Button("Copy Character", systemImage: "doc.on.doc") { copyCharacter(cell, style: style) }
@@ -408,10 +408,7 @@ struct GlyphsSection: View {
                 }
                 .buttonStyle(StillPushButtonStyle())
             case .glyph(let glyph):
-                GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
-                    .frame(maxWidth: .infinity)
-                    .contentShape(.rect)
-                    .onDrag { dragItem(cell, style: style) }
+                metrics(glyph, cell: cell, style: style)
                 VStack(spacing: 0) {
                     Text(Self.name(of: glyph, style: style) ?? String(localized: "Unnamed"))
                     Text("Glyph \(glyph.plain)")
@@ -494,8 +491,8 @@ struct GlyphsSection: View {
         return [
             GridMenuItem(title: String(localized: "Copy Character")) { copyCharacter(cell, style: style) },
             vector,
-            GridMenuItem(title: String(localized: "Copy Unicode")) { copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar)) },
-            GridMenuItem(title: String(localized: "Copy HTML Entity")) { copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar)) },
+            GridMenuItem(title: String(localized: "Copy Unicode")) { Self.copy(CharacterCodes.unicode(scalar), shown: CharacterCodes.unicode(scalar), model: model) },
+            GridMenuItem(title: String(localized: "Copy HTML Entity")) { Self.copy(CharacterCodes.htmlEntity(scalar), shown: CharacterCodes.htmlEntity(scalar), model: model) },
         ]
     }
 
@@ -505,7 +502,7 @@ struct GlyphsSection: View {
             .help("Copy the glyph’s outline as an editable vector shape or SVG code")
     }
 
-    private func copy(_ text: String, shown: String) {
+    static func copy(_ text: String, shown: String, model: AppModel) {
         Self.copy(text)
         CellPopover.shared.close()
         model.showToast(String(localized: "\(shown) copied to clipboard"))
@@ -646,7 +643,8 @@ struct GlyphsSection: View {
     }
 
     @ViewBuilder
-    private func character(_ scalar: UInt32, style: Style, size: CGFloat) -> some View {
+    private func character(_ scalar: UInt32, style: Style) -> some View {
+        let size: CGFloat = 96
         let font = FontLoader.shared.font(style.face, size: size, weight: style.weight, variations: style.variations)
         // A combining mark, or one a font keeps in private use, like a Thai tone mark shifted left, set on its own has nothing to sit on and shows nothing.
         if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {

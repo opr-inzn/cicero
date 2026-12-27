@@ -14,7 +14,7 @@ struct EarlierImportSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Copy FontExplorer X’s Fonts Into Cicero?").font(.title2.bold())
-                Text("When you imported from FontExplorer X, Cicero added its Font Library as the location “\(name)”. Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.")
+                Text("When you imported from FontExplorer X, Cicero added its Font Library as the location “\(prompt.name)”. Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.")
                 Text(detail).foregroundStyle(.secondary)
                 if !prompt.smartSets.isEmpty {
                     Label(prompt.smartSets.count == 1
@@ -51,8 +51,6 @@ struct EarlierImportSheet: View {
         .frame(width: 520)
         .interactiveDismissDisabled(stage != nil)
     }
-
-    private var name: String { prompt.name }
 
     private var detail: String {
         let total = prompt.files.count

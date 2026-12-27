@@ -33,7 +33,9 @@ if [[ "$VERSION" == *-nightly.* && "$BUILD" != "${VERSION##*-nightly.}" ]]; then
     exit 1
 fi
 
-if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null 2>&1 || [[ -n "$(git ls-remote --tags origin "refs/tags/v$VERSION" 2>/dev/null)" ]]; then
+REMOTE_TAG=$(git ls-remote --tags origin "refs/tags/v$VERSION") ||
+    { echo "Couldn't read the tags on GitHub. Check the connection, or set CICERO_SKIP_VERSION_CHECK=1." >&2; exit 1; }
+if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null 2>&1 || [[ -n "$REMOTE_TAG" ]]; then
     echo "There's a v$VERSION tag already: give this release another version number." >&2
     exit 1
 fi

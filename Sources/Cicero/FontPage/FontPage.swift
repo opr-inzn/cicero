@@ -69,11 +69,7 @@ struct FontPage: View {
             }
             .onScrollGeometryChange(for: Bool.self) { [titleY = title.y] geometry in titleY.map { geometry.contentOffset.y >= $0 - GlyphsSection.titleGap + 2 } ?? false } action: { solidTop = $1 }
             .hardTopScrollEdge(solidTop)
-            .overlay(alignment: .top) {
-                if solidTop {
-                    Color.canvas.frame(height: 2).background(Color.canvas.ignoresSafeArea(edges: .top))
-                }
-            }
+            .toolbarCover(solidTop)
             // The scroll view itself, not .scrollPosition, whose scrollTo(y:) SwiftUI ignored while the rows changed size, so the page jumped as the info panel slid.
             .onAppear { [keeper, scrollView] in
                 // From the scroll view itself, not onScrollGeometryChange, which missed the page's own scrolls during a zoom and kept an old place.
@@ -474,10 +470,7 @@ private struct TypeTester: View {
                                             })
                                 .fixedSize(horizontal: true, vertical: false)
                                 Button("Remove", systemImage: "xmark") { removeTester(at: index) }
-                                    .labelStyle(.iconOnly)
-                                    .imageScale(.small)
-                                    .buttonStyle(.borderless)
-                                    .foregroundStyle(.secondary)
+                                    .closeButtonStyle()
                                     .help("Remove this style")
                             }
                             .padding(.top, 16)
@@ -784,7 +777,7 @@ private struct TypeTester: View {
             }
         let groups = model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
         if !groups.isEmpty {
-            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)), panel: panel)
+            FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(key), panel: panel)
         }
         if !face.axes.isEmpty {
             AxesButton(family: family, panel: panel)
@@ -866,10 +859,6 @@ private struct TesterControls: Layout {
 
     func makeCache(subviews: Subviews) -> Cache {
         Cache(roles: subviews.map { $0[RoleKey.self] }, sizes: subviews.map { $0.sizeThatFits(.unspecified) })
-    }
-
-    func updateCache(_ cache: inout Cache, subviews: Subviews) {
-        cache = makeCache(subviews: subviews)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
@@ -1281,7 +1270,6 @@ private final class StyleSelection {
         clicks += 1
         let modifiers = NSEvent.modifierFlags
         if modifiers.contains(.shift), !ids.isEmpty, let anchor, let start = order.firstIndex(of: anchor), let end = order.firstIndex(of: id) {
-            if !base.isSubset(of: ids) { base = [] }
             ids = base.union(order[min(start, end)...max(start, end)])
         } else if modifiers.contains(.command) || modifiers.contains(.shift) {
             var next = ids
@@ -1362,7 +1350,7 @@ private struct StyleRows: View {
         let showsFormat = Set(faces.map(\.kind)).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap
-        let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140, maximum: .greatestFiniteMagnitude)
+        let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140)
         let result = Metrics(axes: axes, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat,
                              styleIdealWidth: styleIdealWidth, others: others, gaps: gaps)
         metricsCache.key = (family.id, faces, states)
@@ -1414,7 +1402,7 @@ private struct StyleRows: View {
                     } style: {
                         Text(style.face.styleName)
                     } weight: {
-                        Text(Int(style.face.styleWeight.rounded()).formatted(.number.grouping(.never))).monospacedDigit().foregroundStyle(.secondary)
+                        Text(Int(style.face.styleWeight.rounded()).plain).monospacedDigit().foregroundStyle(.secondary)
                     } format: {
                         Text(style.face.kind).foregroundStyle(.secondary)
                     } axes: {
@@ -1427,9 +1415,7 @@ private struct StyleRows: View {
                         }
                     } status: {
                         HStack(spacing: 8) {
-                            MiniSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate) {
-                                model.toggle(style, in: family)
-                            }
+                            styleSwitch(style, in: family, model: model)
                             Text(style.state.label).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
                     }
@@ -1442,12 +1428,7 @@ private struct StyleRows: View {
                     .contentShape(.rect)
                     .onTapGesture { selection.click(style.id, in: ids) }
                     .contextMenu { StyleMenu(family: family, faces: selection.faces(for: style, of: family), model: model) }
-                    .styleDrag(of: family, grabbing: style, { selection.faces(for: style, of: family) }) { style in
-                        FontText(text: "\(family.name) \(style.face.styleName)", face: style.face, size: 20, weight: style.face.styleWeight)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.background, in: .rect(cornerRadius: 8))
-                    }
+                    .styleDrag(grabbing: style) { selection.faces(for: style, of: family).map { (family, $0) } }
                 }
             }
             // SwiftUI’s height estimates can move the glyphs below the table as new rows appear.
@@ -1462,9 +1443,9 @@ private struct StyleRows: View {
         value.formatted(.number.grouping(.never).precision(.fractionLength(0...1)))
     }
 
-    private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56, maximum: CGFloat = .infinity) -> CGFloat {
+    private static func width(fitting texts: [String], in font: NSFont, minimum: CGFloat = 56) -> CGFloat {
         let widest = texts.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return min(max(minimum, widest.rounded(.up)), maximum)
+        return max(minimum, widest.rounded(.up))
     }
 
     private func row(styleWidth: CGFloat, statusWidth: CGFloat, showsWeight: Bool, showsFormat: Bool,

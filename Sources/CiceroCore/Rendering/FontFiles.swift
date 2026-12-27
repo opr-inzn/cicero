@@ -3,6 +3,14 @@ import Foundation
 import Synchronization
 
 enum FontFiles {
+    static func ownFont(for face: FontFace, in list: [CTFontDescriptor]) -> (CTFont, CTFontDescriptor)? {
+        let fromFile = descriptor(for: face, in: list)
+        let descriptor = fromFile ?? installedDescriptor(named: face.postScriptName)
+        let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
+        guard isOwn(font, for: face, file: ownFile(of: fromFile, for: face, in: list)) else { return nil }
+        return (font, descriptor)
+    }
+
     private static let remounted = Mutex([String: UUID]())
 
     static func volumeReturned(_ paths: Set<String>) {

@@ -152,7 +152,6 @@ private struct SquareRowLayout: Layout {
     }
 }
 
-@MainActor
 final class CellPopover: NSObject, NSPopoverDelegate {
     static let shared = CellPopover()
 
@@ -181,10 +180,10 @@ final class CellPopover: NSObject, NSPopoverDelegate {
             close(animated: false)
             return false
         }
-        if !isOverlay, let current = shown, current.isPlaced, let window = row.window, current.row?.window === window {
+        if let current = shown, current.isPlaced, let window = row.window, current.row?.window === window {
             current.closed()
             current.host.rootView = content
-            shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: false, edge: current.edge)
+            shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: closed, isOverlay: isOverlay, edge: current.edge)
             current.popover.show(relativeTo: rect, of: row, preferredEdge: current.edge)
             guard shown?.isPlaced == true else {
                 close(animated: false)
@@ -231,7 +230,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
                 self?.close(animated: false)
             }
         })
-        monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self, let shown = self.shown else { return event }
             if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
                 if event.window != nil, event.window === shown.host.view.window { return event }
@@ -271,15 +270,7 @@ final class CellPopover: NSObject, NSPopoverDelegate {
     }
 
     func showOverlay(_ content: AnyView, from row: GridRowEventView, index: Int, at rect: CGRect) {
-        guard let window = row.window, Self.canAnchor(rect, in: row), let current = shown, current.isPlaced, current.row?.window === window else {
-            show(content, from: row, index: index, at: rect, closed: {}, isOverlay: true)
-            return
-        }
-        if !current.isOverlay { current.closed() }
-        current.host.rootView = content
-        shown = Shown(popover: current.popover, host: current.host, row: row, index: index, closed: {}, isOverlay: true, edge: current.edge)
-        current.popover.show(relativeTo: rect, of: row, preferredEdge: current.edge)
-        if shown?.isPlaced != true { close(animated: false) }
+        show(content, from: row, index: index, at: rect, closed: {}, isOverlay: true)
     }
 
     func closeOverlay() {

@@ -97,7 +97,6 @@ if [[ -n "$NIGHTLY" ]]; then
         upload_feed
         echo "Replaced nightly v$VERSION in place and updated $LATEST's feed. The old download counts are in $COUNTS."
     else
-        # Upload the nightly release first so the feed never points to a missing release.
         gh release create "v$VERSION" "${NIGHTLY_ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --prerelease --latest=false
         save_counts "$REPLACED_FEED"

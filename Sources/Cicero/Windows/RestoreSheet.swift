@@ -1,12 +1,6 @@
 import CiceroCore
 import SwiftUI
 
-extension View {
-    func restoreSheet(contents: Binding<BackupContents?>) -> some View {
-        sheet(item: contents) { RestoreSheet(contents: $0) }
-    }
-}
-
 struct RestoreSheet: View {
     let contents: BackupContents
     @Environment(AppModel.self) private var model
@@ -90,11 +84,7 @@ struct RestoreSheet: View {
 
     private var settingsDetail: String {
         let data = contents.userData
-        var parts: [String] = []
-        if case let n = data.sets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 folder") : String(localized: "\(n.plain) folders")) }
-        if case let n = data.smartSets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 smart folder") : String(localized: "\(n.plain) smart folders")) }
-        if case let n = data.tags.count, n > 0 { parts.append(n == 1 ? String(localized: "1 tag") : String(localized: "\(n.plain) tags")) }
-        if case let n = data.folders.count, n > 0 { parts.append(n == 1 ? String(localized: "1 location") : String(localized: "\(n.plain) locations")) }
+        var parts = AppModel.settingsCounts(sets: data.sets.count, smartSets: data.smartSets.count, tags: data.tags.count, locations: data.folders.count)
         if case let n = data.fontFiles.count, n > 0 { parts.append(n == 1 ? String(localized: "1 added font") : String(localized: "\(n.plain) added fonts")) }
         if case let n = data.customCharacterSets.count, n > 0 { parts.append(n == 1 ? String(localized: "1 coverage set") : String(localized: "\(n.plain) coverage sets")) }
         return parts.isEmpty ? String(localized: "No folders or locations, just settings.") : parts.listed() + "."

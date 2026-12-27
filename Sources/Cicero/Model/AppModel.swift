@@ -1412,7 +1412,7 @@ final class AppModel {
         if next.isEmpty { selection = .all } else { selectSidebarItems(next) }
     }
 
-    func endDownload(_ id: UUID, failed: [String], holding: Bool = true) {
+    func endDownload(_ id: UUID, failed: [String], holding: Bool) {
         guard let paths = downloadingPaths.removeValue(forKey: id), holding else { return }
         for path in paths.subtracting(failed) { downloadedBefore[path] = scanCount + 1 }
     }
@@ -1792,9 +1792,7 @@ final class AppModel {
             #endif
             if !name.isEmpty {
                 let match: Family? = if let cached = self.loweredNameCache, cached.fingerprint == self.shownLibrary.fingerprint {
-                    cached.map[name].flatMap { ids in
-                        ids.count == 1 ? families.first { $0.id == ids[0] } : families.first { ids.contains($0.id) }
-                    }
+                    cached.map[name].flatMap { ids in families.first { ids.contains($0.id) } }
                 } else {
                     families.first { $0.name.lowercased() == name }
                 }
@@ -1965,9 +1963,9 @@ final class AppModel {
         return changed
     }
 
-    func isExpected(_ face: LibraryFace, at position: SwitchPosition) -> Bool {
+    func isExpected(_ face: LibraryFace) -> Bool {
         let current = applyingScan ?? lastEndedScan
-        return expectations.last { ($0.scan.map { $0 > current } ?? true) && $0.faces[face.id] != nil }?.faces[face.id] == position
+        return expectations.last { ($0.scan.map { $0 > current } ?? true) && $0.faces[face.id] != nil }?.faces[face.id] == .on
     }
 
     func expect(_ faces: [LibraryFace], at position: SwitchPosition) -> Int {
@@ -2561,7 +2559,6 @@ struct TextPrompt: Identifiable {
     var title: String
     var initialText: String
     var confirmTitle: String
-    var requiresText = false
     var action: (String) -> Void
 }
 
@@ -2601,13 +2598,13 @@ nonisolated final class SavedLibraryRead: @unchecked Sendable {
         }
     }
 
-    nonisolated func wait() -> Library? {
+    func wait() -> Library? {
         done.wait()
         done.signal()
         return library
     }
 
-    nonisolated func finished() async {
+    func finished() async {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async { [self] in
                 _ = wait()

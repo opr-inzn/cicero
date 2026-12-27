@@ -11,10 +11,6 @@ final class PromptWatcher {
         self.model = model
     }
 
-    func connect(openWindow: OpenWindowAction) {
-        self.openWindow = openWindow
-    }
-
     func start() {
         guard !isStarted else { return }
         isStarted = true
@@ -43,7 +39,7 @@ final class PromptWatcher {
 }
 
 extension NSApplication {
-    func terminateFromRunLoop(ifCancelled: @escaping @MainActor @Sendable () -> Void = {}) {
+    func terminateFromRunLoop(ifCancelled: @escaping @MainActor @Sendable () -> Void) {
         // Not from a task on the main actor: there, terminate waits for a later reply that only another main-actor task can send, and Cicero hangs.
         RunLoop.main.perform {
             MainActor.assumeIsolated {

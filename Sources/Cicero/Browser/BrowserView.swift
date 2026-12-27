@@ -46,7 +46,7 @@ struct BrowserView: View {
             if isEmpty || emptyFocused {
                 // Focusable on the canvas instead of EmptyBrowser so switching empty-state branches never tears down the focused view and hands the cursor to search.
                 Color.canvas
-                    .focusable(isEmpty || emptyFocused)
+                    .focusable()
                     .focused($emptyFocused)
                     .focusEffectDisabled()
                     .modifier(TakesStartFocus(focused: $emptyFocused, isEmptyState: true))
@@ -534,7 +534,7 @@ private struct FolderOutOfReach: View {
             EmptyState("Can’t Find “\(name)”", systemImage: "questionmark.folder",
                        description: Text("Nothing is at \(((folder?.path ?? "") as NSString).abbreviatingWithTildeInPath) now. If it’s on a disk or a server, connect it. If it moved, remove it from the library and add it again.")) {
                 Button("Try Again") { model.rescan() }
-                Button("Remove Location from Library") { model.removeFolder(folderID) }
+                Button("Remove Location from Library") { model.removeFolders([folderID]) }
             }
         case nil:
             FolderOnlineOnly(scope: DownloadScope(folder: folderID))
@@ -547,7 +547,7 @@ private struct FolderOnlineOnly: View {
     let scope: DownloadScope
 
     var body: some View {
-        let count = scope.relativePath.map { model.onlineOnlyCount(inSubfolder: $0, of: scope.folder) } ?? model.onlineOnlyCount(inFolder: scope.folder)
+        let count = model.onlineOnlyFiles(in: scope).count
         EmptyState("Online Only", systemImage: "icloud.and.arrow.down",
                    description: Text(count == 1
                        ? "The font file here is online only: the cloud service keeps it off this Mac. Download it to see it. To keep it on this Mac, make the folder available offline in the Finder."

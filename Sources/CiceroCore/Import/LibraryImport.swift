@@ -29,7 +29,6 @@ public struct ImportSummary: Equatable, Sendable {
     public var tags = 0
     public var ratedFamilies = 0
     public var classifiedFamilies = 0
-    public var classifications = 0
     public var notedFamilies = 0
     public var historyChanged = false
     public var activated = 0
@@ -134,7 +133,7 @@ public enum LibraryImport {
             if let existing = setIDs[id] { return existing }
             let chain = folderChain(id)
             guard !chain.isEmpty else { return nil }
-            let direct = chain.prefix(max(0, UserData.folderLevels - 1))
+            let direct = chain.prefix(UserData.folderLevels - 1)
             var parent: UUID?
             for folder in direct {
                 if let existing = setIDs[folder.id] {
@@ -167,7 +166,7 @@ public enum LibraryImport {
         func placed(_ name: String, under parentID: String?) -> (parent: UUID?, name: String) {
             let chain = folderChain(parentID)
             if chain.count >= UserData.folderLevels {
-                let keptParent = chain.count > 1 ? ensureFolder(chain[UserData.folderLevels - 2].id) : nil
+                let keptParent = ensureFolder(chain[UserData.folderLevels - 2].id)
                 let prefix = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
                 return (keptParent, "\(prefix) / \(name)")
             }
@@ -175,7 +174,7 @@ public enum LibraryImport {
         }
         func existingSpot(_ name: String, under parentID: String?) -> (parent: UUID?, name: String)? {
             let chain = folderChain(parentID)
-            let direct = chain.prefix(min(chain.count, UserData.folderLevels - 1))
+            let direct = chain.prefix(UserData.folderLevels - 1)
             var parent: UUID?
             for folder in direct {
                 if let known = setIDs[folder.id] {
@@ -368,7 +367,6 @@ public enum LibraryImport {
                 if custom.contains(name), !data.classifications.contains(name),
                    !Classification.allCases.contains(where: { (data.classificationRenames[$0.rawValue] ?? $0.rawValue) == name }) {
                     data.classifications.append(name)
-                    summary.classifications += 1
                 }
                 data.classificationOverrides[id] = name
                 summary.classifiedFamilies += 1

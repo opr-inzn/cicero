@@ -32,10 +32,7 @@ struct GeneralSettings: View {
                         Spacer()
                         Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
                         Button("Hide", systemImage: "xmark") { hidesStarBanner = true }
-                            .labelStyle(.iconOnly)
-                            .imageScale(.small)
-                            .buttonStyle(.borderless)
-                            .foregroundStyle(.secondary)
+                            .closeButtonStyle()
                             .help("Hide")
                     }
                 }
@@ -141,10 +138,7 @@ struct GeneralSettings: View {
                     HStack {
                         Button("Back Up") { isBackingUp = true }
                         Button("Restore") {
-                            Task {
-                                guard let contents = await model.chooseBackupToRestore() else { return }
-                                model.ask { $0.restorePrompt = contents }
-                            }
+                            model.restoreBackup()
                         }
                     }
                     .disabled(model.job != nil)
@@ -202,7 +196,7 @@ struct GeneralSettings: View {
             UsageStatistics.forgetID()
         }
         .fontCacheSheet(isPresented: $isClearingCaches)
-        .backupSheet(isPresented: $isBackingUp)
+        .sheet(isPresented: $isBackingUp) { BackupSheet() }
         .onAppear {
             loginItem = LoginItem.status
             officeInstalled = AppModel.officeInstalled
@@ -214,7 +208,7 @@ struct GeneralSettings: View {
     }
 
     private var updateStatus: String? {
-        if let switching = updates.switching { return switching.full }
+        if let switching = updates.switching { return switching }
         if let newer = updates.newer { return String(localized: "Cicero \(newer.version) is available.") }
         if let version = updates.readyVersion { return String(localized: "Cicero \(version) is ready to install.") }
         switch updates.status {

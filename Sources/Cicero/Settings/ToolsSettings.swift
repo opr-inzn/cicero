@@ -102,8 +102,7 @@ struct ToolsSettings: View {
     private func copy(_ app: AgentSetup) {
         guard let tool = CommandLineTool.tool else { return }
         guard ApplicationsFolder.isInApplicationsFolder else { return ApplicationsFolder.offerToMove(forOpenAtLogin: false) }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(app.text(tool: tool), forType: .string)
+        GlyphsSection.copy(app.text(tool: tool))
         copied = app
     }
 }
