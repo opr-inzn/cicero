@@ -7,13 +7,11 @@ public enum MappedFonts {
     private struct State {
         var copies = false
         var folders: [String: String] = [:]
-        var links: [String: String] = [:]
         var leaving = Set<String>()
         var reads: [String: Int] = [:]
 
         func volume(of path: String) -> String? {
             guard copies else { return nil }
-            if let volume = links[path] { return volume }
             if let volume = folders[MappedFonts.folder(of: path)] { return volume.isEmpty ? nil : volume }
             return path.hasPrefix("/Volumes/") ? "/Volumes/" + path.dropFirst(9).prefix { $0 != "/" } : nil
         }
@@ -30,22 +28,15 @@ public enum MappedFonts {
     static func volume(of path: String) -> String? { state.withLock { $0.volume(of: path) } }
 
     public static func paths(_ known: some Sequence<String>, on volume: String) -> Set<String> {
-        state.withLock { state in Set(known.filter { state.volume(of: $0) == volume }).union(state.links.filter { $0.value == volume }.keys) }
+        state.withLock { state in Set(known.filter { state.volume(of: $0) == volume }) }
     }
 
     // Follows every link, which takes the disk, so never on the main thread. volume(of:) only looks it up.
     @concurrent public static func learn(_ paths: some Sequence<String> & Sendable) async {
-        let (copies, linked) = state.withLock { ($0.copies, $0.links.keys) }
-        guard copies, Reachability.hasDrive else { return }
-        var folders: [String: String] = [:], links: [String: String] = [:], info = stat()
-        for path in [Array(linked), Array(paths)].joined() {
-            let folder = folder(of: path)
-            if folders[folder] == nil { folders[folder] = Reachability.drive(of: folder) }
-            guard folders[folder] == "", lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { continue }
-            let drive = Reachability.drive(of: path)
-            if !drive.isEmpty { links[path] = drive }
-        }
-        state.withLock { ($0.folders, $0.links) = ($0.folders.merging(folders) { $1 }, links) }
+        guard state.withLock({ $0.copies }), Reachability.hasDrive else { return }
+        var folders: [String: String] = [:]
+        for folder in Set(paths.map(folder(of:))) { folders[folder] = Reachability.drive(of: folder) }
+        state.withLock { $0.folders.merge(folders) { $1 } }
     }
 
     public static func readUnlessLeaving<Value>(_ path: String, _ read: () -> Value) -> Value? {
@@ -66,7 +57,7 @@ public enum MappedFonts {
     }
 
     public static func holdsFonts(on volume: String) -> Bool {
-        state.withLock { $0.reads[volume] != nil || $0.folders.values.contains(volume) || $0.links.values.contains(volume) }
+        state.withLock { $0.reads[volume] != nil || $0.folders.values.contains(volume) }
     }
 
     public static func leave(_ volume: String) { state.withLock { _ = $0.leaving.insert(volume) } }
@@ -90,9 +81,8 @@ public enum MappedFonts {
         while state.withLock({ $0.reads[volume] ?? 0 > 0 }), ContinuousClock.now < deadline { usleep(10_000) }
         let folder = "/System/Library/Fonts/Supplemental/"
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder))?.filter { $0.hasSuffix(".ttf") } ?? []
-        var left = paths(on: volume), before = Int.max
-        while !left.isEmpty, left.count < before {
-            before = left.count
+        var left = paths(on: volume), tries = 0
+        while !left.isEmpty, tries < 3 {
             for path in left {
                 guard ContinuousClock.now < deadline else { return }
                 let url = URL(fileURLWithPath: path, isDirectory: false) as CFURL
@@ -103,7 +93,9 @@ public enum MappedFonts {
                 guard ContinuousClock.now < deadline else { return }
                 autoreleasepool { _ = FontFiles.descriptors(at: folder + name) }
             }
-            left = paths(on: volume)
+            let now = paths(on: volume)
+            tries = now.count < left.count ? 0 : tries + 1
+            left = now
         }
     }
 }
