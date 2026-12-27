@@ -171,10 +171,10 @@ extension AppModel {
         return ActivationResult(records: data.records, succeeded: 0, failed: faces.map(\.face.path), message: message)
     }
 
-    func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
+    func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?, removingLocation: Bool = false) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
-        let keys = Set(faces.map { SharedActivation.key($0.face) })
-        if !data.records.sharedActivations.isEmpty {
+        if !removingLocation, !data.records.sharedActivations.isEmpty {
+            let keys = Set(faces.map { SharedActivation.key($0.face) })
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
         }
         return await ActivationRunner.change(faces, on: false, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
@@ -1955,7 +1955,7 @@ extension AppModel {
             if enqueue({ model in
                 model.filesGoingOff[operation] = nil
                 let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
-                var result = await model.runWantedDeactivation(targets, intent: nil)
+                var result = await model.runWantedDeactivation(targets, intent: nil, removingLocation: true)
                 if result.failed.isEmpty { result.message = "" }
                 let scan = model.finish(result, operation: operation)
                 Task {

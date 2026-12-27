@@ -410,7 +410,12 @@ extension ActivationEngine {
         var resolved = records
         let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
-        let wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
+        var wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
+        if on, let earlier {
+            for path in wishes.keys where !earlier.inPlace.contains(path) && !records.inPlace.contains(path) && earlier.office[path] == nil && earlier.copiedSources?.contains(path) != true {
+                wishes[path]?.useCopy = nil
+            }
+        }
         let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
         return (wishes, separate, plan.switched, origins)
     }
