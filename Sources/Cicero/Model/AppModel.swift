@@ -87,7 +87,7 @@ final class AppModel {
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
-    @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
+    @ObservationIgnored private(set) var quietLocations: [UUID: Int] = [:]
     @ObservationIgnored private var quietEverywhere: Int?
     @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
@@ -148,6 +148,7 @@ final class AppModel {
     @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var filesGoingOff: [Int: Set<String>] = [:]
     @ObservationIgnored var facesLeaving: [Int: [LibraryFace]] = [:]
+    @ObservationIgnored var facesReturning: [UUID: [LibraryFace]] = [:]
     @ObservationIgnored var readingKnown: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     var downloadingPaths: [UUID: Set<String>] = [:]

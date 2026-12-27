@@ -162,6 +162,10 @@ public struct Library: Sendable {
         cache.hasSubfolders(in: folder, families: families, onlineOnlyFiles: onlineOnlyFiles)
     }
 
+    public func hasRead(_ folder: UUID) -> Bool {
+        cache.watchedFolders.contains { $0.id == folder }
+    }
+
     public func prepareSearch() {
         _ = cache.search(for: families)
     }
