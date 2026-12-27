@@ -181,7 +181,8 @@ struct KeepsTopOnResize: ViewModifier {
                 }
             }
             // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
-            .onScrollTargetVisibilityChange(idType: String.self) { ids in
+            .onScrollTargetVisibilityChange(idType: String.self) { items in
+                let ids = items.map(AppModel.familyID)
                 tracker.visibleIDs = Set(ids)
                 let dir = libraryOrderDirection
                 if let first = tracker.first(among: ids, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) {
@@ -377,7 +378,7 @@ struct KeepsTopOnResize: ViewModifier {
             current.usedOffset = false
             current.appliedY = nil
             held = current
-            proxy.scrollTo(current.id, anchor: .topLeading)
+            proxy.scrollTo(model.itemID(of: current.id), anchor: .topLeading)
         }
     }
 

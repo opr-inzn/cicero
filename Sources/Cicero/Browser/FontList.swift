@@ -9,12 +9,11 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
     let tags: [TagDot]
     var position = 0
     let libraryPosition: Int
-    var slice: Family?
-    var itemID: String
+    var isEarlier = false
 
-    var family: Family { slice ?? details.family }
-    var isExpandable: Bool { details.family.faces.count > 1 }
-    var nameNote: String { slice?.faces.count == 1 ? family.faces[0].face.styleName : "(\(styles.plain))" }
+    var family: Family { details.family }
+    var itemID: String { isEarlier ? AppModel.earlierID(id) : id }
+    func nameNote(namesStyle: Bool) -> String { namesStyle && family.faces.count == 1 ? family.faces[0].face.styleName : "(\(styles.plain))" }
     var id: String { details.family.id }
     var name: String { details.family.name }
     var foundry: String { details.foundry }
@@ -86,7 +85,6 @@ nonisolated struct FontRow: Identifiable, Equatable, Sendable {
                     needsLibraryPosition: Bool, model: AppModel) {
         self.details = details
         let family = details.family
-        itemID = family.id
         libraryPosition = needsLibraryPosition ? (inputs.library.position(of: family.id) ?? .max) : 0
         if sources.isEmpty {
             coverage = [:]
@@ -512,7 +510,7 @@ struct FontList: View {
         let sortsByCoverage = sort.map { $0.isCoverage } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
         let isEmpty = rows.isEmpty && model.hasScanned
-        let (shown, headers) = model.showsTemporary ? model.temporaryRows(rows, families: families) : (rows, [:])
+        let headers = model.showsTemporary ? model.temporaryHeaders(rows) : [:]
         let availableWidth = self.availableWidth
         let widths = shownWidths(columns, visibleWidth: availableWidth)
         let columnsWidth = Self.totalWidth(of: columns, widths: widths)
@@ -521,14 +519,14 @@ struct FontList: View {
         let hasPreview = columns.contains(.preview)
         let visualStarts: [Int] = {
             guard !expandedIDs.isEmpty || !headers.isEmpty else { return [] }
-            var starts = [Int](repeating: 0, count: shown.count)
+            var starts = [Int](repeating: 0, count: rows.count)
             var current = 0
-            for index in shown.indices {
+            for index in rows.indices {
                 if headers[index] != nil { current += 1 }
                 starts[index] = current
                 current += 1
-                if shown[index].isExpandable, expandedIDs.contains(shown[index].id) {
-                    current += shown[index].family.faces.count
+                if rows[index].family.faces.count > 1, expandedIDs.contains(rows[index].id) {
+                    current += rows[index].family.faces.count
                 }
             }
             return starts
@@ -539,12 +537,12 @@ struct FontList: View {
             ScrollView([.horizontal, .vertical]) {
                 // A lazy stack, not a Table: a Table makes every row's cells whenever an accessibility client, like a password manager's autofill, walks the window.
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(shown, id: \.itemID) { row in
+                    ForEach(rows, id: \.itemID) { row in
                         let place = visualStarts.isEmpty ? row.position : visualStarts[row.position]
                         let visualRow = headers.isEmpty ? place : place >= laterStart ? place - laterStart : place - 1
-                        let isExpanded = row.isExpandable && expandedIDs.contains(row.id)
+                        let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
                         let previousExpanded = headers[row.position] != nil
-                            || row.position > 0 && shown[row.position - 1].isExpandable && expandedIDs.contains(shown[row.position - 1].id)
+                            || row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)
                         if let group = headers[row.position] {
                             FamilyGroupTitle(group: group)
                                 .padding(.horizontal, FontListRow.inset)
@@ -553,12 +551,12 @@ struct FontList: View {
                         }
                         FontListRow(row: row, columns: columns, widths: widths, fillsWidth: true, isStriped: !visualRow.isMultiple(of: 2),
                                     model: model, pointer: pointer, moving: moved,
-                                    previous: previousExpanded ? nil : (row.position > 0 ? shown[row.position - 1].id : nil),
-                                    next: isExpanded || headers[row.position + 1] != nil ? nil : (row.position + 1 < shown.count ? shown[row.position + 1].id : nil),
+                                    previous: previousExpanded ? nil : (row.position > 0 ? rows[row.position - 1].id : nil),
+                                    next: isExpanded || headers[row.position + 1] != nil ? nil : (row.position + 1 < rows.count ? rows[row.position + 1].id : nil),
                                     isExpanded: isExpanded,
                                     toggleExpand: { toggleExpand(row.family) })
                             .modifier(FamilyItem(family: row.family, order: FamilyOrder(families), model: model, anchor: $anchor, itemID: row.itemID, focus: { focused = true }) { place in
-                                switch RowPart.at(place.x, place.y, columns: columns, widths: widths, height: rowHeight, hasArrow: row.isExpandable) {
+                                switch RowPart.at(place.x, place.y, columns: columns, widths: widths, height: rowHeight, hasArrow: row.family.faces.count > 1) {
                                 case .toggle: if model.canSwitch(row.family) { model.toggle(row.family) }
                                 case .arrow: toggleExpand(row.family)
                                 case nil: return false
@@ -582,7 +580,7 @@ struct FontList: View {
                                             return
                                         }
                                         focused = true
-                                        clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: families)
+                                        clickStyle(SelectedStyle(familyID: row.id, faceID: style.id), in: rows.map(\.family))
                                         if let event = NSApp.currentEvent, event.clickCount == 2,
                                            event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
                                             model.openFamilyID = row.id
@@ -590,7 +588,7 @@ struct FontList: View {
                                         }
                                     }
                                     .contextMenu {
-                                        let targets = selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families)
+                                        let targets = selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: rows.map(\.family))
                                         if targets.count > 1 {
                                             StyleMenu(styles: targets, model: model)
                                         } else {
@@ -598,7 +596,7 @@ struct FontList: View {
                                         }
                                     }
                                     .styleDrag(grabbing: style) {
-                                        selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families, or: (row.family, style))
+                                        selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: rows.map(\.family), or: (row.family, style))
                                     }
                             }
                         }
@@ -607,7 +605,7 @@ struct FontList: View {
                 .scrollTargetLayout()
                 .onContinuousHover { phase in
                     guard case .active(let place) = phase else { return pointer.moved { nil } }
-                    pointer.moved { Self.rowID(at: place.y, in: shown, starts: visualStarts, height: rowHeight) }
+                    pointer.moved { Self.rowID(at: place.y, in: rows, starts: visualStarts, height: rowHeight) }
                 }
                 // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
                 .id(rowHeight)
@@ -650,7 +648,7 @@ struct FontList: View {
             .modifier(TakesStartFocus(focused: $focused))
             .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy,
                                  onHorizontalArrow: { handleHorizontalArrow($0, in: families) },
-                                 onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: families, proxy: proxy) }))
+                                 onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: rows.map(\.family), proxy: proxy) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsPreviewPane {
@@ -696,7 +694,7 @@ struct FontList: View {
                                        sort: {}, move: { _ in }, endMove: {})
                                 .font(.subheadline)
                                 .padding(.horizontal, FontListRow.inset)
-                            ForEach(widest(column, in: shown), id: \.itemID) { row in
+                            ForEach(widest(column, in: rows), id: \.itemID) { row in
                                 FontListRow(row: row, columns: [column], widths: [:], isStriped: false, isSelected: false, model: model, pointer: pointer, moving: nil)
                             }
                         }
@@ -714,7 +712,7 @@ struct FontList: View {
     private static func rowID(at y: CGFloat, in rows: [FontRow], starts: [Int], height: CGFloat) -> AnyHashable? {
         guard y >= 0 else { return nil }
         let place = Int(y / height)
-        guard !starts.isEmpty else { return rows.indices.contains(place) ? AnyHashable(rows[place].id) : nil }
+        guard !starts.isEmpty else { return rows.indices.contains(place) ? AnyHashable(rows[place].itemID) : nil }
         var low = 0, high = starts.count
         while low < high {
             let middle = (low + high) / 2
@@ -722,7 +720,7 @@ struct FontList: View {
         }
         guard low > 0 else { return nil }
         let row = rows[low - 1], style = place - starts[low - 1] - 1
-        if style < 0 { return AnyHashable(row.id) }
+        if style < 0 { return AnyHashable(row.itemID) }
         return row.family.faces.indices.contains(style) ? AnyHashable(StyleRowID(familyID: row.id, faceID: row.family.faces[style].id)) : nil
     }
 
@@ -813,7 +811,7 @@ struct FontList: View {
             return true
         }
         if let selected = model.selectedStyle,
-           let familyIndex = families.firstIndex(where: { $0.id == selected.familyID }) {
+           let familyIndex = families.firstIndex(where: { $0.id == selected.familyID && $0.faces.contains { $0.id == selected.faceID } }) {
             let family = families[familyIndex]
             if let faceIndex = family.faces.firstIndex(where: { $0.id == selected.faceID }) {
                 if step > 0 {
@@ -821,11 +819,8 @@ struct FontList: View {
                         let next = family.faces[faceIndex + 1]
                         model.selectedStyle = SelectedStyle(familyID: family.id, faceID: next.id)
                         proxy.scrollTo(StyleRowID(familyID: family.id, faceID: next.id))
-                    } else if familyIndex + 1 < families.count {
-                        let next = families[familyIndex + 1]
-                        model.selectedIDs = [next.id]
-                        anchor = SelectionAnchor(id: next.id)
-                        proxy.scrollTo(next.id)
+                    } else {
+                        stop(after: familyIndex, step: 1, in: families, proxy: proxy)
                     }
                     return true
                 }
@@ -833,10 +828,10 @@ struct FontList: View {
                     let previous = family.faces[faceIndex - 1]
                     model.selectedStyle = SelectedStyle(familyID: family.id, faceID: previous.id)
                     proxy.scrollTo(StyleRowID(familyID: family.id, faceID: previous.id))
+                } else if families[..<familyIndex].contains(where: { $0.id == family.id }) {
+                    stop(after: familyIndex, step: -1, in: families, proxy: proxy)
                 } else {
-                    model.selectedIDs = [family.id]
-                    anchor = SelectionAnchor(id: family.id)
-                    proxy.scrollTo(family.id)
+                    select(family, proxy: proxy)
                 }
                 return true
             }
@@ -862,6 +857,27 @@ struct FontList: View {
             }
         }
         return false
+    }
+
+    private func select(_ family: Family, proxy: ScrollViewProxy) {
+        model.selectedIDs = [family.id]
+        anchor = SelectionAnchor(id: family.id)
+        proxy.scrollTo(model.itemID(of: family.id))
+    }
+
+    private func stop(after index: Int, step: Int, in families: [Family], proxy: ScrollViewProxy) {
+        var index = index + step
+        while families.indices.contains(index) {
+            let family = families[index]
+            let isRepeated = model.showsTemporary && families[..<index].contains { $0.id == family.id }
+            let isExpanded = family.faces.count > 1 && expandedIDs.contains(family.id)
+            if isExpanded, isRepeated || step < 0, let style = step > 0 ? family.faces.first : family.faces.last {
+                model.selectedStyle = SelectedStyle(familyID: family.id, faceID: style.id)
+                return proxy.scrollTo(StyleRowID(familyID: family.id, faceID: style.id))
+            }
+            if !isRepeated { return select(family, proxy: proxy) }
+            index += step
+        }
     }
 
     private var styleStart: SelectedStyle? {
@@ -1549,9 +1565,9 @@ struct FontListRow: View {
         let (style, weight) = model.previewStyle(of: row.family)
         let waits = columns.contains(.preview) && model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) != true && FontLoader.shared.wouldWait(for: style.face.path)
         let tag = StatusTag(family: row.family)
-        return DrawnRow(id: row.id, pointer: pointer, columns: columns, widths: widths, height: height,
+        return DrawnRow(id: row.itemID, pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: model.canSwitch(family)),
-                        isExpanded: row.isExpandable ? isExpanded : nil, dots: row.tags, tag: tag.isShown ? tag : nil, waits: waits) { column in
+                        isExpanded: row.family.faces.count > 1 ? isExpanded : nil, dots: row.tags, tag: tag.isShown ? tag : nil, waits: waits) { column in
             drawnCell(column, style: style, weight: weight, waits: waits)
         } waiting: {
             cell(.preview)
@@ -1575,7 +1591,7 @@ struct FontListRow: View {
     private func drawnCell(_ column: FontListColumn, style: LibraryFace, weight: Double, waits: Bool) -> RowCell {
         switch column {
         case .status: return .toggle
-        case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text(row.nameNote).foregroundStyle(.secondary))
+        case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text(row.nameNote(namesStyle: model.showsTemporary)).foregroundStyle(.secondary))
         case .preview:
             if model.library.onlineOnlyFamilies[row.family.id]?.contains(style.face.path) == true { return middle(String(localized: "Online only")) }
             guard !waits else { return .empty }
@@ -1606,14 +1622,14 @@ struct FontListRow: View {
             ActivationSwitch(family: family, model: model)
         case .name:
             HStack(spacing: 6) {
-                if row.isExpandable {
+                if row.family.faces.count > 1 {
                     arrow
                 } else {
                     Color.clear.frame(width: RowCanvas.arrowWidth, height: 1)
                 }
                 HStack(spacing: 4) {
                     Text(row.name).lineLimit(1).truncationMode(.middle)
-                    Text(row.nameNote).foregroundStyle(.secondary).fixedSize()
+                    Text(row.nameNote(namesStyle: model.showsTemporary)).foregroundStyle(.secondary).fixedSize()
                 }
                 if !row.tags.isEmpty { TagDots(dots: row.tags) }
                 StatusTag(family: family)

@@ -31,12 +31,13 @@ extension FontListColumn {
 struct FamilyGroup: Identifiable {
     let title: String?
     let families: ArraySlice<Family>
-    var repeated: Set<String> = []
-    var isEarlier = false
+    var temporary: Temporary?
 
-    var id: String { title ?? "" }
+    enum Temporary: String { case on, earlier }
 
-    func itemID(of family: Family) -> String { repeated.contains(family.id) ? family.id + "\u{0}" : family.id }
+    var id: String { temporary?.rawValue ?? title ?? "" }
+
+    func itemID(of family: Family) -> String { temporary == .earlier ? AppModel.earlierID(family.id) : family.id }
 
     static func groups(_ families: ArraySlice<Family>, sort: FontListColumn?) -> [FamilyGroup] {
         guard !families.isEmpty else { return [FamilyGroup(title: nil, families: families)] }
@@ -143,7 +144,7 @@ struct FamilyGroupTitle: View {
                 Text(count == 1 ? "1 Family" : "\(count.plain) Families")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if group.isEarlier, model.appliedSearch.isEmpty, model.searchRules.isEmpty {
+                if group.temporary == .earlier, model.appliedSearch.isEmpty, model.searchRules.isEmpty {
                     let last = model.lastSessionFamilies.count
                     if last > 0 {
                         Spacer(minLength: 12)

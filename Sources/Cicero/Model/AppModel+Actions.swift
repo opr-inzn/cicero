@@ -455,7 +455,7 @@ extension AppModel {
     func toggle(_ face: LibraryFace, in family: Family) {
         guard !supersedeUndo([face]), expectedFacePositions[face.id] == nil else { return }
         let inShownLocation = !shownPlaces.isEmpty
-        if showsTemporary, openFamilyID == nil, face.position != .on, face.app == nil { return activateTemporarily([face]) }
+        if showsTemporary, openFamilyID == nil, face.position == .app || face.position == .off && face.app == nil { return activateTemporarily([face]) }
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
         case .app: activateByDefault([face], inShownLocation: inShownLocation)

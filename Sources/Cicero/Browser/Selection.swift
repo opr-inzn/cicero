@@ -3,7 +3,7 @@ import CiceroCore
 import SwiftUI
 
 extension AppModel {
-    func click(_ family: Family, in families: [Family], anchor: inout SelectionAnchor) {
+    func click(_ family: Family, itemID: String? = nil, in families: [Family], anchor: inout SelectionAnchor) {
         let isFirstClickAfterSearch = selectedBySearch == family.id
         selectedBySearch = nil
         if FamilySelection.isPlainSingleClick, !isFirstClickAfterSearch, selectedIDs.contains(family.id),
@@ -12,7 +12,19 @@ extension AppModel {
             anchor = SelectionAnchor()
             return
         }
+        guard showsTemporary, let itemID else {
+            return FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
+        }
+        let items = temporaryRows.map(\.itemID)
+        if NSEvent.modifierFlags.contains(.shift), !NSEvent.modifierFlags.contains(.command), let id = anchor.id, selectedIDs.contains(id),
+           let start = anchor.item.flatMap(items.firstIndex) ?? items.firstIndex(of: self.itemID(of: id)), let end = items.firstIndex(of: itemID) {
+            if !anchor.base.isSubset(of: selectedIDs) { anchor.base = [] }
+            selectedIDs = anchor.base.union(items[min(start, end)...max(start, end)].map(Self.familyID))
+            anchor.head = family.id
+            return
+        }
         FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
+        anchor.item = itemID
     }
 
     func deselectAll() {
@@ -25,6 +37,7 @@ struct SelectionAnchor {
     var id: String?
     var base: Set<String> = []
     var head: String?
+    var item: String?
 }
 
 enum FamilySelection {
@@ -341,7 +354,7 @@ struct FamilyKeys: ViewModifier {
     }
 
     private func scrollToTop(_ id: String) {
-        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(id, anchor: .topLeading) }
+        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(model.itemID(of: id), anchor: .topLeading) }
     }
 
     private func open() -> KeyPress.Result {
@@ -411,7 +424,7 @@ struct FamilyKeys: ViewModifier {
                                                 anchor: &anchor, extending: press.modifiers.contains(.shift), target: target) else {
             return .ignored
         }
-        if target != pinned { proxy.scrollTo(target) }
+        if target != pinned { proxy.scrollTo(model.itemID(of: target)) }
         return .handled
     }
 }
@@ -475,7 +488,7 @@ struct FamilyItem: ViewModifier {
             .onTapGesture { place in
                 guard !hit(place) else { return }
                 focus()
-                model.click(family, in: order.families, anchor: &anchor)
+                model.click(family, itemID: itemID, in: order.families, anchor: &anchor)
                 if let event = NSApp.currentEvent, event.clickCount == 2,
                    event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
                     model.openFamilyID = family.id

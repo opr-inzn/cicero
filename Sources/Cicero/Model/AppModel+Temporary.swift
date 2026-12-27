@@ -27,10 +27,14 @@ extension AppModel {
         selectedItems == [.temporary] && documentList == nil && similarFamilyID == nil && externalSimilar == nil
     }
 
+    var temporaryStamp: [Int] { [temporaryHistoryRevision, Int(Date.now.timeIntervalSinceReferenceDate / 3600)] }
+
     var temporaryLists: TemporaryLists {
-        let library = library, key = [library.fingerprint, groupRevision, temporaryHistoryRevision]
+        let library = library, key = [library.fingerprint, groupRevision] + temporaryStamp
         if let cached = temporaryListsCache, cached.key == key { return cached }
-        let entries = temporaryHistory.entries
+        var history = temporaryHistory
+        history.prune()
+        let entries = history.entries
         var on: [Family] = [], all: [Family] = []
         var earlier: [(family: Family, whole: Family, activated: Date)] = []
         if library.hasFacesOnUntilQuit || !entries.isEmpty {
@@ -72,40 +76,31 @@ extension AppModel {
         return lists
     }
 
-    func temporaryGroups(_ families: [Family]) -> [FamilyGroup] {
-        let lists = temporaryLists, on = families.compactMap { lists.onByID[$0.id] }
-        let earlier: [Family]
-        if shownSort == nil {
-            let ids = Set(families.map(\.id))
-            earlier = lists.earlier.filter { ids.contains($0.id) }
-        } else {
-            earlier = families.compactMap { lists.earlierByID[$0.id] }
-        }
-        guard !earlier.isEmpty else { return [FamilyGroup(title: nil, families: on[...])] }
-        let last = FamilyGroup(title: String(localized: "Last 7 Days"), families: earlier[...], repeated: Set(on.map(\.id)), isEarlier: true)
-        return on.isEmpty ? [last] : [FamilyGroup(title: String(localized: "Active"), families: on[...]), last]
+    nonisolated static func earlierID(_ id: String) -> String { id + "\u{0}" }
+    nonisolated static func familyID(ofItem id: String) -> String { id.hasSuffix("\u{0}") ? String(id.dropLast()) : id }
+
+    func itemID(of id: String) -> String {
+        showsTemporary && temporaryLists.onByID[id] == nil ? Self.earlierID(id) : id
     }
 
-    func temporaryStarts(_ groups: [FamilyGroup]) -> [Int] {
-        guard groups.count > 1, groups[1].families.contains(where: { !groups[1].repeated.contains($0.id) }) else { return [] }
-        return [0, groups[0].families.count]
+    var temporaryRows: [FontRow] {
+        fontRows(sortedBy: shownSort.map(sortOrder) ?? [], coverageColumns: shownSort.flatMap { $0.isCoverage ? [$0] : nil } ?? []).rows
     }
 
-    func temporaryRows(_ rows: [FontRow], families: [Family]) -> (rows: [FontRow], headers: [Int: FamilyGroup]) {
-        let known = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var shown: [FontRow] = []
-        var headers: [Int: FamilyGroup] = [:]
-        for group in temporaryGroups(families) {
-            if group.title != nil { headers[shown.count] = group }
-            for family in group.families {
-                guard var row = known[family.id] else { continue }
-                row.slice = family
-                row.itemID = group.itemID(of: family)
-                row.position = shown.count
-                shown.append(row)
-            }
-        }
-        return (shown, headers)
+    func temporaryGroups(_ rows: [FontRow]) -> [FamilyGroup] {
+        let families = rows.map(\.family), split = rows.firstIndex(where: \.isEarlier) ?? rows.count
+        let on = FamilyGroup(title: split < rows.count ? String(localized: "Active") : nil, families: families[..<split], temporary: .on)
+        let earlier = FamilyGroup(title: String(localized: "Last 7 Days"), families: families[split...], temporary: .earlier)
+        return [on, earlier].filter { !$0.families.isEmpty }
+    }
+
+    func temporaryHeaders(_ rows: [FontRow]) -> [Int: FamilyGroup] {
+        Dictionary(uniqueKeysWithValues: temporaryGroups(rows).filter { $0.title != nil }.map { ($0.families.startIndex, $0) })
+    }
+
+    func temporarySlices(_ families: [Family]) -> (on: [Family], earlier: [Family]) {
+        let lists = temporaryLists, ids = Set(families.map(\.id))
+        return (families.compactMap { lists.onByID[$0.id] }, lists.earlier.filter { ids.contains($0.id) })
     }
 
     var lastSessionFamilies: [[LibraryFace]] {
