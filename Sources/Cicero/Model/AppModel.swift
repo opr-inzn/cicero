@@ -509,6 +509,7 @@ final class AppModel {
     @ObservationIgnored private var rescanTask: Task<Void, Never>?
     @ObservationIgnored private var coverageTask: Task<Void, Never>?
     @ObservationIgnored private var measurementTask: Task<Void, Never>?
+    @ObservationIgnored private var leaving: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var letterGuessTask: Task<Void, Never>?
     @ObservationIgnored private var letterGuessesPending = false
     @ObservationIgnored private var measuredAtRefresh = 0
@@ -647,6 +648,7 @@ final class AppModel {
                 }
             }
         }
+        DriveEject { [weak self] volume in self?.leave(volume) ?? true }.start()
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncPoll?.cancel() }
         }
@@ -1558,12 +1560,36 @@ final class AppModel {
         }
     }
 
-    private func volumeChanged(_ volume: String, mounted: Bool) {
+    private func prefixes(on volume: String) -> Set<String> {
         var prefixes = folderWatcher.prefixes(on: volume)
         if let resolvedLibrary, resolvedLibrary.hasPrefix(volume + "/"), let root = data.fontLibrary?.path {
             prefixes.insert(root + "/")
         }
-        let paths = FontLoader.shared.paths(under: prefixes, including: scanner.knownStamps().keys)
+        return prefixes
+    }
+
+    private func leave(_ volume: String) -> Bool {
+        guard folderWatcher.watches(volume: volume) || library(on: volume) != nil else { return true }
+        guard runningOperations == 0, runningScan == nil else { return false }
+        MappedFonts.leave(volume, prefixes: prefixes(on: volume))
+        // macOS doesn't say when another app refused and the drive stays.
+        leaving[volume]?.cancel()
+        leaving[volume] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, let self else { return }
+            self.leaving[volume] = nil
+            MappedFonts.stay(volume)
+            self.updateCoverage()
+        }
+        return true
+    }
+
+    private func volumeChanged(_ volume: String, mounted: Bool) {
+        leaving.removeValue(forKey: volume)?.cancel()
+        MappedFonts.stay(volume)
+        Reachability.mountsChanged()
+        let paths = FontLoader.shared.paths(under: prefixes(on: volume), including: scanner.knownStamps().keys)
+            .union(FontLoader.shared.copiedPaths(from: volume))
         guard !paths.isEmpty else { return }
         coverage.forget(paths: paths)
         forgetPreviews(paths, redraw: mounted)

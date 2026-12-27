@@ -40,6 +40,9 @@ public final class FontLoader: Sendable, Observable {
     static let keptFiles = 3000
 
     private struct State: Sendable {
+        var copying = false
+        var copies: [String: WeakCopy] = [:]
+        var awaited: Set<String> = []
         var descriptors: [String: FileDescriptors] = [:]
         var lastUse: [String: Int] = [:]
         var clock = 0
@@ -62,6 +65,7 @@ public final class FontLoader: Sendable, Observable {
 
         mutating func keep(_ fileDescriptors: FileDescriptors, for path: String) {
             descriptors[path] = fileDescriptors
+            if let copy = fileDescriptors.copy { copies[path] = WeakCopy(copy) }
             use(path)
             guard descriptors.count > FontLoader.keptFiles else { return }
             let drop = descriptors.count - FontLoader.keptFiles * 9 / 10
@@ -70,6 +74,8 @@ public final class FontLoader: Sendable, Observable {
                 lastUse[old] = nil
             }
         }
+
+        func copy(of path: String) -> FontCopy? { copies[path]?.copy }
 
         mutating func forget(_ path: String) {
             descriptors[path] = nil
@@ -102,8 +108,8 @@ public final class FontLoader: Sendable, Observable {
         var previews = ReturnedPreviews()
         for (path, version) in paths {
             guard !Task.isCancelled else { break }
-            let descriptors = FontFiles.descriptors(at: path)
-            if !descriptors.isEmpty { previews.files[path] = (version, FileDescriptors(descriptors)) }
+            let descriptors = readFile(path)
+            if !descriptors.list.isEmpty { previews.files[path] = (version, descriptors) }
         }
         return previews
     }
@@ -171,7 +177,7 @@ public final class FontLoader: Sendable, Observable {
         for feature in features { key += "|\(feature.key)" }
         if let made = fonts[key] { return made }
 
-        let list = cached ? fileDescriptors(at: face.path).list : descriptors(at: face.path)
+        let read = fileDescriptors(at: face.path, cache: cached), list = read.list
         let fromFile = FontFiles.descriptor(for: face, in: list)
         var descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
         // Its name before the variation is set again, which makes CoreText rename a variable font's named style, like ".SFNS-Thin" to ".SFNS-Regular_Thin".
@@ -193,7 +199,9 @@ public final class FontLoader: Sendable, Observable {
         }
         // A millionth of a point larger for each time the file changed: CoreText calls fonts of the same file, name and size equal whatever the file holds now, and text reuses an equal font it already has, so it kept drawing the old letters.
         let font = CTFontCreateWithFontDescriptor(descriptor, size + CGFloat(changes) / 1_000_000, nil)
-        let isOwn = FontFiles.isOwn(font, for: face, file: file)
+        // A font from a copy has no file to compare. One macOS puts in its place has.
+        let isOwn = read.copy == nil ? FontFiles.isOwn(font, for: face, file: file)
+            : CTFontCopyAttribute(font, kCTFontURLAttribute) == nil && (face.id.index < list.count || CTFontCopyPostScriptName(font) as String == face.postScriptName)
         let made = MadeFont(font: font, isOwn: isOwn)
         if cached, !list.isEmpty || hasDescriptors(for: face.path),
            state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts.keep(made, key: key, path: face.path) }
@@ -344,12 +352,36 @@ public final class FontLoader: Sendable, Observable {
     }
 
     public func hasDescriptors(for path: String) -> Bool {
-        state.withLock { $0.descriptors[path] != nil }
+        state.withLock { $0.descriptors[path] != nil || $0.copy(of: path) != nil }
+    }
+
+    public func copyFromDrives() { state.withLock { $0.copying = true } }
+
+    var arrivals: Int { 0 }
+
+    func waitsAndTells(for path: String) -> Bool {
+        guard wouldWait(for: path) else { return false }
+        recovery.access(self, keyPath: \.arrivals)
+        state.withLock { _ = $0.awaited.insert(path) }
+        return true
+    }
+
+    private func arrived() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            recovery.withMutation(of: self, keyPath: \.arrivals) {}
+        }
+    }
+
+    public func copiedPaths(from volume: String) -> Set<String> {
+        state.withLock { Set($0.copies.filter { $0.value.volume == volume }.keys) }
     }
 
     public func wouldWait(for path: String) -> Bool {
-        let (ready, failed, source) = state.withLock { ($0.descriptors[path] != nil, $0.failed.contains(path), $0.office[path] ?? path) }
+        recovery.access(self, keyPath: \.failedPaths)
+        let (ready, failed, source, copying) = state.withLock { ($0.descriptors[path] != nil || $0.copy(of: path) != nil, $0.failed.contains(path), $0.office[path] ?? path, $0.copying) }
         if ready { return false }
+        if copying, Reachability.ejectable(source) != nil { return true }
         return failed || FontFiles.needsValidation(source) || !Reachability.isOnLocalDisk(source) || Reachability.isOnlineOnly(source)
     }
 
@@ -410,11 +442,13 @@ public final class FontLoader: Sendable, Observable {
         if paths.count <= knownCount {
             for path in paths {
                 state.forget(path)
+                state.copies[path] = nil
                 state.pending.remove(path)
                 if state.loading[path] != nil || state.drawn.contains(path) { state.changed(path) }
             }
         } else {
             for path in Array(state.descriptors.keys) where paths.contains(path) { state.forget(path) }
+            for path in Array(state.copies.keys) where paths.contains(path) { state.copies[path] = nil }
             state.pending.subtract(paths)
             for path in state.loading.keys where paths.contains(path) { state.generations[path, default: 0] += 1 }
             for path in Array(state.drawn) where paths.contains(path) { state.changed(path) }
@@ -429,38 +463,66 @@ public final class FontLoader: Sendable, Observable {
         return !failed.isEmpty
     }
 
+    private func readFile(_ path: String) -> FileDescriptors {
+        if !Thread.isMainThread, state.withLock({ $0.copying }), let volume = Reachability.ejectable(path) {
+            for again in [true, false] {
+                do throws(FontCopy.Failure) {
+                    let copy = try MappedFonts.whileStaying(path, { () throws(FontCopy.Failure) in try FontCopy.make(of: path, on: volume) }), list = copy.descriptors
+                    if !list.isEmpty { return FileDescriptors(list, copy: copy) }
+                } catch {
+                    if error == .full, again { makeRoom(); continue }
+                }
+                break
+            }
+        }
+        return FileDescriptors(FontFiles.descriptors(at: path))
+    }
+
+    // Only the references kept here: a font still drawn somewhere keeps its copy, which is found again without reading.
+    private func makeRoom() {
+        let dropped = state.withLock { state in
+            let old = state.lastUse.sorted { $0.value > $1.value }.dropFirst(64).map(\.key).filter { state.descriptors[$0]?.copy != nil }
+            for path in old { state.forget(path) }
+            return Set(old)
+        }
+        if !dropped.isEmpty { fonts.forget(dropped) }
+    }
+
     private func fileDescriptors(at path: String, ahead: Bool = false, cache: Bool = true) -> FileDescriptors {
-        let (cached, generation, source) = state.withLock { state -> (FileDescriptors?, Int, String) in
-            if let cached = state.descriptors[path] { return (cached, 0, path) }
-            if state.failed.contains(path) { return (FileDescriptors([]), 0, path) }
+        let (cached, generation, source, copy) = state.withLock { state -> (FileDescriptors?, Int, String, FontCopy?) in
+            if let cached = state.descriptors[path] { return (cached, 0, path, nil) }
+            if state.failed.contains(path) { return (FileDescriptors([]), 0, path, nil) }
             state.loading[path, default: 0] += 1
-            return (nil, state.generations[path] ?? 0, state.office[path] ?? path)
+            return (nil, state.generations[path] ?? 0, state.office[path] ?? path, state.copy(of: path))
         }
         if let cached { return cached }
         #if CICERO_MEASURE
         let measuring = Thread.isMainThread ? Measurements.begin("mainThreadFileRead") : nil
         defer { measuring?.end(detail: path) }
         #endif
-        didRead?(source)
-        let opened = !ahead || Self.readAhead(source)
-        let descriptors = FileDescriptors(opened ? FontFiles.descriptors(at: source) : [])
+        if copy == nil { didRead?(source) }
+        let opened = copy != nil || !ahead || Self.readAhead(source)
+        let descriptors = copy.map { FileDescriptors($0.descriptors, copy: $0) }
+            ?? (!opened ? FileDescriptors([]) : cache ? readFile(source) : FileDescriptors(FontFiles.descriptors(at: source)))
         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back.
         let deferred = descriptors.list.isEmpty && Thread.isMainThread && FontFiles.needsValidation(source)
         let keeps = !deferred && opened && (!descriptors.list.isEmpty || Reachability.canReadFile(source))
-        state.withLock { state in
+        let wasAwaited = state.withLock { state -> Bool in
             if let count = state.loading[path] {
                 if count <= 1 { state.loading[path] = nil } else { state.loading[path] = count - 1 }
             }
-            guard !deferred, state.generations[path] ?? 0 == generation else { return }
+            guard !deferred, state.generations[path] ?? 0 == generation else { return false }
             if keeps {
                 state.failed.remove(path)
-                guard cache else { return }
+                guard cache else { return false }
                 state.keep(descriptors, for: path)
             } else if state.descriptors[path] == nil {
                 state.failed.insert(path)
             }
             state.pending.remove(path)
+            return keeps && state.awaited.remove(path) != nil
         }
+        if wasAwaited { arrived() }
         return descriptors
     }
 }
@@ -501,9 +563,21 @@ enum AxisTag {
 
 fileprivate struct FileDescriptors: @unchecked Sendable {
     let list: [CTFontDescriptor]
+    let copy: FontCopy?
 
-    init(_ list: [CTFontDescriptor]) {
+    init(_ list: [CTFontDescriptor], copy: FontCopy? = nil) {
         self.list = list
+        self.copy = copy
+    }
+}
+
+private struct WeakCopy: Sendable {
+    private(set) weak var copy: FontCopy?
+    let volume: String
+
+    init(_ copy: FontCopy) {
+        self.copy = copy
+        volume = copy.volume
     }
 }
 

@@ -241,6 +241,7 @@ final class SampleWidths {
         for (index, sample) in samples.enumerated() {
             if index % 8 == 0, Task.isCancelled { return nil }
             let path = sample.face.path
+            if MappedFonts.isLeaving(path) { continue }
             // Not a file on a server, which asking anything could hold up, unless it was read already.
             var file = stat()
             let local = Reachability.isOnLocalDisk(path)

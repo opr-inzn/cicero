@@ -87,7 +87,7 @@ public final class CoverageIndex: Sendable {
                     guard !Task.isCancelled, let (face, stamp) = pending.next() else { return }
                     group.addTask(priority: .utility) {
                         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
-                        guard !Reachability.isOnlineOnly(face.path) else { return (face.id, stamp, nil) }
+                        guard !MappedFonts.isLeaving(face.path), !Reachability.isOnlineOnly(face.path) else { return (face.id, stamp, nil) }
                         let coverage = self.compute(face)
                         return (face.id, stamp, Self.canKeep(coverage, at: face.path) ? coverage : nil)
                     }
@@ -142,7 +142,10 @@ public final class CoverageIndex: Sendable {
             return entry.coverage
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
-        let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
+        let coverage = await Task.detached(priority: .userInitiated) {
+            MappedFonts.waitWhileLeaving(face.path)
+            return self.compute(face)
+        }.value
         if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
         state.withLock {
             guard $0.generation == generation else { return }
