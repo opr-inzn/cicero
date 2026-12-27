@@ -77,6 +77,7 @@ extension UserData {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if !tags.contains(trimmed) {
+            tagRenames?[trimmed] = nil
             tags.append(trimmed)
             tagColors[trimmed] = color
             sidebar.hidden.remove(SidebarPreferences.tagsSectionKey)
@@ -95,9 +96,14 @@ extension UserData {
     }
 
     @discardableResult
-    public mutating func renameTag(_ old: String, to new: String) -> Bool {
+    public mutating func renameTag(_ old: String, to new: String, recording: Bool = true) -> Bool {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, !tags.contains(trimmed), let index = tags.firstIndex(of: old) else { return false }
+        var renames = tagRenames ?? [:]
+        renames[trimmed] = nil
+        for (original, target) in renames where target == old { renames[original] = trimmed }
+        renames[old] = trimmed
+        tagRenames = recording ? renames : nil
         tags[index] = trimmed
         let color = tagColors.removeValue(forKey: old)
         tagColors[trimmed] = color
@@ -114,6 +120,7 @@ extension UserData {
     }
 
     public mutating func deleteTags(_ names: Set<String>) {
+        tagRenames = tagRenames?.filter { !names.contains($0.value) }
         tags.removeAll(where: names.contains)
         for (family, tags) in familyTags where tags.contains(where: names.contains) {
             let left = tags.filter { !names.contains($0) }
@@ -337,15 +344,17 @@ extension UserData {
                 sets[index].parentID = nil
             }
         }
+        var parentByID = Dictionary(sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
         for index in sets.indices {
             var seen: Set<UUID> = [sets[index].id]
             var current = sets[index].parentID
             while let parent = current {
                 if !seen.insert(parent).inserted {
                     sets[index].parentID = nil
+                    parentByID[sets[index].id] = nil
                     break
                 }
-                current = sets.first { $0.id == parent }?.parentID
+                current = parentByID[parent] ?? nil
             }
         }
         let appFolders = Set(sets.filter { !$0.apps.isEmpty }.map(\.id))
@@ -460,6 +469,10 @@ extension UserData {
     }
 
     // MARK: After an activation
+
+    public mutating func forgetPlacedFiles(_ copies: [String: String], retaining failed: Set<String>) {
+        fontFiles.removeAll { copies[$0] != nil && !failed.contains($0) }
+    }
 
     public mutating func forgetInstalledAddedFiles() {
         let installed = Set(records.installedCopies.values)

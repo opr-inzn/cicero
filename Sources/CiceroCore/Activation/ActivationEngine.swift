@@ -5,6 +5,7 @@ import Security
 
 public protocol FontRegistrar: Sendable {
     func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
+    func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>)
     func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
     func unregisterNow(_ urls: [URL], scope: CTFontManagerScope)
     func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String>
@@ -12,53 +13,136 @@ public protocol FontRegistrar: Sendable {
     func waitUntilForgotten(_ paths: [String], timeout: Duration, every: Duration) async -> Set<String>
     func activeFontURLs() -> [URL]
     func isActive(_ url: URL) -> Bool
+    func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool
     func offFontPaths() -> Set<String>
 }
 
 extension FontRegistrar {
+    public func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        (await register(urls, scope: .persistent), [])
+    }
+
+    public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool { isActive(url) }
     public func offFontPaths() -> Set<String> { [] }
 }
 
 public struct CoreTextRegistrar: FontRegistrar {
-    public init() {}
+    private let onLateCompletion: (@Sendable (Set<String>) -> Void)?
+
+    private let waiting = OSAllocatedUnfairLock(initialState: [String: (count: Int, on: Bool)]())
+
+    private func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
+        guard onLateCompletion != nil else { return }
+        waiting.withLock { state in
+            for path in paths {
+                state[path] = ((state[path]?.count ?? 0) + 1, enabling != failed.contains(path))
+            }
+        }
+    }
+
+    func confirmed(on: Set<String>, off: Set<String>) {
+        waiting.withLock { state in
+            for path in Array(state.keys) {
+                if on.contains(path) { state[path]?.on = true }
+                else if off.contains(path) { state[path]?.on = false }
+            }
+        }
+    }
+
+    func finishWaiting(_ paths: Set<String>, fallback: Set<String>) -> Set<String> {
+        waiting.withLock { state in
+            var on = fallback.intersection(paths).subtracting(state.keys)
+            for path in paths {
+                guard let entry = state[path] else { continue }
+                if entry.on { on.insert(path) }
+                if entry.count == 1 { state[path] = nil } else { state[path]?.count -= 1 }
+            }
+            return on
+        }
+    }
+
+    private func lateHandler(_ gate: DispatchGroup) -> (@Sendable (Set<String>) -> Void)? {
+        guard let onLateCompletion else { return nil }
+        return { paths in
+            gate.notify(queue: .global(qos: .utility)) { onLateCompletion(paths) }
+        }
+    }
+
+    public init(onLateCompletion: (@Sendable (Set<String>) -> Void)? = nil) {
+        self.onLateCompletion = onLateCompletion
+    }
 
     private static func fontdTimeout(for count: Int) -> TimeInterval { 15 + 0.05 * Double(count) }
 
+    private static func deduplicated(_ urls: [URL]) -> [URL] {
+        var seen = Set<String>()
+        seen.reserveCapacity(urls.count)
+        return urls.filter { seen.insert($0.path(percentEncoded: false)).inserted }
+    }
+
     public func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
+        await register(urls, scope: scope, underSession: false).failed
+    }
+
+    public func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        await register(urls, scope: .persistent, underSession: true)
+    }
+
+    private func register(_ urls: [URL], scope: CTFontManagerScope, underSession: Bool) async -> (failed: Set<String>, already: Set<String>) {
+        let unique = Self.deduplicated(urls)
         // fontd isn't held back by Cicero's stop on downloads: given a file a cloud service took off the Mac, it would download it.
-        let online = Set(urls.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
-        let urls = online.isEmpty ? urls : urls.filter { !online.contains($0.path(percentEncoded: false)) }
-        guard !urls.isEmpty else { return online }
-        let result = await Self.perform(urls, ignoring: .alreadyRegistered, undone: { !Self.isActive($0) }) { handler in
+        let online = Set(unique.lazy.map { $0.path(percentEncoded: false) }.filter(Reachability.isOnlineOnly))
+        let urls = online.isEmpty ? unique : unique.filter { !online.contains($0.path(percentEncoded: false)) }
+        guard !urls.isEmpty else { return (online, []) }
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let late = scope == .persistent ? lateHandler(gate) : nil
+        let result = await Self.perform(urls, ignoring: underSession ? nil : .alreadyRegistered, undone: { underSession || !Self.isActive($0, scope: scope) }, onLate: late) { handler in
             CTFontManagerRegisterFontURLs(urls as CFArray, scope, true, handler)
-        }
-        if result.timedOut, !result.failed.isEmpty {
-            // fontd may still turn on the files it hadn't by then. They're taken back without waiting, as fontd may not be answering.
-            let late = urls.filter { result.failed.contains($0.path(percentEncoded: false)) }
-            DispatchQueue.global(qos: .utility).async {
-                CTFontManagerUnregisterFontURLs(late as CFArray, scope) { _, _ in true }
-            }
         }
         let ignored = Self.given(result.ignored, among: urls)
         let failed = Self.given(result.failed, among: urls)
-        // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
-        let disabled = urls.filter { url in
-            let path = url.path(percentEncoded: false)
-            return !failed.contains(path) && (ignored.contains(path) || scope == .persistent) && !isActive(url)
+        if result.timedOut, scope == .persistent {
+            timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: true, failed: failed)
         }
-        if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
-        return failed.union(online)
+        guard scope == .persistent, !underSession else {
+            return (failed.union(online), result.timedOut ? [] : ignored.subtracting(failed))
+        }
+        // A file turned off in macOS stays off when registered again, and so does a new one registered for good where a file turned off was a moment ago, until fontd notices the old one went.
+        let candidates = urls.filter { url in
+            let path = url.path(percentEncoded: false)
+            return !failed.contains(path) && !isActive(url, scope: scope)
+        }
+        if !candidates.isEmpty {
+            let off = Self.offListPaths()
+            let disabled = candidates.filter { url in
+                let path = url.path(percentEncoded: false)
+                return ignored.contains(path) || off.contains(path) || LibraryScanner.linkedPaths(path).contains(where: off.contains)
+            }
+            if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
+        }
+        return (failed.union(online), [])
     }
 
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        let failed = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0) }) { handler in
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let result = await Self.perform(urls, ignoring: .notRegistered, undone: { Self.isActive($0, scope: scope) }, onLate: scope == .persistent ? lateHandler(gate) : nil) { handler in
             CTFontManagerUnregisterFontURLs(urls as CFArray, scope, handler)
-        }.failed
-        return Self.given(failed, among: urls)
+        }
+        let failed = Self.given(result.failed, among: urls)
+        if result.timedOut, scope == .persistent {
+            timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: false, failed: failed)
+        }
+        return failed
     }
 
     public func unregisterNow(_ urls: [URL], scope: CTFontManagerScope) {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return }
         let finished = DispatchSemaphore(value: 0)
         CTFontManagerUnregisterFontURLs(urls as CFArray, scope) { _, done in
@@ -69,27 +153,59 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     public func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String> {
+        let urls = Self.deduplicated(urls)
         guard !urls.isEmpty else { return [] }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let resumed = OSAllocatedUnfairLock(initialState: false)
-            let resume: @Sendable () -> Void = {
-                guard resumed.withLock({ let first = !$0; $0 = true; return first }) else { return }
-                continuation.resume()
+        let gate = DispatchGroup()
+        gate.enter()
+        defer { gate.leave() }
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) }), late = lateHandler(gate)
+        let timedOut = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let state = OSAllocatedUnfairLock(initialState: (resumed: false, timedOut: false))
+            let resume: @Sendable (Bool) -> Bool = { timedOut in
+                let first = state.withLock { s -> Bool in
+                    if s.resumed { return false }
+                    s.resumed = true; s.timedOut = timedOut; return true
+                }
+                if first { continuation.resume(returning: timedOut) }
+                return first
             }
             DispatchQueue.global(qos: .userInitiated).async {
                 Self.setEnabledNow(urls, enabled)
-                resume()
+                if !resume(false), state.withLock(\.timedOut) { late?(allPaths) }
             }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count), execute: resume)
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) { _ = resume(true) }
         }
-        var pending = urls.filter { Self.isActive($0) != enabled }
+        if timedOut {
+            var failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
+            if enabled { failed.formUnion(urls.filter { Self.isActive($0, scope: .session) }.map { $0.path(percentEncoded: false) }) }
+            self.timedOut(allPaths, enabling: enabled, failed: failed)
+            return failed
+        }
+        let parentLinks = Self.parentLinkedPrefixes(for: urls)
+        var pending = urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
         let deadline = ContinuousClock.now + .seconds(1)
         while !pending.isEmpty, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
-            pending = pending.filter { Self.isActive($0) != enabled }
+            pending = pending.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }
             if Task.isCancelled { break }
         }
         return Set(pending.map { $0.path(percentEncoded: false) })
+    }
+
+    private static func boundedPending(_ urls: [URL], enabled: Bool, timeout: TimeInterval) async -> Set<String> {
+        await withCheckedContinuation { continuation in
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            let resume: @Sendable (Set<String>) -> Void = { result in
+                if resumed.withLock({ let first = !$0; $0 = true; return first }) { continuation.resume(returning: result) }
+            }
+            let all = Set(urls.map { $0.path(percentEncoded: false) })
+            // Asking about each file takes fontd too, which may not answer either.
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { resume(all) }
+            DispatchQueue.global(qos: .utility).async {
+                let parentLinks = Self.parentLinkedPrefixes(for: urls)
+                resume(Set(urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }.map { $0.path(percentEncoded: false) }))
+            }
+        }
     }
 
     public func disableNow(_ urls: [URL]) {
@@ -103,18 +219,47 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     private static func setEnabledNow(_ urls: [URL], _ enabled: Bool) {
+        let parentLinks = parentLinkedPrefixes(for: urls)
         // Each font by its file and PostScript name, never the descriptors CoreText makes from the file: those would turn off every file with fonts of those names in the Fonts folders too.
-        let descriptors = urls.flatMap { url in
-            let paths = [url.path(percentEncoded: false)] + LibraryScanner.linkedPaths(url.path(percentEncoded: false)).sorted()
-            return (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []).flatMap { font -> [CTFontDescriptor] in
+        let names: @Sendable (URL) -> [(path: String, name: String)] = { url in
+            let path = url.path(percentEncoded: false)
+            let paths = [path] + linkedPaths(for: path, parentLinks: parentLinks)
+            return (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []).flatMap { font -> [(String, String)] in
                 guard let name = CTFontDescriptorCopyAttribute(font, kCTFontNameAttribute) as? String else { return [] }
-                return paths.map { path in
-                    CTFontDescriptorCreateWithAttributes([kCTFontURLAttribute: URL(fileURLWithPath: path), kCTFontNameAttribute: name] as CFDictionary)
-                }
+                return paths.map { ($0, name) }
             }
+        }
+        let pairs = urls.count > 4 ? urls.concurrentMap(names).flatMap { $0 } : urls.flatMap(names)
+        let descriptors = pairs.map {
+            CTFontDescriptorCreateWithAttributes([kCTFontURLAttribute: URL(fileURLWithPath: $0.path), kCTFontNameAttribute: $0.name] as CFDictionary)
         }
         guard !descriptors.isEmpty else { return }
         CTFontManagerEnableFontDescriptors(descriptors as CFArray, enabled)
+    }
+
+    private static func parentLinkedPrefixes(for urls: [URL]) -> [String: [String]] {
+        var result: [String: [String]] = [:]
+        for url in urls {
+            let parent = (url.path(percentEncoded: false) as NSString).deletingLastPathComponent
+            if result[parent] == nil {
+                result[parent] = LibraryScanner.linkedPaths(parent).sorted()
+            }
+        }
+        return result
+    }
+
+    private static func linkedPaths(for path: String, parentLinks: [String: [String]]) -> [String] {
+        var info = stat()
+        if lstat(path, &info) == 0, info.st_mode & S_IFMT != S_IFLNK {
+            let ns = path as NSString
+            let parent = ns.deletingLastPathComponent
+            if let prefixes = parentLinks[parent] {
+                guard !prefixes.isEmpty else { return [] }
+                let name = ns.lastPathComponent
+                return prefixes.map { ($0 as NSString).appendingPathComponent(name) }
+            }
+        }
+        return LibraryScanner.linkedPaths(path).sorted()
     }
 
     public func waitUntilForgotten(_ paths: [String], timeout: Duration, every: Duration) async -> Set<String> {
@@ -136,9 +281,21 @@ public struct CoreTextRegistrar: FontRegistrar {
         let domain = "com.apple.FontRegistry.user" as CFString
         CFPreferencesAppSynchronize(domain)
         let entries = CFPreferencesCopyAppValue("DisabledFonts" as CFString, domain) as? [String] ?? []
-        return Set(entries.compactMap { entry in
-            URL(string: entry.components(separatedBy: "#postscript-name=")[0])?.path(percentEncoded: false)
-        })
+        var raw = Set<Substring>()
+        raw.reserveCapacity(entries.count)
+        for entry in entries {
+            if let range = entry.range(of: "#postscript-name=", options: .backwards) {
+                raw.insert(entry[..<range.lowerBound])
+            } else {
+                raw.insert(entry[...])
+            }
+        }
+        var paths = Set<String>()
+        paths.reserveCapacity(raw.count)
+        for item in raw {
+            if let path = URL(string: String(item))?.path(percentEncoded: false) { paths.insert(path) }
+        }
+        return paths
     }
 
     public func activeFontURLs() -> [URL] {
@@ -153,10 +310,28 @@ public struct CoreTextRegistrar: FontRegistrar {
         Self.isActive(url)
     }
 
+    public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool {
+        Self.isActive(url, scope: scope)
+    }
+
     private static func isActive(_ url: URL) -> Bool {
         if CTFontManagerGetScopeForURL(url as CFURL) != .none { return true }
         // CoreText knows a file registered through a symlink only by its path with the symlink resolved.
         return LibraryScanner.linkedPaths(url.path(percentEncoded: false)).contains { path in
+            CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) != .none
+        }
+    }
+
+    private static func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool {
+        if CTFontManagerGetScopeForURL(url as CFURL) == scope { return true }
+        return LibraryScanner.linkedPaths(url.path(percentEncoded: false)).contains { path in
+            CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) == scope
+        }
+    }
+
+    private static func isActive(_ url: URL, parentLinks: [String: [String]]) -> Bool {
+        if CTFontManagerGetScopeForURL(url as CFURL) != .none { return true }
+        return linkedPaths(for: url.path(percentEncoded: false), parentLinks: parentLinks).contains { path in
             CTFontManagerGetScopeForURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) != .none
         }
     }
@@ -170,23 +345,27 @@ public struct CoreTextRegistrar: FontRegistrar {
     }
 
     private static func perform(
-        _ urls: [URL], ignoring ignored: CTFontManagerError, undone: @escaping @Sendable (URL) -> Bool,
-        _ start: (@escaping (CFArray, Bool) -> Bool) -> Void
+        _ urls: [URL], ignoring ignored: CTFontManagerError?, undone: @escaping @Sendable (URL) -> Bool,
+        onLate: (@Sendable (Set<String>) -> Void)? = nil,
+        _ start: @escaping @Sendable (@escaping (CFArray, Bool) -> Bool) -> Void
     ) async -> FailureCollector.Result {
-        await withCheckedContinuation { continuation in
-            let collector = FailureCollector(ignoring: ignored, continuation: continuation)
-            start { errors, done in
-                collector.add(errors as! [CFError])
-                if done { collector.finish() }
-                return true
+        let allPaths = Set(urls.map { $0.path(percentEncoded: false) })
+        return await withCheckedContinuation { continuation in
+            let collector = FailureCollector(ignoring: ignored, allPaths: allPaths, onLate: onLate, continuation: continuation)
+            DispatchQueue.global(qos: .userInitiated).async {
+                guard collector.isWaiting else { return }
+                start { errors, done in
+                    collector.add(errors as! [CFError])
+                    if done { collector.finish() }
+                    return true
+                }
             }
             // fontd can hang, and a call that never finishes would hold up every one after it.
             let timeout = Self.fontdTimeout(for: urls.count)
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
                 guard collector.isWaiting else { return }
                 // Asking about each file takes fontd too, which may not answer either.
-                let all = Set(urls.map { $0.path(percentEncoded: false) })
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { collector.finish(failing: all, timedOut: true) }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { collector.finish(failing: allPaths, timedOut: true) }
                 collector.finish(failing: Set(urls.filter(undone).map { $0.path(percentEncoded: false) }), timedOut: true)
             }
         }
@@ -196,13 +375,18 @@ public struct CoreTextRegistrar: FontRegistrar {
         typealias Result = (failed: Set<String>, ignored: Set<String>, timedOut: Bool)
 
         private let lock = NSLock()
-        private let ignoredCode: CTFontManagerError
+        private let ignoredCode: CTFontManagerError?
+        private let allPaths: Set<String>
+        private let onLate: (@Sendable (Set<String>) -> Void)?
         private var continuation: CheckedContinuation<Result, Never>?
+        private var didTimeOut = false
         private var failed = Set<String>()
         private var ignored = Set<String>()
 
-        init(ignoring: CTFontManagerError, continuation: CheckedContinuation<Result, Never>) {
+        init(ignoring: CTFontManagerError?, allPaths: Set<String>, onLate: (@Sendable (Set<String>) -> Void)?, continuation: CheckedContinuation<Result, Never>) {
             ignoredCode = ignoring
+            self.allPaths = allPaths
+            self.onLate = onLate
             self.continuation = continuation
         }
 
@@ -215,7 +399,9 @@ public struct CoreTextRegistrar: FontRegistrar {
                 for error in errors {
                     let info = CFErrorCopyUserInfo(error) as? [String: Any]
                     let paths = (info?[kCTFontManagerErrorFontURLsKey as String] as? [URL] ?? []).map { $0.path(percentEncoded: false) }
-                    if CFErrorGetCode(error) == ignoredCode.rawValue {
+                    if ignoredCode == nil, paths.isEmpty {
+                        failed.formUnion(allPaths)
+                    } else if CFErrorGetCode(error) == (ignoredCode ?? .alreadyRegistered).rawValue {
                         ignored.formUnion(paths)
                     } else {
                         failed.formUnion(paths)
@@ -225,13 +411,21 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
 
         func finish(failing extra: Set<String> = [], timedOut: Bool = false) {
-            let resume = lock.withLock { () -> (CheckedContinuation<Result, Never>, Result)? in
-                guard let continuation else { return nil }
-                self.continuation = nil
-                return (continuation, (failed.union(extra), ignored, timedOut))
+            enum Action { case resume(CheckedContinuation<Result, Never>, Result), notifyLate, ignore }
+            let action: Action = lock.withLock {
+                if let continuation {
+                    self.continuation = nil
+                    if timedOut { didTimeOut = true }
+                    return .resume(continuation, (failed.union(extra), ignored, timedOut))
+                }
+                if !timedOut && didTimeOut { didTimeOut = false; return .notifyLate }
+                return .ignore
             }
-            guard let (continuation, result) = resume else { return }
-            continuation.resume(returning: result)
+            switch action {
+            case .resume(let continuation, let result): continuation.resume(returning: result)
+            case .notifyLate: if let onLate { let paths = allPaths; DispatchQueue.global(qos: .utility).async { onLate(paths) } }
+            case .ignore: break
+            }
         }
     }
 }
@@ -242,6 +436,7 @@ public struct ActivationResult: Sendable {
     public var failed: [String]
     public var message: String
     public var placed: [String: String] = [:]
+    public var retainedSources = Set<String>()
     public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]
@@ -257,6 +452,7 @@ public struct ActivationResult: Sendable {
 }
 
 public struct TrashPlan: Sendable, Identifiable {
+    public fileprivate(set) var libraryRoot: String?
     public let id = UUID()
     public var title: String
     public var paths: [String]
@@ -265,7 +461,58 @@ public struct TrashPlan: Sendable, Identifiable {
     public var removedFamilies: [String]
     public var includesCopies: Bool
     public var spareCopiesOf: Library?
+    var stamps: [String: SharedFontStamp] = [:]
+    var unstamped: [String: SharedFontStamp.Attributes] = [:]
+    var placeholders: [String: SharedFontStamp.Attributes] = [:]
+
+    public var officeSources: [String: OfficeCopy] = [:]
+
+    public var sharedPlaceholders: [String] {
+        var required = Set(placeholders.keys)
+        if let library = spareCopiesOf {
+            let removed = Set(paths)
+            let online = Set(library.onlineOnlyFiles[WatchedFolder.fontLibraryID] ?? [])
+            for family in library.families {
+                for face in family.faces {
+                    let copies = [face.face.path] + face.otherCopies
+                    if !removed.isDisjoint(with: copies) { required.formUnion(copies.filter(online.contains)) }
+                }
+            }
+        }
+        return Array(required)
+    }
+
+    mutating func verifyOfficeSources(_ current: [String: OfficeCopy]) -> Bool {
+        for (path, placeholder) in placeholders where officeSources[path] == nil {
+            guard let stamp = SharedFontStamp(path), placeholder.sameVersion(as: stamp.attributes) else { return false }
+            stamps[path] = stamp
+            placeholders[path] = nil
+        }
+        for (path, copy) in officeSources {
+            guard current[path] == copy, let stamp = SharedFontStamp(path), stamp.digest == copy.digest else { return false }
+            placeholders[path] = nil
+            stamps[path] = stamp
+        }
+        return true
+    }
+
+    func unchanged(_ path: String) -> Bool {
+        if let placeholder = placeholders[path] { return SharedFontStamp.Attributes(path, online: true) == placeholder }
+        if let stamp = stamps[path] { return SharedFontStamp(path, previous: stamp) == stamp }
+        return false
+    }
     public var leavesOnlyAdobeFonts = false
+
+    public func sharedRemovals(in library: Library, root: String) -> Set<String> {
+        let trashed = Set(paths)
+        guard paths.contains(where: { $0.hasPrefix(root + "/") }) else { return [] }
+        var removed = Set<String>()
+        for family in library.families {
+            let files = family.faces.flatMap { [$0.face.path] + $0.otherCopies } + (library.onlineOnlyFamilies[family.id] ?? [])
+            if files.allSatisfy(trashed.contains), files.contains(where: { $0.hasPrefix(root + "/") }) { removed.insert(family.id) }
+        }
+        return removed
+    }
 
     public init(title: String, paths: [String], otherFamilies: [String], protectedCount: Int, removedFamilies: [String],
                 includesCopies: Bool = true, spareCopiesOf: Library? = nil) {
@@ -282,22 +529,47 @@ public struct TrashPlan: Sendable, Identifiable {
 public struct ActivationEngine: Sendable {
     let locations: Locations
     let registrar: any FontRegistrar
-    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
+    public var trash: @Sendable (URL) throws -> URL?
     public var trashAsAdministrator: @Sendable ([URL]) async -> Set<String> = { await AdministratorTrash.move($0) }
     public var fontLibrary: URL?
+    public var syncing = false
+    public var ownSyncFile: String?
+    var identityFolders: [WatchedFolder] = []
+    public mutating func configureLibrary(_ data: UserData) {
+        identityFolders = data.folders
+        fontLibrary = data.fontLibrary?.url
+        installsIntoFontLibrary = fontLibrary != nil
+        forcedOffice = nil
+    }
+
+    private(set) var forcedOffice: Bool? = false
+    var officeEnabled: Bool {
+        get { forcedOffice ?? (fontLibrary != nil && installsIntoFontLibrary) }
+        set { forcedOffice = newValue }
+    }
     public var installsIntoFontLibrary = false
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
     public var renameBackWait: Duration = .seconds(120)
+    enum FirstImportPoint: CaseIterable, Sendable { case staged, saved, published }
+    var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
+    var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
     public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
+        trash = { try Trash.move($0, support: locations.support) }
         self.locations = locations
         self.registrar = registrar
     }
 
     @concurrent
     public func activate(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> ActivationResult {
+        let (result, deferredOffice) = await turnOn(faces, method: method, records: records)
+        return await completingOffice(result, only: records.inPlace.symmetricDifference(result.records.inPlace),
+                                      deferred: deferredOffice)
+    }
+
+    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>) {
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -308,20 +580,34 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
-        Self.stopKeepingOff(targets.map(\.face.path))
+        await cancelTurningOff(targets.map(\.face.path))
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
+        var parked: [String: (TemporaryRecord, UnsettledEntry)] = [:]
+        for path in sessionOnly where records.appFolderOrigins[path] != nil {
+            if let prior = records.temporary[path] { parked[path] = (prior, .capture(path, wantOn: true)) }
+        }
         let stuckInSession = sessionOnly.isEmpty ? [] : await registrar.unregister(sessionOnly.map(Self.url), scope: .session)
         for path in sessionOnly where !stuckInSession.contains(path) { records.temporary[path] = nil }
         failed.append(contentsOf: stuckInSession.sorted())
+        var succeeded = 0
         for face in targets where !stuckInSession.contains(face.face.path) {
             let path = face.face.path
-            if needsCopy(face, method: method, records: records) {
+            if let copy = records.office[path], copy.owns(copy.path, in: locations.userFonts), SharedFontStamp(path) == nil {
+                if await registerAndConfirm([copy.path], scope: .persistent).isEmpty {
+                    records.inPlace.insert(path)
+                    succeeded += 1
+                } else { failed.append(path) }
+            } else if needsCopy(face, method: method, records: records) {
                 toCopy.append((path, face.face.familyName))
             } else if records.appFolderOrigins[path] != nil {
                 do {
-                    toRegister.append((try moveBackToAppFolder(path, records: &records), path, true))
+                    let destination = try moveBackToAppFolder(path, records: &records)
+                    if let prior = parked.removeValue(forKey: path) {
+                        parked[destination] = (prior.0, .capture(destination, wantOn: true))
+                    }
+                    toRegister.append((destination, path, true))
                 } catch {
                     failed.append(path)
                 }
@@ -353,17 +639,22 @@ public struct ActivationEngine: Sendable {
             stuckSession = await registrar.unregister(wereTemporary.map(Self.url), scope: .session)
             for path in wereTemporary where !stuckSession.contains(path) {
                 records.temporary[path] = nil
-                if !registrar.isActive(Self.url(path)) { stillOff.insert(path) }
+                if !registrar.isActive(Self.url(path), scope: .persistent) { stillOff.insert(path) }
             }
         }
         let enabled = Set(inFontsFolders).subtracting(stillOff).subtracting(stuckSession)
-        let registering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
-        var stuck = await registerAndConfirm(registering, scope: .persistent)
+        let allRegistering = (toRegister.map(\.path) + copies.map(\.destination)).filter { !enabled.contains($0) && !stuckSession.contains($0) }
+        var officeDeferred = Set<String>()
+        if officeEnabled {
+            let candidates = allRegistering.filter { isInFontLibrary($0) && records.office[$0] == nil && records.temporary[$0] == nil }
+            if !candidates.isEmpty { officeDeferred = Set(candidates) }
+        }
+        let registering = officeDeferred.isEmpty ? allRegistering : allRegistering.filter { !officeDeferred.contains($0) }
+        var stuck = registering.isEmpty ? Set<String>() : await registerAndConfirm(registering, scope: .persistent)
         stuck.formUnion(stuckSession)
         for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
             records.temporary[path] = nil
         }
-        var succeeded = 0
         for (path, original, record) in toRegister {
             if stuck.contains(path) {
                 failed.append(original)
@@ -375,6 +666,10 @@ public struct ActivationEngine: Sendable {
         let installed = keep(copies, stuck: stuck, records: &records, failed: &failed)
         for copy in installed { records.appFolderOrigins[copy.source] = nil }
         succeeded += installed.count
+        if !parked.isEmpty {
+            let refused = Set(failed).union(stuck)
+            await restoreSessions(parked.filter { refused.contains($0.key) }, records: &records)
+        }
         let done = Set(targets.map(\.face.path)).subtracting(failed)
         let message = Self.message("Activated", "activate", succeeded: succeeded, failed: failed.count,
                                    done: Self.names(of: versions, in: done), undone: Self.names(of: versions, in: Set(failed)))
@@ -387,30 +682,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.switched = Self.switches(chosen)
-        return result
-    }
-
-    @concurrent
-    public func install(_ paths: [String], moving: Bool = false, records: ActivationRecords) async -> ActivationResult {
-        var records = records
-        var failed: [String] = []
-        var copies: [PlacedCopy] = []
-        for path in Set(paths).sorted() {
-            do {
-                copies.append(try placeCopy(of: path, family: nil))
-            } catch {
-                failed.append(path)
-            }
-        }
-        let stuck = await registerAndConfirm(copies.map(\.destination), scope: .persistent)
-        let installed = keep(copies, stuck: stuck, records: &records, failed: &failed)
-        if moving { removeOriginals(of: installed) }
-        let message = Self.message("Installed", "install", succeeded: installed.count, failed: failed.count,
-                                   done: FontNames.describe(FontNames.fonts(inFiles: installed.map(\.destination))),
-                                   undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: installed.count, failed: failed, message: message)
-        result.placed = Dictionary(installed.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
-        return result
+        return (result, officeDeferred)
     }
 
     @concurrent
@@ -438,14 +710,65 @@ public struct ActivationEngine: Sendable {
         return result
     }
 
+    public static func removeVerifiedDuplicate(_ path: String, keeping twin: String) -> Bool {
+        guard !isProtected(path), OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
+        let holding = Self.url(path).deletingLastPathComponent().appendingPathComponent(".cicero-rm-\(UUID().uuidString)", isDirectory: false).path
+        guard renameExclusively(path, to: holding) else { return false }
+        var info = stat()
+        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG, isIdenticalCopy(holding, of: twin),
+           (try? FileManager.default.removeItem(atPath: holding)) != nil { return true }
+        _ = renameExclusively(holding, to: path)
+        return false
+    }
+
+    public static func trashVerifiedDuplicate(_ path: String, keeping twin: String, trash: (URL) -> Bool = { Trash.moves($0) }) -> Bool {
+        let realCopy = LibraryScanner.realPath(path)
+        guard LibraryScanner.realPath(twin) != realCopy, OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
+        let url = Self.url(path), fm = FileManager.default
+        let holdDir = url.deletingLastPathComponent().appendingPathComponent(".cicero-hold-\(UUID().uuidString)", isDirectory: true)
+        guard (try? fm.createDirectory(at: holdDir, withIntermediateDirectories: false)) != nil else { return false }
+        let holding = holdDir.appendingPathComponent(url.lastPathComponent, isDirectory: false).path
+        guard renameExclusively(path, to: holding) else { _ = removeIfEmpty(holdDir.path); return false }
+        var info = stat()
+        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+           isIdenticalCopy(holding, of: twin), trash(Self.url(holding)) {
+            _ = removeIfEmpty(holdDir.path)
+            return true
+        }
+        _ = renameExclusively(holding, to: path)
+        _ = removeIfEmpty(holdDir.path)
+        return false
+    }
+
+    public static func installMessage(placed: [String], failed: [String]) -> String {
+        Self.message("Installed", "install", succeeded: placed.count, failed: failed.count,
+                     done: FontNames.describe(FontNames.fonts(inFiles: placed)),
+                     undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
+    }
+
+    public func placeForInstall(_ paths: [String], progress: (@MainActor @Sendable (Int, Int) -> Void)? = nil) async -> (placed: [String: String], new: Set<String>, failed: [String]) {
+        var placed: [String: String] = [:], new = Set<String>(), failed: [String] = []
+        let files = Set(paths).sorted()
+        for (index, path) in files.enumerated() {
+            do {
+                let copy = try placeCopy(of: path, family: nil)
+                placed[path] = copy.destination
+                if copy.isNew { new.insert(copy.destination) }
+            } catch { failed.append(path) }
+            await progress?(index + 1, files.count)
+        }
+        return (placed, new, failed)
+    }
+
     private func keep(_ copies: [PlacedCopy], stuck: Set<String>, records: inout ActivationRecords, failed: inout [String]) -> [PlacedCopy] {
         var kept: [PlacedCopy] = []
         for copy in copies {
             if stuck.contains(copy.destination) {
                 failed.append(copy.source)
                 if copy.isNew {
-                    try? FileManager.default.removeItem(atPath: copy.destination)
-                    removeEmptyFolders(around: copy.destination)
+                    if Self.removeVerifiedDuplicate(copy.destination, keeping: copy.source) {
+                        removeEmptyFolders(around: copy.destination)
+                    }
                 }
             } else {
                 if isInFontLibrary(copy.destination) { records.inPlace.insert(copy.destination) }
@@ -457,11 +780,7 @@ public struct ActivationEngine: Sendable {
 
     @discardableResult
     private func removeOriginals(of copies: [PlacedCopy]) -> [PlacedCopy] {
-        copies.filter { copy in
-            // An original is deleted only once its copy has the same contents, so the font is never lost.
-            !Self.isProtected(copy.source) && Self.isIdenticalCopy(copy.destination, of: copy.source)
-                && (try? FileManager.default.removeItem(atPath: copy.source)) != nil
-        }
+        copies.filter { Self.removeVerifiedDuplicate($0.source, keeping: $0.destination) }
     }
 
     @concurrent
@@ -476,12 +795,17 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        Self.stopKeepingOff(targets.map(\.face.path))
+        guard await cancelTurningOff(targets.map(\.face.path)) else {
+            return ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path),
+                                    message: Self.message("Activated", "activate", succeeded: 0, failed: targets.count))
+        }
         // Never one of Creative Cloud's: one only Adobe apps load would be on in every app.
         for face in targets where !face.isAdobeFonts {
             let path = face.face.path
             if records.temporary[path] != nil, face.state.isActive {
-                records.temporary[path] = TemporaryRecord(scope: .untilQuit, session: session)
+                records.temporary[path]?.scope = .untilQuit
+                records.temporary[path]?.session = session
+                records.temporary[path]?.apps = nil
                 done.insert(path)
                 succeeded += 1
             } else if !face.state.isActive {
@@ -499,6 +823,8 @@ public struct ActivationEngine: Sendable {
                 succeeded += 1
             }
         }
+        verifyDisabledSessions(toRegister, records: &records)
+        for path in done { records.unsettled[path] = nil }
         let message: String
         if failed.isEmpty, let name = Self.names(of: versions, in: done) {
             message = String(localized: "\(name) activated until Cicero quits")
@@ -517,83 +843,21 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
-    @concurrent
-    public func switchCopies(_ switches: [CopySwitch], method: InstallMethod, records: ActivationRecords,
-                             trashingCopies: Bool = true, temporarily: Bool = false) async -> ActivationResult {
-        let origins = records.installedCopies
-        var moved: [String: String] = [:]
-        let off = await deactivate(switches.flatMap(\.others), records: records, trashingCopies: trashingCopies, moved: &moved)
-        let targets = switches.compactMap(\.target)
-        let permanentPaths = Set(switches.filter { !temporarily || $0.replacesPermanent }.compactMap(\.target?.face.path))
-        let untilQuit = targets.filter { !permanentPaths.contains($0.face.path) }
-        var on = await activate(targets.filter { permanentPaths.contains($0.face.path) }, method: method, records: off.records)
-        if !untilQuit.isEmpty {
-            let more = await activateTemporarily(untilQuit, records: on.records)
-            on.records = more.records
-            on.succeeded += more.succeeded
-            on.failed += more.failed
-            on.switched.merge(more.switched) { _, latest in latest }
-        }
-        var result = ActivationResult(records: on.records, succeeded: on.succeeded, failed: off.failed + on.failed, message: String(localized: "Switched"))
-        let stuck = Set(on.failed)
-        let undone = switches.filter { $0.target.map { stuck.contains(on.switched[$0.id] ?? $0.face.path) } ?? false }
-        let restoring = undone.flatMap(\.others).filter { !off.failed.contains($0.face.path) }
-            + undone.compactMap(\.target).filter { $0.state.temporaryScope != nil }
-        if !restoring.isEmpty {
-            let restored = await restore(restoring, origins: origins, moved: moved, records: result.records)
-            result.records = restored.records
-            result.failed += restored.failed
-        }
-        if !result.failed.isEmpty {
-            result.message = Self.message("Switched", "switch", succeeded: result.succeeded, failed: Set(result.failed).count)
-        }
-        return result
-    }
-
-    private func restore(_ faces: [LibraryFace], origins: [String: String], moved: [String: String], records: ActivationRecords) async -> ActivationResult {
-        var inPlace: [LibraryFace] = [], temporary: [LibraryFace] = [], copies: [LibraryFace] = []
-        var failed: [String] = []
-        for face in faces {
-            let path = face.face.path
-            switch face.state.source {
-            case .inPlace: inPlace.append(LibraryFace(face: face.face, state: .inactive))
-            case .temporary: temporary.append(LibraryFace(face: face.face, state: .inactive))
-            case .fontsFolder:
-                if let source = moved[path] ?? origins[path], FileManager.default.fileExists(atPath: source) {
-                    copies.append(LibraryFace(face: face.face.at(source), state: .inactive))
-                } else {
-                    failed.append(path)
-                }
-            default: failed.append(path)
-            }
-        }
-        var records = records
-        for (faces, method) in [(inPlace, InstallMethod.inPlace), (copies, .copy)] where !faces.isEmpty {
-            let result = await activate(faces, method: method, records: records)
-            records = result.records
-            failed += result.failed
-        }
-        if !temporary.isEmpty {
-            let result = await activateTemporarily(temporary, records: records)
-            records = result.records
-            failed += result.failed
-        }
-        return ActivationResult(records: records, succeeded: 0, failed: failed, message: "")
+    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+        followRenamedOrigins(of: faces, records: &records)
+        let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
+        return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
     }
 
     @concurrent
     private func unregisterPersistent(_ paths: [String]) async -> Set<String> {
         let stuck = await registrar.unregister(paths.map(Self.url), scope: .persistent)
-        return stuck.isEmpty ? stuck : await registrar.unregister(stuck.sorted().map(Self.url), scope: .session)
+        guard !stuck.isEmpty else { return [] }
+        let refused = await registrar.unregister(stuck.sorted().map(Self.url), scope: .session)
+        return refused.union(stuck.filter { registrar.isActive(Self.url($0), scope: .persistent) })
     }
 
     public func deactivate(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
-        var moved: [String: String] = [:]
-        return await deactivate(faces, records: records, moved: &moved)
-    }
-
-    private func deactivate(_ faces: [LibraryFace], records: ActivationRecords, trashingCopies: Bool = false,
-                            moved: inout [String: String]) async -> ActivationResult {
         // Moving a file out of a shared folder would take it away from everyone who shares it, so it stays and only its app keeps it on.
         let kept = Self.inSharedAppFolders(faces, records: records)
         var records = records
@@ -604,8 +868,6 @@ public struct ActivationEngine: Sendable {
         var persistent: [String] = []
         var session: [String] = []
         var leaving: [String] = []
-        var listed: [String: Set<String>] = [:]
-        for face in faces { listed[face.face.path, default: []].formUnion(face.otherCopies) }
         for face in Self.uniqueByPath(faces) {
             let path = face.face.path
             if face.isAdobeFonts {
@@ -637,38 +899,20 @@ public struct ActivationEngine: Sendable {
                 locked.append(path)
             }
         }
-        // Unregistered before they go to the Trash: turned off, they'd be on macOS's list of fonts it has off, which turns a new file of the same name there off too, until fontd notices the old one went.
-        let spares = trashingCopies
-            ? inFontsFolder.filter { records.temporary[$0] == nil && isSpareInstalledCopy($0, listed: listed[$0] ?? [], records: records) }
-            : []
-        var offThere = inFontsFolder.filter { !spares.contains($0) }
-        if !spares.isEmpty {
-            _ = await registrar.unregister(spares.map(Self.url), scope: .persistent)
-            for path in spares {
-                if didTrash(Self.url(path)) {
-                    records.installedCopies[path] = nil
-                    removeEmptyFolders(around: path)
-                    succeeded += 1
-                } else {
-                    _ = await registrar.register([Self.url(path)], scope: .persistent)
-                    offThere.append(path)
-                }
-            }
-        }
-        if !offThere.isEmpty {
-            let stillOn = await registrar.setEnabled(offThere.map(Self.url), false)
-            for path in offThere {
+        if !inFontsFolder.isEmpty {
+            let stillOn = await registrar.setEnabled(inFontsFolder.map(Self.url), false)
+            for path in inFontsFolder {
                 if stillOn.contains(path) {
                     failed.append(path)
                 } else {
                     records.temporary[path] = nil
-                    moved[path] = path
                     succeeded += 1
                 }
             }
         }
         if !persistent.isEmpty {
-            let stuck = await unregisterPersistent(persistent)
+            let originals = persistent.filter { records.office[$0] == nil || registrar.isActive(Self.url($0)) }
+            let stuck = originals.isEmpty ? [] : await unregisterPersistent(originals)
             for path in persistent {
                 if stuck.contains(path) {
                     failed.append(path)
@@ -716,7 +960,7 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed + locked, message: message)
         result.keptNote = note
-        return result
+        return await completingOffice(result, only: Set(persistent + session).intersection(records.office.keys))
     }
 
     @concurrent
@@ -760,7 +1004,7 @@ public struct ActivationEngine: Sendable {
         return ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
     }
 
-    public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String) -> TrashPlan? {
+    public func trashPlan(for faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], in library: Library, title: String, office: [String: OfficeCopy] = [:]) -> TrashPlan? {
         var paths: [String] = []
         var set = Set<String>()
         var protectedCount = 0
@@ -792,30 +1036,63 @@ public struct ActivationEngine: Sendable {
             let folders = Set(([face.face.path] + face.otherCopies).filter(set.contains).map { ($0 as NSString).deletingLastPathComponent })
             return folders.count > 1 && Set(folders.map(LibraryScanner.realPath)).count > 1
         }
-        return TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
-                         includesCopies: includesCopies)
+        var plan = TrashPlan(title: title, paths: paths, otherFamilies: otherFamilies, protectedCount: protectedCount, removedFamilies: removed,
+                             includesCopies: includesCopies)
+        prepareTrash(&plan, in: library, office: office)
+        return plan
     }
 
-    public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library) -> TrashPlan? {
+    private func prepareTrash(_ plan: inout TrashPlan, in library: Library, office: [String: OfficeCopy]) {
+        plan.libraryRoot = fontLibrary?.path
+        for path in plan.paths {
+            if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }
+            plan.stamps[path] = library.sharedStamps[path]
+            if syncing && isInFontLibrary(path), plan.stamps[path] == nil {
+                if let attributes = SharedFontStamp.Attributes(path) { plan.unstamped[path] = attributes }
+                else { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
+            }
+        }
+    }
+
+    public func spareCopiesTrashPlan(_ paths: [String], families: Set<String>, in library: Library, office: [String: OfficeCopy]) -> TrashPlan? {
         let allowed = paths.filter { !Self.isProtected($0) }
         guard !allowed.isEmpty else { return nil }
         let set = Set(allowed)
         let otherFamilies = library.families
             .filter { !families.contains($0.id) && $0.faces.contains { set.contains($0.face.path) || $0.otherCopies.contains(where: set.contains) } }
             .map(\.id)
-        return TrashPlan(
+        var plan = TrashPlan(
             title: allowed.count == 1 ? String(localized: "“\((allowed[0] as NSString).lastPathComponent)”") : String(localized: "\(allowed.count.plain) Files"),
             paths: allowed, otherFamilies: otherFamilies, protectedCount: paths.count - allowed.count, removedFamilies: [],
             includesCopies: false, spareCopiesOf: library
         )
+        prepareTrash(&plan, in: library, office: office)
+        return plan
     }
 
     @concurrent
     public func moveToTrash(_ plan: TrashPlan, records: ActivationRecords) async -> ActivationResult {
         var records = records
+        var plan = plan
+        guard plan.libraryRoot == fontLibrary?.path else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
+                                    message: String(localized: "The library’s sharing status changed. Try again."))
+        }
+        if !syncing, let fontLibrary, plan.paths.contains(where: isInFontLibrary), SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile) {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths,
+                                    message: String(localized: "The library is now shared. Check it before moving files to the Trash."))
+        }
+        for (path, attributes) in plan.unstamped {
+            if let stamp = SharedFontStamp(path), stamp.attributes == attributes { plan.stamps[path] = stamp }
+        }
+        guard plan.verifyOfficeSources(records.office),
+              !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
+              plan.stamps.keys.allSatisfy(plan.unchanged) else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
+        }
         // Checked again right before trashing, as a copy may have gone since the plan was made.
         if let library = plan.spareCopiesOf {
-            var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts)
+            var copies = SpareCopies(library, countingAdobeFonts: plan.leavesOnlyAdobeFonts, shared: syncing ? fontLibrary?.path : nil)
             guard copies.areSpare(Set(plan.paths)) else {
                 let message = plan.paths.count == 1 ? String(localized: "Kept the file: it holds the only copy of a font") : String(localized: "Kept the files: some hold the only copy of a font")
                 return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: message)
@@ -824,14 +1101,12 @@ public struct ActivationEngine: Sendable {
         var failed: [String] = []
         var succeeded = 0
         // Not one that's off in the Fonts folder: one that stays would go on again.
-        let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
+        let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
         if !persistent.isEmpty {
             _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent)
         }
         let session = plan.paths.filter { records.temporary[$0] != nil }
-        if !session.isEmpty {
-            _ = await registrar.unregister(session.map(Self.url), scope: .session)
-        }
+        if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }
         var inTrash: [String: String] = [:]
         func trashed(_ path: String) {
             records.installedCopies[path] = nil
@@ -842,14 +1117,51 @@ public struct ActivationEngine: Sendable {
             succeeded += 1
         }
         var forbidden: [String] = []
+        var batch = Trash.Batch()
+        var skipped = false
+        var copies = Set(records.office.keys).intersection(plan.paths)
         for path in plan.paths {
-            do {
-                if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
-                trashed(path)
-            } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
-                forbidden.append(path)
-            } catch {
+            let volume = plan.stamps[path]?.attributes.volume ?? plan.placeholders[path]?.volume
+            let scope = volume.map(Trash.Batch.Scope.volume) ?? .folder((path as NSString).deletingLastPathComponent)
+            if batch.stopped(scope) {
+                skipped = true
+                copies.remove(path)
                 failed.append(path)
+                continue
+            }
+            func verifySource() throws {
+                guard plan.stamps[path] != nil || plan.placeholders[path] != nil, !plan.unchanged(path) else { return }
+                if let fontLibrary, isInFontLibrary(path), FolderAvailability.of(fontLibrary.path) != nil {
+                    throw POSIXError(.ENOTCONN)
+                }
+                throw CocoaError(.fileReadUnknown)
+            }
+            for attempt in 1...3 {
+                do {
+                    try verifySource()
+                    if let copy = records.office[path] {
+                        do {
+                            try await removeOffice(copy, source: path)
+                            records.office[path] = nil
+                        } catch {
+                            batch.record(error, in: scope)
+                            failed.append(path)
+                            break
+                        }
+                        try verifySource()
+                    }
+                    if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
+                    trashed(path)
+                    batch.record(nil, in: scope)
+                } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {
+                    batch.record(nil, in: scope)
+                    if syncing && isInFontLibrary(path) { failed.append(path) } else { forbidden.append(path) }
+                } catch {
+                    batch.record(error, in: scope)
+                    if attempt < 3, await batch.canRetry(scope, path: path, original: plan.stamps[path]) { continue }
+                    failed.append(path)
+                }
+                break
             }
         }
         if !forbidden.isEmpty {
@@ -858,11 +1170,12 @@ public struct ActivationEngine: Sendable {
                 if moved.contains(path) { trashed(path) } else { failed.append(path) }
             }
         }
-        let kept = persistent.filter(failed.contains)
-        if !kept.isEmpty { _ = await registrar.register(kept.map(Self.url), scope: .persistent) }
+        let kept = persistent.filter { failed.contains($0) && records.office[$0] == nil }
+        records.inPlace.subtract(await registerAndConfirm(kept, scope: .persistent))
         let keptSession = session.filter(failed.contains)
         if !keptSession.isEmpty {
             for path in await registerAndConfirm(keptSession, scope: .session) { records.temporary[path] = nil }
+            verifyDisabledSessions(keptSession, records: &records)
         }
         let message: String
         if failed.isEmpty {
@@ -874,7 +1187,8 @@ public struct ActivationEngine: Sendable {
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.trashed = inTrash
-        return result
+        if skipped { result.message += String(localized: ". Cicero stopped after repeated errors. Check the disk and try again.") }
+        return await completingOffice(result, only: copies.intersection(failed))
     }
 
     public enum PutBackProblem: Sendable, Equatable {
@@ -890,6 +1204,11 @@ public struct ActivationEngine: Sendable {
         var offInFontsFolder: [String: String] = [:]
         for (path, location) in trashed.sorted(by: { $0.key < $1.key }) {
             guard Self.exists(location) else { problems[path] = .notInTrash; continue }
+            guard Self.diskIsThere(path) else { problems[path] = .failed; continue }
+            if isInFontLibrary(path), let fontLibrary, !Self.isFolder(fontLibrary.path) || syncing && !Self.isFolder(SyncFolder(library: fontLibrary).url.path) {
+                problems[path] = .failed
+                continue
+            }
             guard !Self.exists(path) else { problems[path] = .pathTaken; continue }
             // macOS turns on whatever arrives in a Fonts folder, and turning a file off before macOS has it doesn't stick.
             if off.contains(path), isInsideFontsFolder(path) {
@@ -898,7 +1217,7 @@ public struct ActivationEngine: Sendable {
             }
             do {
                 try fm.createDirectory(at: Self.url(path).deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.moveItem(at: Self.url(location), to: Self.url(path))
+                try Trash.restore(Self.url(location), to: Self.url(path))
                 back.append(path)
             } catch {
                 problems[path] = .failed
@@ -937,14 +1256,19 @@ public struct ActivationEngine: Sendable {
         var leftovers: [String] = []
         var earlier: [String] = []
         for (path, record) in records.temporary {
+            // Older sessions could take a file off the disabled list. Only a verified session can distinguish a later permanent activation.
+            if record.session != session, record.disabledDuringSession == true, isInsideFontsFolder(path) {
+                records.temporary[path] = nil
+                continue
+            }
             switch record.scope {
             case .untilQuit: leftovers.append(path)
             case .whileAppsRun: if record.session != session { earlier.append(path) }
             }
         }
         if !leftovers.isEmpty {
-            let stillOn = await endSessionRegistrations(leftovers)
-            for path in leftovers where !stillOn.contains(path) || records.inPlace.contains(path) { records.temporary[path] = nil }
+            let stillOn = await endSessionRegistrations(leftovers, records: records)
+            for path in leftovers where !stillOn.contains(path) { records.temporary[path] = nil }
         }
         let stillOn = earlier.filter { isInsideFontsFolder($0) && registrar.isActive(Self.url($0)) }
         let failed = stillOn.isEmpty ? [] : await registrar.setEnabled(stillOn.map(Self.url), false)
@@ -955,16 +1279,41 @@ public struct ActivationEngine: Sendable {
     @concurrent
     public func registerAgain(_ records: ActivationRecords) async -> ActivationResult {
         func lost(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) && !registrar.isActive(Self.url(path)) }
-        let persistent = records.inPlace.filter(lost).sorted()
+        let persistent = records.inPlace.subtracting(records.office.keys).filter(lost).sorted()
         let session = records.temporary.keys.filter(lost).sorted()
         let failed = await registerAndConfirm(persistent, scope: .persistent).union(await registerAndConfirm(session, scope: .session))
+        var records = records
+        verifyDisabledSessions(session, records: &records)
         return ActivationResult(records: records, succeeded: persistent.count + session.count - failed.count, failed: failed.sorted(), message: "")
     }
 
-    func endSessionRegistrations(_ paths: [String]) async -> Set<String> {
-        // Unregistering a file in a Fonts folder would take it off macOS's list of fonts it has off, and macOS would turn it on again later.
-        let inFontsFolders = paths.filter(isInsideFontsFolder)
-        let elsewhere = paths.filter { !isInsideFontsFolder($0) }
+    func verifyDisabledSessions(_ paths: [String], records: inout ActivationRecords) {
+        let fonts = paths.filter { records.temporary[$0] != nil && isInsideFontsFolder($0) }
+        let disabled = listedOff(fonts)
+        for path in fonts {
+            let verified = disabled.contains(path) && registrar.isActive(Self.url(path), scope: .session)
+            records.temporary[path]?.disabledDuringSession = verified ? true : nil
+        }
+    }
+
+    func listedOff(_ paths: [String]) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        let off = registrar.offFontPaths()
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        return Set(paths.filter { isListedOff($0, in: off, prefix: prefix, aliases: aliases) })
+    }
+
+    private func sessionCleanup(_ paths: [String], records: ActivationRecords?) -> (disable: [String], unregister: [String]) {
+        let fonts = paths.filter(isInsideFontsFolder)
+        let verified = fonts.filter { records?.temporary[$0]?.disabledDuringSession == true }
+        // Unregistering erases the disabled entry. If it already disappeared during a verified session, disabling would undo a later activation in Font Book.
+        let enabled = Set(verified).subtracting(listedOff(verified))
+        return (fonts.filter { !enabled.contains($0) }, paths.filter { !isInsideFontsFolder($0) || enabled.contains($0) })
+    }
+
+    func endSessionRegistrations(_ paths: [String], records: ActivationRecords? = nil) async -> Set<String> {
+        let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         var stillOn = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), false)
         if !elsewhere.isEmpty { stillOn.formUnion(await registrar.unregister(elsewhere.map(Self.url), scope: .session)) }
         return stillOn
@@ -990,11 +1339,10 @@ public struct ActivationEngine: Sendable {
         var records = records
         let paths = records.temporary.filter { $0.value.scope == .untilQuit }.map(\.key)
         guard !paths.isEmpty else { return records }
-        let inFontsFolders = paths.filter(isInsideFontsFolder)
-        let elsewhere = paths.filter { !isInsideFontsFolder($0) }
+        let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         if !inFontsFolders.isEmpty { registrar.disableNow(inFontsFolders.map(Self.url)) }
         if !elsewhere.isEmpty { registrar.unregisterNow(elsewhere.map(Self.url), scope: .session) }
-        for path in paths where records.inPlace.contains(path) || !registrar.isActive(Self.url(path)) { records.temporary[path] = nil }
+        for path in paths where !registrar.isActive(Self.url(path), scope: .session) { records.temporary[path] = nil }
         return records
     }
 
@@ -1041,23 +1389,36 @@ public struct ActivationEngine: Sendable {
         isInsideUserFonts(path) || path.hasPrefix(locations.allUsersFonts.path + "/")
     }
 
-    func registerAndConfirm(_ paths: [String], scope: CTFontManagerScope) async -> Set<String> {
+    func registerAndConfirm(_ paths: [String], scope: CTFontManagerScope, originals: Bool = false, promoting: Set<String> = []) async -> Set<String> {
         guard !paths.isEmpty else { return [] }
         let signpost = Signposts.activation.beginInterval("Register", "\(paths.count) files")
-        var stuck = await registrar.register(paths.map(Self.url), scope: scope)
+        // CoreText reports only one scope per file. Never hide another owner’s registration.
+        let other: CTFontManagerScope = scope == .session ? .persistent : .session
+        let occupied = Set(paths.concurrentFilter { registrar.isActive(Self.url($0), scope: other) })
+        let available = paths.filter { !occupied.contains($0) }
+        let stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
-        var pending = paths.filter { !stuck.contains($0) && !registrar.isActive(Self.url($0)) }
+        var pending = paths.concurrentFilter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }
         // A file CoreText took without an error can show as on only a moment later.
         let deadline = ContinuousClock.now + confirmationWait
         while !pending.isEmpty, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(50))
-            pending = pending.filter { !registrar.isActive(Self.url($0)) }
+            pending = pending.concurrentFilter { !registrar.isActive(Self.url($0), scope: scope) }
             if Task.isCancelled { break }
         }
-        stuck.formUnion(pending)
         Signposts.activation.endInterval("Confirm", confirming)
-        return stuck
+        var failed = stuck.union(pending)
+        if originals, scope == .persistent, !occupied.isEmpty {
+            let hidden = occupied.filter { !isInsideFontsFolder($0) }
+            if !hidden.isEmpty {
+                let reply = await registrar.registerUnderSession(hidden.map(Self.url))
+                // Already registered may mean just the session. Only our own can be released and checked again.
+                let refused = reply.failed.union(reply.already.subtracting(promoting))
+                failed.subtract(hidden.subtracting(refused).filter(isOn))
+            }
+        }
+        return failed
     }
 
     private struct PlacedCopy {
@@ -1069,16 +1430,19 @@ public struct ActivationEngine: Sendable {
     private func placeCopy(of path: String, family: String?, into folder: URL? = nil, records: ActivationRecords? = nil) throws -> PlacedCopy {
         let fm = FileManager.default
         let source = Self.url(path)
-        let folder = folder ?? installFolder(for: path, family: family)
-        if let records, let earlier = earlierCopy(of: path, family: family, records: records) {
-            return PlacedCopy(destination: earlier, source: path, isNew: false)
+        let (folder, legacy) = folder.map { ($0, nil as URL?) } ?? installFolders(for: path, family: family)
+        let original = source.lastPathComponent
+        let name = isInFontLibrary(folder.appendingPathComponent(original).path) ? Self.libraryName(original) : original
+        for parent in [folder, legacy].compactMap({ $0 }) {
+            if let records, let earlier = earlierCopy(of: path, in: parent.path, records: records) {
+                return PlacedCopy(destination: earlier, source: path, isNew: false)
+            }
+            if let existing = Self.identicalFile(to: path, named: original, in: parent) ??
+                (name == original ? nil : Self.identicalFile(to: path, named: name, in: parent)) {
+                return PlacedCopy(destination: existing, source: path, isNew: false)
+            }
         }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = source.lastPathComponent
-        let first = folder.appendingPathComponent(name, isDirectory: false)
-        if Self.isIdenticalCopy(first.path, of: path) {
-            return PlacedCopy(destination: first.path, source: path, isNew: false)
-        }
         // Copied into the staging folder first and then moved in, so macOS never sees a half-written file.
         let staged = try newStagedFile(named: name)
         defer { Self.removeStaged(staged) }
@@ -1094,8 +1458,7 @@ public struct ActivationEngine: Sendable {
         return PlacedCopy(destination: destination.path, source: path, isNew: true)
     }
 
-    private func earlierCopy(of path: String, family: String?, records: ActivationRecords) -> String? {
-        let folder = installFolder(for: path, family: family).path
+    private func earlierCopy(of path: String, in folder: String, records: ActivationRecords) -> String? {
         return records.installedCopies.filter { copy, origin in
             origin == path && (copy as NSString).deletingLastPathComponent == folder && Self.isIdenticalCopy(copy, of: path)
         }.keys.min()
@@ -1110,7 +1473,7 @@ public struct ActivationEngine: Sendable {
 
     private func outdatedCopies(of path: String, keeping targets: Set<String>, records: ActivationRecords) -> [String] {
         let candidates = records.installedCopies.filter { copy, origin in
-            origin == path && !targets.contains(copy) && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
+            (!syncing || !isInFontLibrary(copy)) && origin == path && !targets.contains(copy) && Self.hasChanged(path, since: copy) && !registrar.isActive(Self.url(copy))
         }.keys.sorted()
         guard !candidates.isEmpty else { return [] }
         // Not while the file can't be read: it can't be copied either, and its old copies would go with nothing in their place.
@@ -1232,11 +1595,6 @@ public struct ActivationEngine: Sendable {
         return destination.path
     }
 
-    private func isSpareInstalledCopy(_ path: String, listed: Set<String>, records: ActivationRecords) -> Bool {
-        guard let origin = records.installedCopies[path] else { return false }
-        return listed.contains(origin) && Self.isIdenticalCopy(path, of: origin)
-    }
-
     public static func isIdenticalCopy(_ path: String, of original: String) -> Bool {
         var copy = stat(), source = stat()
         guard stat(path, &copy) == 0, stat(original, &source) == 0,
@@ -1296,6 +1654,14 @@ public struct ActivationEngine: Sendable {
         let paths = Set(faces.map(\.face.path)), undone = Set(faces.filter(failed).map(\.face.path))
         let done = paths.subtracting(undone)
         return message("Activated", "activate", succeeded: done.count, failed: undone.count, done: names(of: faces, in: done), undone: names(of: faces, in: undone))
+    }
+
+    public static func undoMessage(activated: Bool, deactivated: Bool, returningToApp: [SwitchPosition] = [], name: String?) -> String {
+        let activated = activated || returningToApp.contains(.off)
+        let deactivated = deactivated || returningToApp.contains(.on)
+        if activated && deactivated { return String(localized: "Some fonts were activated and others deactivated.") }
+        return activated ? message("Activated", "activate", succeeded: 1, failed: 0, done: name)
+            : message("Deactivated", "deactivate", succeeded: 1, failed: 0, done: name)
     }
 
     static func message(_ past: String, _ verb: String, succeeded: Int, failed: Int,

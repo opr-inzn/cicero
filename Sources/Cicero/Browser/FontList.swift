@@ -1542,10 +1542,10 @@ struct FontListRow: View {
     }
 
     private func drawn(_ height: CGFloat) -> some View {
-        let (style, weight) = model.previewStyle(of: row.family)
-        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
-        let tag = StatusTag(family: row.family)
         let family = row.family
+        let (style, weight) = model.previewStyle(of: row.family)
+        let waits = columns.contains(.preview) && model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) != true && FontLoader.shared.wouldWait(for: style.face.path)
+        let tag = StatusTag(family: row.family)
         return DrawnRow(id: row.id, pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: model.canSwitch(family)),
                         isExpanded: family.faces.count > 1 ? isExpanded : nil, dots: row.tags, tag: tag.isShown ? tag : nil, waits: waits) { column in
@@ -1575,6 +1575,7 @@ struct FontListRow: View {
         case .status: return .toggle
         case .name: return .name(Text(row.name).foregroundStyle(.primary), count: Text("(\(row.styles.plain))").foregroundStyle(.secondary))
         case .preview:
+            if model.library.onlineOnlyFamilies[row.family.id]?.contains(style.face.path) == true { return middle(String(localized: "Online only")) }
             guard !waits else { return .empty }
             return .preview(RowPreview(family: row.family, style: style, weight: weight, model: model, preview: preview))
         case .styles: return .digits(row.styles.plain)
@@ -1696,13 +1697,17 @@ private struct PreviewCell: View {
 
     var body: some View {
         let (style, weight) = model.previewStyle(of: family)
-        FontLine(
-            text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-            resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
-        )
-        .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
-        .clipped()
+        if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+            Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
+        } else {
+            FontLine(
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
+                size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+                resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
+            )
+            .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
+            .clipped()
+        }
     }
 }
 
@@ -1713,13 +1718,17 @@ private struct StylePreviewCell: View {
     let model: AppModel
 
     var body: some View {
-        FontLine(
-            text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
-            size: preview.listSize, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-            resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
-        )
-        .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
-        .clipped()
+        if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+            Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
+        } else {
+            FontLine(
+                text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
+                size: preview.listSize, weight: style.face.styleWeight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
+                resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
+            )
+            .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
+            .clipped()
+        }
     }
 }
 
@@ -1765,7 +1774,7 @@ private struct FontStyleRow: View {
     }
 
     private func drawn(_ height: CGFloat) -> some View {
-        let waits = columns.contains(.preview) && FontLoader.shared.wouldWait(for: style.face.path)
+        let waits = columns.contains(.preview) && model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) != true && FontLoader.shared.wouldWait(for: style.face.path)
         return DrawnRow(id: StyleRowID(familyID: family.id, faceID: style.id), pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate),
                         waits: waits) {
@@ -1783,7 +1792,9 @@ private struct FontStyleRow: View {
         case .status: return .toggle
         case .styles, .classification, .location, .rating: return .empty
         case .name: return .text(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary), indent: 34)
-        case .preview: return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
+        case .preview:
+            if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true { return middle(String(localized: "Online only")) }
+            return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
         case .foundry: return middle(model.foundryName(of: style.face, in: family) ?? "")
         case .designer: return .names(style.face.designer.map(FontRow.names) ?? [])
         case .version: return .digits(style.face.version.map(FontFace.displayVersion) ?? "")

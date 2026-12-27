@@ -111,11 +111,12 @@ public struct LibraryBackup: Sendable {
         }
     }
 
-    public var trash: @Sendable (URL) throws -> URL? = { try Trash.move($0) }
+    public var trash: @Sendable (URL) throws -> URL?
     private let locations: Locations
     private let home: URL
 
     public init(locations: Locations, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        trash = { try Trash.move($0, support: locations.support) }
         self.locations = locations
         self.home = home
     }
@@ -228,13 +229,13 @@ public struct LibraryBackup: Sendable {
             progress(.copying(done: fonts.count, total: fonts.count))
         }
         try Self.manifestEncoder.encode(manifest).write(to: folder.appendingPathComponent("manifest.json", isDirectory: false))
-        try UserDataStore.encoded(userData).write(to: folder.appendingPathComponent("user-data.json", isDirectory: false))
+        try UserDataStore.encoded(userData.forBackup).write(to: folder.appendingPathComponent("user-data.json", isDirectory: false))
 
         try Task.checkCancellation()
         progress(.compressing)
         try await Archive.zip(folder, to: replacement.staged)
         try Task.checkCancellation()
-        try replacement.commit(trash: trash)
+        try replacement.commit(support: locations.support, trash: trash)
         return manifest.fonts.count { $0.archivePath != nil }
     }
 
@@ -256,10 +257,13 @@ public struct LibraryBackup: Sendable {
     }
 
     public func saveSnapshot(_ data: UserData, named name: String = "Before Restore", date: Date = Date()) throws -> URL {
-        let fm = FileManager.default
-        try fm.createDirectory(at: snapshotsFolder, withIntermediateDirectories: true)
-        let url = snapshotsFolder.appendingPathComponent("\(name) \(Self.stamp(date, "yyyy-MM-dd HH.mm.ss")).json", isDirectory: false)
-        try UserDataStore.encoded(data).write(to: url, options: .atomic)
+        try Self.saveSnapshot(data, named: name, date: date, in: snapshotsFolder)
+    }
+
+    static func saveSnapshot(_ data: UserData, named name: String, date: Date, in folder: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("\(name) \(Self.stamp(date, "yyyy-MM-dd HH.mm.ss")).json", isDirectory: false)
+        try UserDataStore.encoded(data.forBackup).write(to: url, options: .atomic)
         return url
     }
 
@@ -412,6 +416,9 @@ public struct LibraryBackup: Sendable {
         let destination = target.flatMap { $0.isEmpty ? nil : $0 }
         guard !saved.isEmpty else { return ("", destination ?? "") }
         let backup = Self.move(saved, from: contents.manifest.home, to: home.path)
+        if !contents.userData.installsIntoFontLibrary, contents.userData.fontLibraryLocation != nil {
+            return ("", destination ?? backup)
+        }
         let current = backup == locations.formerDefaultFontLibrary.path ? locations.defaultFontLibrary.path : backup
         return (backup, destination ?? current)
     }
@@ -446,7 +453,7 @@ public struct LibraryBackup: Sendable {
         try fm.copyItem(at: source, to: target)
     }
 
-    public func userData(from contents: BackupContents, fontLibrary: String? = nil) -> UserData {
+    public func userData(from contents: BackupContents, fontLibrary: String? = nil, fallbackPaths: [String: String] = [:]) -> UserData {
         let oldHome = contents.manifest.home
         let libraries = fontLibraries(of: contents, restoringInto: fontLibrary)
         func map(_ path: String) -> String {
@@ -473,9 +480,18 @@ public struct LibraryBackup: Sendable {
             (isFont(copy, in: locations.userFonts) || fontLibrary.map { isFont(copy, in: $0) } == true) && isFont(origin)
         }
         let added = Set(data.fontFiles)
+        let copied = data.records.office.isEmpty ? data.records.copiedSources : Set(data.records.office.keys)
+        let sources = copied?.intersection(data.records.inPlace)
+        data.records.office = [:]
         data.records.inPlace = Set(data.records.inPlace.map(map).filter { path in
             isFont(path) || added.contains(path) && Self.isPlainPath(path) && FontFormat.isFontFile(path) && !ActivationEngine.isProtected(path)
         })
+        data.records.copiedSources = sources.map { Set($0.map(map)).intersection(data.records.inPlace) }
+        if !fallbackPaths.isEmpty {
+            data.fontFiles = data.fontFiles.map { fallbackPaths[$0] ?? $0 }
+            data.records.inPlace = Set(data.records.inPlace.map { fallbackPaths[$0] ?? $0 })
+            data.records.copiedSources?.subtract(fallbackPaths.keys)
+        }
         data.records.temporary = [:]
         data.records.appFolderOrigins = map(data.records.appFolderOrigins).filter { isFont($0.key, in: locations.inactiveFolder) && isFont($0.value) }
         return data
@@ -571,5 +587,23 @@ enum Archive {
         let result = try await Process.run("/usr/bin/ditto", arguments)
         try Task.checkCancellation()
         guard result.status == 0 else { throw LibraryBackup.Failure.archive(result.stderr) }
+    }
+}
+
+extension UserData {
+    var forBackup: Self {
+        var copy = self
+        copy.pendingShare = nil
+        copy.shareLocation = nil
+        copy.syncCommit = nil
+        copy.tagRenames = nil
+        copy.records.sharedActivations = [:]
+        copy.records.copiedSources = records.inPlace.intersection(records.office.keys)
+        copy.records.office = [:]
+        copy.records.transfer = nil
+        copy.records.unsettled = [:]
+        copy.records.pendingOffice = nil
+        copy.records.officePreference = nil
+        return copy
     }
 }

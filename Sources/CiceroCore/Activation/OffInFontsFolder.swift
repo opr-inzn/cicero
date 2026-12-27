@@ -5,31 +5,29 @@ import Synchronization
 extension ActivationEngine {
     static let offBatchSize = 20
 
-    private static let keptOff = Mutex<[String: Int]>([:])
-
-    static func keepOff(_ paths: some Sequence<String>) {
-        keptOff.withLock { kept in for path in paths { kept[path, default: 0] += 1 } }
-    }
-
-    static func letGoOfKeptOff(_ paths: some Sequence<String>) {
-        keptOff.withLock { kept in
-            for path in paths {
-                if let count = kept[path] { kept[path] = count > 1 ? count - 1 : nil }
-            }
+    @discardableResult
+    func cancelTurningOff(_ paths: some Sequence<String>) async -> Bool {
+        let targets = Set(paths)
+        guard !targets.isEmpty else { return true }
+        let fm = FileManager.default
+        var ok = true
+        for list in turningOffLists {
+            guard let data = try? Data(contentsOf: list) else { ok = false; continue }
+            let remaining: Data?
+            if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
+                let kept = entries.filter { !targets.contains($0.path) }
+                guard kept.count != entries.count else { continue }
+                remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
+            } else { continue }
+            if let remaining {
+                if !UserDataStore.writeAtomically(remaining, to: list, in: locations.support, syncDirectory: true) { ok = false }
+            } else if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
         }
-    }
-
-    static func stopKeepingOff(_ paths: some Sequence<String>) {
-        keptOff.withLock { kept in for path in paths { kept[path] = nil } }
-    }
-
-    static func isKeptOff(_ path: String) -> Bool {
-        keptOff.withLock { $0[path] != nil }
+        return ok
     }
 
     var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
 
-    // One for each call: an import, a Replace and a Put Back can move files in at the same time.
     private func newTurningOffList() -> URL {
         locations.support.appendingPathComponent("turning-off-\(UUID().uuidString).json", isDirectory: false)
     }
@@ -40,87 +38,419 @@ extension ActivationEngine {
             .map { locations.support.appendingPathComponent($0, isDirectory: false) }
     }
 
-    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [])
+    struct TurningOffEntry: Codable, Equatable, Sendable {
+        enum DiskMatch: Equatable { case matches, absent, replaced, unreadable }
+
+        var path: String
+        var inode: UInt64
+        var volume: Int64
+        var volumeUUID: String?
+        var digest: Data
+        var crossVolume: Bool
+
+        init(path: String, inode: UInt64, volume: Int64, volumeUUID: String? = nil, digest: Data, crossVolume: Bool = false) {
+            self.path = path; self.inode = inode; self.volume = volume
+            self.volumeUUID = volumeUUID; self.digest = digest; self.crossVolume = crossVolume
+        }
+
+        private var legacy = false
+        var disableOnly = false
+        private enum CodingKeys: CodingKey { case path, inode, volume, volumeUUID, digest, crossVolume, disableOnly }
+
+        func encode(to encoder: Encoder) throws {
+            if legacy {
+                var value = encoder.singleValueContainer()
+                try value.encode(path)
+                return
+            }
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(path, forKey: .path)
+            try c.encode(inode, forKey: .inode)
+            try c.encode(volume, forKey: .volume)
+            try c.encodeIfPresent(volumeUUID, forKey: .volumeUUID)
+            try c.encode(digest, forKey: .digest)
+            try c.encode(crossVolume, forKey: .crossVolume)
+            if disableOnly { try c.encode(true, forKey: .disableOnly) }
+        }
+
+        var needsCapture: Bool { legacy }
+
+        init(from decoder: Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                path = text
+                inode = 0
+                volume = 0
+                digest = Data()
+                crossVolume = false
+                legacy = true
+                return
+            }
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            path = try c.decode(String.self, forKey: .path)
+            inode = try c.decode(UInt64.self, forKey: .inode)
+            volume = try c.decode(Int64.self, forKey: .volume)
+            volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+            digest = try c.decode(Data.self, forKey: .digest)
+            crossVolume = try c.decodeIfPresent(Bool.self, forKey: .crossVolume) ?? false
+            disableOnly = try c.decodeIfPresent(Bool.self, forKey: .disableOnly) ?? false
+        }
+
+        static func volumeUUID(for path: String) -> String? {
+            try? URL(fileURLWithPath: path, isDirectory: false).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        }
+
+        static func capture(_ path: String) -> TurningOffEntry? {
+            guard let stamp = SharedFontStamp(path) else { return nil }
+            return TurningOffEntry(path: path, inode: stamp.attributes.inode, volume: stamp.attributes.volume,
+                                   volumeUUID: volumeUUID(for: path), digest: stamp.digest)
+        }
+
+        func diskMatch() -> DiskMatch {
+            var info = stat()
+            if lstat(path, &info) != 0 { return errno == ENOENT ? .absent : .unreadable }
+            guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
+            guard !legacy, let stamp = SharedFontStamp(path) else { return .unreadable }
+            guard stamp.digest == digest else { return .replaced }
+            if crossVolume {
+                guard let volumeUUID else { return volume == stamp.attributes.volume ? .matches : .replaced }
+                return Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable
+            }
+            if let volumeUUID {
+                guard let currentUUID = Self.volumeUUID(for: path) else { return .unreadable }
+                return (currentUUID == volumeUUID && inode == stamp.attributes.inode) ? .matches : .replaced
+            }
+            return (volume == stamp.attributes.volume && inode == stamp.attributes.inode) ? .matches : .replaced
+        }
+
+    }
+
+    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
+                                       preservingDateAdded: Bool = true, cancellable: Bool = false)
         async -> (placed: [String: String], failed: [String]) {
+        guard !moves.isEmpty else { return ([:], []) }
         let fm = FileManager.default
         var placed: [String: String] = [:]
         var failed: [String] = []
         let all = moves.sorted { $0.key < $1.key }
         let list = newTurningOffList()
+        var unsettledAll: [TurningOffEntry] = []
+        var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
-            var moved: [(from: String, to: String)] = []
+            if cancellable && Task.isCancelled { break }
+            var planned: [(from: String, to: URL, entry: TurningOffEntry?)] = []
+            var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
-                let target = Self.url(to)
-                let destination = Self.uniqueURL(for: target.lastPathComponent, in: target.deletingLastPathComponent())
-                guard !exactly || destination.path == target.path else {
-                    failed.append(from)
-                    continue
+                let target = Self.url(to), parent = target.deletingLastPathComponent()
+                let destination = Self.uniqueURL(for: target.lastPathComponent, in: parent, taken: reserved)
+                guard !exactly || destination.path == target.path else { failed.append(from); continue }
+                if !createdFolders.contains(parent.path) {
+                    guard (try? fm.createDirectory(at: parent, withIntermediateDirectories: true)) != nil else { failed.append(from); continue }
+                    createdFolders.insert(parent.path)
                 }
+                let entry: TurningOffEntry?
+                if !staysOn.contains(from) {
+                    guard let stamp = SharedFontStamp(from) else { failed.append(from); continue }
+                    let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
+                    let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
+                    guard let destinationDisk = Self.disk(of: parent.path) else { failed.append(from); continue }
+                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: Int64(destinationDisk),
+                                            volumeUUID: crosses ? destUUID : fromUUID, digest: stamp.digest, crossVolume: crosses)
+                } else { entry = nil }
+                reserved.insert(destination.path.lowercased())
+                planned.append((from, destination, entry))
+            }
+            guard !planned.isEmpty else { continue }
+            let goingOff = planned.compactMap(\.entry)
+            if !goingOff.isEmpty {
                 do {
-                    try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    let goingOff = moved.filter { !staysOn.contains($0.from) }.map(\.to)
-                    // Written down before the file moves in, so a stop halfway leaves none of them on.
-                    try noteTurningOff(goingOff + (staysOn.contains(from) ? [] : [destination.path]), in: list)
-                    try move(Self.url(from), to: destination)
-                    moved.append((from, destination.path))
-                } catch {
-                    failed.append(from)
-                }
+                    // Written down before any file in the batch moves in, so a stop halfway leaves none of them on.
+                    try noteTurningOff(unsettledAll + goingOff, in: list)
+                } catch { failed.append(contentsOf: planned.map(\.from)); continue }
+            }
+            var moved: [(from: String, to: String, entry: TurningOffEntry?)] = []
+            for (from, destination, entry) in planned {
+                do {
+                    try move(Self.url(from), to: destination, preservingDateAdded: preservingDateAdded)
+                    moved.append((from, destination.path, entry != nil ? (TurningOffEntry.capture(destination.path) ?? entry) : nil))
+                } catch { failed.append(from) }
             }
             guard !moved.isEmpty else {
-                try? fm.removeItem(at: list)
+                if unsettledAll.isEmpty { try? fm.removeItem(at: list) } else { try? noteTurningOff(unsettledAll, in: list) }
                 continue
             }
             let paths = moved.map(\.to)
             let on = Set(moved.filter { staysOn.contains($0.from) }.map(\.to))
             // Turned off only once macOS shows it on: before that, turning it off wouldn't stick.
             let untaken = await registerAndConfirm(paths, scope: .persistent)
-            let stillOn = await registrar.setEnabled(paths.filter { !untaken.contains($0) && !on.contains($0) }.map(Self.url), false)
-            for (from, to) in moved {
+            let disabling = paths.filter { !untaken.contains($0) && !on.contains($0) }
+            var stillOn = await registrar.setEnabled(disabling.map(Self.url), false)
+            let disabled = registrar.offFontPaths()
+            let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+            for path in disabling where !isListedOff(path, in: disabled, prefix: locations.userFonts.path + "/", aliases: aliases)
+                || registrar.isActive(Self.url(path), scope: .persistent) { stillOn.insert(path) }
+            // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
+            let toUnregister = moved.filter { stillOn.contains($0.to) }.map { Self.url($0.to) }
+            if !toUnregister.isEmpty { _ = await registrar.unregister(toUnregister, scope: .persistent) }
+            for (from, to, entry) in moved {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
                     continue
                 }
-                // macOS would turn on one it didn't take as soon as it noticed it, and one that won't go off is on.
-                if stillOn.contains(to) { _ = await registrar.unregister([Self.url(to)], scope: .persistent) }
-                try? move(Self.url(to), to: Self.url(from))
+                try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
+                if let entry, fm.fileExists(atPath: to) { unsettledAll.append(entry) }
                 failed.append(from)
             }
-            try? fm.removeItem(at: list)
+            if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
+            else { try? noteTurningOff(unsettledAll, in: list) }
         }
         return (placed, failed)
     }
 
     public struct CopyPlan: Sendable {
-        public var toCopy: [(path: String, folder: URL)] = []
-        public var inAlready: [String: String] = [:]
-        public var sameAs: [String: String] = [:]
+        public struct FileStamp: Equatable, Sendable {
+            public var inode: UInt64; public var volume, size: Int64; public var modifiedSeconds, modifiedNanoseconds: Int
+
+            static func read(_ path: String) -> FileStamp? {
+                var info = stat()
+                guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_flags & UInt32(SF_DATALESS) == 0 else { return nil }
+                return FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: Int64(info.st_size),
+                                 modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec)
+            }
+        }
+
+        public var destinationRoot = "", destinationVolume = ""
+        public var toCopy: [(path: String, folder: URL)] = [], inAlready: [String: String] = [:], sameAs: [String: String] = [:]
+        public var stamps: [String: FileStamp] = [:], onlineOnly: Set<String> = []
     }
 
+    public static func destinationIdentity(for folder: URL) -> (root: String, volume: String) {
+        let resolved = LibraryScanner.realPath(folder.standardizedFileURL.path)
+        var probe = URL(fileURLWithPath: resolved, isDirectory: true), info = stat()
+        while stat(probe.path, &info) != 0 {
+            let parent = probe.deletingLastPathComponent()
+            if parent.path == probe.path { return (resolved, "") }
+            probe = parent
+        }
+        let uuid = (try? probe.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString) ?? String(info.st_dev)
+        return (resolved, uuid)
+    }
+
+    private var copyDestinationRoot: URL { installsIntoFontLibrary ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
+
     public func copyPlan(_ files: [String]) -> CopyPlan {
-        var plan = CopyPlan()
         var seen = Set<String>()
-        var named: [String: [String]] = [:]
-        for path in files where seen.insert(path).inserted {
-            if Task.isCancelled { break }
-            let folder = installFolder(for: path, family: nil)
-            if let there = installedAlready(path, into: folder) {
-                plan.inAlready[path] = there
+        let unique = files.filter { seen.insert($0).inserted }
+        guard !unique.isEmpty else { return CopyPlan() }
+        let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
+        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: installsIntoFontLibrary ? fontLibrary : nil)
+        let cancelled = Mutex(false), placeholderFolder = copyDestinationRoot, destID = Self.destinationIdentity(for: placeholderFolder)
+        struct Analyzed: Sendable {
+            var path: String; var folder: URL; var inAlready: String?; var size: Int64
+            var sourceStamp, destStamp: CopyPlan.FileStamp?; var onlineOnly: Bool
+        }
+        let analyzed: [Analyzed?] = unique.concurrentMap { path in
+            if cancelled.withLock({ $0 }) || Task.isCancelled { cancelled.withLock { $0 = true }; return nil }
+            var info = stat()
+            let hasStat = stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+            if hasStat ? (info.st_flags & UInt32(SF_DATALESS) != 0) : Reachability.isOnlineOnly(path) {
+                return Analyzed(path: path, folder: placeholderFolder, inAlready: nil, size: hasStat ? Int64(info.st_size) : -1, sourceStamp: nil, destStamp: nil, onlineOnly: true)
+            }
+            let size: Int64 = hasStat ? Int64(info.st_size) : -1
+            let sourceStamp = hasStat ? CopyPlan.FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: size,
+                                                           modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
+            let (folder, legacy) = installFolders(for: path, family: nil)
+            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders)
+            return Analyzed(path: path, folder: folder, inAlready: there, size: size, sourceStamp: sourceStamp, destStamp: there.flatMap(CopyPlan.FileStamp.read), onlineOnly: false)
+        }
+        var plan = CopyPlan()
+        plan.destinationRoot = destID.root; plan.destinationVolume = destID.volume
+        var named: [String: [(path: String, size: Int64)]] = [:]
+        for item in analyzed {
+            guard let item else { break }
+            if let stamp = item.sourceStamp { plan.stamps[item.path] = stamp }
+            if item.onlineOnly { plan.onlineOnly.insert(item.path); plan.toCopy.append((item.path, item.folder)); continue }
+            if let there = item.inAlready {
+                plan.inAlready[item.path] = there
+                if let destStamp = item.destStamp { plan.stamps[there] = destStamp }
                 continue
             }
-            let key = folder.path + "/" + Self.nameKey((path as NSString).lastPathComponent)
-            if let original = named[key]?.first(where: { Self.isIdenticalCopy(path, of: $0) }) {
-                plan.sameAs[path] = original
-                continue
+            let name = (item.path as NSString).lastPathComponent
+            let key = item.folder.path + "/" + Self.nameKey(installsIntoFontLibrary ? Self.libraryName(name) : name)
+            if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
+                plan.sameAs[item.path] = original.path; continue
             }
-            named[key, default: []].append(path)
-            plan.toCopy.append((path, folder))
+            named[key, default: []].append((item.path, item.size))
+            plan.toCopy.append((item.path, item.folder))
         }
         return plan
     }
 
+    public func revalidatePlan(_ precomputed: CopyPlan, files: [String]) -> CopyPlan {
+        let currentDest = Self.destinationIdentity(for: copyDestinationRoot)
+        guard precomputed.destinationRoot == currentDest.root,
+              precomputed.destinationVolume == currentDest.volume else { return copyPlan(files) }
+        let sources = Set(precomputed.inAlready.keys).union(precomputed.sameAs.keys).union(precomputed.toCopy.map(\.path))
+        guard precomputed.onlineOnly.isEmpty, sources == Set(files) else { return copyPlan(files) }
+        let paths = sources.union(precomputed.inAlready.values).union(precomputed.sameAs.values)
+        let unchanged = Array(paths).concurrentMap { path in
+            guard let stamp = precomputed.stamps[path] else { return false }
+            return CopyPlan.FileStamp.read(path) == stamp
+        }
+        return unchanged.contains(false) ? copyPlan(files) : precomputed
+    }
+
+    static func numberedStemKey(for name: String) -> String? {
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        guard let space = base.lastIndex(of: " "), space > base.startIndex,
+              let number = Int(base[base.index(after: space)...]), number >= 2 else { return nil }
+        let stem = String(base[..<space])
+        return nameKey(ext.isEmpty ? stem : "\(stem).\(ext)")
+    }
+
+    private final class FolderInventory: Sendable {
+        private let fixed: [String: [String: [String]]]
+        private let fontLibraryPath: String?
+        private let librarySubfolders: [String: String]
+        private let subfolderCache = Mutex<[String: [String: [String]]]>([:])
+
+        init(fixedFolders: [URL], fontLibrary: URL?) {
+            var fixed: [String: [String: [String]]] = [:]
+            for folder in fixedFolders where fixed[folder.path] == nil {
+                fixed[folder.path] = Self.list(folder.path)
+            }
+            self.fixed = fixed
+            self.fontLibraryPath = fontLibrary?.path
+            var subs: [String: String] = [:]
+            if let path = fontLibrary?.path,
+               let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: path) }) {
+                for name in names where !name.hasPrefix(".") {
+                    subs[ActivationEngine.nameKey(name)] = name
+                }
+            }
+            self.librarySubfolders = subs
+        }
+
+        private static func list(_ folderPath: String) -> [String: [String]] {
+            guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folderPath) }) else { return [:] }
+            var map: [String: [String]] = [:]
+            map.reserveCapacity(names.count)
+            for name in names where !name.hasPrefix(".") {
+                let exact = ActivationEngine.nameKey(name)
+                map[exact, default: []].append(name)
+                if let stem = ActivationEngine.numberedStemKey(for: name), stem != exact {
+                    map[stem, default: []].append(name)
+                }
+            }
+            return map
+        }
+
+        private func entries(in folder: URL) -> (path: String, names: [String: [String]])? {
+            if let entries = fixed[folder.path] {
+                return entries.isEmpty ? nil : (folder.path, entries)
+            }
+            guard let root = fontLibraryPath, folder.path.hasPrefix(root + "/") else {
+                let entries = Self.list(folder.path)
+                return entries.isEmpty ? nil : (folder.path, entries)
+            }
+            let key = ActivationEngine.nameKey(folder.lastPathComponent)
+            guard let actual = librarySubfolders[key] else { return nil }
+            let actualPath = (root as NSString).appendingPathComponent(actual)
+            if let cached = subfolderCache.withLock({ $0[actualPath] }) {
+                return cached.isEmpty ? nil : (actualPath, cached)
+            }
+            let listed = Self.list(actualPath)
+            subfolderCache.withLock { $0[actualPath] = listed }
+            return listed.isEmpty ? nil : (actualPath, listed)
+        }
+
+        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL]) -> String? {
+            let name = (path as NSString).lastPathComponent
+            let key = ActivationEngine.nameKey(name)
+            let safe = ActivationEngine.nameKey(ActivationEngine.libraryName(name))
+            let looked = fixed[folder.path] != nil ? fixedFolders : [folder, legacy].compactMap { $0 } + fixedFolders
+            for dir in looked {
+                guard let (dirPath, names) = entries(in: dir) else { continue }
+                var actuals = names[key] ?? []
+                if key != safe, fixed[dir.path] == nil { actuals += names[safe] ?? [] }
+                for actual in actuals {
+                    let candidatePath = (dirPath as NSString).appendingPathComponent(actual)
+                    if ActivationEngine.isIdenticalCopy(candidatePath, of: path) { return candidatePath }
+                }
+            }
+            return nil
+        }
+    }
+
+    public struct FirstImport: Sendable {
+        let file: URL
+        let source: String
+        let note: URL
+    }
+
     @concurrent
-    public func installOff(_ files: [String], on: Set<String> = [], keepOnWhenCancelled: Bool = false,
+    public func stageFirstImport(_ source: String) async throws -> FirstImport {
+        let token = UUID().uuidString
+        let file = locations.support.appendingPathComponent("Staging", isDirectory: true).appendingPathComponent(Self.movingPrefix + token)
+        let note = movingNotes.appendingPathComponent(token + ".json")
+        let fm = FileManager.default
+        try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Self.writeStagingNote(StagingNote(file: file.path, source: source, token: token), to: note, dir: movingNotes)
+        do {
+            try fm.copyItem(at: Self.realFile(Self.url(source)), to: file)
+            Self.unlock(file)
+            guard Self.writeXattr(file.path, name: Self.stagingSourceAttribute, value: "\(token):\(source)"),
+                  Self.isIdenticalCopy(file.path, of: source) else { throw CocoaError(.fileReadCorruptFile) }
+            try firstImportHook?(.staged)
+            return FirstImport(file: file, source: source, note: note)
+        } catch let stop as SettleHookAbort { throw stop }
+        catch {
+            try? fm.removeItem(at: file)
+            try? fm.removeItem(at: note)
+            throw error
+        }
+    }
+
+    @concurrent
+    public func discardFirstImport(_ first: FirstImport) async {
+        discardStagingCopy(first.file.path, keeping: first.source)
+        if Self.isAbsent(first.file.path) { try? FileManager.default.removeItem(at: first.note) }
+    }
+
+    @concurrent
+    public func publishFirstImport(_ first: FirstImport) async throws -> String {
+        try firstImportHook?(.saved)
+        do { return try publish(first) }
+        catch let stop as SettleHookAbort { throw stop }
+        catch {
+            await discardFirstImport(first)
+            throw error
+        }
+    }
+
+    private func publish(_ first: FirstImport) throws -> String {
+        guard installsIntoFontLibrary, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let folder = installFolder(for: first.source, family: nil)
+        try FileManager.default.createDirectory(at: fontLibrary, withIntermediateDirectories: true)
+        let created = mkdir(folder.path, 0o755) == 0
+        if !created && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let destination = Self.uniqueURL(for: Self.libraryName(Self.url(first.source).lastPathComponent), in: folder)
+        removexattr(first.file.path, "com.apple.quarantine", 0)
+        do { try move(first.file, to: destination, preservingDateAdded: false) }
+        catch {
+            if created { _ = rmdir(folder.path) }
+            throw error
+        }
+        try firstImportHook?(.published)
+        removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
+        try? FileManager.default.removeItem(at: first.note)
+        return destination.path
+    }
+
+    @concurrent
+    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil, first: String? = nil,
                            progress: @escaping @Sendable (Int, Int) -> Void) async
         -> (placed: [String: String], new: [String], failed: [String]) {
         // Without it, macOS slows an app it can't see (App Nap) and lets the Mac sleep, and every wait for fontd here takes far longer.
@@ -128,107 +458,82 @@ extension ActivationEngine {
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
-        let plan = copyPlan(files)
+        guard installsIntoFontLibrary, let libraryRoot = fontLibrary else { return ([:], [], files) }
+        var plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
+        if let first, let source = precomputed?.toCopy.first?.path,
+           plan.toCopy.first?.path == source, Self.isIdenticalCopy(first, of: source) {
+            plan.toCopy.removeFirst()
+            plan.inAlready[source] = first
+        }
         let total = plan.toCopy.count
         var placed = plan.inAlready
-        var new: [String] = []
-        let onSources = on.union(plan.sameAs.filter { on.contains($0.key) }.map(\.value))
-        var stagedOn = Set<String>()
-        var onSoFar: [String] = []
-        var intoFontsFolderSoFar: [String] = []
-        var lookedAt = TurnOffAgain()
-        var lastLook = ContinuousClock.now
-        var again: [String: (destination: String, source: String)] = [:]
-        var stagedFiles: [URL] = []
-        defer { for staged in stagedFiles { _ = Self.removeIfEmpty(staged.deletingLastPathComponent().path) } }
-        for start in stride(from: 0, to: total, by: Self.offBatchSize) {
-            if Task.isCancelled { break }
-            if ContinuousClock.now - lastLook > Self.lookAgainEvery {
-                await turnOffAgain(intoFontsFolderSoFar, state: &lookedAt)
-                lastLook = .now
+        var new = first.map { [$0] } ?? []
+        var done = 0
+        var lastProgress = ContinuousClock.now
+        if total > 0 { progress(0, total) }
+
+        if !plan.toCopy.isEmpty, !Task.isCancelled {
+            let libStaging = libraryRoot.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: true)
+            let libNote = movingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
+            let token = UUID().uuidString
+            var stagingDir: URL?
+            if (try? fm.createDirectory(at: libStaging, withIntermediateDirectories: true)) != nil,
+               Self.writeXattr(libStaging.path, name: Self.stagingTokenAttribute, value: token),
+               (try? Self.writeStagingNote(StagingNote(directory: libStaging.path, token: token), to: libNote, dir: movingNotes)) != nil {
+                stagingDir = libStaging
+            } else { _ = Self.removeIfEmpty(libStaging.path) }
+            defer { if let stagingDir { cleanStagingDirectory(stagingDir.path, token: token, note: libNote) } }
+            var groups: [(folder: URL, paths: [String])] = [], groupIndex: [String: Int] = [:]
+            for (path, folder) in plan.toCopy {
+                let key = Self.nameKey(folder.path)
+                if let idx = groupIndex[key] { groups[idx].paths.append(path) }
+                else { groupIndex[key] = groups.count; groups.append((folder, [path])) }
             }
-            progress(start, total)
-            var intoFontsFolder: [String: String] = [:]
-            var sources: [String: String] = [:]
-            for (path, folder) in plan.toCopy[start..<min(start + Self.offBatchSize, total)] {
-                let name = (path as NSString).lastPathComponent
-                let same = folder.appendingPathComponent(name, isDirectory: false)
-                if let there = installedAlready(path, into: folder) {
-                    placed[path] = there
-                    continue
+            let workers = min(8, max(2, ProcessInfo.processInfo.activeProcessorCount))
+            await withTaskGroup(of: (copied: [(source: String, destination: String)], count: Int).self) { group in
+                var pending = groups.makeIterator()
+                func addNext() {
+                    guard !Task.isCancelled, let entry = pending.next() else { return }
+                    let sharedStaging = stagingDir, stageToken = token
+                    group.addTask {
+                        let fm = FileManager.default
+                        guard (try? fm.createDirectory(at: entry.folder, withIntermediateDirectories: true)) != nil else { return ([], entry.paths.count) }
+                        var copied: [(String, String)] = [], reserved = Set<String>(), processed = 0
+                        copied.reserveCapacity(entry.paths.count)
+                        for path in entry.paths {
+                            if Task.isCancelled { break }
+                            processed += 1
+                            let destination = Self.uniqueURL(for: Self.libraryName((path as NSString).lastPathComponent), in: entry.folder, taken: reserved)
+                            let temp = (sharedStaging ?? entry.folder).appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
+                            do {
+                                try fm.copyItem(at: Self.realFile(Self.url(path)), to: temp)
+                                // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
+                                removexattr(temp.path, "com.apple.quarantine", 0)
+                                Self.unlock(temp)
+                                if sharedStaging != nil { _ = Self.writeXattr(temp.path, name: Self.stagingSourceAttribute, value: "\(stageToken):\(path)") }
+                                guard Self.renameExclusively(temp.path, to: destination.path) else {
+                                    _ = Self.removeVerifiedDuplicate(temp.path, keeping: path)
+                                    continue
+                                }
+                                if sharedStaging != nil { removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW) }
+                                reserved.insert(destination.path.lowercased())
+                                copied.append((path, destination.path))
+                            } catch { _ = Self.removeVerifiedDuplicate(temp.path, keeping: path) }
+                        }
+                        if copied.isEmpty { _ = Self.removeIfEmpty(entry.folder.path) }
+                        return (copied, processed)
+                    }
                 }
-                // Copied into Cicero's staging folder first and moved in from there, so a Fonts folder never has half a file.
-                let staged: URL
-                do {
-                    staged = try newStagedFile(named: name)
-                    stagedFiles.append(staged)
-                    try fm.copyItem(at: Self.realFile(Self.url(path)), to: staged)
-                    // Without the original's quarantine tag: with it, fontworker opens the quarantine database for each file it reads (and fails), so slowly that fontd reads the Fonts folder again and again.
-                    removexattr(staged.path, "com.apple.quarantine", 0)
-                } catch {
-                    continue
-                }
-                if folder == locations.userFonts {
-                    intoFontsFolder[staged.path] = same.path
-                    sources[staged.path] = path
-                    if onSources.contains(path) { stagedOn.insert(staged.path) }
-                    continue
-                }
-                let destination = Self.uniqueURL(for: name, in: folder)
-                do {
-                    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-                    try fm.moveItem(at: staged, to: destination)
-                    placed[path] = destination.path
-                    new.append(destination.path)
-                } catch {
-                    Self.removeStaged(staged)
-                }
-            }
-            let moved = await moveIntoFontsFolderOff(intoFontsFolder, staysOn: stagedOn)
-            for (staged, destination) in moved.placed {
-                guard let source = sources[staged] else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
-                } else {
-                    intoFontsFolderSoFar.append(destination)
-                    Self.keepOff([destination])
-                }
-            }
-            for staged in moved.failed {
-                if let source = sources[staged], let destination = intoFontsFolder[staged] { again[staged] = (destination, source) }
-            }
-        }
-        if !again.isEmpty, !Task.isCancelled {
-            var patient = self
-            patient.confirmationWait = max(confirmationWait, Self.retryWait)
-            let moved = await patient.moveIntoFontsFolderOff(again.mapValues(\.destination), staysOn: stagedOn)
-            for (staged, destination) in moved.placed {
-                guard let source = again[staged]?.source else { continue }
-                placed[source] = destination
-                new.append(destination)
-                if stagedOn.contains(staged) {
-                    onSoFar.append(destination)
-                } else {
-                    intoFontsFolderSoFar.append(destination)
-                    Self.keepOff([destination])
+                for _ in 0..<workers { addNext() }
+                for await batch in group {
+                    for item in batch.copied { placed[item.source] = item.destination; new.append(item.destination) }
+                    done += batch.count
+                    if ContinuousClock.now - lastProgress >= .milliseconds(50) { lastProgress = .now; progress(done, total) }
+                    addNext()
                 }
             }
         }
-        for staged in again.keys { Self.removeStaged(Self.url(staged)) }
-        // In a task of its own, also once cancelled, as the copies stay: in a cancelled task the waits would be cut short.
-        let cancelled = Task.isCancelled
-        let turningOff = cancelled && !keepOnWhenCancelled ? onSoFar : []
-        if !intoFontsFolderSoFar.isEmpty || !turningOff.isEmpty {
-            let engine = self, paths = intoFontsFolderSoFar + turningOff, earlier = lookedAt
-            Self.keepOff(turningOff)
-            await Task {
-                var lookedAt = earlier
-                if !turningOff.isEmpty { _ = await engine.registrar.setEnabled(turningOff.map(Self.url), false) }
-                await engine.turnOffAtLast(paths, state: &lookedAt)
-            }.value
-        }
+
         for (path, original) in plan.sameAs { if let copy = placed[original] { placed[path] = copy } }
         if total > 0 { progress(total, total) }
         var seen = Set<String>()
@@ -236,160 +541,178 @@ extension ActivationEngine {
         return (placed, new, failed)
     }
 
-    static let retryWait: Duration = .seconds(10)
-
-    static let lookAgainEvery: Duration = .seconds(10)
-    static let lookingAtMost = 500
-    static let registeringAgainAtMost = 3
-    static let lastLookAtMost: Duration = .seconds(120)
-    static let watchAfterwards: Duration = .seconds(180)
-
-    struct TurnOffAgain: Sendable {
-        var settled = Set<String>()
-        var tries: [String: Int] = [:]
-    }
-
-    func turnOffAtLast(_ paths: [String], state: inout TurnOffAgain) async {
-        let deadline = ContinuousClock.now + Self.lastLookAtMost
-        while await turnOffAgain(paths, state: &state, atMost: .max) > 0, ContinuousClock.now < deadline, !Task.isCancelled {
-            do { try await Task.sleep(for: .seconds(3)) } catch { break }
+    func isListedOff(_ path: String, in off: Set<String>, prefix: String, aliases: [String]) -> Bool {
+        if off.contains(path) { return true }
+        if path.hasPrefix(prefix) {
+            let tail = path.dropFirst(prefix.count)
+            return aliases.contains { off.contains($0 + tail) }
         }
-        let engine = self, settled = state
-        // A busy fontd can take a copy in after it was turned off and forget that it's off, also after a last look that found nothing.
-        Task.detached(priority: .utility) {
-            var state = settled
-            let end = ContinuousClock.now + Self.watchAfterwards
-            while ContinuousClock.now < end {
-                try? await Task.sleep(for: .seconds(10))
-                await engine.turnOffAgain(paths, state: &state, atMost: .max)
-            }
-            Self.letGoOfKeptOff(paths)
-        }
-    }
-
-    @discardableResult
-    func turnOffAgain(_ paths: [String], state: inout TurnOffAgain, atMost: Int = Self.lookingAtMost) async -> Int {
-        let paths = paths.filter(Self.isKeptOff)
-        guard !paths.isEmpty else { return 0 }
-        let off = registrar.offFontPaths()
-        // An empty list means it couldn't be read: the files turned off are on it.
-        guard !off.isEmpty else { return 0 }
-        let settled = state.settled
-        let unlisted = Array(paths.lazy.filter { path in
-            !settled.contains(path) && !off.contains(path) && !LibraryScanner.linkedPaths(path).contains(where: off.contains)
-                && FileManager.default.fileExists(atPath: path)
-        }.prefix(atMost))
-        guard !unlisted.isEmpty else { return 0 }
-        let on = unlisted.filter { registrar.isActive(Self.url($0)) }
-        let unregistered = unlisted.filter { !on.contains($0) && state.tries[$0, default: 0] < Self.registeringAgainAtMost }
-        for path in unregistered { state.tries[path, default: 0] += 1 }
-        // Turning off a file macOS doesn't have doesn't stick, so it's registered first.
-        let taken = unregistered.isEmpty ? [] : await Set(unregistered).subtracting(registerAndConfirm(unregistered, scope: .persistent))
-        let turningOff = (on + unregistered.filter(taken.contains)).filter(Self.isKeptOff)
-        guard !turningOff.isEmpty else { return unregistered.count }
-        let stillOn = await registrar.setEnabled(turningOff.map(Self.url), false)
-        state.settled.formUnion(unregistered.filter { taken.contains($0) && !stillOn.contains($0) })
-        return on.count + unregistered.count
-    }
-
-    public func installedAlready(_ path: String, into folder: URL? = nil) -> String? {
-        let folder = folder ?? installFolder(for: path, family: nil)
-        let name = (path as NSString).lastPathComponent
-        let installed = folder == locations.userFonts ? [folder] : [folder, locations.userFonts]
-        let looked = installed + locations.inactiveFolders + appFontFolders
-        return looked.lazy.compactMap { Self.identicalFile(to: path, named: name, in: $0) }.first
+        return LibraryScanner.linkedPaths(path).contains(where: off.contains)
     }
 
     static func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
-        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        var candidate = folder.appendingPathComponent(name, isDirectory: false)
-        var number = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
-            if isIdenticalCopy(candidate.path, of: path) { return candidate.path }
-            candidate = folder.appendingPathComponent(ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)", isDirectory: false)
-            number += 1
+        guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.path) }) else { return nil }
+        let key = nameKey(name)
+        for entry in names where !entry.hasPrefix(".") {
+            guard nameKey(entry) == key || numberedStemKey(for: entry) == key else { continue }
+            let candidate = folder.appendingPathComponent(entry, isDirectory: false).path
+            if isIdenticalCopy(candidate, of: path) { return candidate }
         }
         return nil
     }
 
-    private func noteTurningOff(_ paths: [String], in list: URL) throws {
-        try FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
-        try JSONEncoder().encode(paths).write(to: list, options: .atomic)
+    private func noteTurningOff(_ entries: [TurningOffEntry], in list: URL) throws {
+        let encoded = try JSONEncoder().encode(entries)
+        guard UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    @concurrent
+    public func finishInterruptedImports() async {
+        await finishTurningOff()
+        recoverStagingLeftovers()
+    }
+
+    private func turningOffEntries(in list: URL) -> [TurningOffEntry]? {
+        guard let data = try? Data(contentsOf: list) else { return nil }
+        guard let saved = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else { return nil }
+        guard saved.contains(where: \.needsCapture) else { return saved }
+        let written = try? list.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        var seen = Set<String>()
+        var entries = [TurningOffEntry]()
+        for entry in saved where isInsideFontsFolder(entry.path) && seen.insert(entry.path).inserted {
+            if !entry.needsCapture { entries.append(entry); continue }
+            switch entry.diskMatch() {
+            case .absent, .replaced: continue
+            case .unreadable, .matches:
+                if let written, let added = Self.dateAdded(of: Self.url(entry.path)), added.timeIntervalSince(written) > 600 { continue }
+                if var captured = TurningOffEntry.capture(entry.path) {
+                    captured.disableOnly = true
+                    entries.append(captured)
+                } else { entries.append(entry) }
+            }
+        }
+        if entries != saved, (try? noteTurningOff(entries, in: list)) == nil { return nil }
+        return entries
+    }
+
+    func pendingTurnOffs(_ paths: Set<String>) async -> Set<String> {
+        var pending = Set<String>()
+        for list in turningOffLists {
+            guard let entries = turningOffEntries(in: list) else { continue }
+            for entry in entries where paths.contains(entry.path) && isInsideFontsFolder(entry.path) {
+                if entry.diskMatch() == .matches { pending.insert(entry.path) }
+            }
+        }
+        let done = listedOff(Array(pending)).filter { !registrar.isActive(Self.url($0)) }
+        if !done.isEmpty { await cancelTurningOff(done) }
+        return pending
     }
 
     public func finishTurningOff() async {
         let fm = FileManager.default
-        let lists = turningOffLists
-        let paths = lists.flatMap { list in
-            (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        for list in turningOffLists {
+            if let entries = turningOffEntries(in: list) {
+                let offBefore = registrar.offFontPaths()
+                var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
+                func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
+                    var matching: [TurningOffEntry] = []
+                    for entry in items {
+                        switch entry.diskMatch() {
+                        case .matches: matching.append(entry)
+                        case .unreadable: unreadable.append(entry)
+                        case .absent, .replaced: break
+                        }
+                    }
+                    return matching
+                }
+                for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
+                    if registrar.isActive(Self.url(entry.path), scope: .persistent) { active.append(entry) }
+                    else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
+                }
+                var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []
+                if !unregistered.isEmpty {
+                    let matching = partition(unregistered)
+                    regFailed = await registerAndConfirm(matching.map(\.path), scope: .persistent)
+                    registeredNow = matching.filter { !regFailed.contains($0.path) }
+                }
+                let toDisable = partition(active + registeredNow)
+                let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
+                let offAfter = registrar.offFontPaths()
+                var remaining = unreadable
+                for entry in unregistered where regFailed.contains(entry.path) {
+                    let match = entry.diskMatch()
+                    if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {
+                        remaining.append(entry)
+                    }
+                }
+                for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
+                    || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
+                if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
+                else { try? noteTurningOff(remaining, in: list) }
+            }
         }
-        let on = paths.filter { isInsideFontsFolder($0) && fm.fileExists(atPath: $0) && registrar.isActive(Self.url($0)) }
-        if !on.isEmpty { _ = await registrar.setEnabled(on.map(Self.url), false) }
-        for list in lists { try? fm.removeItem(at: list) }
     }
 
-    public func trashStagingLeftovers() {
+    private func recoverTransferStages() {
+        let fm = FileManager.default
+        let identity = locations.support.appendingPathComponent("office-id")
+        guard Self.isAbsent(locations.support.appendingPathComponent("font-transfer.json").path),
+              let text = try? String(contentsOf: identity, encoding: .utf8), let owner = UUID(uuidString: text) else { return }
+        let prefix = ".cicero-\(owner)-"
+        let roots = [locations.userFonts, fontLibrary].compactMap { $0 }
+        var stages = [URL: String]()
+        for root in roots {
+            guard let files = try? Reachability.listing({ try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) }) else { continue }
+            for file in files where file.lastPathComponent.hasPrefix(prefix) {
+                let base = ["copy", "new"].contains(file.pathExtension) ? file.deletingPathExtension() : file
+                let original = base.deletingPathExtension()
+                guard base.pathExtension == "tmp", FontFormat.isFontFile(original.path),
+                      UUID(uuidString: String(original.deletingPathExtension().lastPathComponent.dropFirst(prefix.count))) != nil,
+                      SharedFontStamp.Attributes(file.path) != nil else { continue }
+                stages[file] = original.pathExtension
+            }
+        }
+        guard !stages.isEmpty else { return }
+        let shared = fontLibrary.flatMap { SyncPlace.isShared($0, ownFile: nil) ? $0 : nil }
+        let cutoff = Int64(Date().addingTimeInterval(-86400).timeIntervalSince1970) * 1_000_000_000
+        for (stage, ext) in stages {
+            guard let attributes = SharedFontStamp.Attributes(stage.path),
+                  shared?.path != stage.deletingLastPathComponent().path || attributes.changed < cutoff,
+                  let stamp = SharedFontStamp(stage.path), stamp.attributes == attributes, !hasTransfer else { continue }
+            if let source = OfficeCopy.recover(stage.path, support: locations.support)?.origin?.path,
+               roots.contains(where: { root in
+                   source.hasPrefix(root.path + "/") && LibraryScanner.realPath(source).hasPrefix(LibraryScanner.realPath(root.path) + "/") &&
+                       !source.dropFirst(root.path.count).split(separator: "/").contains(where: { $0.hasPrefix(".") })
+               }), (try? Self.url(source).resourceValues(forKeys: [.isHiddenKey]).isHidden) == false,
+               Self.isIdenticalCopy(source, of: stage.path), SharedFontStamp.Attributes(stage.path) == stamp.attributes {
+                try? fm.removeItem(at: stage)
+            } else {
+                let title = (FontFileReader.faces(atPath: stage.path).first?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
+                if SharedFontStamp.Attributes(stage.path) == stamp.attributes { try? recoverFont(stage.path, named: title + "." + ext) }
+            }
+        }
+    }
+
+    public func recoverStagingLeftovers() {
+        recoverTransferStages()
+        Trash.recover(in: locations.support)
         finishReplacing()
         removeHalfCopiesOfMoves()
         let fm = FileManager.default
         let staging = locations.support.appendingPathComponent("Staging", isDirectory: true)
-        // To the Trash, not deleted: an import's originals may be gone since.
         for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: staging.path) })) ?? [] where name != ".DS_Store" {
             let item = staging.appendingPathComponent(name)
             if Self.isFolder(item.path), Self.removeIfEmpty(item.path) { continue }
-            _ = try? trash(item)
+            try? recoverFont(item.path, named: name)
         }
-    }
-
-    public func emptyInactiveFolder(_ records: ActivationRecords) async -> (records: ActivationRecords, moved: Int) {
-        let fm = FileManager.default
-        var records = records
-        for path in records.appFolderOrigins.keys where isInInactiveFolder(path) && hasGoneAppFolder(path, records: records) {
-            records.appFolderOrigins[path] = nil
-        }
-        let all = locations.inactiveFolders.flatMap { folder in
-            ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) })) ?? []).sorted().map { folder.appendingPathComponent($0, isDirectory: false).path }
-        }
-        let files = all.filter { path in
-            var info = stat()
-            return !(path as NSString).lastPathComponent.hasPrefix(".")
-                && FontFormat.isFontFile(path)
-                && lstat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-                && records.appFolderOrigins[path] == nil && records.temporary[path] == nil
-                && !registrar.isActive(Self.url(path)) && !FontFileReader.faces(atPath: path).isEmpty
-        }
-        guard !files.isEmpty else { return (records, 0) }
-        var placed: [String: String] = [:]
-        var intoFontsFolder: [String: String] = [:]
-        for path in files {
-            let destination = installFolder(for: path, family: nil)
-            let same = destination.appendingPathComponent((path as NSString).lastPathComponent, isDirectory: false).path
-            if Self.isIdenticalCopy(same, of: path) {
-                // To the Trash, as the user may have put it there. One the Trash won't take stays, rather than going in twice.
-                if didTrash(Self.url(path)) { placed[path] = same }
-                continue
-            }
-            if destination == locations.userFonts {
-                intoFontsFolder[path] = destination.appendingPathComponent((path as NSString).lastPathComponent, isDirectory: false).path
-                continue
-            }
-            let target = Self.uniqueURL(for: (path as NSString).lastPathComponent, in: destination)
-            do {
-                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
-                try move(Self.url(path), to: target)
-                placed[path] = target.path
-            } catch {
-                continue
-            }
-        }
-        placed.merge(await moveIntoFontsFolderOff(intoFontsFolder).placed) { first, _ in first }
-        for (copy, original) in records.installedCopies {
-            if let moved = placed[original] { records.installedCopies[copy] = moved == copy ? nil : moved }
-        }
-        return (records, placed.count)
     }
 
     var inactiveFolderMovesList: URL { locations.support.appendingPathComponent("moving-inactive.json", isDirectory: false) }
+
+    public var hasInactiveFolderMoves: Bool { Self.exists(inactiveFolderMovesList.path) }
 
     public var hasFormerInactiveFolders: Bool {
         let fm = FileManager.default
@@ -397,7 +720,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func moveFormerInactiveFolders(_ records: ActivationRecords) async -> (records: ActivationRecords, moves: [String: String]) {
+    public func moveFormerInactiveFolders(_ records: ActivationRecords, recoveringOnly: Bool = false) async -> (records: ActivationRecords, moves: [String: String]) {
         let fm = FileManager.default
         let folder = locations.inactiveFolder
         var moves: [String: String] = [:]
@@ -407,6 +730,7 @@ extension ActivationEngine {
                 moves[from] = to
             }
         }
+        if recoveringOnly { return (Self.records(records, following: moves), moves) }
         Self.removeHalfCopies(in: folder.path, except: [])
         for former in locations.formerInactiveFolders where Self.exists(former.path) {
             let names = ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: former.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
@@ -510,71 +834,141 @@ extension ActivationEngine {
     }
 
     static let movingPrefix = ".cicero-moving-"
+    static let stagingTokenAttribute = "com.maximilianinzinger.Cicero.staging"
+    static let stagingSourceAttribute = "com.maximilianinzinger.Cicero.stagingSource"
+
+    struct StagingNote: Codable, Equatable, Sendable { var directory, file, source: String?; var token: String }
+
+    static func isAbsent(_ path: String) -> Bool { var info = stat(); return lstat(path, &info) != 0 && errno == ENOENT }
+
+    static func writeXattr(_ path: String, name: String, value: String) -> Bool {
+        value.withCString { setxattr(path, name, $0, value.utf8.count, 0, XATTR_NOFOLLOW) == 0 }
+    }
+
+    static func readXattr(_ path: String, name: String) -> String? {
+        let size = getxattr(path, name, nil, 0, 0, XATTR_NOFOLLOW)
+        guard size > 0, size <= 8192 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        return getxattr(path, name, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == size ? String(bytes: bytes, encoding: .utf8) : nil
+    }
+
+    static func writeStagingNote(_ note: StagingNote, to url: URL, dir: URL) throws {
+        guard UserDataStore.writeAtomically(try JSONEncoder().encode(note), to: url, in: dir, syncDirectory: true) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
 
     // Some disks (exFAT, FAT, some file servers) can't rename exclusively: there, a plain rename, once nothing is at the destination.
-    static func renameExclusively(_ from: String, to: String) -> Bool {
-        if renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 { return true }
+    static func renameExclusively(_ from: String, to: String, allowInvalidArgument: Bool = true,
+                                  attempt: (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }) -> Bool {
+        if attempt(from, to) == 0 { return true }
         let error = errno
-        guard error == ENOTSUP || error == EINVAL else { return false }
-        guard !exists(to) else {
+        guard error == ENOTSUP || allowInvalidArgument && error == EINVAL else { return false }
+        var info = stat()
+        if lstat(to, &info) == 0 {
             errno = EEXIST
             return false
         }
+        guard errno == ENOENT else { return false }
         return rename(from, to) == 0
     }
 
     private var movingNotes: URL { locations.support.appendingPathComponent("Moving", isDirectory: true) }
 
-    func move(_ from: URL, to: URL) throws {
-        try Self.moveItem(from, to: to, notes: movingNotes)
+    func move(_ from: URL, to: URL, preservingDateAdded: Bool = true) throws {
+        try Self.moveItem(from, to: to, notes: movingNotes, preservingDateAdded: preservingDateAdded)
+    }
+
+    private func removeVerifiedStagedFile(_ path: String, token: String, expectedSource: String?) -> Bool {
+        let fm = FileManager.default
+        let url = Self.url(path)
+        let holding = url.deletingLastPathComponent().appendingPathComponent(".cicero-hold-\(UUID().uuidString)", isDirectory: false).path
+        guard Self.renameExclusively(path, to: holding) else { return false }
+        var info = stat()
+        let prefix = token + ":"
+        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+           let sourceAttr = Self.readXattr(holding, name: Self.stagingSourceAttribute),
+           sourceAttr.hasPrefix(prefix) {
+            let sourcePath = String(sourceAttr.dropFirst(prefix.count))
+            if (expectedSource == nil || expectedSource == sourcePath), OfficeCopy.volumeUUID(for: holding) != nil,
+               OfficeCopy.volumeUUID(for: sourcePath) != nil, Self.isIdenticalCopy(holding, of: sourcePath) {
+                Self.unlock(Self.url(holding))
+                if (try? fm.removeItem(atPath: holding)) != nil { return true }
+            }
+        }
+        _ = Self.renameExclusively(holding, to: path)
+        return false
+    }
+
+    func cleanStagingDirectory(_ dir: String, token: String, note: URL) {
+        let fm = FileManager.default
+        if Self.isAbsent(dir) { try? fm.removeItem(at: note); return }
+        guard Self.isFolder(dir), Self.readXattr(dir, name: Self.stagingTokenAttribute) == token,
+              let children = try? fm.contentsOfDirectory(atPath: dir) else { return }
+        for child in children where child != ".DS_Store" {
+            let childPath = (dir as NSString).appendingPathComponent(child)
+            if removeVerifiedStagedFile(childPath, token: token, expectedSource: nil) { continue }
+            removexattr(childPath, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
+            try? recoverFont(childPath, named: child)
+        }
+        Self.unlock(Self.url(dir))
+        _ = Self.removeIfEmpty(dir)
+        if Self.isAbsent(dir) { try? fm.removeItem(at: note) }
     }
 
     func removeHalfCopiesOfMoves() {
         let fm = FileManager.default
-        for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: movingNotes.path) })) ?? [] where name.hasSuffix(".txt") {
+        for name in (try? Reachability.listing({ try fm.contentsOfDirectory(atPath: movingNotes.path) })) ?? [] {
             let note = movingNotes.appendingPathComponent(name, isDirectory: false)
-            if let copy = try? String(contentsOf: note, encoding: .utf8), (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
-                guard Self.diskIsThere(copy) else { continue }
-                if Self.exists(copy) {
-                    Self.unlock(Self.url(copy))
-                    try? fm.removeItem(atPath: copy)
+            if name.hasSuffix(".json") {
+                guard let data = try? Data(contentsOf: note), let staging = try? JSONDecoder().decode(StagingNote.self, from: data) else { continue }
+                if let dir = staging.directory, (dir as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(dir) {
+                    cleanStagingDirectory(dir, token: staging.token, note: note)
+                } else if let file = staging.file, (file as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(file) {
+                    if Self.isAbsent(file) || (removeVerifiedStagedFile(file, token: staging.token, expectedSource: staging.source) && Self.isAbsent(file)) {
+                        try? fm.removeItem(at: note)
+                    }
                 }
+            } else if name.hasSuffix(".txt"), let copy = try? String(contentsOf: note, encoding: .utf8),
+                      (copy as NSString).lastPathComponent.hasPrefix(Self.movingPrefix), Self.diskIsThere(copy), Self.isAbsent(copy) {
+                try? fm.removeItem(at: note)
             }
-            try? fm.removeItem(at: note)
         }
     }
 
-    static func moveItem(_ from: URL, to: URL, notes: URL? = nil) throws {
+    static func moveItem(_ from: URL, to: URL, notes: URL? = nil, preservingDateAdded: Bool = true) throws {
         let fm = FileManager.default
         // macOS sets a file's Date Added anew when it moves into another folder.
-        let added = dateAdded(of: from)
+        let added = preservingDateAdded ? dateAdded(of: from) : nil
         if !renameExclusively(from.path, to: to.path) {
             let error = errno
             // Never a folder onto another disk: deleting one could stop partway, and taking the copy back out would then lose the files only it has.
             guard error == EXDEV, !isFolder(from.path) else { throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO) }
             // Under a hidden name until it's whole, so a copy that stops halfway is never taken for a font.
             let copy = to.deletingLastPathComponent().appendingPathComponent(movingPrefix + UUID().uuidString)
-            // Noted, so a half copy left by a Cicero that stopped is taken away at its next launch.
-            let note = notes?.appendingPathComponent(UUID().uuidString + ".txt", isDirectory: false)
+            let token = UUID().uuidString
+            // Noted, so a half copy left by a Cicero that stopped is verified and taken away at its next launch.
+            let note = notes?.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
             if let notes, let note {
-                try? fm.createDirectory(at: notes, withIntermediateDirectories: true)
-                try? copy.path.write(to: note, atomically: true, encoding: .utf8)
+                try? writeStagingNote(StagingNote(file: copy.path, source: from.path, token: token), to: note, dir: notes)
             }
-            defer { if let note { try? fm.removeItem(at: note) } }
+            defer {
+                if let note, isAbsent(copy.path) { try? fm.removeItem(at: note) }
+            }
             do {
                 try fm.copyItem(at: from, to: copy)
                 // copyItem gives the copy its original's flags, and a Locked copy could be neither named nor taken back out.
                 unlock(copy)
+                _ = writeXattr(copy.path, name: stagingSourceAttribute, value: "\(token):\(from.path)")
                 guard renameExclusively(copy.path, to: to.path) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                removexattr(to.path, stagingSourceAttribute, XATTR_NOFOLLOW)
             } catch {
-                try? fm.removeItem(at: copy)
+                _ = removeVerifiedDuplicate(copy.path, keeping: from.path)
                 throw error
             }
-            do {
-                try fm.removeItem(at: from)
-            } catch {
-                try? fm.removeItem(at: to)
-                throw error
+            guard removeVerifiedDuplicate(from.path, keeping: to.path) else {
+                _ = removeVerifiedDuplicate(to.path, keeping: from.path)
+                throw CocoaError(.fileWriteUnknown)
             }
         }
         if let added { setDateAdded(added, of: to) }

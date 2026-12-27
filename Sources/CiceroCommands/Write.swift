@@ -369,9 +369,12 @@ public enum WriteRunner {
         func canTurnOn(_ face: LibraryFace) -> Bool { untilQuit ? face.canActivateTemporarily : face.canActivate }
         var context = context
         var found = try targets.find(in: context, allowingOnlineOnly: true)
-        let unlisted = found.onlineOnly.values.flatMap(\.self)
+        let folder = context.environment.locations.userFonts
+        let listed = Set(found.faces.map(\.face.path))
+        let unlisted = Set(found.onlineOnly.values.joined()).subtracting(listed)
         if !unlisted.isEmpty {
-            let cloud = Reachability.onlineOnly(among: unlisted + found.faces.map(\.face.path))
+            let copies = untilQuit ? [:] : writer.data.records.office.filter { listed.contains($0.key) }
+            let cloud = await Task.detached { Reachability.onlineOnly(among: unlisted.union(listed), copies: copies, in: folder) }.value
             if !request.confirmed, !cloud.paths.isEmpty {
                 let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnlyFamilies ?? Set(found.onlineOnly.keys)).count
                 throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
@@ -383,7 +386,9 @@ public enum WriteRunner {
             found = try targets.find(in: context, allowingOnlineOnly: false)
         }
         let wanted = found.faces.filter(canTurnOn)
-        let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
+        let copies = untilQuit ? [:] : writer.data.records.office
+        let paths = wanted.map(\.face.path)
+        let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
         let many = ActivationQuestions.many(for: wanted, title: found.title, temporarily: untilQuit, data: writer.data)
         if !request.confirmed, !online.paths.isEmpty {
             throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")

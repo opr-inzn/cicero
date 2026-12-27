@@ -73,7 +73,7 @@ public final class CoverageIndex: Sendable {
         self.languages = languages
     }
 
-    public func update(_ families: [Family], keepingPaths kept: Set<String> = [], stamps: [String: CoverageStamp] = [:],
+    public func update(_ families: [Family], unavailable: Set<String> = [], keepingPaths kept: Set<String> = [], stamps: [String: CoverageStamp] = [:],
                        saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Coverage")
         defer { Signposts.library.endInterval("Coverage", signpost) }
@@ -82,8 +82,9 @@ public final class CoverageIndex: Sendable {
             state.generation += 1
             return state.generation
         }
-        let stamped = families.map { family -> (FontFace, CoverageStamp) in
+        let stamped = families.compactMap { family -> (FontFace, CoverageStamp)? in
             let face = family.regular.face
+            guard !unavailable.contains(face.path) else { return nil }
             return (face, stamps[face.path] ?? CoverageStamp.of(path: face.path))
         }
         let work = state.withLock { state in
@@ -102,7 +103,7 @@ public final class CoverageIndex: Sendable {
                         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
                         guard !Reachability.isOnlineOnly(face.path) else { return (face.id, stamp, nil) }
                         let coverage = self.compute(face)
-                        return (face.id, stamp, Reachability.isOnlineOnly(face.path) ? nil : coverage)
+                        return (face.id, stamp, Self.canKeep(coverage, at: face.path) ? coverage : nil)
                     }
                 }
                 for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
@@ -145,14 +146,20 @@ public final class CoverageIndex: Sendable {
 
     public func coverage(computing face: FontFace) async -> FaceCoverage {
         _ = loadIfNeeded()
+        let source = FontLoader.shared.previewPath(face.path)
+        if source != face.path {
+            return await Task.detached(priority: .userInitiated) { self.compute(face.at(source)) }.value
+        }
         let stamp = CoverageStamp.of(path: face.path)
-        if let entry = state.withLock({ $0.entries[face.id] }), entry.stamp == stamp {
+        let (entry, generation) = state.withLock { ($0.entries[face.id], $0.generation) }
+        if let entry, entry.stamp == stamp {
             return entry.coverage
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
         let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
-        if wasOnlineOnly || Reachability.isOnlineOnly(face.path) { return coverage }
+        if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
         state.withLock {
+            guard $0.generation == generation else { return }
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)
             $0.dirty = true
         }
@@ -162,6 +169,15 @@ public final class CoverageIndex: Sendable {
     @discardableResult
     public func loadSaved(removingOldFile: Bool = false) -> Bool {
         loadIfNeeded(removingOldFile: removingOldFile)
+    }
+
+    public func forget(paths: Set<String>) {
+        guard !paths.isEmpty else { return }
+        state.withLock { state in
+            state.generation += 1
+            state.entries = state.entries.filter { !paths.contains($0.key.path) }
+            state.dirty = true
+        }
     }
 
     public func clearCache() {
@@ -190,6 +206,10 @@ public final class CoverageIndex: Sendable {
     private func compute(_ face: FontFace) -> FaceCoverage {
         let scalars = Self.scalars(of: face)
         return FaceCoverage(scalars: scalars, order: languages.order, bits: languages.support(in: scalars))
+    }
+
+    private static func canKeep(_ coverage: FaceCoverage, at path: String) -> Bool {
+        coverage.scalars.isEmpty ? Reachability.canReadFile(path) : !Reachability.isOnlineOnly(path)
     }
 
     static func scalars(of face: FontFace) -> ScalarRanges {

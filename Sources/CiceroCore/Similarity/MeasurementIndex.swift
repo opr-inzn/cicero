@@ -58,7 +58,7 @@ public final class MeasurementIndex: Sendable {
         self.embedder = embedder
     }
 
-    public func update(_ families: [Family], keepingPaths: Set<String> = [], stamps: [String: CoverageStamp] = [:], progress: @escaping @Sendable (Int, Int) -> Void) async {
+    public func update(_ families: [Family], unavailable: Set<String> = [], keepingPaths: Set<String> = [], stamps: [String: CoverageStamp] = [:], progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Letters")
         defer { Signposts.library.endInterval("Letters", signpost) }
         loadIfNeeded()
@@ -67,7 +67,7 @@ public final class MeasurementIndex: Sendable {
             return state.generation
         }
         let faces = Self.measuredFaces(of: families)
-        let stamped = faces.map { ($0, stamps[$0.path] ?? CoverageStamp.of(path: $0.path)) }
+        let stamped = faces.filter { !unavailable.contains($0.path) }.map { ($0, stamps[$0.path] ?? CoverageStamp.of(path: $0.path)) }
         let retries = embedder.map { !$0.hasFailed } ?? false
         let work = state.withLock { state in
             stamped.filter { face, stamp in

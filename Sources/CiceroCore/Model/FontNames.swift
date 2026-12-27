@@ -33,6 +33,11 @@ public enum FontNames {
         }
     }
 
+    public static func trashList(_ names: [String]) -> String {
+        guard names.count > 3 else { return names.listed() }
+        return String(localized: "\(names.prefix(3).joined(separator: ", ")) and \((names.count - 3).plain) more")
+    }
+
     static func fonts(inFiles paths: [String]) -> [(family: String, style: String)] {
         paths.flatMap { path in
             FontFiles.descriptors(at: path).compactMap { descriptor -> (family: String, style: String)? in

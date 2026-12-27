@@ -18,6 +18,7 @@ public enum DuplicateVersion: Sendable {
 }
 
 public struct FileReplacement: Hashable, Sendable {
+    var stamp: SharedFontStamp?
     public let old: String
     public let added: String
 
@@ -76,16 +77,30 @@ public struct AddedDuplicate: Identifiable, Hashable, Sendable {
     }
 }
 
+extension Library {
+    public func filesToCheck(for names: Set<String>) -> [String] {
+        var paths = names.flatMap { onlineOnlyFamilies[$0] ?? [] }
+        if !unavailableOfficeSources.isEmpty {
+            for name in names {
+                for style in family(name)?.faces ?? [] {
+                    paths += ([style.face.path] + style.otherCopies).filter(unavailableOfficeSources.contains)
+                }
+            }
+        }
+        return paths
+    }
+}
+
 public enum AddedDuplicates {
     public static func faces(of paths: [String]) -> [String: [FontFace]] {
         Dictionary(paths.map { ($0, FontFileReader.faces(atPath: $0)) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public static func find(in added: [String: [FontFace]], library: Library) -> [AddedDuplicate] {
-        find(in: added, library: library, isWritable: isWritableFolder)
+    public static func find(in added: [String: [FontFace]], library: Library, sharedRoot: String? = nil) -> [AddedDuplicate] {
+        find(in: added, library: library, sharedRoot: sharedRoot, isWritable: isWritableFolder)
     }
 
-    static func find(in added: [String: [FontFace]], library: Library, isWritable: (String) -> Bool) -> [AddedDuplicate] {
+    static func find(in added: [String: [FontFace]], library: Library, sharedRoot: String? = nil, isWritable: (String) -> Bool) -> [AddedDuplicate] {
         var styles: [FaceKey: (family: Int, style: LibraryFace)] = [:]
         for (index, family) in library.families.enumerated() {
             for face in family.faces {
@@ -119,7 +134,14 @@ public enum AddedDuplicates {
         }
         return matched.keys.sorted().map { index in
             let entry = matched[index]!
-            let (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt, isWritable: isWritable)
+            var (replacements, block) = replacements(of: entry.styles, by: entry.paths, added: added, namesIn: namesIn, copyAt: copyAt, isWritable: isWritable)
+            for i in replacements.indices {
+                let path = replacements[i].old
+                replacements[i].stamp = library.sharedStamps[path]
+                if let sharedRoot, path.hasPrefix(sharedRoot + "/"), replacements[i].stamp == nil {
+                    replacements[i].stamp = SharedFontStamp(path)
+                }
+            }
             return AddedDuplicate(familyID: library.families[index].id, family: library.families[index].name, paths: entry.paths, styles: entry.styles, addedFaces: entry.faces,
                                   version: compare(entry.faces, with: entry.styles), replacements: replacements, replaceBlock: block)
         }

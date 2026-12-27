@@ -6,24 +6,31 @@ extension ActivationEngine {
     public func replace(_ replacements: [FileReplacement], moving: Bool, records: ActivationRecords) async -> ActivationResult {
         let fm = FileManager.default
         let olds = replacements.map(\.old)
-        let persistent = olds.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0)) }
-        let session = olds.filter { records.temporary[$0] != nil }
-        let off = Set(olds.filter { isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0)) })
+        guard !syncing || replacements.allSatisfy({ !isInFontLibrary($0.old) || $0.stamp != nil }),
+              replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
+            return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
+        }
         let spareCopies = spareCopies(among: replacements, records: records)
+        let session = olds.filter { records.temporary[$0] != nil }
+        if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }
+        let off = Set(olds.filter { isInsideFontsFolder($0) && !registrar.isActive(Self.url($0), scope: .persistent) })
+        let persistent = olds.filter { records.inPlace.contains($0) && records.office[$0] == nil || isInsideUserFonts($0) && !off.contains($0) }
         var records = records
         if !persistent.isEmpty { _ = await registrar.unregister(persistent.map(Self.url), scope: .persistent) }
-        if !session.isEmpty { _ = await registrar.unregister(session.map(Self.url), scope: .session) }
 
         var stagedFiles: [URL] = []
         defer { for staged in stagedFiles { Self.removeStaged(staged) } }
         var done: [FileReplacement] = []
         var failed: [String] = []
         var placed: [String: String] = [:]
+        var replacedOriginals: [String: String] = [:]
         var renameLater: [String: String] = [:]
+        var leftInTrash = 0
         var keptAside = 0
         var goingInOff: [String: FileReplacement] = [:]
         var intoLibrary: [String: FileReplacement] = [:]
         var spare: [(replacement: FileReplacement, original: String)] = []
+        let copied = Set(olds).intersection(records.office.keys)
         for replacement in replacements {
             if let original = spareCopies[replacement.old] {
                 spare.append((replacement, original))
@@ -43,8 +50,9 @@ extension ActivationEngine {
                 if installsIntoFontLibrary, fontLibrary != nil { intoLibrary[staged.path] = replacement } else { goingInOff[staged.path] = replacement }
                 continue
             }
-            if let new = replaceInPlace(old, with: Self.url(replacement.added)) {
+            if let (new, trashed) = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp, leftInTrash: { leftInTrash += 1 }) {
                 done.append(replacement)
+                if let trashed { replacedOriginals[new] = trashed.path }
                 if new != replacement.old { placed[replacement.old] = new }
             } else {
                 failed.append(replacement.old)
@@ -68,7 +76,7 @@ extension ActivationEngine {
             for replacement in library.done { records.installedCopies[replacement.old] = nil }
         }
         for (replacement, original) in spare {
-            guard done.contains(where: { $0.old == original }), didTrash(Self.url(replacement.old)) else {
+            guard done.contains(where: { $0.old == original }), replacement.stamp == nil || SharedFontStamp(replacement.old, previous: replacement.stamp) == replacement.stamp, didTrash(Self.url(replacement.old)) else {
                 failed.append(replacement.old)
                 continue
             }
@@ -79,6 +87,7 @@ extension ActivationEngine {
 
         for (old, new) in placed {
             if records.inPlace.remove(old) != nil { records.inPlace.insert(new) }
+            if let copy = records.office.removeValue(forKey: old) { records.office[new] = copy }
             if let temp = records.temporary.removeValue(forKey: old) { records.temporary[new] = temp }
             if let origin = records.installedCopies.removeValue(forKey: old) { records.installedCopies[new] = origin }
             if let origin = records.appFolderOrigins.removeValue(forKey: old) { records.appFolderOrigins[new] = origin }
@@ -92,16 +101,20 @@ extension ActivationEngine {
             return paths.map { placed[$0] ?? $0 }.filter { fm.fileExists(atPath: $0) && seen.insert($0).inserted }
         }
         let persistentBack = back(persistent)
-        let sessionBack = back(session)
+        let refreshCopies = Set(done.filter { copied.contains($0.old) }.map { placed[$0.old] ?? $0.old })
+        let permanent = Set(persistentBack)
+        for path in permanent { records.temporary[path] = nil }
+        let sessionBack = back(session).filter { !permanent.contains($0) }
         var notReactivated: [String] = []
         if !persistentBack.isEmpty {
-            let stuck = await registerAndConfirm(persistentBack, scope: .persistent)
+            let stuck = await registerAndConfirm(persistentBack, scope: .persistent, originals: true)
             records.inPlace.subtract(stuck)
             notReactivated += persistentBack.filter(stuck.contains)
         }
         if !sessionBack.isEmpty {
             let stuck = await registerAndConfirm(sessionBack, scope: .session)
             for path in stuck { records.temporary[path] = nil }
+            verifyDisabledSessions(sessionBack, records: &records)
             notReactivated += sessionBack.filter(stuck.contains)
         }
 
@@ -110,7 +123,7 @@ extension ActivationEngine {
             for (added, copies) in Dictionary(grouping: done, by: \.added) where !Self.isProtected(added) {
                 let meant = replacements.filter { $0.added == added }.count
                 guard copies.count == meant, copies.allSatisfy({ Self.isIdenticalCopy(new($0), of: added) }) else { continue }
-                try? fm.removeItem(atPath: added)
+                if let copy = copies.first { _ = Self.removeVerifiedDuplicate(added, keeping: new(copy)) }
             }
         }
 
@@ -144,10 +157,14 @@ extension ActivationEngine {
             }
             message += "."
         }
+        if leftInTrash > 0 {
+            if !message.hasSuffix(".") { message += "." }
+            message += " " + (leftInTrash == 1 ? String(localized: "The old file is in the Trash") : String(localized: "The old files are in the Trash")) + "."
+        }
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
         result.renameLater = renameLater
-        return result
+        return await completingOffice(result, only: refreshCopies, keepingCopies: true, replacedOriginals: replacedOriginals)
     }
 
     public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {
@@ -167,67 +184,202 @@ extension ActivationEngine {
         return ext.isEmpty ? base : base + "." + ext
     }
 
-    private struct Replacing: Codable {
+    struct Replacing: Codable {
         var staged: String
         var old: String
         var new: String?
+        var original: Data?
+        var ready: Data?
+        var trashed: String?
+        var source: String?
+        var incoming: Data?
+
+        func save(_ note: URL, holding lock: inout Int32) throws {
+            let data = try JSONEncoder().encode(self)
+            let folder = note.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let temp = folder.appendingPathComponent("." + UUID().uuidString)
+            let fd = open(temp.path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_EXLOCK, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            guard UserDataStore.writeAll(data, to: fd), UserDataStore.syncDescriptor(fd),
+                  rename(temp.path, note.path) == 0 else {
+                unlink(temp.path)
+                close(fd)
+                throw CocoaError(.fileWriteUnknown)
+            }
+            if lock >= 0 { close(lock) }
+            lock = fd
+            guard UserDataStore.syncDirectory(folder) else { throw CocoaError(.fileWriteUnknown) }
+        }
+
+        @discardableResult
+        func complete(_ note: URL) -> Bool {
+            var recovered = false
+            if !staged.isEmpty, !ActivationEngine.isAbsent(staged) {
+                guard let stage = SharedFontStamp(staged) else { return false }
+                let digest = ready ?? incoming
+                let token = note.deletingPathExtension().lastPathComponent
+                let ours = UUID(uuidString: token) != nil && (staged as NSString).lastPathComponent == ActivationEngine.replacementPrefix + token
+                if ready == nil, let incoming, incoming != stage.digest, ours {
+                    guard stage.unchanged(at: staged), unlink(staged) == 0 else { return false }
+                } else if digest == stage.digest || original == nil {
+                    let current = SharedFontStamp(old)
+                    guard current != nil || ActivationEngine.isAbsent(old) else { return false }
+                    let duplicate = current == stage || [source, new].compactMap { $0 }.contains { $0 != staged && SharedFontStamp($0) == stage }
+                    let unchanged = original != nil && current?.digest == original
+                    if unchanged && !duplicate {
+                        guard let date = try? note.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                              date.timeIntervalSinceNow <= -7 * 86400,
+                              current?.unchanged(at: old) == true else { return false }
+                    }
+                    guard stage.unchanged(at: staged) else { return false }
+                    if duplicate || unchanged {
+                        guard unlink(staged) == 0 else { return false }
+                    } else {
+                        let folder = ActivationEngine.url(old).deletingLastPathComponent()
+                        let name = (new ?? old) as NSString
+                        let target = ActivationEngine.uniqueURL(for: name.lastPathComponent, in: folder)
+                        guard (try? Trash.exclusive(ActivationEngine.url(staged), target)) != nil else { return false }
+                        recovered = true
+                    }
+                }
+            }
+            try? FileManager.default.removeItem(at: note)
+            return recovered
+        }
+
+        func rollback() -> Bool {
+            guard let trashed, let original, SharedFontStamp(trashed)?.digest == original,
+                  ActivationEngine.isAbsent(old) else { return false }
+            try? Trash.restore(ActivationEngine.url(trashed), to: ActivationEngine.url(old))
+            return SharedFontStamp(old)?.digest == original
+        }
     }
+
+    private static let replacementPrefix = ".cicero-replacing-"
 
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
-    func replaceInPlace(_ old: URL, with added: URL) -> String? {
+    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil,
+                        leftInTrash: () -> Void = {}, checkpoint: (Trash.Step) throws -> Void = { _ in }) -> (String, URL?)? {
         let fm = FileManager.default
         let name = Self.replacementName(of: old, by: added)
         let new = name.compare(old.lastPathComponent, options: .caseInsensitive) == .orderedSame
-            ? old : Self.uniqueURL(for: name, in: old.deletingLastPathComponent())
-        // The old file goes to the Trash only once its replacement is whole beside it, and comes back should the last step fail: a font must never be left gone from its place.
-        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
-        // Noted first, so a Cicero that stops partway finishes the replacement at its next launch, or takes the copy away.
-        let note = replacingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
+            ? old : Self.uniqueURL(for: isInFontLibrary(old.path) ? Self.libraryName(name) : name, in: old.deletingLastPathComponent())
+        let source = Self.realFile(added)
+        guard let original = SharedFontStamp(old.path), expected == nil || original == expected,
+              let incoming = SharedFontStamp(source.path) else { return nil }
+        let token = UUID().uuidString
+        let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + token, isDirectory: false)
+        let note = replacingNotes.appendingPathComponent(token + ".json", isDirectory: false)
+        var lock: Int32 = -1
+        defer { if lock >= 0 { close(lock) } }
+        var change = Replacing(staged: staged.path, old: old.path, new: new.path, original: original.digest,
+                               source: source.path, incoming: incoming.digest)
         do {
-            try fm.createDirectory(at: replacingNotes, withIntermediateDirectories: true)
-            try JSONEncoder().encode(Replacing(staged: staged.path, old: old.path, new: new.path)).write(to: note, options: .atomic)
-            guard UserDataStore.syncToDisk(note) else { throw CocoaError(.fileWriteUnknown) }
-        } catch {
-            try? fm.removeItem(at: note)
-            return nil
-        }
-        defer { try? fm.removeItem(at: note) }
-        do {
-            try fm.copyItem(at: Self.realFile(added), to: staged)
+            try change.save(note, holding: &lock)
+            try checkpoint(.staging)
+            try fm.copyItem(at: source, to: staged)
             Self.unlock(staged)
+            guard UserDataStore.syncToDisk(staged), let copy = SharedFontStamp(staged.path), copy == incoming else { throw POSIXError(.EIO) }
+            change.ready = incoming.digest
+            try change.save(note, holding: &lock)
+            try checkpoint(.ready)
+            guard original.unchanged(at: old.path) else { throw POSIXError(.ESTALE) }
+            let trashed = try trash(old)
+            change.trashed = trashed?.path
+            try change.save(note, holding: &lock)
+            try checkpoint(.trashed)
+            guard Self.isAbsent(old.path), copy.unchanged(at: staged.path), SharedFontStamp(staged.path) == incoming else { throw POSIXError(.ESTALE) }
+            try Trash.exclusive(staged, new)
+            try checkpoint(.published)
+            guard SharedFontStamp(new.path) == incoming else { throw POSIXError(.EIO) }
+            try? fm.removeItem(at: note)
+            return (new.path, trashed)
+        } catch is Trash.Interruption {
+            return nil
         } catch {
-            try? fm.removeItem(at: staged)
+            if change.ready == nil || SharedFontStamp(old.path) == original || (Self.exists(staged.path) && (new == old || Self.isAbsent(new.path)) && change.rollback()) {
+                change.complete(note)
+            } else if let saved = change.trashed, SharedFontStamp(saved) == original {
+                leftInTrash()
+            }
             return nil
         }
-        let trashed: URL?
-        do {
-            trashed = try trash(old)
-        } catch {
-            try? fm.removeItem(at: staged)
-            return nil
-        }
-        if Self.renameExclusively(staged.path, to: new.path) { return new.path }
-        try? fm.removeItem(at: staged)
-        if let trashed, (try? move(trashed, to: old)) == nil { try? fm.moveItem(at: trashed, to: old) }
-        return nil
     }
 
-    func finishReplacing() {
-        let fm = FileManager.default
-        for name in (try? fm.contentsOfDirectory(atPath: replacingNotes.path)) ?? [] where name.hasSuffix(".json") {
-            let note = replacingNotes.appendingPathComponent(name, isDirectory: false)
-            if let replacing = (try? Data(contentsOf: note)).flatMap({ try? JSONDecoder().decode(Replacing.self, from: $0) }),
-               (replacing.staged as NSString).lastPathComponent.hasPrefix(Self.movingPrefix) {
-                guard Self.diskIsThere(replacing.staged) else { continue }
-                if Self.exists(replacing.staged),
-                   Self.exists(replacing.old) || !Self.renameExclusively(replacing.staged, to: replacing.new ?? replacing.old) {
-                    Self.unlock(Self.url(replacing.staged))
-                    try? fm.removeItem(atPath: replacing.staged)
+    @concurrent public func replacementPaths() async -> Set<String> {
+        var paths = Set<String>()
+        for folder in [replacingNotes, locations.support.appendingPathComponent("Held Fonts", isDirectory: true)] {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasSuffix(".json") {
+                let note = folder.appendingPathComponent(name, isDirectory: false)
+                let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                guard fd >= 0 else { continue }
+                defer { close(fd) }
+                var info = stat()
+                guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                      let data = try? FileHandle(fileDescriptor: fd, closeOnDealloc: false).readToEnd() else { continue }
+                if folder == replacingNotes, let change = try? JSONDecoder().decode(Replacing.self, from: data) {
+                    paths.formUnion([change.old, change.source, change.trashed].compactMap { $0 })
+                } else if let held = try? JSONDecoder().decode(Trash.HeldFile.self, from: data), name == held.token.uuidString + ".json" {
+                    paths.insert(held.original)
                 }
             }
-            try? fm.removeItem(at: note)
         }
+        return Set(paths.map { ($0 as NSString).deletingLastPathComponent })
+    }
+
+    @concurrent public func recoverReplacements() async -> Bool {
+        let recovered = Trash.recover(in: locations.support)
+        return finishReplacing() || recovered
+    }
+
+    @discardableResult
+    func finishReplacing() -> Bool {
+        let fm = FileManager.default
+        var changed = false
+        for name in (try? fm.contentsOfDirectory(atPath: replacingNotes.path)) ?? [] where name.hasSuffix(".json") {
+            let note = replacingNotes.appendingPathComponent(name, isDirectory: false)
+            let fd = open(note.path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { continue }
+            defer { close(fd) }
+            var held = stat(), named = stat()
+            guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG,
+                  lstat(note.path, &named) == 0, held.st_dev == named.st_dev, held.st_ino == named.st_ino,
+                  let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data),
+                  Self.diskIsThere(change.old), FolderAvailability.of((change.old as NSString).deletingLastPathComponent) == nil else { continue }
+            if change.staged.isEmpty {
+                if change.rollback() {
+                    changed = true
+                    change.complete(note)
+                } else if Self.exists(change.old) || change.trashed.map({ Self.diskIsThere($0) && Self.isAbsent($0) }) == true {
+                    change.complete(note)
+                }
+                continue
+            }
+            let prefix = change.original == nil ? Self.movingPrefix : Self.replacementPrefix
+            guard (change.staged as NSString).lastPathComponent.hasPrefix(prefix),
+                  (change.staged as NSString).deletingLastPathComponent == (change.old as NSString).deletingLastPathComponent else { continue }
+            let target = change.new ?? change.old
+            if Self.exists(change.old) || Self.exists(target) || (change.original != nil && change.ready == nil)
+                || (change.original == nil && Self.isAbsent(change.staged)) {
+                if change.complete(note) { changed = true }
+                continue
+            }
+            guard Self.isAbsent(change.old) else { continue }
+            if let stage = SharedFontStamp(change.staged), change.ready == nil || stage.digest == change.ready,
+               stage.unchanged(at: change.staged),
+               (try? Trash.exclusive(Self.url(change.staged), Self.url(target))) != nil {
+                if SharedFontStamp(target) == stage {
+                    changed = true
+                    try? fm.removeItem(at: note)
+                }
+            } else if (target == change.old || Self.isAbsent(target)), change.rollback() {
+                changed = true
+                change.complete(note)
+            }
+        }
+        return changed
     }
 
     func replaceOff(_ staged: [String: FileReplacement]) async
@@ -305,7 +457,7 @@ extension ActivationEngine {
         for (path, replacement) in staged.sorted(by: { $0.key < $1.key }) {
             let old = Self.url(replacement.old)
             let folder = installFolder(for: replacement.added, family: nil)
-            let new = Self.uniqueURL(for: Self.replacementName(of: old, by: Self.url(replacement.added)), in: folder)
+            let new = Self.uniqueURL(for: Self.libraryName(Self.replacementName(of: old, by: Self.url(replacement.added))), in: folder)
             do {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 try fm.moveItem(at: Self.url(path), to: new)

@@ -2,6 +2,13 @@ import Foundation
 
 extension UserData {
     public mutating func undoChange(from before: UserData, to after: UserData) {
+        var before = before
+        for folder in before.folders where !after.folders.contains(where: { $0.id == folder.id }) {
+            let path = folder.url.standardizedFileURL.path
+            guard let again = folders.first(where: { $0.id != folder.id && $0.url.standardizedFileURL.path == path }) else { continue }
+            before.replace(folder, with: again.id)
+        }
+        let added = Set(after.folders.map(\.id)).subtracting(before.folders.map(\.id))
         folders = Self.undone(folders, from: before.folders, to: after.folders, by: \.id)
         folderNames = Self.undone(folderNames, from: before.folderNames, to: after.folderNames)
         sets = Self.undone(sets, from: before.sets, to: after.sets, by: \.id)
@@ -23,7 +30,24 @@ extension UserData {
             if now == nil, after != nil { return nil }
             return Self.undone(now ?? [], from: before ?? [], to: after ?? [], by: \.self)
         }
+        for id in added {
+            folderNames[id.uuidString] = nil
+            sidebar.forget("folder.\(id)")
+        }
         repairHierarchy()
+        if before.folders != after.folders { absorbNestedFolders() }
+    }
+
+    private mutating func replace(_ folder: WatchedFolder, with id: UUID) {
+        folders.removeAll { $0.id == folder.id }
+        folderNames[folder.id.uuidString] = nil
+        sidebar.forget("folder.\(folder.id)")
+        for index in smartSets.indices {
+            smartSets[index].updateRules { rule in
+                guard rule.field == .folder, rule.value == folder.id.uuidString || rule.value.hasPrefix(folder.id.uuidString + "/") else { return }
+                rule.value = id.uuidString + rule.value.dropFirst(folder.id.uuidString.count)
+            }
+        }
     }
 
     private static func undone(_ now: [SmartRule], from before: [SmartRule], to after: [SmartRule]) -> [SmartRule] {

@@ -16,13 +16,14 @@ struct ProblemsView: View {
 
     var body: some View {
         let query = model.appliedSearch.trimmingCharacters(in: .whitespaces)
+        let shared = model.showsVersions(matching: query)
         let shown = Self.filtered(model.problems, by: query)
         let groups = kept.groups(of: shown, from: model.problems, query: query)
         let trashing = shown.filter { $0.kind.trashesFromTable && !$0.trashable.isEmpty }
         let marked = TrashSelection.marked(in: trashing, overrides: marks)
         Group {
-            if groups.isEmpty {
-                if !query.isEmpty && !model.problems.isEmpty {
+            if groups.isEmpty && !shared {
+                if !query.isEmpty && (!model.problems.isEmpty || model.showsVersions(matching: "")) {
                     EmptyState.search(text: query)
                 } else if model.hasScanned {
                     EmptyState("No Conflicts", systemImage: "checkmark.circle",
@@ -35,12 +36,15 @@ struct ProblemsView: View {
                 ScrollView {
                     // Not the group headings in a lazy stack: their much taller rows made SwiftUI swing its height guesses and lay the page out again and again at full CPU while scrolling.
                     VStack(alignment: .leading, spacing: 0) {
+                        let versionWidths = shared ? sharedWidths(groups.first { $0.kind == .installedTwice }) : [:]
+                        if shared { VersionSections(query: query, widths: versionWidths) }
                         ForEach(groups, id: \.kind) { group in
-                            let isFirst = group.kind == groups.first?.kind
+                            let isFirst = !shared && group.kind == groups.first?.kind
                             GroupHeading(kind: group.kind, problems: group.problems, isFirst: isFirst)
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if isFirst { headerTop = $0 } }
-                            let columns = group.columns
-                            let widths = fitted(self.widths(natural: group.natural), actions: group.actions, natural: group.natural, columns: columns)
+                            let aligned = shared && group.kind == .installedTwice
+                            let columns = aligned ? ConflictColumn.resizable : group.columns
+                            let widths = aligned ? versionWidths : fitted(self.widths(natural: group.natural), actions: group.actions, natural: group.natural, columns: columns)
                             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
                                 Section {
                                     ForEach(group.lines) { line in
@@ -113,8 +117,8 @@ struct ProblemsView: View {
         }
     }
 
-    static func subtitle(for problems: [Problem]) -> String {
-        switch problems.count(where: { !$0.kind.isMinor }) {
+    static func subtitle(for problems: [Problem], extra: Int = 0) -> String {
+        switch problems.count(where: { !$0.kind.isMinor }) + extra {
         case 0: ""
         case 1: String(localized: "1 conflict")
         case let count: String(localized: "\(count.plain) conflicts")
@@ -140,6 +144,12 @@ struct ProblemsView: View {
         for (column, width) in saved { widths[column] = width }
         for (column, width) in dragWidths ?? [:] where ConflictColumn.resizable.contains(column) { widths[column] = max(column.minimumWidth, width) }
         return widths
+    }
+
+    private func sharedWidths(_ group: ConflictGroup?) -> [ConflictColumn: CGFloat] {
+        var natural = group?.natural ?? [:]
+        for column in ConflictColumn.resizable { natural[column] = max(natural[column] ?? 0, column.defaultWidth) }
+        return fitted(widths(natural: natural), actions: max(92, group?.actions ?? 0), natural: natural, columns: ConflictColumn.resizable)
     }
 
     private func fitted(_ widths: [ConflictColumn: CGFloat], actions: CGFloat, natural: [ConflictColumn: CGFloat], columns: [ConflictColumn]) -> [ConflictColumn: CGFloat] {
@@ -179,7 +189,7 @@ struct ProblemsView: View {
         .padding(.horizontal, ConflictColumn.inset)
         .frame(height: 28)
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) { Divider().padding(.horizontal, ListRowBackground.inset) }
+        .overlay(alignment: .bottom) { Divider().padding(.horizontal, ConflictColumn.inset) }
         .padding(.top, 8)
     }
 
@@ -207,7 +217,7 @@ struct ProblemsView: View {
     }
 }
 
-private enum ConflictColumn: String, Hashable {
+enum ConflictColumn: String, Hashable {
     case name, folder, version, modified, details, actions
 
     static let resizable: [ConflictColumn] = [.folder, .version, .modified, .details]
@@ -474,6 +484,7 @@ private struct GroupHeading: View {
                 Text(kind.groupTitle)
                     .font(.title2.bold())
                     .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - NSFont.preferredFont(forTextStyle: .title2).capHeight / 2 }
+                if model.syncOn { ConflictScope(shared: false) }
                 Spacer(minLength: 0)
                 let forgettable = problems.filter { $0.fixes.contains(where: \.isForget) }
                 if kind == .missing && forgettable.count > 1 {
@@ -520,8 +531,8 @@ private struct FamilyHeading: View {
             }
         }
         .padding(.horizontal, ConflictColumn.inset)
-        .padding(.top, 14)
-        .padding(.bottom, problem.kind == .sharedNames ? 2 : 5)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
     }
 
     private var heading: String {
@@ -620,12 +631,12 @@ private struct ConflictRowView: View {
                     .frame(width: widths[column]! + ConflictColumn.spacing + (column == .details && row.fixes.isEmpty ? widths[.actions] ?? 0 : 0), alignment: .leading)
             }
             if let actions = widths[.actions], actions > 0, !row.fixes.isEmpty {
-                FixButtons(fixes: row.fixes, family: row.problem.family)
+                FixButtons(fixes: row.fixes, family: row.problem.family, id: row.problem.id + "." + row.id)
                     .controlSize(.small)
                     .frame(width: actions, alignment: .trailing)
             }
         }
-        .frame(minHeight: 22)
+        .frame(minHeight: row.fixes.isEmpty ? 22 : 32)
         .foregroundStyle(isMarked ? .secondary : blocker != nil ? .tertiary : .primary)
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.vertical, 2)
@@ -651,6 +662,9 @@ private struct ConflictRowView: View {
         guard row.problem.kind.trashesFromTable, let path = row.path, !row.problem.trashable.contains(path) else { return nil }
         if ActiveSource.isAdobeFonts(path) { return String(localized: "Managed by Creative Cloud. Deactivate this font in Adobe Fonts or Creative Cloud.") }
         if ActivationEngine.isProtected(path) { return String(localized: "macOS or an app needs this file.") }
+        if let root = model.sharedRoot, path.hasPrefix(root + "/") {
+            return String(localized: "This is the only copy of a font in Cicero’s Library. Other Macs using this folder need it.")
+        }
         return String(localized: "This file contains the only copy of a font.")
     }
 
@@ -725,6 +739,7 @@ private struct FixButtons: View {
     @Environment(AppModel.self) private var model
     let fixes: [ProblemFix]
     let family: String?
+    let id: String
 
     static func width(of lines: [ConflictLine], font: NSFont) -> CGFloat {
         let widest = lines.map { line -> CGFloat in
@@ -742,7 +757,12 @@ private struct FixButtons: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(fixes, id: \.self) { fix in
-                Button(Self.title(fix)) { model.apply(fix, family: family) }
+                Button(Self.title(fix)) {
+                    model.conflictAction([id]) {
+                        model.apply(fix, family: family)
+                        return nil
+                    }
+                }.disabled(model.busyConflicts.contains(id))
             }
         }
     }

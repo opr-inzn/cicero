@@ -96,17 +96,9 @@ public enum LibraryImport {
         return { path in listed.contains(path) || folders.contains { path == $0 || path.hasPrefix($0 + "/") } }
     }
 
-    public static func removeCopies(_ imported: ImportedLibrary, keeping isInLibrary: (_ origin: String) -> Bool) -> Int {
-        // Only the copies the reader found, only font files, and only of fonts Cicero has now, may go to the Trash.
-        imported.leftoverCopies.count { path in
-            imported.leftoverCopyOrigins[path].map(isInLibrary) == true
-                && FontFormat.isFontFile(path)
-                && Trash.moves(URL(fileURLWithPath: path))
-        }
-    }
-
     public static func apply(_ imported: ImportedLibrary, choices: ImportChoices, to data: inout UserData, library: Library,
-                             paths: [String: String] = [:], appFolders: [URL] = AppFinder.defaultFolders, copiedInOn: Set<String> = [])
+                             paths: [String: String] = [:], appFolders: [URL] = AppFinder.defaultFolders, copiedInOn: Set<String> = [],
+                             requestedCopies: Set<String> = [])
         -> (summary: ImportSummary, activate: [LibraryFace]) {
         let matcher = FontMatcher(library)
         var summary = ImportSummary()
@@ -201,7 +193,13 @@ public enum LibraryImport {
             return (parent, name)
         }
 
-        let apps = AppFinder(folders: appFolders)
+        var cachedApps: AppFinder?
+        func appFinder() -> AppFinder {
+            if let cachedApps { return cachedApps }
+            let finder = AppFinder(folders: appFolders)
+            cachedApps = finder
+            return finder
+        }
         for set in imported.sets where !set.isFolder && choices.sets.contains(set.id) {
             var whole: [String] = []
             var styles: [String: [String]] = [:]
@@ -230,12 +228,15 @@ public enum LibraryImport {
                 }
             }
             var linked: [LinkedApp] = []
-            for path in set.apps {
-                if let app = apps.app(at: path) {
-                    if !linked.contains(where: { $0.bundleID == app.bundleID }) { linked.append(app) }
-                } else {
-                    let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-                    if !summary.missingApps.contains(name) { summary.missingApps.append(name) }
+            if !set.apps.isEmpty {
+                let apps = appFinder()
+                for path in set.apps {
+                    if let app = apps.app(at: path) {
+                        if !linked.contains(where: { $0.bundleID == app.bundleID }) { linked.append(app) }
+                    } else {
+                        let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+                        if !summary.missingApps.contains(name) { summary.missingApps.append(name) }
+                    }
                 }
             }
             func takesApps(_ existing: FontSet) -> Bool {
@@ -247,7 +248,7 @@ public enum LibraryImport {
             func merge(into index: Int) -> Bool {
                 let before = data.sets[index]
                 data.sets[index].add(families: whole)
-                for (family, names) in styles { for name in names { data.sets[index].add(style: name, of: family) } }
+                data.sets[index].add(styles: styles)
                 for app in linked where !data.sets[index].apps.contains(where: { $0.bundleID == app.bundleID }) {
                     data.sets[index].apps.append(app)
                 }
@@ -296,6 +297,13 @@ public enum LibraryImport {
         }
 
         let setPaths = Dictionary(imported.sets.map { ($0.id, $0.path ?? $0.name) }, uniquingKeysWith: { first, _ in first })
+        var existingSetByName: [String: UUID] = [:]
+        var existingSetByPath: [String: UUID] = [:]
+        for existing in data.sets {
+            if existingSetByName[existing.name] == nil { existingSetByName[existing.name] = existing.id }
+            let full = data.path(ofSet: existing.id)
+            if existingSetByPath[full] == nil { existingSetByPath[full] = existing.id }
+        }
         for smart in imported.smartSets where choices.smartSets.contains(smart.id) {
             let flatName = smart.path ?? smart.name
             if data.smartSets.contains(where: { $0.parentID == nil && $0.name == flatName }) { continue }
@@ -306,7 +314,7 @@ public enum LibraryImport {
                 case .set:
                     let id = rules[index].value
                     let existing = setPaths[id].flatMap { path in
-                        data.sets.first { $0.name == path || data.path(ofSet: $0.id) == path }?.id
+                        existingSetByName[path] ?? existingSetByPath[path]
                     }
                     if let uuid = setIDs[id] ?? existing { rules[index].value = uuid.uuidString } else { complete = false }
                 case .tag:
@@ -402,7 +410,14 @@ public enum LibraryImport {
         var activate: [LibraryFace] = []
         if choices.activate {
             var seen = Set<FaceID>()
-            activate = faces(imported.active).map(\.face)
+            activate = imported.active.flatMap { font -> [LibraryFace] in
+                guard let path = font.path, requestedCopies.contains(path) else { return faces([font]).map(\.face) }
+                guard let destination = paths[path] else { return [] }
+                return faces([font]).compactMap { match in
+                    if match.face.face.path == destination { return match.face }
+                    return match.face.copies.first { $0.face.path == destination }?.libraryFace
+                }
+            }
                 .filter { ($0.canActivate || copiedInOn.contains($0.face.path)) && seen.insert($0.face.id).inserted }
         }
         summary.notFound = notFound.count

@@ -115,7 +115,17 @@ public enum FontExplorerImport {
     }()
 
     static func classification(_ ids: String, of font: ImportedFont, custom: [Int: String]) -> ImportedClassification? {
-        let numbers = ids.matches(of: /\d+/).compactMap { Int($0.output) }
+        var numbers: [Int] = []
+        var current: Int?
+        for byte in ids.utf8 {
+            if byte >= 48, byte <= 57 {
+                current = (current ?? 0) &* 10 &+ Int(byte - 48)
+            } else if let value = current {
+                numbers.append(value)
+                current = nil
+            }
+        }
+        if let value = current { numbers.append(value) }
         if let name = numbers.lazy.compactMap({ custom[$0] }).first { return ImportedClassification(font: font, custom: name) }
         let found = numbers.compactMap { classifications[$0] }
         guard let first = found.first(where: { $0 == .monospaced }) ?? found.first(where: { $0 == .symbol }) ?? found.first else { return nil }
@@ -369,11 +379,8 @@ private struct Reader {
         for id in order {
             guard let container = containers[id] else { continue }
             if FontExplorerImport.labels[container.label] != nil {
-                var seen = labelledSeen[container.label] ?? []
-                let added = fonts(id).filter { seen.insert($0).inserted }
-                if !added.isEmpty {
-                    labelled[container.label, default: []] += added
-                    labelledSeen[container.label] = seen
+                for font in fonts(id) where labelledSeen[container.label, default: []].insert(font).inserted {
+                    labelled[container.label, default: []].append(font)
                 }
             }
             if let comment = container.comment, !(faceComments[id] ?? []).contains(comment) {
@@ -389,18 +396,19 @@ private struct Reader {
         var missing = 0
         var inLibrary: [String] = []
         var absentLibrary: (path: String, files: Int)?
-        let libraryIsHere = backupFolder == nil && newLibrary.map { fm.fileExists(atPath: $0) } == true
+        let libraryIsHere = backupFolder == nil && newLibrary.map { access($0, F_OK) == 0 } == true
+        let libraryPrefix = newLibrary.map { $0 + "/" }
         var seenOtherFiles = Set(library.otherFiles)
         for id in order {
             guard let container = containers[id], !container.isSystem, !container.isCloud else { continue }
-            if let newLibrary, container.path.hasPrefix(newLibrary + "/") {
-                if libraryIsHere, !fm.fileExists(atPath: container.path) {
+            if let newLibrary, let libraryPrefix, container.path.hasPrefix(libraryPrefix) {
+                if libraryIsHere, access(container.path, F_OK) != 0 {
                     missing += 1
                     continue
                 }
                 library.fontFolderCount += 1
                 inLibrary.append(String(container.path.dropFirst(newLibrary.count + 1)))
-            } else if fm.fileExists(atPath: container.path) {
+            } else if access(container.path, F_OK) == 0 {
                 if seenOtherFiles.insert(container.path).inserted { library.otherFiles.append(container.path) }
             } else {
                 missing += 1
@@ -426,17 +434,21 @@ private struct Reader {
         }
         if library.fontFolderCount == 0 { library.fontFolder = nil }
 
-        var byID: [Int: SQLiteFile.Row] = [:]
-        for item in items { byID[item.int("serialID")] = item }
-        func title(_ item: SQLiteFile.Row) -> String {
+        var byID: [Int: SQLiteFile.Record] = [:]
+        var childrenByParent: [Int: [SQLiteFile.Record]] = [:]
+        for item in items {
+            byID[item.int("serialID")] = item
+            childrenByParent[item.int("parentSerialID"), default: []].append(item)
+        }
+        func title(_ item: SQLiteFile.Record) -> String {
             item.text("title") ?? "Untitled"
         }
-        func folderParent(_ item: SQLiteFile.Row) -> String? {
+        func folderParent(_ item: SQLiteFile.Record) -> String? {
             let parentID = item.int("parentSerialID")
             guard parentID != item.int("serialID"), let parent = byID[parentID], parent.int("type") == 8 else { return nil }
             return String(parentID)
         }
-        func fullPath(_ item: SQLiteFile.Row) -> String {
+        func fullPath(_ item: SQLiteFile.Record) -> String {
             var parts = [title(item)]
             var parent = byID[item.int("parentSerialID")]
             var seen: Set<Int> = [item.int("serialID")]
@@ -473,7 +485,7 @@ private struct Reader {
                 setIDs[serial] = String(serial)
                 library.sets.append(ImportedSet(id: String(serial), name: title(item), parentID: folderParent(item), path: fullPath(item), fonts: fonts))
             case 31:
-                let children = items.filter { $0.int("parentSerialID") == serial }
+                let children = childrenByParent[serial] ?? []
                 var fonts: [ImportedFont] = []
                 var seenAppFonts = Set<ImportedFont>()
                 var hadFonts = false
@@ -498,7 +510,7 @@ private struct Reader {
             default: break
             }
         }
-        var rulesBySet: [Int: [SQLiteFile.Row]] = [:]
+        var rulesBySet: [Int: [SQLiteFile.Record]] = [:]
         for row in ruleRows { rulesBySet[row.int("serialID"), default: []].append(row) }
         var ruleLabels = Set<Int>()
         for item in items where item.int("type") == 6 && !FontExplorerImport.builtInSmartSets.contains(item.int("serialID")) {
@@ -565,12 +577,12 @@ private struct Reader {
         return library
     }
 
-    private func select(_ wanted: [String], from table: String, orderedBy order: String? = nil) throws -> [SQLiteFile.Row] {
+    private func select(_ wanted: [String], from table: String, orderedBy order: String? = nil) throws -> [SQLiteFile.Record] {
         let columns = file.columns(of: table)
         let present = wanted.filter(columns.contains)
         guard !present.isEmpty else { return [] }
         let list = present.map { "\"\($0)\"" }.joined(separator: ", ")
-        return try file.rows("SELECT \(list) FROM \"\(table)\"" + (order.map { " ORDER BY \($0)" } ?? ""))
+        return try file.records("SELECT \(list) FROM \"\(table)\"" + (order.map { " ORDER BY \($0)" } ?? ""))
     }
 
     private func setting(_ key: String) -> String? {

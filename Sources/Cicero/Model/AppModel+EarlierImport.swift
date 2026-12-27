@@ -7,7 +7,6 @@ struct EarlierImportPrompt: Identifiable {
     let name: String
     let files: [String]
     let copying: Int
-    let countedForFontLibrary: Bool
     let onCount: Int
     let styleCount: Int
     let smartSets: [String]
@@ -33,7 +32,6 @@ extension AppModel {
         guard !candidates.isEmpty else { return }
         let smartSets = data.smartSets.filter { $0.leafRules.contains { $0.field == .folder && $0.value == folder.id.uuidString } }.map(\.name)
         let engine = importEngine
-        let intoFontLibrary = data.installsIntoFontLibrary
         Task {
             let (files, copying) = await Task.detached(priority: .userInitiated) {
                 let existing = candidates.filter { FileManager.default.fileExists(atPath: $0) }
@@ -43,7 +41,7 @@ extension AppModel {
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
             let styles = library.faces(inFiles: Set(files))
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
-                                             files: files, copying: copying, countedForFontLibrary: intoFontLibrary,
+                                             files: files, copying: copying,
                                              onCount: styles.count { isOnWhereItIs($0) }, styleCount: styles.count, smartSets: smartSets)
             ask { model in
                 guard model.job == nil else { return }
@@ -58,8 +56,11 @@ extension AppModel {
             .filter { prefixes.contains(where: $0.hasPrefix) }.sorted()
     }
 
-    private func earlierImportFiles(in folder: WatchedFolder) -> [String] {
-        earlierImportCandidates(in: folder).filter { FileManager.default.fileExists(atPath: $0) }
+    private func earlierImportFiles(in folder: WatchedFolder) async -> [String] {
+        let candidates = earlierImportCandidates(in: folder)
+        return await Task.detached(priority: .userInitiated) {
+            candidates.filter { FileManager.default.fileExists(atPath: $0) }
+        }.value
     }
 
     func isOnWhereItIs(_ face: LibraryFace) -> Bool {
@@ -67,6 +68,7 @@ extension AppModel {
     }
 
     func copyEarlierImport(_ prompt: EarlierImportPrompt, stage: @escaping @Sendable (ImportStage) -> Void) async -> (count: Int, warnings: [String])? {
+        let intent = activeIntent
         guard startJob(.copyingEarlierImport) else { return nil }
         defer { endJob(.copyingEarlierImport) }
         guard await saveSetupSnapshot(named: "Before Copying FontExplorer X’s Fonts", nothingWas: "copied") else { return nil }
@@ -75,7 +77,7 @@ extension AppModel {
         var files: [String] = []
         var unlisted: [String] = []
         await enqueued { model in
-            files = model.earlierImportFiles(in: prompt.folder)
+            files = await model.earlierImportFiles(in: prompt.folder)
             unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
         }
         if Task.isCancelled { return nil }
@@ -86,11 +88,10 @@ extension AppModel {
                 return nil
             }
         }
-        var onFiles = Set<String>()
+        guard await prepareActivation() else { return nil }
         await enqueued { model in
-            files = model.earlierImportFiles(in: prompt.folder)
+            files = await model.earlierImportFiles(in: prompt.folder)
             unlisted = model.library.onlineOnlyFiles[prompt.folder.id] ?? []
-            onFiles = Set(model.library.faces(inFiles: Set(files)).filter { model.isOnWhereItIs($0) }.map(\.face.path))
         }
         if Task.isCancelled { return nil }
         // Forgetting the location while a file of it is online only would drop that font from the library.
@@ -102,7 +103,9 @@ extension AppModel {
         }
         holdScans()
         defer { releaseScans() }
-        let installed = await importEngine.installOff(files, on: onFiles) { done, total in stage(.copying(done: done, total: total)) }
+        guard let start = await prepareLibraryForImport(files, bulk: true) else { return nil }
+        let installed = await start.engine.installOff(files, plan: start.plan, first: start.first) { done, total in stage(.copying(done: done, total: total)) }
+        if syncOn { await noteOrigins(Set(installed.new)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
             return nil
@@ -110,40 +113,57 @@ extension AppModel {
         // Every file has to be in: a location whose fonts aren't all copied would lose some as it goes.
         let missing = files.filter { installed.placed[$0] == nil }
         guard missing.isEmpty else {
-            for path in installed.new { try? FileManager.default.removeItem(atPath: path) }
+            let sourceByDest = Dictionary(installed.placed.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+            await Task.detached {
+                for path in installed.new {
+                    if let origin = sourceByDest[path] { _ = ActivationEngine.removeVerifiedDuplicate(path, keeping: origin) }
+                }
+            }.value
             showToast(missing.count == 1 ? String(localized: "Couldn’t copy “\((missing[0] as NSString).lastPathComponent)”, so nothing changed")
                 : String(localized: "Couldn’t copy \(missing.count.plain) font files, so nothing changed"))
             return nil
         }
         stage(.starting)
         let folder = prompt.folder
+        var reportCount = false
         let copied = Set(files)
         var warnings: [String] = []
         await enqueued { model in
             let on = model.library.faces(inFiles: copied).filter { model.isOnWhereItIs($0) }
-            if !on.isEmpty {
-                let result = await model.engine.deactivate(on, records: model.data.records)
-                model.data.records = result.records
-                if !result.failed.isEmpty { warnings.append(result.message) }
-            }
-            model.forgetFolders([folder.id])
             let input = model.scanInput
-            let scanned = try? await model.scanner.scan(input) { progress in
+            guard let scanned = try? await model.scanner.scan(input, progress: { progress in
                 switch progress {
                 case .identifying(let done, let total), .updating(let done, let total): stage(.reading(done: done, total: total))
                 case .finding: break
                 }
+            }) else {
+                model.showToast(String(localized: "Cicero couldn’t read the copied fonts, so it kept the previous location."))
+                return
             }
-            let wanted = Set(on.compactMap { installed.placed[$0.face.path] })
-            let copies = (scanned ?? model.library).faces(inFiles: wanted).filter(\.canActivate)
-            if !copies.isEmpty {
-                let result = await model.engine.activate(copies, method: .inPlace, records: model.data.records)
-                model.data.records = result.records
-                if !result.failed.isEmpty { warnings.append(result.message) }
+            let outgoing = Set(on.map(\.face.path)).union(copied.intersection(model.data.records.inPlace))
+            let wantedOn = Set(outgoing.compactMap { installed.placed[$0] })
+            let foundPaths = Set(scanned.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+            guard Set(installed.placed.values).isSubset(of: foundPaths) else {
+                model.showToast(String(localized: "Cicero couldn’t verify some copies, so it kept the previous location."))
+                return
             }
-            if scanned == nil, !wanted.isEmpty { warnings.append(String(localized: "Couldn’t check which fonts were active")) }
+            let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
+            let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
+            let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
+            var note = outcome?.result.message ?? ""
+            if plan.skipped.isEmpty && allVerified {
+                model.forgetFolders([folder.id])
+                reportCount = true
+            } else if outcome != nil {
+                let kept = String(localized: "Cicero couldn’t switch to some new copies, so it kept the previous location.")
+                note = [kept, note].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            if !note.isEmpty {
+                if reportCount { warnings.append(note) }
+                else { model.showToast(note) }
+            }
             model.rescan()
         }
-        return (installed.new.count, warnings)
+        return reportCount ? (installed.new.count, warnings) : nil
     }
 }

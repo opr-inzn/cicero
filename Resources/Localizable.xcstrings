@@ -1,42 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    " and activates it": {
+    " and ": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": " und aktiviert sie"
+            "value": " und "
           }
         }
       }
     },
-    " and activates them": {
+    " or ": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": " und aktiviert sie"
-          }
-        }
-      }
-    },
-    " without activating it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " ohne sie zu aktivieren"
-          }
-        }
-      }
-    },
-    " without activating them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " ohne sie zu aktivieren"
+            "value": " oder "
           }
         }
       }
@@ -47,16 +27,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Schriften von %@, die Sie nicht heruntergeladen haben"
-          }
-        }
-      }
-    },
-    "%@ %@ partly covered": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ %@ teilweise abgedeckt"
           }
         }
       }
@@ -87,6 +57,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ (ID %@)"
+          }
+        }
+      }
+    },
+    "%@ (this Mac)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (dieser Mac)"
+          }
+        }
+      }
+    },
+    "%@ (this Mac) and %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (dieser Mac) und %@"
+          }
+        }
+      }
+    },
+    "%@ (this Mac) and %@ other Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (dieser Mac) und %@ anderen Macs"
           }
         }
       }
@@ -167,6 +167,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Ordner"
+          }
+        }
+      }
+    },
+    "%@ active fonts can’t be used in Office yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aktive Schriften können noch nicht in Office verwendet werden."
+          }
+        }
+      }
+    },
+    "%@ and %@ more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ und %@ weitere"
+          }
+        }
+      }
+    },
+    "%@ classifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Klassifizierungen"
+          }
+        }
+      }
+    },
+    "%@ files are online only. Cicero downloads them first, so these numbers can change.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dateien sind nur online verfügbar. Cicero lädt sie zuerst herunter, daher können sich diese Zahlen ändern."
           }
         }
       }
@@ -597,6 +637,26 @@
         }
       }
     },
+    "%@ couldn’t upload %@ fonts, so your other Macs don’t have them: %@. Check %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte %@ Schriften nicht hochladen, daher fehlen sie auf Ihren anderen Macs: %@. Prüfen Sie %@."
+          }
+        }
+      }
+    },
+    "%@ couldn’t upload “%@”, so your other Macs don’t have it. Check %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte „%@“ nicht hochladen, daher fehlt die Schrift auf Ihren anderen Macs. Prüfen Sie %@."
+          }
+        }
+      }
+    },
     "%@ coverage sets": {
       "localizations": {
         "de": {
@@ -703,16 +763,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Dateien"
-          }
-        }
-      }
-    },
-    "%@ files are online only. Cicero downloads them first, so these numbers can change.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Dateien sind nur online verfügbar. Cicero lädt sie zuerst, daher können sich diese Zahlen ändern."
           }
         }
       }
@@ -837,16 +887,6 @@
         }
       }
     },
-    "%@ font files copied into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien in Ihren Schriften-Ordner kopiert."
-          }
-        }
-      }
-    },
     "%@ font files couldn’t be copied. Import again to try them again.": {
       "localizations": {
         "de": {
@@ -897,6 +937,38 @@
         }
       }
     },
+    "%@ font files move to the Trash from Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden aus Ciceros Bibliothek in den Papierkorb bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ font files move to the Bin from Cicero’s Library."
+          }
+        }
+      }
+    },
+    "%@ font files move to the Trash on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden auf diesem Mac in den Papierkorb bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ font files move to the Bin on this Mac."
+          }
+        }
+      }
+    },
     "%@ font files that aren’t on this Mac": {
       "localizations": {
         "de": {
@@ -919,6 +991,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ font files will be moved to the Bin and deactivated in every app."
+          }
+        }
+      }
+    },
+    "%@ font files will be removed from Cicero’s Library on all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden aus Ciceros Bibliothek auf allen Ihren Macs entfernt."
           }
         }
       }
@@ -949,42 +1031,32 @@
         }
       }
     },
-    "%@ fonts %@ aren’t downloaded from Dropbox yet.": {
+    "%@ fonts": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Dropbox heruntergeladen."
+            "value": "%@ Schriften"
           }
         }
       }
     },
-    "%@ fonts %@ aren’t downloaded from Google Drive yet.": {
+    "%@ fonts are only on this Mac": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus Google Drive heruntergeladen."
+            "value": "%@ Schriften sind nur auf diesem Mac"
           }
         }
       }
     },
-    "%@ fonts %@ aren’t downloaded from iCloud Drive yet.": {
+    "%@ fonts are shared now.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus iCloud Drive heruntergeladen."
-          }
-        }
-      }
-    },
-    "%@ fonts %@ aren’t downloaded from the cloud yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriften %@ wurden noch nicht aus der Cloud heruntergeladen."
+            "value": "%@ Schriften werden jetzt geteilt."
           }
         }
       }
@@ -1025,6 +1097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Schriften wurden noch nicht aus der Cloud heruntergeladen."
+          }
+        }
+      }
+    },
+    "%@ fonts couldn’t be shared.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften konnten nicht geteilt werden."
           }
         }
       }
@@ -1099,6 +1181,66 @@
         }
       }
     },
+    "%@ fonts in folders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften in Ordnern"
+          }
+        }
+      }
+    },
+    "%@ fonts turned off from %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften deaktiviert, wie auf %@."
+          }
+        }
+      }
+    },
+    "%@ fonts turned on from %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften aktiviert, wie auf %@."
+          }
+        }
+      }
+    },
+    "%@ fonts were turned on using %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften wurden auf %@ aktiviert."
+          }
+        }
+      }
+    },
+    "%@ foundries": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Hersteller"
+          }
+        }
+      }
+    },
+    "%@ from %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@"
+          }
+        }
+      }
+    },
     "%@ glyphs": {
       "localizations": {
         "de": {
@@ -1135,6 +1277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ aus der Seitenleiste ausgeblendet"
+          }
+        }
+      }
+    },
+    "%@ identical inactive fonts go to the Trash together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ identische inaktive Schriften gehen zusammen in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ identical inactive fonts go to the Bin together."
           }
         }
       }
@@ -1249,6 +1407,66 @@
         }
       }
     },
+    "%@ is full, so your other Macs don’t get new fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist voll, daher erhalten Ihre anderen Macs keine neuen Schriften."
+          }
+        }
+      }
+    },
+    "%@ is shared now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird jetzt geteilt."
+          }
+        }
+      }
+    },
+    "%@ isn’t included: both files have the same version, so choose one yourself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht enthalten: Beide Dateien haben dieselbe Version, wählen Sie daher selbst eine aus."
+          }
+        }
+      }
+    },
+    "%@ isn’t included: the styles, formats or version numbers can’t be compared safely.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht enthalten: Schnitte, Formate oder Versionsnummern lassen sich nicht sicher vergleichen."
+          }
+        }
+      }
+    },
+    "%@ isn’t ready yet. If your library is there, wait for it. Otherwise you’d have two.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist noch nicht bereit. Wenn Ihre Bibliothek dort liegt, warten Sie darauf. Sonst hätten Sie zwei."
+          }
+        }
+      }
+    },
+    "%@ isn’t ready yet. Open it in Finder, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist noch nicht bereit. Öffnen Sie den Ordner im Finder und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "%@ items": {
       "localizations": {
         "de": {
@@ -1355,16 +1573,6 @@
         }
       }
     },
-    "%@ more %@ partly covered": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ weitere %@ teilweise abgedeckt"
-          }
-        }
-      }
-    },
     "%@ more blocks partly covered": {
       "localizations": {
         "de": {
@@ -1417,6 +1625,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ no longer in the Bin"
+          }
+        }
+      }
+    },
+    "%@ notes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Notizen"
           }
         }
       }
@@ -1523,6 +1741,26 @@
         }
       }
     },
+    "%@ other items": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ andere Objekte"
+          }
+        }
+      }
+    },
+    "%@ partially active collections were left unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ teilweise aktive Sammlungen blieben unverändert."
+          }
+        }
+      }
+    },
     "%@ partly active": {
       "localizations": {
         "de": {
@@ -1539,6 +1777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bewertete Schnitte. Eine Schriftfamilie erhält die Sterne ihres bestbewerteten Schnitts, sofern sie noch keine Bewertung hat."
+          }
+        }
+      }
+    },
+    "%@ ratings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Bewertungen"
           }
         }
       }
@@ -1683,6 +1931,16 @@
         }
       }
     },
+    "%@ styles in folders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schnitte in Ordnern"
+          }
+        }
+      }
+    },
     "%@ styles, activated once they’re copied.": {
       "localizations": {
         "de": {
@@ -1719,6 +1977,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Tags"
+          }
+        }
+      }
+    },
+    "%@ tags on fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Tags an Schriften"
+          }
+        }
+      }
+    },
+    "%@ things are different on this Mac. Everything else is kept from both. Cicero saves a backup first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Einträge unterscheiden sich auf diesem Mac. Alles andere bleibt von beiden erhalten. Cicero erstellt zuerst eine Sicherung."
+          }
+        }
+      }
+    },
+    "%@ turned off from %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ deaktiviert, wie auf %@."
+          }
+        }
+      }
+    },
+    "%@ turned on from %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aktiviert, wie auf %@."
           }
         }
       }
@@ -1783,12 +2081,32 @@
         }
       }
     },
+    "%@ · %@ styles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · %@ Schnitte"
+          }
+        }
+      }
+    },
     "%@ · checking characters, %@ of %@…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ · Zeichen werden geprüft, %@ von %@…"
+          }
+        }
+      }
+    },
+    "%@ · you use %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · Sie verwenden %@"
           }
         }
       }
@@ -1819,16 +2137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, zugewiesen an jede Schriftfamilie, deren Schnitte das Tag haben."
-          }
-        }
-      }
-    },
-    "%@. Fonts you install later go there too. You can change this in Preferences → General.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@. Schriften, die Sie später installieren, kommen ebenfalls dorthin. Sie können dies unter Einstellungen → Allgemein ändern."
           }
         }
       }
@@ -1923,52 +2231,12 @@
         }
       }
     },
-    "+%@ more": {
+    ". Cicero stopped after repeated errors. Check the disk and try again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "+%@ weitere"
-          }
-        }
-      }
-    },
-    ", where %@ uses it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo %@ sie verwendet"
-          }
-        }
-      }
-    },
-    ", where %@ uses them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo %@ sie verwendet"
-          }
-        }
-      }
-    },
-    ", where Adobe apps use it": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo Adobe-Apps sie verwenden"
-          }
-        }
-      }
-    },
-    ", where Adobe apps use them": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ", wo Adobe-Apps sie verwenden"
+            "value": ". Cicero hat nach wiederholten Fehlern abgebrochen. Prüfen Sie das Volume und versuchen Sie es erneut."
           }
         }
       }
@@ -2039,6 +2307,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Schriftfamilie"
+          }
+        }
+      }
+    },
+    "1 active font can’t be used in Office yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 aktive Schrift kann noch nicht in Office verwendet werden."
+          }
+        }
+      }
+    },
+    "1 classification": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Klassifizierung"
+          }
+        }
+      }
+    },
+    "1 font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift"
+          }
+        }
+      }
+    },
+    "1 font couldn’t be shared.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift konnte nicht geteilt werden."
           }
         }
       }
@@ -2349,16 +2657,6 @@
         }
       }
     },
-    "1 font file copied into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Schriftdatei in Ihren Schriften-Ordner kopiert."
-          }
-        }
-      }
-    },
     "1 font file couldn’t be copied. Import again to try it again.": {
       "localizations": {
         "de": {
@@ -2459,6 +2757,38 @@
         }
       }
     },
+    "1 font file moves to the Trash from Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird aus Ciceros Bibliothek in den Papierkorb bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 font file moves to the Bin from Cicero’s Library."
+          }
+        }
+      }
+    },
+    "1 font file moves to the Trash on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird auf diesem Mac in den Papierkorb bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 font file moves to the Bin on this Mac."
+          }
+        }
+      }
+    },
     "1 font file that isn’t on this Mac": {
       "localizations": {
         "de": {
@@ -2481,6 +2811,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 font file will be moved to the Bin and deactivated in every app."
+          }
+        }
+      }
+    },
+    "1 font file will be removed from Cicero’s Library on all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird aus Ciceros Bibliothek auf allen Ihren Macs entfernt."
           }
         }
       }
@@ -2525,6 +2865,46 @@
         }
       }
     },
+    "1 font in a folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift in einem Ordner"
+          }
+        }
+      }
+    },
+    "1 font is only on this Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift ist nur auf diesem Mac"
+          }
+        }
+      }
+    },
+    "1 font was turned on using %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift wurde auf %@ aktiviert."
+          }
+        }
+      }
+    },
+    "1 foundry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Hersteller"
+          }
+        }
+      }
+    },
     "1 glyph": {
       "localizations": {
         "de": {
@@ -2551,6 +2931,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Stunde"
+          }
+        }
+      }
+    },
+    "1 identical inactive font goes to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 identische inaktive Schrift geht in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 identical inactive font goes to the Bin."
           }
         }
       }
@@ -2621,6 +3017,16 @@
         }
       }
     },
+    "1 note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Notiz"
+          }
+        }
+      }
+    },
     "1 old file is in the Trash and %@ are in Cicero’s Inactive folder": {
       "localizations": {
         "en-GB": {
@@ -2673,12 +3079,42 @@
         }
       }
     },
+    "1 other item": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 anderes Objekt"
+          }
+        }
+      }
+    },
+    "1 partially active collection was left unchanged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 teilweise aktive Sammlung blieb unverändert."
+          }
+        }
+      }
+    },
     "1 rated style. A family gets its best style’s stars, unless it has a rating already.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "1 bewerteter Schnitt. Eine Schriftfamilie erhält die Sterne ihres bestbewerteten Schnitts, sofern sie noch keine Bewertung hat."
+          }
+        }
+      }
+    },
+    "1 rating": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Bewertung"
           }
         }
       }
@@ -2753,6 +3189,16 @@
         }
       }
     },
+    "1 style in a folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schnitt in einem Ordner"
+          }
+        }
+      }
+    },
     "1 style, activated once they’re copied.": {
       "localizations": {
         "de": {
@@ -2779,6 +3225,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Tag"
+          }
+        }
+      }
+    },
+    "1 tag on a font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Tag an einer Schrift"
           }
         }
       }
@@ -2813,6 +3269,42 @@
         }
       }
     },
+    "A copy of this font is still in your Fonts folder. Check it in Finder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Kopie dieser Schrift liegt noch in Ihrem Schriften-Ordner. Prüfen Sie sie im Finder."
+          }
+        }
+      }
+    },
+    "A font file changed. Check it before moving it to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Schriftdatei wurde geändert. Prüfen Sie sie, bevor Sie sie in den Papierkorb verschieben."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A font file changed. Check it before moving it to the Bin."
+          }
+        }
+      }
+    },
+    "A font file changed. Check it before replacing it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Schriftdatei wurde geändert. Prüfen Sie sie, bevor Sie sie ersetzen."
+          }
+        }
+      }
+    },
     "A font file is online only again, so nothing changed": {
       "localizations": {
         "de": {
@@ -2833,12 +3325,12 @@
         }
       }
     },
-    "About %@": {
+    "A sync file is damaged. Open Cicero on your other Mac to repair it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Etwa %@"
+            "value": "Eine Synchronisierungsdatei ist beschädigt. Öffnen Sie Cicero auf Ihrem anderen Mac, um sie zu reparieren."
           }
         }
       }
@@ -3143,6 +3635,16 @@
         }
       }
     },
+    "Activated %@, but Cicero couldn’t make a copy for Microsoft Office.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aktiviert, aber Cicero konnte keine Kopie für Microsoft Office erstellen."
+          }
+        }
+      }
+    },
     "Activated 1 file": {
       "localizations": {
         "de": {
@@ -3279,6 +3781,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktiv"
+          }
+        }
+      }
+    },
+    "Active fonts in Microsoft Office": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Schriften in Microsoft Office"
+          }
+        }
+      }
+    },
+    "Active fonts stay active and change to the new version. The older files stay in your library, unused.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Schriften bleiben aktiv und wechseln zur neuen Version. Die älteren Dateien bleiben ungenutzt in Ihrer Bibliothek."
+          }
+        }
+      }
+    },
+    "Active fonts stay active and keep working in Microsoft Office.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Schriften bleiben aktiv und funktionieren weiterhin in Microsoft Office."
+          }
+        }
+      }
+    },
+    "Active fonts stay active.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Schriften bleiben aktiv."
           }
         }
       }
@@ -3703,6 +4245,16 @@
         }
       }
     },
+    "Add your other Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihren anderen Mac hinzufügen"
+          }
+        }
+      }
+    },
     "Add “%@”": {
       "localizations": {
         "de": {
@@ -3929,12 +4481,42 @@
         }
       }
     },
+    "Already syncing on another Mac? Its library will appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisieren Sie bereits auf einem anderen Mac? Dessen Bibliothek erscheint hier."
+          }
+        }
+      }
+    },
     "Already using the copies from %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kopien aus %@ werden bereits verwendet"
+          }
+        }
+      }
+    },
+    "Also sync the %@ fonts in your Fonts folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriften in Ihrem Schriften-Ordner auch synchronisieren?"
+          }
+        }
+      }
+    },
+    "Also sync the font in your Fonts folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift in Ihrem Schriften-Ordner auch synchronisieren?"
           }
         }
       }
@@ -3955,6 +4537,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alternativen"
+          }
+        }
+      }
+    },
+    "An identical copy is already in use or would have to go to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine identische Kopie wird bereits verwendet oder müsste in den Papierkorb verschoben werden."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An identical copy is already in use or would have to go to the Bin."
           }
         }
       }
@@ -3985,6 +4583,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine andere Kopie von Cicero ist geöffnet"
+          }
+        }
+      }
+    },
+    "Another Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderer Ordner"
+          }
+        }
+      }
+    },
+    "Another Mac has a new version, but an open app here may be using the font. It updates when you close the app. Text in open documents can move.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Mac hat eine neue Version, aber eine geöffnete App verwendet die Schrift möglicherweise noch. Sie wird aktualisiert, sobald Sie die App schließen. Text in geöffneten Dokumenten kann sich verschieben."
+          }
+        }
+      }
+    },
+    "Another Mac uses a newer version of Cicero. Update Cicero here to keep syncing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderer Mac verwendet eine neuere Version von Cicero. Aktualisieren Sie Cicero hier, um weiter zu synchronisieren."
           }
         }
       }
@@ -4299,6 +4927,16 @@
         }
       }
     },
+    "Available once your choice is uploaded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar, sobald Ihre Auswahl hochgeladen wurde."
+          }
+        }
+      }
+    },
     "Axes": {
       "localizations": {
         "de": {
@@ -4369,16 +5007,6 @@
         }
       }
     },
-    "Backup": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sicherung"
-          }
-        }
-      }
-    },
     "Base Characters Only (%@)": {
       "localizations": {
         "de": {
@@ -4399,12 +5027,34 @@
         }
       }
     },
-    "Black": {
+    "Before moving it to the Trash, Cicero downloads %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Black"
+            "value": "Bevor sie in den Papierkorb bewegt wird, lädt Cicero %@ herunter."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before moving it to the Bin, Cicero downloads %@."
+          }
+        }
+      }
+    },
+    "Before moving them to the Trash, Cicero downloads %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevor sie in den Papierkorb bewegt werden, lädt Cicero %@ herunter."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before moving them to the Bin, Cicero downloads %@."
           }
         }
       }
@@ -4419,26 +5069,6 @@
         }
       }
     },
-    "Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bold"
-          }
-        }
-      }
-    },
-    "Book": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Book"
-          }
-        }
-      }
-    },
     "Brown": {
       "localizations": {
         "de": {
@@ -4449,12 +5079,212 @@
         }
       }
     },
+    "Can’t find Cicero’s Library. Reconnect its disk or choose its folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek wurde nicht gefunden. Verbinden Sie das Volume erneut oder wählen Sie den Ordner."
+          }
+        }
+      }
+    },
+    "Can’t find your library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothek nicht gefunden"
+          }
+        }
+      }
+    },
+    "Can’t read Cicero’s Library. Allow access in System Settings → Privacy & Security → Files and Folders.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek kann nicht gelesen werden. Erlauben Sie den Zugriff unter Systemeinstellungen → Datenschutz & Sicherheit → Dateien & Ordner."
+          }
+        }
+      }
+    },
+    "Change Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek ändern?"
+          }
+        }
+      }
+    },
+    "Check Sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung prüfen"
+          }
+        }
+      }
+    },
+    "Checking for changes…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Änderungen prüfen…"
+          }
+        }
+      }
+    },
+    "Choose Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordner wählen"
+          }
+        }
+      }
+    },
+    "Choose a folder for a copy of your fonts. Cicero stops syncing here. The shared folder and your other Macs stay as they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie einen Ordner für eine Kopie Ihrer Schriften. Cicero beendet die Synchronisierung auf diesem Mac. Der geteilte Ordner und Ihre anderen Macs bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Choose an empty folder for Cicero’s Library. Your existing folders will stay as they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie einen leeren Ordner für Ciceros Bibliothek. Ihre vorhandenen Ordner bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Choose an empty folder outside your locations.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie einen leeren Ordner außerhalb Ihrer Speicherorte."
+          }
+        }
+      }
+    },
+    "Choose one of the libraries inside this folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie eine der Bibliotheken in diesem Ordner."
+          }
+        }
+      }
+    },
+    "Choose the folder with your shared library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie den Ordner mit Ihrer geteilten Bibliothek."
+          }
+        }
+      }
+    },
     "Cicero added its line to %@. If Tab doesn’t complete cicero commands in a new Terminal window, move this line nearer to the top of the file:\n\n%@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero hat seine Zeile zu %@ hinzugefügt. Wenn die Tab-Taste in einem neuen Terminal-Fenster keine cicero-Befehle vervollständigt, verschieben Sie diese Zeile in der Datei weiter nach oben:\n\n%@"
+          }
+        }
+      }
+    },
+    "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero erreicht den geteilten Ordner nicht und kann Ihre Schriften nicht kopieren. Die Synchronisierung wird nur auf diesem Mac beendet."
+          }
+        }
+      }
+    },
+    "Cicero copies your %@ fonts to %@ and stops syncing here. The shared folder and your other Macs stay as they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert Ihre %@ Schriften nach %@ und beendet die Synchronisierung auf diesem Mac. Der geteilte Ordner und Ihre anderen Macs bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Cicero copies your font to %@ and stops syncing here. The shared folder and your other Macs stay as they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert Ihre Schrift nach %@ und beendet die Synchronisierung auf diesem Mac. Der geteilte Ordner und Ihre anderen Macs bleiben unverändert."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t confirm the font is off. Check it in All Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte nicht bestätigen, dass die Schrift deaktiviert ist. Prüfen Sie sie unter „Alle Schriften“."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte das Sichern nicht bestätigen. Prüfen Sie das Volume und öffnen Sie Cicero erneut, bevor Sie weitere Änderungen vornehmen."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t finish leaving sync. Check your Fonts folder and the free space on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte die Synchronisierung nicht vollständig beenden. Prüfen Sie Ihren Schriften-Ordner und den freien Speicherplatz auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte seinen Datenordner nicht sperren, daher werden Änderungen nicht gesichert. Prüfen Sie die Zugriffsrechte und den Speicherplatz und öffnen Sie Cicero erneut."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t move the original file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte die Originaldatei nicht bewegen."
           }
         }
       }
@@ -5047,16 +5877,6 @@
         }
       }
     },
-    "Choose font files. Cicero copies them into “%@”%@. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie Schriftdateien. Cicero kopiert sie in „%@“%@. Die Originale bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
     "Choose font files. Cicero copies them into “%@”, where %@ uses them. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -5093,16 +5913,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“, ohne sie zu aktivieren. Die bisherigen Ordner bleiben erhalten."
-          }
-        }
-      }
-    },
-    "Choose font files. Cicero moves them into “%@”%@. The folders they were in stay.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie Schriftdateien. Cicero bewegt sie in „%@“%@. Die bisherigen Ordner bleiben erhalten."
           }
         }
       }
@@ -5297,32 +6107,12 @@
         }
       }
     },
-    "Cicero asks whether to copy them into %@, move them there or leave them where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero fragt, ob sie in %@ kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
-          }
-        }
-      }
-    },
     "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero fragt, ob sie in Ciceros Bibliothek kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
-          }
-        }
-      }
-    },
-    "Cicero asks whether to copy them into your Fonts folder, move them there or leave them where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero fragt, ob sie in Ihren Schriften-Ordner kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
           }
         }
       }
@@ -5377,26 +6167,6 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into %@. The other one is there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in %@. Die andere befindet sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies %@ of its %@ font files into %@. The others are there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in %@. Die anderen befinden sich bereits dort."
-          }
-        }
-      }
-    },
     "Cicero copies %@ of its %@ font files into Cicero’s Library. The other one is there already.": {
       "localizations": {
         "de": {
@@ -5417,36 +6187,6 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into your Fonts folder. The other one is there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in Ihren Schriften-Ordner. Die andere befindet sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies %@ of its %@ font files into your Fonts folder. The others are there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in Ihren Schriften-Ordner. Die anderen befinden sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies its %@ font files into %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die %@ Schriftdateien in %@."
-          }
-        }
-      }
-    },
     "Cicero copies its %@ font files into Cicero’s Library.": {
       "localizations": {
         "de": {
@@ -5457,42 +6197,12 @@
         }
       }
     },
-    "Cicero copies its %@ font files into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die %@ Schriftdateien in Ihren Schriften-Ordner."
-          }
-        }
-      }
-    },
-    "Cicero copies its font file into %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die Schriftdatei in %@."
-          }
-        }
-      }
-    },
     "Cicero copies its font file into Cicero’s Library.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero kopiert die Schriftdatei in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
-    "Cicero copies its font file into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die Schriftdatei in Ihren Schriften-Ordner."
           }
         }
       }
@@ -5513,6 +6223,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte keine Verknüpfungen in %@ erstellen."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t read the copied fonts, so it kept the previous location.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte die kopierten Schriften nicht lesen und hat daher den bisherigen Speicherort behalten."
           }
         }
       }
@@ -5543,12 +6263,32 @@
         }
       }
     },
+    "Cicero couldn’t read this Mac’s sync history. Fonts in your Fonts folder will stay on this Mac. Folders and tags deleted on your other Macs can come back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte den Synchronisierungsverlauf dieses Mac nicht lesen. Schriften in Ihrem Schriften-Ordner bleiben auf diesem Mac. Ordner und Tags, die auf Ihren anderen Macs gelöscht wurden, können zurückkehren."
+          }
+        }
+      }
+    },
     "Cicero couldn’t remove its links in %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte seine Verknüpfungen in %@ nicht entfernen."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t save the change. Check your disk space and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte die Änderung nicht sichern. Prüfen Sie Ihren Speicherplatz und versuchen Sie es erneut."
           }
         }
       }
@@ -5573,12 +6313,102 @@
         }
       }
     },
+    "Cicero couldn’t switch to some new copies, so it kept the previous location.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte nicht zu einigen neuen Kopien wechseln und hat daher den bisherigen Speicherort behalten."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t sync your latest changes. Wait for sync to finish and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte Ihre letzten Änderungen nicht synchronisieren. Warten Sie, bis die Synchronisierung abgeschlossen ist, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t turn some synced fonts back on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte einige synchronisierte Schriften nicht wieder aktivieren."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t verify some copies, so it kept the previous location.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte einige Kopien nicht prüfen und hat daher den bisherigen Speicherort behalten."
+          }
+        }
+      }
+    },
     "Cicero doesn’t support web fonts like %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero unterstützt keine Webfonts wie %@"
+          }
+        }
+      }
+    },
+    "Cicero found a library here. Click Join to use it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat hier eine Bibliothek gefunden. Klicken Sie auf „Beitreten“, um sie zu verwenden."
+          }
+        }
+      }
+    },
+    "Cicero found another library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat eine weitere Bibliothek gefunden"
+          }
+        }
+      }
+    },
+    "Cicero found other libraries. Choose one under Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat weitere Bibliotheken gefunden. Wählen Sie eine unter „Ciceros Bibliothek“."
+          }
+        }
+      }
+    },
+    "Cicero found your library with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat Ihre Bibliothek mit %@ gefunden."
+          }
+        }
+      }
+    },
+    "Cicero found your library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat Ihre Bibliothek gefunden."
           }
         }
       }
@@ -5603,7 +6433,7 @@
         }
       }
     },
-    "Cicero is still changing fonts. Try again when it’s done": {
+    "Cicero is still changing fonts. Try again when it’s done.": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -5629,6 +6459,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero bewahrt den Ordner „Inaktiv“ in „%@“ auf. Wählen Sie einen anderen Ordner oder erstellen Sie darin einen neuen Ordner."
+          }
+        }
+      }
+    },
+    "Cicero put the files back but couldn’t check which fonts were on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero hat die Dateien zurückgelegt, konnte aber nicht prüfen, welche Schriften aktiv waren."
+          }
+        }
+      }
+    },
+    "Cicero couldn’t turn some fonts back on or off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte einige Schriften nicht wieder aktivieren oder deaktivieren."
           }
         }
       }
@@ -5765,22 +6615,22 @@
         }
       }
     },
-    "Cicero’s Library can’t be placed in “%@”.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Bibliothek kann nicht in „%@“ abgelegt werden."
-          }
-        }
-      }
-    },
     "Cicero’s Library is already in that folder.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ciceros Bibliothek befindet sich bereits in diesem Ordner."
+          }
+        }
+      }
+    },
+    "Cicero’s Library is missing. Find it and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek fehlt. Suchen Sie sie und versuchen Sie es erneut."
           }
         }
       }
@@ -5811,6 +6661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ciceros Bibliothek wurde nach %@ bewegt, aber 1 Schrift konnte nicht wieder aktiviert werden"
+          }
+        }
+      }
+    },
+    "Cicero’s Library moved. Put the files back from the Trash in Finder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek wurde bewegt. Legen Sie die Dateien im Finder aus dem Papierkorb zurück."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero’s Library moved. Put the files back from the Bin in Finder."
           }
         }
       }
@@ -5967,12 +6833,42 @@
         }
       }
     },
+    "Close %@ to update": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zum Aktualisieren schließen"
+          }
+        }
+      }
+    },
     "Close Quick Look": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Übersicht schließen"
+          }
+        }
+      }
+    },
+    "Close the apps shown to let Cicero update these fonts. If an update failed, try again. Text in open documents can move.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen Sie die angezeigten Apps, damit Cicero diese Schriften aktualisieren kann. Wenn eine Aktualisierung fehlgeschlagen ist, versuchen Sie es erneut. Text in geöffneten Dokumenten kann sich verschieben."
+          }
+        }
+      }
+    },
+    "Close the open apps to update": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnete Apps zum Aktualisieren schließen"
           }
         }
       }
@@ -6053,16 +6949,6 @@
         }
       }
     },
-    "Compact": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compact"
-          }
-        }
-      }
-    },
     "Compare": {
       "localizations": {
         "de": {
@@ -6109,16 +6995,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vollständig: %@"
-          }
-        }
-      }
-    },
-    "Compressed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Compressed"
           }
         }
       }
@@ -6203,6 +7079,16 @@
         }
       }
     },
+    "Continue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortfahren"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "de": {
@@ -6223,22 +7109,32 @@
         }
       }
     },
-    "Copied %@ font files into your Fonts folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien in Ihren Schriften-Ordner kopiert"
-          }
-        }
-      }
-    },
     "Copied %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Dateien kopiert"
+          }
+        }
+      }
+    },
+    "Copied %@. The original couldn’t be moved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kopiert. Das Original konnte nicht bewegt werden."
+          }
+        }
+      }
+    },
+    "Copied %@. The originals couldn’t be moved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kopiert. Die Originale konnten nicht bewegt werden."
           }
         }
       }
@@ -6253,12 +7149,12 @@
         }
       }
     },
-    "Copied 1 font file into your Fonts folder": {
+    "Copied Cicero’s Library to %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Schriftdatei in Ihren Schriften-Ordner kopiert"
+            "value": "Ciceros Bibliothek nach %@ kopiert"
           }
         }
       }
@@ -6313,16 +7209,6 @@
         }
       }
     },
-    "Copies the file into your Fonts folder and activates it. The original stays where it is.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopiert die Datei in Ihren Schriften-Ordner und aktiviert sie. Das Original bleibt an seinem Ort."
-          }
-        }
-      }
-    },
     "Copies the file into “%@” and activates it. The original stays where it is.": {
       "localizations": {
         "de": {
@@ -6369,16 +7255,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopiert die Dateien in Ciceros Bibliothek und aktiviert sie. Die Originale bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
-    "Copies the files into your Fonts folder and activates them. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopiert die Dateien in Ihren Schriften-Ordner und aktiviert sie. Die Originale bleiben an ihrem Ort."
           }
         }
       }
@@ -6439,16 +7315,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ kopieren"
-          }
-        }
-      }
-    },
-    "Copy %@ (keeps this form in the preview above, and in other apps %@)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ kopieren (behält diese Form in der Vorschau oben sowie in anderen Apps %@)"
           }
         }
       }
@@ -6539,16 +7405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ciceros Bibliothek kopieren"
-          }
-        }
-      }
-    },
-    "Copy Into Fonts Folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Schriften-Ordner kopieren"
           }
         }
       }
@@ -6713,26 +7569,6 @@
         }
       }
     },
-    "Copy to ~/Library/Fonts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In ~/Library/Fonts kopieren"
-          }
-        }
-      }
-    },
-    "Copy “%@” (appears as this ligature in the preview above, and in other apps %@)": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ kopieren (erscheint als diese Ligatur in der Vorschau oben und in anderen Apps %@)"
-          }
-        }
-      }
-    },
     "Copy “%@” (appears as this ligature in the preview above, and in other apps in %@ text)": {
       "localizations": {
         "de": {
@@ -6753,12 +7589,12 @@
         }
       }
     },
-    "Copying %@ font files can take a long time": {
+    "Copying %@ of %@ files…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das Kopieren von %@ Schriftdateien kann lange dauern"
+            "value": "%@ von %@ Dateien werden kopiert…"
           }
         }
       }
@@ -6783,12 +7619,12 @@
         }
       }
     },
-    "Copying into Cicero’s Library": {
+    "Copying fonts…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopieren in Ciceros Bibliothek"
+            "value": "Schriften werden kopiert…"
           }
         }
       }
@@ -6799,16 +7635,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copyright"
-          }
-        }
-      }
-    },
-    "Couldn’t check which fonts were active": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es konnte nicht geprüft werden, welche Schriften aktiv waren"
           }
         }
       }
@@ -6829,6 +7655,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte nicht in den Ordner „Programme“ bewegt werden"
+          }
+        }
+      }
+    },
+    "Couldn’t back up the setup before installing fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor der Installation der Schriften konnte keine Sicherung der Einstellungen erstellt werden."
+          }
+        }
+      }
+    },
+    "Couldn’t back up the setup. Check disk space and permissions.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es konnte keine Sicherung der Einstellungen erstellt werden. Prüfen Sie Speicherplatz und Zugriffsrechte."
+          }
+        }
+      }
+    },
+    "Couldn’t copy Cicero’s Library. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek konnte nicht kopiert werden. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "Couldn’t copy “%@”. Check that it’s downloaded and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ konnte nicht kopiert werden. Prüfen Sie, ob die Datei heruntergeladen ist, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t finish saving the move. Check the disk and reopen Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Sichern des Verschiebevorgangs konnte nicht abgeschlossen werden. Prüfen Sie das Volume und öffnen Sie Cicero erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t finish sharing. Check the disk and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Teilen konnte nicht abgeschlossen werden. Prüfen Sie das Volume und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t move the fonts. Check both folders and the free space, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften konnten nicht bewegt werden. Prüfen Sie beide Ordner und den freien Speicherplatz und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t move “%@”. Check that the file is unlocked and you can change it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ konnte nicht bewegt werden. Prüfen Sie, ob die Datei nicht geschützt ist und Sie sie ändern können."
           }
         }
       }
@@ -6869,6 +7775,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tab-Vervollständigung konnte nicht aktiviert werden"
+          }
+        }
+      }
+    },
+    "Couldn’t undo. Check the library and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widerrufen nicht möglich. Prüfen Sie die Bibliothek und versuchen Sie es erneut."
           }
         }
       }
@@ -7429,6 +8345,16 @@
         }
       }
     },
+    "Couldn’t read the fonts in your Fonts folder. Check the files and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften in Ihrem Schriften-Ordner konnten nicht gelesen werden. Prüfen Sie die Dateien und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t read the fonts in “%@”": {
       "localizations": {
         "de": {
@@ -7469,6 +8395,16 @@
         }
       }
     },
+    "Couldn’t remove “%@” from sync. Check the shared folder and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ konnte nicht aus der Synchronisierung entfernt werden. Prüfen Sie den geteilten Ordner und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t replace %@": {
       "localizations": {
         "de": {
@@ -7499,6 +8435,16 @@
         }
       }
     },
+    "Couldn’t replace all the fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Schriften konnten ersetzt werden"
+          }
+        }
+      }
+    },
     "Couldn’t replace the font": {
       "localizations": {
         "de": {
@@ -7515,6 +8461,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neustart fehlgeschlagen. Wählen Sie Apple-Menü → Neustart"
+          }
+        }
+      }
+    },
+    "Couldn’t save changes to Cicero’s Library. Check the free space and your access, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen konnten nicht in Ciceros Bibliothek gesichert werden. Prüfen Sie den freien Speicherplatz und Ihre Zugriffsrechte und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t save recovered changes. Check the disk and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellte Änderungen konnten nicht gesichert werden. Prüfen Sie das Volume und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t save the choice. Check the files and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl konnte nicht gesichert werden. Prüfen Sie die Dateien und versuchen Sie es erneut."
           }
         }
       }
@@ -7569,12 +8545,52 @@
         }
       }
     },
+    "Couldn’t save the move. Check the disk and reopen Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verschiebevorgang konnte nicht gesichert werden. Prüfen Sie das Volume und öffnen Sie Cicero erneut."
+          }
+        }
+      }
+    },
+    "Couldn’t save the sync record. Check your disk space.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierungsdaten konnten nicht gesichert werden. Prüfen Sie Ihren Speicherplatz."
+          }
+        }
+      }
+    },
+    "Couldn’t save your choices. Check the files and the free space on this Mac, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Auswahl konnte nicht gesichert werden. Prüfen Sie die Dateien und den freien Speicherplatz auf diesem Mac und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t start. Reinstall Cicero.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Start fehlgeschlagen. Installieren Sie Cicero neu."
+          }
+        }
+      }
+    },
+    "Couldn’t stop syncing. Nothing was changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung konnte nicht beendet werden. Es wurde nichts geändert."
           }
         }
       }
@@ -7629,12 +8645,42 @@
         }
       }
     },
+    "Couldn’t turn off sync. Nothing was restored.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung konnte nicht deaktiviert werden. Es wurde nichts wiederhergestellt."
+          }
+        }
+      }
+    },
+    "Couldn’t turn on sync. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung konnte nicht aktiviert werden. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t undo: these fonts are no longer in your library": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Widerrufen nicht möglich: Diese Schriften sind nicht mehr in Ihrer Bibliothek"
+          }
+        }
+      }
+    },
+    "Couldn’t update": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisierung fehlgeschlagen"
           }
         }
       }
@@ -7969,16 +9015,6 @@
         }
       }
     },
-    "Delete %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ löschen"
-          }
-        }
-      }
-    },
     "Delete %@ Classifications": {
       "localizations": {
         "de": {
@@ -8139,16 +9175,6 @@
         }
       }
     },
-    "Demi Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Demi Bold"
-          }
-        }
-      }
-    },
     "Denominators": {
       "localizations": {
         "de": {
@@ -8239,6 +9265,16 @@
         }
       }
     },
+    "Different Versions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschiedene Versionen"
+          }
+        }
+      }
+    },
     "Discretionary": {
       "localizations": {
         "de": {
@@ -8265,6 +9301,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume „%@“ ist nicht verbunden"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen"
           }
         }
       }
@@ -8479,6 +9525,22 @@
         }
       }
     },
+    "Download and Move to Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen und in den Papierkorb verschieben"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download and Move to Bin"
+          }
+        }
+      }
+    },
     "Download and Open": {
       "localizations": {
         "de": {
@@ -8549,6 +9611,16 @@
         }
       }
     },
+    "Download shared fonts?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Schriften herunterladen?"
+          }
+        }
+      }
+    },
     "Download stopped": {
       "localizations": {
         "de": {
@@ -8595,6 +9667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laden Sie sie aus dem Cloud-Dienst herunter, damit sie angezeigt werden. Um sie auf diesem Mac zu behalten, stellen Sie den Ordner im Finder offline bereit."
+          }
+        }
+      }
+    },
+    "Download this folder in Finder, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laden Sie diesen Ordner im Finder herunter und versuchen Sie es erneut."
           }
         }
       }
@@ -8679,32 +9761,22 @@
         }
       }
     },
+    "Downloading fonts, %@ of %@…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden heruntergeladen, %@ von %@…"
+          }
+        }
+      }
+    },
     "Downloading…": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wird heruntergeladen…"
-          }
-        }
-      }
-    },
-    "Drag fonts onto %@ classification in the sidebar, or\nright-click a font and choose Classification.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ziehen Sie Schriften auf die Klassifizierung %@ in der Seitenleiste\noder klicken Sie mit der rechten Maustaste auf eine Schrift und wählen Sie „Klassifizierung“."
-          }
-        }
-      }
-    },
-    "Drag fonts onto %@ tag in the sidebar,\nor right-click a font and choose Tags.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ziehen Sie Schriften auf das Tag %@ in der Seitenleiste\noder klicken Sie mit der rechten Maustaste auf eine Schrift und wählen Sie „Tags“."
           }
         }
       }
@@ -8965,22 +10037,22 @@
         }
       }
     },
+    "Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was nur ein Mac hat, bleibt erhalten. Cicero erstellt zuerst eine Sicherung der Konfiguration dieses Mac."
+          }
+        }
+      }
+    },
     "Expand All": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alle erweitern"
-          }
-        }
-      }
-    },
-    "Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expanded"
           }
         }
       }
@@ -9065,102 +10137,12 @@
         }
       }
     },
-    "Extra Black": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Black"
-          }
-        }
-      }
-    },
-    "Extra Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Bold"
-          }
-        }
-      }
-    },
-    "Extra Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Condensed"
-          }
-        }
-      }
-    },
     "Extra Copies": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zusätzliche Kopien"
-          }
-        }
-      }
-    },
-    "Extra Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Expanded"
-          }
-        }
-      }
-    },
-    "Extra Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Extended"
-          }
-        }
-      }
-    },
-    "Extra Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Light"
-          }
-        }
-      }
-    },
-    "Extra Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Narrow"
-          }
-        }
-      }
-    },
-    "Extra Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Thin"
-          }
-        }
-      }
-    },
-    "Extra Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Extra Wide"
           }
         }
       }
@@ -9231,16 +10213,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name der Schriftfamilie"
-          }
-        }
-      }
-    },
-    "Fat": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fat"
           }
         }
       }
@@ -9361,6 +10333,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bearbeiten der Seitenleiste beenden"
+          }
+        }
+      }
+    },
+    "Finished sharing this Mac’s fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen der Schriften dieses Mac abgeschlossen."
+          }
+        }
+      }
+    },
+    "Finishing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird abgeschlossen…"
           }
         }
       }
@@ -9645,16 +10637,6 @@
         }
       }
     },
-    "FontExplorer X’s fonts were in your Fonts folder already": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriften aus FontExplorer X waren bereits in Ihrem Schriften-Ordner"
-          }
-        }
-      }
-    },
     "FontExplorer X’s library on this Mac": {
       "localizations": {
         "de": {
@@ -9695,6 +10677,16 @@
         }
       }
     },
+    "Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften-Ordner"
+          }
+        }
+      }
+    },
     "Fonts in other folders": {
       "localizations": {
         "de": {
@@ -9715,12 +10707,62 @@
         }
       }
     },
+    "Fonts move to the shared library. Fonts that are on stay on, and fonts that are off stay off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften werden in die geteilte Bibliothek bewegt. Aktive Schriften bleiben aktiv und inaktive bleiben inaktiv."
+          }
+        }
+      }
+    },
+    "Fonts not downloaded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften nicht geladen"
+          }
+        }
+      }
+    },
+    "Fonts on this Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften auf diesem Mac"
+          }
+        }
+      }
+    },
     "Fonts restored": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Schriften wiederhergestellt"
+          }
+        }
+      }
+    },
+    "Fonts that are on stay on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive Schriften bleiben aktiv."
+          }
+        }
+      }
+    },
+    "Fonts that can’t be read right now aren’t listed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften, die derzeit nicht gelesen werden können, werden nicht aufgeführt."
           }
         }
       }
@@ -9787,6 +10829,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorübergehend aktivierte Schriften erscheinen hier, bis Cicero beendet wird."
+          }
+        }
+      }
+    },
+    "Fonts you deleted from the shared library aren’t listed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften, die Sie aus der geteilten Bibliothek gelöscht haben, werden nicht aufgeführt."
+          }
+        }
+      }
+    },
+    "Fonts you leave out stay on this Mac, and Cicero won’t ask about them again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften, die Sie auslassen, bleiben auf diesem Mac, und Cicero fragt nicht erneut danach."
           }
         }
       }
@@ -9887,6 +10949,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brüche"
+          }
+        }
+      }
+    },
+    "Free up %@ more space to copy your fonts, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie %@ mehr Speicherplatz frei, um Ihre Schriften zu kopieren, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von"
           }
         }
       }
@@ -10087,16 +11169,6 @@
         }
       }
     },
-    "Hairline": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hairline"
-          }
-        }
-      }
-    },
     "Has Active Styles": {
       "localizations": {
         "de": {
@@ -10133,16 +11205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fetter als %@"
-          }
-        }
-      }
-    },
-    "Heavy": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heavy"
           }
         }
       }
@@ -10399,6 +11461,16 @@
         }
       }
     },
+    "If so, wait for the library to arrive before changing folders.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten Sie in diesem Fall, bis die Bibliothek eingetroffen ist, bevor Sie den Ordner ändern."
+          }
+        }
+      }
+    },
     "Import": {
       "localizations": {
         "de": {
@@ -10609,16 +11681,6 @@
         }
       }
     },
-    "Install fonts into Cicero’s Library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften in Ciceros Bibliothek installieren"
-          }
-        }
-      }
-    },
     "Install updates automatically": {
       "localizations": {
         "de": {
@@ -10769,36 +11831,6 @@
         }
       }
     },
-    "Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anstatt installierte Schriften in Ihren Schriften-Ordner zu legen, bewahrt Cicero sie in einem eigenen Ordner auf, aus dem macOS sie lädt. Microsoft Office kann diese Schriften nicht verwenden."
-          }
-        }
-      }
-    },
-    "Into Cicero’s Library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Ciceros Bibliothek"
-          }
-        }
-      }
-    },
-    "Into your Fonts folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Ihren Schriften-Ordner"
-          }
-        }
-      }
-    },
     "Is Activated": {
       "localizations": {
         "de": {
@@ -10815,6 +11847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ist Systemschrift"
+          }
+        }
+      }
+    },
+    "Is a library from another Mac still arriving?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trifft gerade noch eine Bibliothek von einem anderen Mac ein?"
           }
         }
       }
@@ -10839,6 +11881,16 @@
         }
       }
     },
+    "Is your library in %@?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liegt Ihre Bibliothek in %@?"
+          }
+        }
+      }
+    },
     "Isolated Forms": {
       "localizations": {
         "de": {
@@ -10859,22 +11911,62 @@
         }
       }
     },
+    "It goes away on %@. The version you use stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wird auf %@ entfernt. Die Version, die Sie verwenden, bleibt erhalten."
+          }
+        }
+      }
+    },
+    "It moves to Cicero’s Library and is off on your other Macs at first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wird in Ciceros Bibliothek bewegt und ist auf Ihren anderen Macs zunächst deaktiviert."
+          }
+        }
+      }
+    },
+    "It moves to the library and stays active on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wird in die Bibliothek bewegt und bleibt auf diesem Mac aktiv."
+          }
+        }
+      }
+    },
+    "It moves to the library and stays off on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wird in die Bibliothek bewegt und bleibt auf diesem Mac inaktiv."
+          }
+        }
+      }
+    },
+    "It was in %@. Open %@, or choose the folder if it moved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie befand sich in %@. Öffnen Sie %@ oder wählen Sie den Ordner, falls er verschoben wurde."
+          }
+        }
+      }
+    },
     "Italic": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Kursiv"
-          }
-        }
-      }
-    },
-    "Its %@ font files are in %@ already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ Schriftdateien befinden sich bereits in %@."
           }
         }
       }
@@ -10889,42 +11981,12 @@
         }
       }
     },
-    "Its %@ font files are in your Fonts folder already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ Schriftdateien befinden sich bereits in Ihrem Schriften-Ordner."
-          }
-        }
-      }
-    },
-    "Its font file is in %@ already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriftdatei befindet sich bereits in %@."
-          }
-        }
-      }
-    },
     "Its font file is in Cicero’s Library already.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Schriftdatei befindet sich bereits in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
-    "Its font file is in your Fonts folder already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriftdatei befindet sich bereits in Ihrem Schriften-Ordner."
           }
         }
       }
@@ -11039,6 +12101,56 @@
         }
       }
     },
+    "Join": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beitreten"
+          }
+        }
+      }
+    },
+    "Join Again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut beitreten"
+          }
+        }
+      }
+    },
+    "Join the other library in this folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der anderen Bibliothek in diesem Ordner beitreten?"
+          }
+        }
+      }
+    },
+    "Join without sharing personal fonts?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Teilen persönlicher Schriften beitreten?"
+          }
+        }
+      }
+    },
+    "Joining your library in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beitritt zu Ihrer Bibliothek in %@"
+          }
+        }
+      }
+    },
     "Justification Alternates": {
       "localizations": {
         "de": {
@@ -11049,12 +12161,82 @@
         }
       }
     },
+    "Keep": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behalten"
+          }
+        }
+      }
+    },
+    "Keep %@ on this Mac only?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möchten Sie %@ nur auf diesem Mac behalten?"
+          }
+        }
+      }
+    },
+    "Keep Both": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide behalten"
+          }
+        }
+      }
+    },
+    "Keep Synced Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierte Version behalten"
+          }
+        }
+      }
+    },
     "Keep each sample on one line and cut it off at the right edge, or show long samples on more lines": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Jedes Muster auf einer Zeile halten und am rechten Rand abschneiden oder lange Muster auf mehreren Zeilen anzeigen"
+          }
+        }
+      }
+    },
+    "Keep on This Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac behalten"
+          }
+        }
+      }
+    },
+    "Keep on This Mac Only…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur auf diesem Mac behalten…"
+          }
+        }
+      }
+    },
+    "Keep the synced version to bring them back on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behalten Sie die synchronisierte Version, um sie auf diesem Mac wiederherzustellen."
           }
         }
       }
@@ -11209,6 +12391,16 @@
         }
       }
     },
+    "Last synced: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt synchronisiert: %@"
+          }
+        }
+      }
+    },
     "Later": {
       "localizations": {
         "de": {
@@ -11289,12 +12481,22 @@
         }
       }
     },
-    "Less than a minute": {
+    "Leave Sync on This Mac": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weniger als eine Minute"
+            "value": "Synchronisierung hier beenden"
+          }
+        }
+      }
+    },
+    "Leaving sync…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung wird beendet…"
           }
         }
       }
@@ -11469,6 +12671,16 @@
         }
       }
     },
+    "Local": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lokal"
+          }
+        }
+      }
+    },
     "Localized Forms": {
       "localizations": {
         "en-GB": {
@@ -11545,6 +12757,16 @@
         }
       }
     },
+    "Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macs"
+          }
+        }
+      }
+    },
     "Made with Cicero %@ at %@.": {
       "localizations": {
         "de": {
@@ -11561,6 +12783,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartung"
+          }
+        }
+      }
+    },
+    "Make Available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbar machen"
           }
         }
       }
@@ -11685,16 +12917,6 @@
         }
       }
     },
-    "Medium": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Medium"
-          }
-        }
-      }
-    },
     "Merge": {
       "localizations": {
         "de": {
@@ -11741,16 +12963,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Microsoft Office"
-          }
-        }
-      }
-    },
-    "Microsoft Office can’t use fonts in Cicero’s Library.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Microsoft Office kann keine Schriften aus Ciceros Bibliothek verwenden."
           }
         }
       }
@@ -11815,6 +13027,16 @@
         }
       }
     },
+    "Move": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegen"
+          }
+        }
+      }
+    },
     "Move %@ Files to Trash": {
       "localizations": {
         "en-GB": {
@@ -11827,6 +13049,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Dateien in den Papierkorb verschieben"
+          }
+        }
+      }
+    },
+    "Move %@ to Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möchten Sie %@ in Ciceros Bibliothek bewegen?"
           }
         }
       }
@@ -11847,6 +13079,32 @@
         }
       }
     },
+    "Move %@ to your Fonts folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möchten Sie %@ in Ihren Schriften-Ordner bewegen?"
+          }
+        }
+      }
+    },
+    "Move %@ unused versions to the Trash?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ungenutzte Versionen in den Papierkorb verschieben?"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move %@ unused versions to the Bin?"
+          }
+        }
+      }
+    },
     "Move 1 File to Trash": {
       "localizations": {
         "en-GB": {
@@ -11859,6 +13117,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Datei in den Papierkorb verschieben"
+          }
+        }
+      }
+    },
+    "Move 1 unused version to the Trash?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 ungenutzte Version in den Papierkorb verschieben?"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move 1 unused version to the Bin?"
+          }
+        }
+      }
+    },
+    "Move All to Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle in den Papierkorb verschieben"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move All to Bin"
           }
         }
       }
@@ -11899,22 +13189,22 @@
         }
       }
     },
-    "Move Into Fonts Folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Schriften-Ordner bewegen"
-          }
-        }
-      }
-    },
     "Move Into “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "In „%@“ bewegen"
+          }
+        }
+      }
+    },
+    "Move Library Here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothek hierher bewegen"
           }
         }
       }
@@ -11961,6 +13251,26 @@
         }
       }
     },
+    "Move for All Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für alle Macs bewegen"
+          }
+        }
+      }
+    },
+    "Move for All Macs moves Cicero’s Library. Choose its new folder on your other Macs.\n\nLeave Sync on This Mac copies the fonts here and stops syncing. Your other Macs stay as they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Für alle Macs bewegen“ bewegt Ciceros Bibliothek. Wählen Sie auf Ihren anderen Macs den neuen Ordner.\n\n„Synchronisierung hier beenden“ kopiert die Schriften auf diesen Mac und beendet die Synchronisierung. Ihre anderen Macs bleiben unverändert."
+          }
+        }
+      }
+    },
     "Move to Applications Folder": {
       "localizations": {
         "de": {
@@ -11981,6 +13291,26 @@
         }
       }
     },
+    "Move to Cicero’s Library…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Ciceros Bibliothek bewegen…"
+          }
+        }
+      }
+    },
+    "Move to Fonts Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Schriften-Ordner bewegen"
+          }
+        }
+      }
+    },
     "Move to Trash": {
       "localizations": {
         "en-GB": {
@@ -11993,16 +13323,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In den Papierkorb verschieben"
-          }
-        }
-      }
-    },
-    "Move to ~/Library/Fonts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In ~/Library/Fonts bewegen"
           }
         }
       }
@@ -12055,6 +13375,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Moved the %@ font caches to the Bin"
+          }
+        }
+      }
+    },
+    "Moved to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Ciceros Bibliothek bewegt"
+          }
+        }
+      }
+    },
+    "Moved to Fonts Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Schriften-Ordner bewegt"
           }
         }
       }
@@ -12133,16 +13473,6 @@
         }
       }
     },
-    "Moves the file into your Fonts folder and activates it. The folder it was in stays.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewegt die Datei in Ihren Schriften-Ordner und aktiviert sie. Der bisherige Ordner bleibt erhalten."
-          }
-        }
-      }
-    },
     "Moves the file into “%@” and activates it. The folder it was in stays.": {
       "localizations": {
         "de": {
@@ -12193,16 +13523,6 @@
         }
       }
     },
-    "Moves the files into your Fonts folder and activates them. The folders they were in stay.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bewegt die Dateien in Ihren Schriften-Ordner und aktiviert sie. Die bisherigen Ordner bleiben erhalten."
-          }
-        }
-      }
-    },
     "Moves the files into “%@” and activates them. The folders they were in stay.": {
       "localizations": {
         "de": {
@@ -12243,22 +13563,38 @@
         }
       }
     },
+    "Moving fonts to the Trash…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden in den Papierkorb bewegt…"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moving fonts to the Bin…"
+          }
+        }
+      }
+    },
+    "Moving your fonts to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Schriften werden nach %@ bewegt"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
-          }
-        }
-      }
-    },
-    "Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Narrow"
           }
         }
       }
@@ -12373,6 +13709,16 @@
         }
       }
     },
+    "New active fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue aktive Schriften"
+          }
+        }
+      }
+    },
     "New classification": {
       "localizations": {
         "de": {
@@ -12409,6 +13755,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neues Tag"
+          }
+        }
+      }
+    },
+    "New versions are waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Versionen warten"
           }
         }
       }
@@ -12979,26 +14335,6 @@
         }
       }
     },
-    "Nord": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nord"
-          }
-        }
-      }
-    },
-    "Normal": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Normal"
-          }
-        }
-      }
-    },
     "Not %@": {
       "localizations": {
         "de": {
@@ -13129,6 +14465,16 @@
         }
       }
     },
+    "Not used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verwendet"
+          }
+        }
+      }
+    },
     "Note": {
       "localizations": {
         "de": {
@@ -13209,6 +14555,16 @@
         }
       }
     },
+    "Nothing on this Mac gets lost, and no font turns on or off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac geht nichts verloren, und keine Schrift wird aktiviert oder deaktiviert."
+          }
+        }
+      }
+    },
     "Nothing to Compare": {
       "localizations": {
         "de": {
@@ -13235,6 +14591,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts zu deaktivieren"
+          }
+        }
+      }
+    },
+    "Nothing to undo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zum Widerrufen"
           }
         }
       }
@@ -13379,6 +14745,46 @@
         }
       }
     },
+    "On This Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac"
+          }
+        }
+      }
+    },
+    "On this Mac it stays active and keeps working in Microsoft Office.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac bleibt sie aktiv und funktioniert weiterhin in Microsoft Office."
+          }
+        }
+      }
+    },
+    "On this Mac it stays active.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf diesem Mac bleibt sie aktiv."
+          }
+        }
+      }
+    },
+    "One thing is different on this Mac. Everything else is kept from both. Cicero saves a backup first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Eintrag unterscheidet sich auf diesem Mac. Alles andere bleibt von beiden erhalten. Cicero erstellt zuerst eine Sicherung."
+          }
+        }
+      }
+    },
     "Online Only": {
       "localizations": {
         "de": {
@@ -13425,6 +14831,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero bei der Anmeldung öffnen"
+          }
+        }
+      }
+    },
+    "Open Cicero there and go to Preferences → Sync. It finds this library by itself.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie Cicero dort und gehen Sie zu Einstellungen → Synchronisierung. Diese Bibliothek wird automatisch gefunden."
+          }
+        }
+      }
+    },
+    "Open Cicero there, go to Preferences → Sync and choose this folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie Cicero dort, gehen Sie zu Einstellungen → Synchronisierung und wählen Sie diesen Ordner."
+          }
+        }
+      }
+    },
+    "Open Preferences → Sync to continue.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie Einstellungen → Synchronisierung, um fortzufahren."
+          }
+        }
+      }
+    },
+    "Open Preferences → Sync to finish joining Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnen Sie Einstellungen → Synchronisierung, um den Beitritt zu Ciceros Bibliothek abzuschließen."
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemeinstellungen öffnen"
           }
         }
       }
@@ -13665,6 +15121,26 @@
         }
       }
     },
+    "Other Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderer Mac"
+          }
+        }
+      }
+    },
+    "Other Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Macs"
+          }
+        }
+      }
+    },
     "Other copies of %@ are already active %@": {
       "localizations": {
         "de": {
@@ -13701,6 +15177,1712 @@
           "stringUnit": {
             "state": "translated",
             "value": "Teilweise aktiv"
+          }
+        }
+      }
+    },
+    "Partly Synced": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilweise synchronisiert"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausieren"
+          }
+        }
+      }
+    },
+    "Paused at %@ of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert bei %@ von %@"
+          }
+        }
+      }
+    },
+    "Reconnect both folders and open Cicero to finish moving fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden Sie beide Ordner erneut und öffnen Sie Cicero, um das Bewegen der Schriften abzuschließen."
+          }
+        }
+      }
+    },
+    "Remove %@ on all Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf allen Macs entfernen: %@?"
+          }
+        }
+      }
+    },
+    "Remove on All Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf allen Macs entfernen"
+          }
+        }
+      }
+    },
+    "Remove “%@” from sync?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ aus der Synchronisierung entfernen?"
+          }
+        }
+      }
+    },
+    "Removed from sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac wurde entfernt"
+          }
+        }
+      }
+    },
+    "Replacing files in Cicero’s Library affects every Mac using this folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Ersetzen von Dateien in Ciceros Bibliothek wirkt sich auf jeden Mac aus, der diesen Ordner verwendet."
+          }
+        }
+      }
+    },
+    "Replacing fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden ersetzt…"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsetzen"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholen"
+          }
+        }
+      }
+    },
+    "Review Deletions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschungen prüfen"
+          }
+        }
+      }
+    },
+    "Share": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen"
+          }
+        }
+      }
+    },
+    "Share %@ Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften teilen"
+          }
+        }
+      }
+    },
+    "Share %@ with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möchten Sie %@ mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
+    "Share 1 Font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift teilen"
+          }
+        }
+      }
+    },
+    "Share fonts with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
+    "Share this Mac’s fonts too?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften dieses Mac auch teilen?"
+          }
+        }
+      }
+    },
+    "Sharing %@ of %@…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@ werden geteilt…"
+          }
+        }
+      }
+    },
+    "Sharing fonts from your earlier library could bring back fonts deleted on your other Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn Sie Schriften aus Ihrer vorherigen Bibliothek teilen, können auf Ihren anderen Macs gelöschte Schriften zurückkehren."
+          }
+        }
+      }
+    },
+    "Sharing is paused. Resume it in Preferences → Sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Teilen ist pausiert. Setzen Sie es unter Einstellungen → Synchronisierung fort."
+          }
+        }
+      }
+    },
+    "Sharing stopped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen gestoppt."
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigen"
+          }
+        }
+      }
+    },
+    "Show Recovered Fonts in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederhergestellte Schriften im Finder zeigen"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        }
+      }
+    },
+    "Smart Folder location rules may only work on the Mac that created them.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherort-Regeln in intelligenten Ordnern funktionieren möglicherweise nur auf dem Mac, auf dem sie erstellt wurden."
+          }
+        }
+      }
+    },
+    "Some fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften"
+          }
+        }
+      }
+    },
+    "Some fonts aren’t available. Check the files and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften sind nicht verfügbar. Prüfen Sie die Dateien und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Some fonts changed after macOS took too long to respond. Check their status.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften haben sich geändert, nachdem macOS zu lange nicht reagiert hat. Prüfen Sie ihren Status."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be downloaded from %@. Check your connection or click Download to try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht von %@ heruntergeladen werden. Prüfen Sie Ihre Verbindung oder klicken Sie auf „Herunterladen“, um es erneut zu versuchen."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht bewegt werden. Verbinden Sie beide Ordner wieder und öffnen Sie Cicero erneut."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be read. Check the files and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht gelesen werden. Prüfen Sie die Dateien und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be switched to the new copies. Their originals were kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht auf die neuen Kopien umgestellt werden. Ihre Originale wurden behalten."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be turned off, so the locations were kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht deaktiviert werden, daher wurden die Speicherorte behalten."
+          }
+        }
+      }
+    },
+    "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften konnten nicht für Office aktualisiert werden. Prüfen Sie Ihren Schriften-Ordner und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Some fonts stayed off. Try turning them on again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften blieben deaktiviert. Versuchen Sie erneut, sie zu aktivieren."
+          }
+        }
+      }
+    },
+    "Some fonts were activated and others deactivated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Schriften wurden aktiviert und andere deaktiviert."
+          }
+        }
+      }
+    },
+    "Some shared fonts couldn’t be read. Check the folder and resume sharing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige geteilte Schriften konnten nicht gelesen werden. Prüfen Sie den Ordner und setzen Sie das Teilen fort."
+          }
+        }
+      }
+    },
+    "Some sync files aren’t on this Mac yet. Check that your cloud service is running, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Synchronisierungsdateien sind noch nicht auf diesem Mac. Prüfen Sie, ob Ihr Cloud-Dienst läuft, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Something is still open or running in the main window. Finish it, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Hauptfenster ist noch etwas geöffnet oder aktiv. Schließen Sie es ab und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Start Fresh": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "Start Here": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier starten"
+          }
+        }
+      }
+    },
+    "Start fresh with this Mac?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit diesem Mac neu beginnen?"
+          }
+        }
+      }
+    },
+    "Stop Waiting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten beenden"
+          }
+        }
+      }
+    },
+    "Sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung"
+          }
+        }
+      }
+    },
+    "Sync It Too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync Them Too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync across Macs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf allen Macs synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync activation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivierung synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync continues once you finish editing in the main window.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung wird fortgesetzt, sobald Sie die Bearbeitung im Hauptfenster beenden."
+          }
+        }
+      }
+    },
+    "Sync is off on this Mac, but removing files from this folder affects every Mac that uses it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist auf diesem Mac deaktiviert, aber das Entfernen von Dateien aus diesem Ordner wirkt sich auf jeden Mac aus, der ihn verwendet."
+          }
+        }
+      }
+    },
+    "Sync is off on this Mac. Other Macs using this folder will lose the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist auf diesem Mac deaktiviert. Andere Macs, die diesen Ordner verwenden, verlieren die Datei."
+          }
+        }
+      }
+    },
+    "Sync is off on this Mac. Other Macs using this folder will lose the files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist auf diesem Mac deaktiviert. Andere Macs, die diesen Ordner verwenden, verlieren die Dateien."
+          }
+        }
+      }
+    },
+    "Sync is off on this Mac. Other Macs using this folder will still get the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist auf diesem Mac deaktiviert. Andere Macs, die diesen Ordner verwenden, erhalten die Datei dennoch."
+          }
+        }
+      }
+    },
+    "Sync is off on this Mac. Other Macs using this folder will still get the files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung ist auf diesem Mac deaktiviert. Andere Macs, die diesen Ordner verwenden, erhalten die Dateien dennoch."
+          }
+        }
+      }
+    },
+    "Sync needs a writable library. Close any other copy of Cicero and reopen this one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Synchronisierung muss die Bibliothek beschreibbar sein. Schließen Sie jede andere Kopie von Cicero und öffnen Sie diese erneut."
+          }
+        }
+      }
+    },
+    "Sync paused. Review the deletions before continuing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung pausiert. Prüfen Sie die Löschungen, bevor Sie fortfahren."
+          }
+        }
+      }
+    },
+    "Sync paused. Review the deletions in Preferences → Sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung pausiert. Prüfen Sie die Löschungen unter Einstellungen → Synchronisierung."
+          }
+        }
+      }
+    },
+    "Sync the %@ fonts in this Mac’s Cicero Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriften in Ciceros Bibliothek dieses Mac synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the %@ fonts in your Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriften in Ihrem Schriften-Ordner synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the %@ fonts in your Fonts folder and this Mac’s Cicero Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriften in Ihrem Schriften-Ordner und Ciceros Bibliothek dieses Mac synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the font in this Mac’s Cicero Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift in Ciceros Bibliothek dieses Mac synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the font in your Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift in Ihrem Schriften-Ordner synchronisieren"
+          }
+        }
+      }
+    },
+    "Sync the font in your Fonts folder and this Mac’s Cicero Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift in Ihrem Schriften-Ordner und Ciceros Bibliothek dieses Mac synchronisieren"
+          }
+        }
+      }
+    },
+    "Synced": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisiert"
+          }
+        }
+      }
+    },
+    "Syncing…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird synchronisiert…"
+          }
+        }
+      }
+    },
+    "Tags, notes, ratings and places in folders go with %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags, Notizen, Bewertungen und Ordnerzuordnungen werden zusammen mit %@ entfernt."
+          }
+        }
+      }
+    },
+    "Tags, notes, ratings and places in folders stay on your other Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags, Notizen, Bewertungen und Ordnerzuordnungen bleiben auf Ihren anderen Macs erhalten."
+          }
+        }
+      }
+    },
+    "Text in open documents can move.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text in geöffneten Dokumenten kann sich verschieben."
+          }
+        }
+      }
+    },
+    "The backup was restored, but some fonts couldn’t be turned back on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung wurde wiederhergestellt, aber einige Schriften konnten nicht wieder aktiviert werden."
+          }
+        }
+      }
+    },
+    "The choice is still uploading. Try again shortly.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl wird noch hochgeladen. Versuchen Sie es gleich erneut."
+          }
+        }
+      }
+    },
+    "The choices changed. Check the versions again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl hat sich geändert. Prüfen Sie die Versionen erneut."
+          }
+        }
+      }
+    },
+    "The disk is almost full. Free up space, then click Download.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume ist fast voll. Geben Sie Speicherplatz frei und klicken Sie dann auf „Herunterladen“."
+          }
+        }
+      }
+    },
+    "The family’s tags, notes, ratings and places in folders go with it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Tags, Notizen, Bewertungen und Ordnerzuordnungen der Schriftfamilie werden mit ihr entfernt."
+          }
+        }
+      }
+    },
+    "The file changed or couldn’t be read.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei wurde geändert oder konnte nicht gelesen werden."
+          }
+        }
+      }
+    },
+    "The file changed or hasn’t downloaded. Check it in Finder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei wurde geändert oder noch nicht heruntergeladen. Prüfen Sie sie im Finder."
+          }
+        }
+      }
+    },
+    "The file with your folders, tags and settings is damaged. Cicero opened it without changing anything. Quit Cicero, then put back a backup of the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei mit Ihren Ordnern, Tags und Einstellungen ist beschädigt. Cicero hat sie geöffnet, ohne etwas zu ändern. Beenden Sie Cicero und legen Sie eine Sicherung der Datei zurück."
+          }
+        }
+      }
+    },
+    "The files changed. Check the fonts before sharing again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Dateien wurden geändert. Prüfen Sie die Schriften, bevor Sie sie erneut teilen."
+          }
+        }
+      }
+    },
+    "The folder didn’t respond. Check the connection and choose it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Ordner hat nicht reagiert. Prüfen Sie die Verbindung und wählen Sie ihn erneut."
+          }
+        }
+      }
+    },
+    "The font changed since then.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift hat sich seitdem geändert."
+          }
+        }
+      }
+    },
+    "The font library changed. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriftbibliothek hat sich geändert. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "The fonts in your Fonts folder changed. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften in Ihrem Schriften-Ordner haben sich geändert. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "The fonts need %@. This disk has %@ free.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften benötigen %@. Auf diesem Volume sind %@ frei."
+          }
+        }
+      }
+    },
+    "The font’s activation changed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aktivierung der Schrift hat sich geändert."
+          }
+        }
+      }
+    },
+    "The library is now shared. Check it before moving files to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bibliothek wird jetzt geteilt. Prüfen Sie sie, bevor Sie Dateien in den Papierkorb verschieben."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The library is now shared. Check it before moving files to the Bin."
+          }
+        }
+      }
+    },
+    "The library’s sharing status changed. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Freigabestatus der Bibliothek hat sich geändert. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "The list of Macs changed. Check it and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste der Macs hat sich geändert. Prüfen Sie sie und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "The same fonts, folders, tags, ratings and notes on all your Macs. Turn a font on or off on one Mac and the others follow.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieselben Schriften, Ordner, Tags, Bewertungen und Notizen auf allen Ihren Macs. Wenn Sie eine Schrift auf einem Mac aktivieren oder deaktivieren, folgen die anderen."
+          }
+        }
+      }
+    },
+    "The sync file for “%@” is damaged. Open Cicero on that Mac to repair it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierungsdatei für „%@“ ist beschädigt. Öffnen Sie Cicero dort, um sie zu reparieren."
+          }
+        }
+      }
+    },
+    "They go away on %@. The versions you use stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden auf %@ entfernt. Die Versionen, die Sie verwenden, bleiben erhalten."
+          }
+        }
+      }
+    },
+    "They move to Cicero’s Library and are off on your other Macs at first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in Ciceros Bibliothek bewegt und sind auf Ihren anderen Macs zunächst deaktiviert."
+          }
+        }
+      }
+    },
+    "They move to the library and stay active on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in die Bibliothek bewegt und bleiben auf diesem Mac aktiv."
+          }
+        }
+      }
+    },
+    "They move to the library. Fonts that are off stay off on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in die Bibliothek bewegt. Inaktive Schriften bleiben auf diesem Mac inaktiv."
+          }
+        }
+      }
+    },
+    "They move to the shared library. Fonts that are on stay on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in die geteilte Bibliothek bewegt. Aktive Schriften bleiben aktiv."
+          }
+        }
+      }
+    },
+    "This Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac"
+          }
+        }
+      }
+    },
+    "This Mac needs to join Cicero’s Library again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac muss Ciceros Bibliothek erneut beitreten."
+          }
+        }
+      }
+    },
+    "This Mac was removed from sync.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac wurde aus der Synchronisierung entfernt."
+          }
+        }
+      }
+    },
+    "This Mac was removed from sync. %@ fonts couldn’t be kept because their files are gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac wurde aus der Synchronisierung entfernt. %@ Schriften konnten nicht behalten werden, da ihre Dateien fehlen."
+          }
+        }
+      }
+    },
+    "This Mac was removed from sync. 1 font couldn’t be kept because its file is gone.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac wurde aus der Synchronisierung entfernt. 1 Schrift konnte nicht behalten werden, da ihre Datei fehlt."
+          }
+        }
+      }
+    },
+    "This Mac was removed from sync. Fonts that are on stay on. The others stay in the shared library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac wurde aus der Synchronisierung entfernt. Aktive Schriften bleiben aktiv. Die anderen bleiben in der geteilten Bibliothek."
+          }
+        }
+      }
+    },
+    "This Mac’s own copies go to the Trash together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die eigenen Kopien dieses Mac gehen zusammen in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac’s own copies go to the Bin together."
+          }
+        }
+      }
+    },
+    "This Mac’s own copies stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die eigenen Kopien dieses Mac bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "This Mac’s own copy goes to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die eigene Kopie dieses Mac geht in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac’s own copy goes to the Bin."
+          }
+        }
+      }
+    },
+    "This Mac’s own copy stays where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die eigene Kopie dieses Mac bleibt an ihrem Ort."
+          }
+        }
+      }
+    },
+    "This folder already contains Cicero’s Library. Choose another one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner enthält bereits Ciceros Bibliothek. Wählen Sie einen anderen."
+          }
+        }
+      }
+    },
+    "This folder contains several libraries. Choose one to join or choose another folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Ordner enthält mehrere Bibliotheken. Wählen Sie eine zum Beitreten oder wählen Sie einen anderen Ordner."
+          }
+        }
+      }
+    },
+    "This includes copies in other folders.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies schließt Kopien in anderen Ordnern ein."
+          }
+        }
+      }
+    },
+    "This is a different library. Choose the folder that contains your shared library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist eine andere Bibliothek. Wählen Sie den Ordner, der Ihre geteilte Bibliothek enthält."
+          }
+        }
+      }
+    },
+    "This is the only copy of a font in Cicero’s Library. Other Macs using this folder need it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies ist die einzige Kopie einer Schrift in Ciceros Bibliothek. Andere Macs, die diesen Ordner verwenden, benötigen sie."
+          }
+        }
+      }
+    },
+    "To cut its access to the files, sign it out of %@ too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um den Zugriff auf die Dateien zu beenden, melden Sie den Mac auch bei %@ ab."
+          }
+        }
+      }
+    },
+    "To cut its access to the files, sign it out of iCloud too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um den Zugriff auf die Dateien zu beenden, melden Sie den Mac auch bei iCloud ab."
+          }
+        }
+      }
+    },
+    "To cut its access to the files, stop sharing this folder with it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um den Zugriff auf die Dateien zu beenden, heben Sie die Freigabe dieses Ordners für den Mac auf."
+          }
+        }
+      }
+    },
+    "Turn Off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deaktivieren"
+          }
+        }
+      }
+    },
+    "Turn fonts on and off on this Mac when you change them on another Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften auf diesem Mac aktivieren und deaktivieren, wenn Sie sie auf einem anderen Mac ändern."
+          }
+        }
+      }
+    },
+    "Turn off sync on this Mac?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung auf diesem Mac deaktivieren?"
+          }
+        }
+      }
+    },
+    "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verfügbare Schriften und unveränderte Kopien gelöschter Schriften bleiben auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekannt"
+          }
+        }
+      }
+    },
+    "Unknown family": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekannte Schriftfamilie"
+          }
+        }
+      }
+    },
+    "Unused Versions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungenutzte Versionen"
+          }
+        }
+      }
+    },
+    "Up to %@ identical inactive fonts may go to the Trash after downloads finish.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zu %@ identische inaktive Schriften gehen möglicherweise in den Papierkorb, nachdem die Downloads abgeschlossen sind."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %@ identical inactive fonts may go to the Bin after downloads finish."
+          }
+        }
+      }
+    },
+    "Up to 1 identical inactive font may go to the Trash after downloads finish.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zu 1 identische inaktive Schrift geht möglicherweise in den Papierkorb, nachdem die Downloads abgeschlossen sind."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to 1 identical inactive font may go to the Bin after downloads finish."
+          }
+        }
+      }
+    },
+    "Update “%@” now?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ jetzt aktualisieren?"
+          }
+        }
+      }
+    },
+    "Use": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwenden"
+          }
+        }
+      }
+    },
+    "Use Newest": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste verwenden"
+          }
+        }
+      }
+    },
+    "Use Newest for All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für alle neueste verwenden"
+          }
+        }
+      }
+    },
+    "Use the newest version of %@ fonts on all your Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Version von %@ Schriften auf allen Ihren Macs verwenden?"
+          }
+        }
+      }
+    },
+    "Use the newest version of 1 font on all your Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste Version von 1 Schrift auf allen Ihren Macs verwenden?"
+          }
+        }
+      }
+    },
+    "Use the shared library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Bibliothek verwenden"
+          }
+        }
+      }
+    },
+    "Use the shared library for the %@ fonts in this Mac’s Cicero Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Bibliothek für die %@ Schriften in Ciceros Bibliothek dieses Mac verwenden?"
+          }
+        }
+      }
+    },
+    "Use the shared library for the font in this Mac’s Cicero Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilte Bibliothek für die Schrift in Ciceros Bibliothek dieses Mac verwenden?"
+          }
+        }
+      }
+    },
+    "Wait": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten"
+          }
+        }
+      }
+    },
+    "Wait for Cicero to finish moving fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten Sie, bis Cicero das Bewegen der Schriften abgeschlossen hat"
+          }
+        }
+      }
+    },
+    "Wait for Cicero to sync and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten Sie, bis Cicero synchronisiert hat, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Wait for It": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darauf warten"
+          }
+        }
+      }
+    },
+    "Wait for It opens Cicero’s Library when it arrives. Move Library Here puts this Mac’s library in the selected folder. Cancel leaves everything where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Darauf warten“ öffnet Ciceros Bibliothek, sobald sie eintrifft. „Bibliothek hierher bewegen“ legt die Bibliothek dieses Mac im ausgewählten Ordner ab. „Abbrechen“ lässt alles an seinem Ort."
+          }
+        }
+      }
+    },
+    "Wait for It opens Cicero’s Library when it arrives. Start Here makes this Mac’s setup the shared version. Cancel leaves sync off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Darauf warten“ öffnet Ciceros Bibliothek, sobald sie eintrifft. „Hier starten“ macht die Konfiguration dieses Mac zur geteilten Version. „Abbrechen“ lässt die Synchronisierung deaktiviert."
+          }
+        }
+      }
+    },
+    "Wait for the fonts to download and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten Sie, bis die Schriften heruntergeladen sind, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Wait for this folder to download, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten Sie, bis dieser Ordner heruntergeladen ist, und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Waiting for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf %@"
+          }
+        }
+      }
+    },
+    "Waiting for Cicero’s Library to arrive in “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten darauf, dass Ciceros Bibliothek in „%@“ eintrifft."
+          }
+        }
+      }
+    },
+    "Waiting for fonts to download before sharing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten, bis die Schriften vor dem Teilen heruntergeladen sind."
+          }
+        }
+      }
+    },
+    "Waiting for your library to arrive in %@. You can close this window and keep working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten darauf, dass Ihre Bibliothek in %@ eintrifft. Sie können dieses Fenster schließen und weiterarbeiten."
+          }
+        }
+      }
+    },
+    "Waiting to Update": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Aktualisierung"
+          }
+        }
+      }
+    },
+    "Waiting to sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung wartet"
+          }
+        }
+      }
+    },
+    "Which version do you want to keep?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Version möchten Sie behalten?"
+          }
+        }
+      }
+    },
+    "You can close this window and keep working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können dieses Fenster schließen und weiterarbeiten."
+          }
+        }
+      }
+    },
+    "You can put it back from the Trash on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie auf diesem Mac aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put it back from the Bin on this Mac."
+          }
+        }
+      }
+    },
+    "You can put them back from the Trash on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie auf diesem Mac aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put them back from the Bin on this Mac."
+          }
+        }
+      }
+    },
+    "You can put it back from the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put it back from the Bin."
+          }
+        }
+      }
+    },
+    "You can put them back from the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können sie aus dem Papierkorb zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can put them back from the Bin."
+          }
+        }
+      }
+    },
+    "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben eine andere Version dieser Schriften gewählt. Sie bleiben in der geteilten Bibliothek, bis Sie sie auf allen Ihren Macs in den Papierkorb verschieben."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You chose another version of these fonts. They stay in the shared library until you move them to the Bin on all your Macs."
+          }
+        }
+      }
+    },
+    "Your Macs brought different versions of these fonts into the shared library. Choose the one all your Macs use. Until then, each Mac keeps its own.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Macs haben verschiedene Versionen dieser Schriften in die geteilte Bibliothek gebracht. Wählen Sie die Version, die alle Ihre Macs verwenden sollen. Bis dahin behält jeder Mac seine eigene."
+          }
+        }
+      }
+    },
+    "Your fonts stay where they are. Cicero’s Library starts with your next import.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Schriften bleiben an ihrem Ort. Ciceros Bibliothek wird beim nächsten Import angelegt."
+          }
+        }
+      }
+    },
+    "Your fonts, tags and notes stay. If %@ opens Cicero again, fonts that are on there stay on, and it has to join again. %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Schriften, Tags und Notizen bleiben erhalten. Wenn Cicero auf %@ erneut geöffnet wird, bleiben die dort aktiven Schriften aktiv, und der Mac muss erneut beitreten. %@"
+          }
+        }
+      }
+    },
+    "Your other Mac uses a different library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr anderer Mac verwendet eine andere Bibliothek"
+          }
+        }
+      }
+    },
+    "Your other Macs get this Mac’s fonts, folders and tags. They need to join again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre anderen Macs erhalten die Schriften, Ordner und Tags dieses Mac. Sie müssen erneut beitreten."
+          }
+        }
+      }
+    },
+    "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre anderen Macs haben diese Schrift dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
+          }
+        }
+      }
+    },
+    "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre anderen Macs haben diese Schriften dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
+          }
+        }
+      }
+    },
+    "You’ll keep the tags, notes, ratings and places in folders.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie behalten die Tags, Notizen, Bewertungen und Ordnerzuordnungen."
+          }
+        }
+      }
+    },
+    "another Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "einem anderen Mac"
+          }
+        }
+      }
+    },
+    "earlier library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vorherige Bibliothek"
+          }
+        }
+      }
+    },
+    "iCloud Drive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud Drive"
+          }
+        }
+      }
+    },
+    "macOS couldn’t move the file to the Trash. Check its permissions in Finder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS konnte die Datei nicht in den Papierkorb verschieben. Prüfen Sie ihre Zugriffsrechte im Finder."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS couldn’t move the file to the Bin. Check its permissions in Finder."
           }
         }
       }
@@ -13851,6 +17033,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bevorzugt für %@"
+          }
+        }
+      }
+    },
+    "Preparing fonts…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden vorbereitet…"
           }
         }
       }
@@ -14087,6 +17279,16 @@
         }
       }
     },
+    "Putting fonts back…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften werden zurückgelegt…"
+          }
+        }
+      }
+    },
     "Quick Look": {
       "localizations": {
         "de": {
@@ -14291,16 +17493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rot"
-          }
-        }
-      }
-    },
-    "Regular": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regular"
           }
         }
       }
@@ -15035,16 +18227,6 @@
         }
       }
     },
-    "Roman": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roman"
-          }
-        }
-      }
-    },
     "Roman Numerals": {
       "localizations": {
         "de": {
@@ -15267,66 +18449,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wählen Sie Schriften aus, um sie hier zu sehen."
-          }
-        }
-      }
-    },
-    "Semi Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Condensed"
-          }
-        }
-      }
-    },
-    "Semi Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Expanded"
-          }
-        }
-      }
-    },
-    "Semi Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Extended"
-          }
-        }
-      }
-    },
-    "Semi Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Light"
-          }
-        }
-      }
-    },
-    "Semi Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semi Wide"
-          }
-        }
-      }
-    },
-    "Semibold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Semibold"
           }
         }
       }
@@ -15721,16 +18843,6 @@
         }
       }
     },
-    "Slim": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slim"
-          }
-        }
-      }
-    },
     "Small Capitals": {
       "localizations": {
         "de": {
@@ -16117,16 +19229,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tiefgestellt"
-          }
-        }
-      }
-    },
-    "Super": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Super"
           }
         }
       }
@@ -16541,6 +19643,16 @@
         }
       }
     },
+    "The cloud service": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Cloud-Dienst"
+          }
+        }
+      }
+    },
     "The copies are inactive, as the fonts are now.": {
       "localizations": {
         "de": {
@@ -16647,16 +19759,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Datei enthält auch %@; die enthaltenen Schriften werden ebenfalls entfernt."
-          }
-        }
-      }
-    },
-    "The file being deactivated also contains %@. %@ too.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die zu deaktivierende Datei enthält auch %@. %@ ebenfalls."
           }
         }
       }
@@ -17097,26 +20199,6 @@
         }
       }
     },
-    "They’re copied into %@ and activated. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ kopiert und aktiviert. Die Originale bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
-    "They’re copied into %@. %@’s own files stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
     "They’re copied into Cicero’s Library and activated. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -17133,26 +20215,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie werden in Ciceros Bibliothek kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
-    "They’re copied into your Fonts folder and activated. Originals stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in Ihren Schriften-Ordner kopiert und aktiviert. Die Originale bleiben an ihrem Ort."
-          }
-        }
-      }
-    },
-    "They’re copied into your Fonts folder. %@’s own files stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in Ihren Schriften-Ordner kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
           }
         }
       }
@@ -17177,32 +20239,12 @@
         }
       }
     },
-    "They’re moved into %@ and activated.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in %@ bewegt und aktiviert."
-          }
-        }
-      }
-    },
     "They’re moved into Cicero’s Library and activated.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Sie werden in Ciceros Bibliothek bewegt und aktiviert."
-          }
-        }
-      }
-    },
-    "They’re moved into your Fonts folder and activated.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie werden in Ihren Schriften-Ordner bewegt und aktiviert."
           }
         }
       }
@@ -17313,16 +20355,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie sind nur online verfügbar und daher nicht auf diesem Mac. Um sie zu aktivieren, lädt Cicero %@."
-          }
-        }
-      }
-    },
-    "Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thin"
           }
         }
       }
@@ -17627,116 +20659,6 @@
         }
       }
     },
-    "Ultra": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra"
-          }
-        }
-      }
-    },
-    "Ultra Black": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Black"
-          }
-        }
-      }
-    },
-    "Ultra Bold": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Bold"
-          }
-        }
-      }
-    },
-    "Ultra Compressed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Compressed"
-          }
-        }
-      }
-    },
-    "Ultra Condensed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Condensed"
-          }
-        }
-      }
-    },
-    "Ultra Expanded": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Expanded"
-          }
-        }
-      }
-    },
-    "Ultra Extended": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Extended"
-          }
-        }
-      }
-    },
-    "Ultra Light": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Light"
-          }
-        }
-      }
-    },
-    "Ultra Narrow": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Narrow"
-          }
-        }
-      }
-    },
-    "Ultra Thin": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Thin"
-          }
-        }
-      }
-    },
-    "Ultra Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultra Wide"
-          }
-        }
-      }
-    },
     "Unavailable Fonts": {
       "localizations": {
         "de": {
@@ -17997,16 +20919,6 @@
         }
       }
     },
-    "Use Cicero’s Library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Bibliothek verwenden"
-          }
-        }
-      }
-    },
     "Use Copies from %@": {
       "localizations": {
         "de": {
@@ -18033,16 +20945,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Kopie verwenden"
-          }
-        }
-      }
-    },
-    "Use the Fonts Folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften-Ordner verwenden"
           }
         }
       }
@@ -18357,16 +21259,6 @@
         }
       }
     },
-    "When one of these apps opens, Cicero activates this %@’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn eine dieser Apps geöffnet wird, aktiviert Cicero die inaktiven Schriften (%@) und deaktiviert sie beim Beenden der App wieder. Selbst aktivierte Schriften bleiben aktiv. Dies funktioniert, solange Cicero geöffnet ist."
-          }
-        }
-      }
-    },
     "When one of these apps opens, Cicero activates this folder’s inactive fonts and deactivates them when the app quits. Fonts you activated yourself stay active. This works while Cicero is open.": {
       "localizations": {
         "de": {
@@ -18413,16 +21305,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Import aus FontExplorer X hat Cicero dessen Font Library als Speicherort „%@“ hinzugefügt. Beim Import werden Schriften jetzt in Cicero kopiert, damit sie weiter funktionieren, wenn FontExplorer X seine Dateien bewegt oder löscht."
-          }
-        }
-      }
-    },
-    "Wide": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wide"
           }
         }
       }
@@ -18513,38 +21395,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gestern"
-          }
-        }
-      }
-    },
-    "You can put it back from the Trash.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie können sie aus dem Papierkorb zurücklegen."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can put it back from the Bin."
-          }
-        }
-      }
-    },
-    "You can put them back from the Trash.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie können sie aus dem Papierkorb zurücklegen."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can put them back from the Bin."
           }
         }
       }
@@ -18685,16 +21535,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "eine Regelart aus einer anderen Version von FontExplorer X"
-          }
-        }
-      }
-    },
-    "active": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "aktiv"
           }
         }
       }
@@ -18929,16 +21769,6 @@
         }
       }
     },
-    "folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ordner"
-          }
-        }
-      }
-    },
     "for all users": {
       "localizations": {
         "de": {
@@ -18979,26 +21809,6 @@
         }
       }
     },
-    "in Dropbox": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in Dropbox"
-          }
-        }
-      }
-    },
-    "in Google Drive": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in Google Drive"
-          }
-        }
-      }
-    },
     "in another app": {
       "localizations": {
         "de": {
@@ -19015,16 +21825,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "in einer anderen Schriftverwaltung"
-          }
-        }
-      }
-    },
-    "in iCloud": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "in iCloud"
           }
         }
       }
@@ -19055,16 +21855,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "in „%@“"
-          }
-        }
-      }
-    },
-    "inactive": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "inaktiv"
           }
         }
       }
@@ -19321,16 +22111,6 @@
         }
       }
     },
-    "location": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speicherort"
-          }
-        }
-      }
-    },
     "macOS (all users)": {
       "localizations": {
         "de": {
@@ -19407,16 +22187,6 @@
         }
       }
     },
-    "macOS gets slower with each font in your Fonts folder. With Cicero’s Library, fonts you install later go there too, and Microsoft Office can’t use them.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS wird mit jeder Schrift in Ihrem Schriften-Ordner langsamer. Mit Ciceros Bibliothek kommen später installierte Schriften ebenfalls dorthin, und Microsoft Office kann sie nicht verwenden."
-          }
-        }
-      }
-    },
     "macOS hasn’t granted Cicero access to this folder. Allow access in System Settings → Privacy & Security → Files & Folders, then try again.": {
       "localizations": {
         "de": {
@@ -19467,52 +22237,12 @@
         }
       }
     },
-    "online only": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "nur online"
-          }
-        }
-      }
-    },
     "or": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "oder"
-          }
-        }
-      }
-    },
-    "or hours on a busy Mac": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "auf einem ausgelasteten Mac auch Stunden"
-          }
-        }
-      }
-    },
-    "or much longer on a busy Mac": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "auf einem ausgelasteten Mac auch viel länger"
-          }
-        }
-      }
-    },
-    "partly active": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "teilweise aktiv"
           }
         }
       }
@@ -19543,6 +22273,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "die App"
+          }
+        }
+      }
+    },
+    "the cloud service": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Cloud-Dienst"
           }
         }
       }
@@ -19643,6 +22383,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "die intelligenten Sammlungen %@"
+          }
+        }
+      }
+    },
+    "these fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diese Schriften"
+          }
+        }
+      }
+    },
+    "this Mac": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diesem Mac"
+          }
+        }
+      }
+    },
+    "this font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "diese Schrift"
           }
         }
       }

@@ -32,25 +32,15 @@ struct FontPage: View {
 
     private func page(_ family: Family) -> some View {
         let face = model.previewStyle(of: family).face.face
+        let online = model.library.onlineOnlyFamilies[family.id]?.contains(face.path) == true
         let ready = model.pageContents.content(of: face) ?? loaded.flatMap { $0.face == face.id ? $0.content : nil }
-        let shown = ready.map { (face: face, content: $0) } ?? loaded.flatMap { last in
+        let file: FileFace? = online ? nil : FileFace(face)
+        let shown: (face: FontFace, content: PageContent)? = online ? nil : ready.map { (face: face, content: $0) } ?? loaded.flatMap { last in
             family.face(matching: last.face).map { (face: $0.face, content: last.content) }
         }
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Header(family: family)
-                    Divider()
-                    TypeTester(family: family)
-                    StyleRows(family: family, selection: styleSelection)
-                    if let shown {
-                        if let glyphs = glyphsSection(family, shown) {
-                            glyphs
-                        }
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
-                    }
-                }
+                rows(family, face: face, online: online, shown: shown)
                 .background {
                     Color.clear
                         .contentShape(.rect)
@@ -122,7 +112,8 @@ struct FontPage: View {
                 model.pageFeatures.prepare(family.regular.face)
             }
             // Here, not on a row of the lazy stack, which wouldn't see a change of style while scrolled out of view.
-            .task(id: FileFace(face)) {
+            .task(id: file) {
+                guard !online else { loaded = nil; return }
                 let content = await model.pageContents.content(loading: face)
                 guard !Task.isCancelled else { return }
                 loaded = (face.id, content)
@@ -205,6 +196,26 @@ struct FontPage: View {
         }
     }
 
+    private func rows(_ family: Family, face: FontFace, online: Bool, shown: (face: FontFace, content: PageContent)?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Header(family: family)
+            Divider()
+            if online {
+                MembersOnlineOnlyBar(paths: [face.path])
+            } else {
+                TypeTester(family: family)
+            }
+            StyleRows(family: family, selection: styleSelection)
+            if !online, let shown {
+                if let glyphs = glyphsSection(family, shown) {
+                    glyphs
+                }
+            } else if !online {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
+            }
+        }
+    }
+
     private func focusPage() {
         if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
             window.makeFirstResponder(nil)
@@ -257,7 +268,7 @@ private struct Header: View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
                 FamilyName(name: family.name, face: family.regular.face)
-                let online = Array(model.onlineOnlyStylePaths(of: [family]))
+                let online = Array(model.onlineOnlyStylePaths(of: [family]).subtracting([model.previewStyle(of: family).face.face.path]))
                 HStack(spacing: 0) {
                     Text(summary)
                         .lineLimit(1)
@@ -1394,8 +1405,12 @@ private struct StyleRows: View {
                 ForEach(Array(family.faces.enumerated()), id: \.element.id) { index, style in
                     let selected = isSelected(index)
                     row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
-                        FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
-                                 weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                        if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+                            Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
+                        } else {
+                            FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
+                                     weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                        }
                     } style: {
                         Text(style.face.styleName)
                     } weight: {

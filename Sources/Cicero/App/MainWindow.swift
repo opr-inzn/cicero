@@ -101,7 +101,7 @@ struct MainWindow: View {
             Button("Move to Trash", role: .destructive) { model.moveToTrash(plan) }
             Button("Cancel", role: .cancel) {}
         } message: { plan in
-            Text(Self.trashMessage(plan))
+            Text(Self.trashMessage(plan, library: model.library, shared: model.trashSharedRoot, syncing: model.syncOn))
         }
         .alert("Classify Your Fonts Automatically?", isPresented: Binding(get: { model.showsGuessingQuestion }, set: { _ in })) {
             // Side by side only with short titles: a longer one, like Don't Classify, makes the alert stack the buttons.
@@ -175,17 +175,39 @@ struct MainWindow: View {
         Text(item.title)
     }
 
-    static func trashMessage(_ plan: TrashPlan) -> String {
+    static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil, syncing: Bool = true) -> String {
         let count = plan.paths.count.plain
         var parts = [plan.paths.count == 1
             ? String(localized: "1 font file will be moved to the Trash and deactivated in every app.")
             : plan.includesCopies
                 ? String(localized: "\(count) font files, including copies in other folders, will be moved to the Trash and deactivated in every app.")
                 : String(localized: "\(count) font files will be moved to the Trash and deactivated in every app.")]
+        if let shared, syncing || plan.paths.contains(where: { $0.hasPrefix(shared + "/") }) {
+            let everywhere = plan.paths.count { $0.hasPrefix(shared + "/") }
+            let local = plan.paths.count - everywhere
+            parts = []
+            if !syncing {
+                parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash from Cicero’s Library.") : String(localized: "\(everywhere.plain) font files move to the Trash from Cicero’s Library."))
+            } else if everywhere > 0 {
+                parts.append(everywhere == 1 ? String(localized: "1 font file will be removed from Cicero’s Library on all your Macs.") : String(localized: "\(everywhere.plain) font files will be removed from Cicero’s Library on all your Macs."))
+            }
+            if local > 0 {
+                parts.append(local == 1 ? String(localized: "1 font file moves to the Trash on this Mac.") : String(localized: "\(local.plain) font files move to the Trash on this Mac."))
+            }
+            if plan.includesCopies { parts.append(String(localized: "This includes copies in other folders.")) }
+            let removed = plan.sharedRemovals(in: library, root: shared)
+            if !syncing {
+                if everywhere > 0 { parts.append(String(localized: "Sync is off on this Mac, but removing files from this folder affects every Mac that uses it.")) }
+            } else if removed.isEmpty {
+                parts.append(everywhere == 0 ? String(localized: "Tags, notes, ratings and places in folders stay on your other Macs.") : String(localized: "You’ll keep the tags, notes, ratings and places in folders."))
+            } else if local == 0 && removed.count == 1 && plan.otherFamilies.isEmpty {
+                parts.append(String(localized: "The family’s tags, notes, ratings and places in folders go with it."))
+            } else {
+                parts.append(String(localized: "Tags, notes, ratings and places in folders go with \(FontNames.trashList(removed.sorted()))."))
+            }
+        }
         if !plan.otherFamilies.isEmpty {
-            let names = plan.otherFamilies.count > 3
-                ? String(localized: "\(plan.otherFamilies.prefix(3).joined(separator: ", ")) and others")
-                : plan.otherFamilies.listed()
+            let names = FontNames.trashList(plan.otherFamilies)
             let oneFile = plan.paths.count == 1, oneFamily = plan.otherFamilies.count == 1
             let others = switch (plan.spareCopiesOf != nil, oneFile, oneFamily) {
             case (true, true, true): String(localized: "The file also contains \(names), which keeps its other copies.")
@@ -451,6 +473,15 @@ private struct ReplaceAlerts: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(
+                "Couldn’t replace all the fonts",
+                isPresented: Binding(get: { model.replacementFailure != nil }, set: { if !$0 { model.replacementFailure = nil } }),
+                presenting: model.replacementFailure
+            ) { _ in
+                Button("OK") {}
+            } message: { detail in
+                Text(detail)
+            }
+            .alert(
                 model.replacePrompt.map(replaceTitle) ?? "",
                 isPresented: Binding(get: { model.replacePrompt != nil }, set: { if !$0 { model.replacePrompt = nil } }),
                 presenting: model.replacePrompt
@@ -501,6 +532,9 @@ private struct ReplaceAlerts: ViewModifier {
         let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
         var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
         if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
+        if several.contains(where: model.replacesSharedFile) {
+            lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
+        }
         let spare = several.map { ($0.family, model.spareCopies($0).count) }.filter { $0.1 > 0 }
         guard !spare.isEmpty else {
             let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
@@ -536,8 +570,9 @@ private struct ToastOverlay: View {
             if let toast = model.toast {
                 HStack(spacing: 12) {
                     Text(toast)
-                    if model.toastUndo != nil {
-                        Button("Undo") { model.undoToast() }
+                    if let undo = model.toastUndo {
+                        Button("Undo") { model.undoToast(undo) }
+                            .id(ObjectIdentifier(undo))
                             .buttonStyle(.plain)
                             .fontWeight(.semibold)
                             .foregroundStyle(.tint)
@@ -547,7 +582,7 @@ private struct ToastOverlay: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
                 .glass(in: .capsule)
-                .padding(.bottom, model.fileDownloads.isEmpty ? 24 : 64)
+                .padding(.bottom, model.fileDownloads.isEmpty && model.currentFileStage == nil ? 24 : 64)
                 .animation(nil, value: toast)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -653,7 +688,7 @@ private struct DetailTitle: ViewModifier {
 
     private var subtitle: String {
         if model.openFamilyID != nil { return "" }
-        if model.selection == .problems { return ProblemsView.subtitle(for: model.problems) }
+        if model.selection == .problems { return ProblemsView.subtitle(for: model.problems, extra: model.versionConflictCount) }
         return BrowserView.subtitle(for: model)
     }
 }
@@ -755,9 +790,46 @@ private struct FileDrop: ViewModifier {
 private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
 
+    @State private var showFileStage = false
+
     var body: some View {
-        if !model.fileDownloads.isEmpty {
-            let downloads = model.fileDownloads.values
+        let downloads = model.fileDownloads.filter { $0.key != model.quietDownload }.values
+        VStack(spacing: 0) {
+            if let stage = model.currentFileStage, showFileStage {
+                VStack(spacing: 0) {
+                    Divider()
+                    HStack(spacing: 10) {
+                        switch stage {
+                        case .preparing: Text("Preparing fonts…")
+                        case .copying(let done, let total) where total > 1: Text("Copying \(done.plain) of \(total.plain) files…")
+                        case .copying: Text("Copying fonts…")
+                        case .activating: Text("Activating fonts…")
+                        case .replacing: Text("Replacing fonts…")
+                        case .finishing: Text("Finishing…")
+                        case .trashing: Text("Moving fonts to the Trash…")
+                        case .puttingBack: Text("Putting fonts back…")
+                        }
+                        Spacer()
+                        if case let .copying(done, total) = stage, total > 1 {
+                            ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                }
+                .background(.bar)
+            }
+        }
+        .task(id: model.currentFileStage != nil) {
+            showFileStage = false
+            guard model.currentFileStage != nil else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { showFileStage = true }
+        }
+        if !downloads.isEmpty {
             let done = downloads.reduce(0) { $0 + $1.files }, total = downloads.reduce(0) { $0 + $1.totalFiles }
             let bytes = downloads.reduce(0) { $0 + $1.bytes }, totalBytes = downloads.reduce(0) { $0 + $1.totalBytes }
             VStack(spacing: 0) {

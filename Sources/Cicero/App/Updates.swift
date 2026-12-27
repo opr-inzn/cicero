@@ -536,7 +536,7 @@ final class Updates {
     }
 
     func switchTo(_ release: Release) async {
-        guard readyVersion == nil, switching == nil, canQuitNow() else { return }
+        guard isAvailable, readyVersion == nil, switching == nil, canQuitNow() else { return }
         do {
             try await replace(with: release)
         } catch {

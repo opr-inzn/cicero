@@ -36,10 +36,11 @@ struct FontText: View {
     var onCaps = false
     var showsPlaceholder = false
     var keepsDescenders = false
-    @State private var readPath: String?
+    @State private var readFace: FileFace?
 
     var body: some View {
-        if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+        let file = FileFace(face)
+        if readFace == file || !FontLoader.shared.wouldWait(for: face.path) {
             let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let atSize = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features, cached: cached)
             let scale = scale?(atSize) ?? 1
@@ -63,9 +64,9 @@ struct FontText: View {
                 .overlay {
                     if showsPlaceholder { SamplePlaceholder(size: size) }
                 }
-                .task(id: face.path) {
+                .task(id: file) {
                     await FontLoader.shared.read(face.path)
-                    readPath = face.path
+                    if !Task.isCancelled, FontLoader.shared.hasDescriptors(for: face.path) { readFace = file }
                 }
         }
     }
@@ -101,12 +102,13 @@ struct FontLine: View {
     var resolvesFigures = false
     let height: CGFloat
     var showsPlaceholder = false
-    @State private var readPath: String?
+    @State private var readFace: FileFace?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        if readPath == face.path || !FontLoader.shared.wouldWait(for: face.path) {
+        let file = FileFace(face)
+        if readFace == file || !FontLoader.shared.wouldWait(for: face.path) {
             let features = resolvesFigures ? FontFeatureGroup.resolveFigures(features, for: face) : features
             let font = FontLoader.shared.font(face, size: size, weight: weight, variations: variations, features: features)
             let text = text.isEmpty ? " " : text
@@ -140,9 +142,9 @@ struct FontLine: View {
                             .overlay { SamplePlaceholder(size: size) }
                     }
                 }
-                .task(id: face.path) {
+                .task(id: file) {
                     await FontLoader.shared.read(face.path)
-                    readPath = face.path
+                    if !Task.isCancelled, FontLoader.shared.hasDescriptors(for: face.path) { readFace = file }
                 }
         }
     }
@@ -221,17 +223,21 @@ struct SamplePlaceholder: View {
 struct ReadingFonts<Content: View>: View {
     let paths: [String]
     @ViewBuilder let content: () -> Content
-    @State private var read: Set<String> = []
+    @State private var read: [String: Int] = [:]
 
     var body: some View {
-        let waiting = paths.filter { !read.contains($0) && FontLoader.shared.wouldWait(for: $0) }
+        let waiting = paths.reduce(into: [String: Int]()) { result, path in
+            let version = FontLoader.shared.generation(of: path)
+            if read[path] != version, FontLoader.shared.wouldWait(for: path) { result[path] = version }
+        }
         if waiting.isEmpty {
             content()
         } else {
             Color.clear
                 .task(id: waiting) {
-                    await FontLoader.shared.read(waiting)
-                    read.formUnion(waiting)
+                    await FontLoader.shared.read(Array(waiting.keys))
+                    guard !Task.isCancelled else { return }
+                    for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
                 }
         }
     }
@@ -841,32 +847,93 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
 }
 
 struct PullDownButton: NSViewRepresentable {
+    struct Item: Equatable {
+        let title: String
+        var subtitle: String?
+        var checked = false
+        var enabled = true
+        var separator = false
+
+        static let divider = Item(title: "", separator: true)
+    }
+
     let title: String
-    let options: [String]
+    let items: [Item]
     let action: (Int) -> Void
+
+    init(title: String, options: [String], action: @escaping (Int) -> Void) {
+        self.init(title: title, items: options.map { Item(title: $0) }, action: action)
+    }
+
+    init(title: String, items: [Item], action: @escaping (Int) -> Void) {
+        self.title = title
+        self.items = items
+        self.action = action
+    }
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
         button.cell = SteadyPopUpCell(textCell: "", pullsDown: true)
         button.bezelStyle = .flexiblePush
         button.target = context.coordinator
-        button.action = #selector(PopUpTarget.choose(_:))
+        button.action = #selector(Target.choose(_:))
+        button.autoenablesItems = false
+        button.menu?.delegate = context.coordinator
         return button
     }
 
     func updateNSView(_ button: NSPopUpButton, context: Context) {
-        // A pull-down button shows its first item as its title and leaves it out of the menu.
-        let titles = [title] + options
-        if button.itemTitles != titles {
-            button.removeAllItems()
-            for title in titles {
-                button.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        context.coordinator.update(button, value: self, enabled: context.environment.isEnabled)
+    }
+
+    @MainActor final class Target: NSObject, NSMenuDelegate {
+        private var shown: PullDownButton?
+        private var tracking = false
+        private var pending: (() -> Void)?
+
+        func update(_ button: NSPopUpButton, value: PullDownButton, enabled: Bool) {
+            if tracking {
+                pending = { [weak self, weak button] in
+                    if let button { self?.update(button, value: value, enabled: enabled) }
+                }
+                return
+            }
+            if shown?.title != value.title || shown?.items != value.items {
+                button.removeAllItems()
+                button.addItem(withTitle: value.title)
+                for item in value.items {
+                    if item.separator {
+                        button.menu?.addItem(.separator())
+                    } else {
+                        let entry = NSMenuItem(title: item.title, action: nil, keyEquivalent: "")
+                        entry.subtitle = item.subtitle
+                        entry.state = item.checked ? .on : .off
+                        entry.isEnabled = item.enabled
+                        button.menu?.addItem(entry)
+                    }
+                }
+            }
+            shown = value
+            button.isEnabled = enabled
+        }
+
+        func menuWillOpen(_ menu: NSMenu) { tracking = true }
+
+        func menuDidClose(_ menu: NSMenu) {
+            // AppKit closes the menu before sending the selected item’s action.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                tracking = false
+                let apply = pending
+                pending = nil
+                apply?()
             }
         }
-        button.isEnabled = context.environment.isEnabled
-        context.coordinator.onChoose = { index in
-            guard options.indices.contains(index - 1) else { return }
-            action(index - 1)
+
+        @objc func choose(_ sender: NSPopUpButton) {
+            let index = sender.indexOfSelectedItem - 1
+            guard let shown, shown.items.indices.contains(index), shown.items[index].enabled else { return }
+            shown.action(index)
         }
     }
 
@@ -874,10 +941,14 @@ struct PullDownButton: NSViewRepresentable {
         nsView.intrinsicContentSize
     }
 
-    func makeCoordinator() -> PopUpTarget { PopUpTarget() }
+    func makeCoordinator() -> Target { Target() }
 }
 
 private final class SteadyPopUpCell: NSPopUpButtonCell {
+    override func trackMouse(with event: NSEvent, in frame: NSRect, of view: NSView, untilMouseUp flag: Bool) -> Bool {
+        super.trackMouse(with: event, in: frame.insetBy(dx: 0, dy: -10), of: view, untilMouseUp: flag)
+    }
+
     override var isHighlighted: Bool {
         get { false }
         set {}
