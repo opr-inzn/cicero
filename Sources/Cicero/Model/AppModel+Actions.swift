@@ -547,7 +547,10 @@ extension AppModel {
 
     private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?, folders: [WatchedFolder]) {
         guard let earlier = waitingUndo(operation)?.faces else { return }
-        let found = findAgain(earlier)
+        let kept = Set(stillKept(earlier, since: folders).map(\.id))
+        let found = findAgain(earlier, kept: kept)
+        let foundIDs = Set(found.map(\.old.id))
+        let missing = earlier.filter { !kept.contains($0.id) && !foundIDs.contains($0.id) && EarlierState($0) != .off }
         guard !found.isEmpty else {
             releaseUndo(operation)
             return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library"))
@@ -599,7 +602,7 @@ extension AppModel {
                 let on = model.stillKept(asked.on, since: folders)
                 let untilQuit = model.stillKept(asked.untilQuit, since: folders)
                 let forApps = model.stillKept(asked.forApps, since: folders)
-                let gone = Set((asked.on + asked.untilQuit + asked.forApps).map { SharedActivation.key($0.face) })
+                let gone = Set((missing + asked.on + asked.untilQuit + asked.forApps).map { SharedActivation.key($0.face) })
                     .subtracting((on + untilQuit + forApps).map { SharedActivation.key($0.face) })
                 let isLeft = { (face: LibraryFace) in !gone.contains(SharedActivation.key(face.face)) }
                 let off = asked.off.filter(isLeft), app = asked.app.filter(isLeft), named = changing.filter(isLeft)
@@ -676,7 +679,7 @@ extension AppModel {
         }
     }
 
-    private func findAgain(_ earlier: [LibraryFace]) -> [(old: LibraryFace, current: LibraryFace)] {
+    private func findAgain(_ earlier: [LibraryFace], kept: Set<FaceID>) -> [(old: LibraryFace, current: LibraryFace)] {
         let names = Set(earlier.map(\.face.postScriptName))
         var byID: [FaceID: LibraryFace] = [:]
         var byName: [String: [LibraryFace]] = [:]
@@ -689,7 +692,8 @@ extension AppModel {
         let installedCopies = data.records.installedCopies
         var seen = Set<FaceID>()
         return earlier.compactMap { old in
-            let candidates = byName[old.face.familyName + "\u{0}" + old.face.postScriptName] ?? []
+            var candidates = byName[old.face.familyName + "\u{0}" + old.face.postScriptName] ?? []
+            if !kept.contains(old.id) { candidates = candidates.flatMap(\.everyCopy).filter { installedCopies[$0.face.path] == old.face.path } }
             guard let found = byID[old.id] ?? candidates.first(where: { $0.id.index == old.id.index }) ?? candidates.first else { return nil }
             let turnedOn = EarlierState(old) == .off && !found.state.isActive
                 ? found.everyCopy.first { copy in
