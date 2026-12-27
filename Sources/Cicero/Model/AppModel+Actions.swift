@@ -1384,7 +1384,10 @@ extension AppModel {
                     return model.showToast(String(localized: "Cicero put the files back but couldn’t check which fonts were on."))
                 }
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
-                let wishes = await model.engine.putBackWishes(on: back.intersection(before.on), off: back.intersection(before.off),
+                let listed = Set(faces.map(\.face.path))
+                let gone = before.data.folders.filter { !model.data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
+                let on = back.intersection(before.on).filter { path in listed.contains(path) || !gone.contains(where: path.hasPrefix) }
+                let wishes = await model.engine.putBackWishes(on: on, off: back.intersection(before.off),
                                                               earlier: before.data.records, current: model.data.records)
                 if !wishes.isEmpty {
                     let change = await model.applyWanted(wishes, summarizing: true)
