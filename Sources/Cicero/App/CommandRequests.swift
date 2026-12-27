@@ -9,7 +9,7 @@ final class CommandRequests {
     private let support: URL
     private weak var model: AppModel?
     private var source: DispatchSourceFileSystemObject?
-    private(set) var isAnswering = false
+    private(set) var isAnswering = false { didSet { model?.updateWorking() } }
 
     init(model: AppModel) {
         self.model = model
@@ -63,6 +63,10 @@ final class CommandRequests {
         if let request = taken.request {
             if request.command.needsLibrary {
                 let deadline = ContinuousClock.now + .seconds(300)
+                if case .trash = request.command {
+                    await model.syncOpening?.value
+                    await model.waitForSharing()
+                }
                 while !model.hasScanned, model.lastEndedScan == 0, ContinuousClock.now < deadline, source != nil,
                       request.sender?.isRunning != false {
                     try? await Task.sleep(for: .milliseconds(100))
@@ -122,9 +126,10 @@ final class AppRequestWriter: Writer {
     func deleteSmartFolders(_ ids: Set<UUID>) { model.deleteSmartSets(ids) }
     func moveFolder(_ item: SidebarItem, to parent: UUID?) { model.moveFolderItems([item], to: parent) }
 
-    func addLocation(_ url: URL) async throws {
+    func addLocation(_ url: URL) async throws -> [JSON] {
         model.addFolders([url])
         await waitForScan(model.scanCount)
+        return []
     }
 
     func askToTrash(_ families: [Family]) throws {
@@ -183,8 +188,8 @@ final class AppRequestWriter: Writer {
                 let records = model.data.records
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: records)
-                    : await model.engine.activate(faces, method: .inPlace, records: records)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+                    : await model.runWantedActivation(faces, intent: model.activeIntent)
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }
@@ -217,8 +222,8 @@ final class AppRequestWriter: Writer {
             let queued = model.enqueue { model in
                 let (operation, changing) = model.expectDeactivated(faces)
                 let records = model.data.records
-                let result = await model.engine.deactivate(faces, records: records)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
+                let result = await model.runWantedDeactivation(faces, intent: model.activeIntent)
+                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records, syncActive: true))
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }

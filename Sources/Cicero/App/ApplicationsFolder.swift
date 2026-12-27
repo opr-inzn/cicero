@@ -50,7 +50,7 @@ enum ApplicationsFolder {
         if let message = AppDelegate.launchModel?.quitWaitMessage {
             let wait = NSAlert()
             wait.messageText = String(localized: "Couldn’t Move Cicero to the Applications Folder")
-            wait.informativeText = message + "."
+            wait.informativeText = message.withFullStop
             wait.runModal()
             return
         }
@@ -74,7 +74,7 @@ enum ApplicationsFolder {
 
     private static func move(forOpenAtLogin: Bool) async throws {
         if let message = AppDelegate.launchModel?.quitWaitMessage {
-            throw MoveError(errorDescription: message + ".")
+            throw MoveError(errorDescription: message.withFullStop)
         }
         let running = Bundle.main.bundleURL
         let original = AppLocation.originalURL(of: running)
@@ -98,7 +98,7 @@ enum ApplicationsFolder {
             }
         }
         if let message = AppDelegate.launchModel?.quitWaitMessage {
-            throw MoveError(errorDescription: message + ".")
+            throw MoveError(errorDescription: message.withFullStop)
         }
 
         let previousOpenAtLogin = UserDefaults.standard.object(forKey: openAtLoginKey)

@@ -582,6 +582,20 @@ private struct InfoPanel: View {
 }
 
 private struct FamilyInfo: View {
+    @Environment(AppModel.self) private var model
+
+    private var location: String? {
+        guard model.syncOn, model.waitingForLibrary == nil else { return nil }
+        let online = model.library.onlineOnlyFamilies[family.id] ?? []
+        let paths = showsStyle ? online.filter { $0 == face.face.path || face.otherCopies.contains($0) } : online
+        switch model.engine.syncLocation(showsStyle ? [face] : family.faces, records: model.data.records, onlineOnly: paths) {
+        case .local: return String(localized: "Local")
+        case .synced: return String(localized: "Synced")
+        case .partial: return String(localized: "Partly Synced")
+        case nil: return nil
+        }
+    }
+
     let family: Family
     let face: LibraryFace
     var showsStyle = false
@@ -589,9 +603,16 @@ private struct FamilyInfo: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(family.name)
-                    .font(.headline)
-                    .lineLimit(2)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(family.name)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let location {
+                        Spacer(minLength: 0)
+                        Tag(text: location, tint: .secondary).fixedSize()
+                    }
+                }
                 if showsStyle {
                     Text(face.face.styleName)
                         .font(.subheadline)
@@ -603,7 +624,7 @@ private struct FamilyInfo: View {
             .padding([.horizontal, .top], 16)
             Spacer().frame(height: 12)
             Divider()
-            ScrollView { InfoRows(family: family, face: face) }
+            ScrollView { InfoRows(family: family, face: face, showsStyle: showsStyle) }
         }
     }
 }
@@ -612,6 +633,7 @@ private struct InfoRows: View {
     @Environment(AppModel.self) private var model
     let family: Family
     let face: LibraryFace
+    let showsStyle: Bool
     @State private var info: Loaded<CiceroCore.FontInfo>?
 
     var body: some View {
@@ -654,7 +676,7 @@ private struct InfoRows: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .loading($info, for: FileFace(face.face), cached: { [face = face.face] in
+        .loading($info, for: model.fileFace(face.face), cached: { [face = face.face] in
             CiceroCore.FontInfo.cached(face) ?? (FontLoader.shared.wouldWait(for: face.path) ? nil : CiceroCore.FontInfo.read(face))
         }) { [face = face.face] in
             await Task.detached(priority: .userInitiated) { CiceroCore.FontInfo.read(face) }.value
@@ -757,6 +779,7 @@ private struct NoteRow: View {
     @State private var text = ""
     @State private var loaded = ""
     @State private var editing: String?
+    @State private var editor = UUID()
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -770,20 +793,31 @@ private struct NoteRow: View {
                 .focused($isFocused)
                 .labelsHidden()
                 .onKeyPress(.return, action: newLine)
+                .onKeyPress(.escape) {
+                    guard isFocused, !isComposing else { return .ignored }
+                    isFocused = false
+                    return .handled
+                }
         }
         .onAppear(perform: load)
         .onChange(of: family.id) {
             save()
             load()
         }
-        .onChange(of: model.note(of: family)) { if editing == family.id, !isFocused || text == loaded { load() } }
-        .onChange(of: isFocused) { if !isFocused { save() } }
-        .onDisappear(perform: save)
+        .onChange(of: model.note(of: family)) { if editing == family.id, !isComposing, !isFocused || text == loaded { load() } }
+        .onChange(of: isFocused) { if !isFocused { save(); load() } }
+        .onChange(of: text) {
+            model.noteDraft = text == loaded ? nil : editing.map { (family: $0, text: text) }
+            if text != loaded { model.syncEditors.insert(editor) } else { model.syncEditors.remove(editor) }
+        }
+        .onDisappear { save(); model.syncEditors.remove(editor) }
         .task(id: text) {
-            try? await Task.sleep(for: .seconds(1))
+            repeat { try? await Task.sleep(for: .seconds(1)) } while !Task.isCancelled && isComposing
             if !Task.isCancelled { save() }
         }
     }
+
+    private var isComposing: Bool { isFocused && (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true }
 
     private func load() {
         editing = family.id
@@ -798,9 +832,11 @@ private struct NoteRow: View {
     }
 
     private func save() {
+        defer { model.syncEditors.remove(editor) }
         guard text != loaded, let editing else { return }
         model.setNote(text, forFamily: editing)
         loaded = model.data.familyNotes[editing] ?? ""
+        model.noteDraft = nil
     }
 }
 

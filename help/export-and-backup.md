@@ -9,7 +9,7 @@ Export copies font files into a folder or a ZIP archive, for sending them to som
 ### Export the fonts you choose
 
 1. Select the families in the browser.
-2. Choose **File → Export Fonts** (⇧⌘E), or right-click them and choose **Export Fonts**
+2. Choose **File → Export Fonts** (⇧⌘E), or right-click them and choose **Export**
 3. Pick a place and a name. Next to **Format**, choose **Folder** or **ZIP Archive**.
 4. Click **Export**. Cicero shows the result in the Finder.
 
@@ -59,10 +59,12 @@ A backup doesn’t hold settings that belong to one Mac: the appearance, **Open 
 
 ## Restore a backup
 
+Before Cicero saves your library in the new way for the first time, it keeps your previous setup as **Before Update** in Backups. This is a setup file (`.json`). **Restore Library** only opens `.cicerobackup` files. Cicero 0.14.0 can then open your library but can’t change it.
+
 1. Choose **File → Restore Library**, or click **Restore** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. Choose a `.cicerobackup` file.
 3. Cicero asks “Restore the Backup from” and the date it was made. Choose what to restore:
-   - **Folders, locations and settings** says what’s in the backup, like “4 folders, 2 smart folders, 7 tags, 3 locations and 1 coverage set”. Choose **Merge with this Mac’s setup** to add it to what you have (see [Merge two Macs](#merge-two-macs)), or **Replace this Mac’s setup** to have the backup’s instead. Merge is chosen at first when this Mac has a setup already. Cicero saves your current setup first, in `~/Library/Application Support/Cicero/Backups`.
+   - **Folders, locations and settings** says what’s in the backup, like “4 folders, 2 smart folders, 7 tags, 3 locations and 1 coverage set”. Choose **Merge with this Mac’s setup** to add it to what you have (see [Merge two Macs](#merge-two-macs)), or **Replace this Mac’s setup** to use the backup’s instead. Replacing the setup turns off sync on this Mac first. Merge is chosen at first when this Mac has a setup already. Cicero saves your current setup first, in `~/Library/Application Support/Cicero/Backups`.
    - **Font files**, when the backup has them, puts each font back where it was, unless a file is already there. Fonts that were in [Cicero’s Library](activating.md#ciceros-library) go back into the backup’s library when you restore the settings too, and into this Mac’s when you don’t.
 4. Click **Restore**, or **Merge**.
 

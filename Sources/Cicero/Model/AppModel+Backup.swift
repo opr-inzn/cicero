@@ -110,14 +110,14 @@ extension AppModel {
             }
             return showToast(message)
         }
-        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count) Families"))
+        let defaultName = name ?? (families.count == 1 ? families[0].name : String(localized: "\(families.count.plain) Families"))
         guard let choice = ExportPanel.run(name: defaultName) else { return }
         // Replace in the save panel must never trash the fonts themselves, or a folder holding them.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
         Task {
             guard await downloadFirst(plan.items.flatMap(\.paths), to: .export) else { return }
             do {
-                let result = try await FontExporter().export(plan, to: choice.url, format: choice.format, keeping: kept)
+                let result = try await FontExporter(support: locations.support).export(plan, to: choice.url, format: choice.format, keeping: kept)
                 NSWorkspace.shared.activateFileViewerSelecting([result])
                 showToast(plan.completionMessage)
             } catch let refusal as KeptItemError {
@@ -159,15 +159,14 @@ extension AppModel {
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
-                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Bool {
-        guard startJob(.backingUp) else { return false }
+                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Int? {
+        guard startJob(.backingUp) else { return nil }
         defer { endJob(.backingUp) }
-        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return false }
+        if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return nil }
         // Replace in the save panel must never trash a font, even when the sheet hasn't counted them yet.
         let kept = FontExporter.keptPaths(in: library, data: data, locations: locations)
-        try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,
-                               appVersion: appVersion, progress: progress)
-        return true
+        return try await backup.write(to: destination, userData: data, fonts: fonts, includeFonts: includeFonts, keeping: kept,
+                                      appVersion: appVersion, progress: progress)
     }
 
     // MARK: Restore
@@ -209,10 +208,13 @@ extension AppModel {
     func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
+        guard await finishShare(stopping: true) else { return }
         let backup = backup
         let current = data
-        guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored") else { return }
+        guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
 
+        stopWaitingForLibrary()
+        if setup == .replace, !(await prepareForReplace()) { return }
         let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
         if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, progress: progress) }
@@ -223,11 +225,8 @@ extension AppModel {
             return showToast(String(localized: "Restore canceled"))
         }
 
-        var restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary)
-        if let moved = fontResult?.fallbackPaths, !moved.isEmpty {
-            restored.fontFiles = restored.fontFiles.map { moved[$0] ?? $0 }
-            restored.records.inPlace = Set(restored.records.inPlace.map { moved[$0] ?? $0 })
-        }
+        let restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary,
+                                       fallbackPaths: fontResult?.fallbackPaths ?? [:])
         let formerLibrary = current.fontLibraryPath
         let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
         let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value
@@ -274,26 +273,27 @@ extension AppModel {
                                             exists: { FileManager.default.fileExists(atPath: $0) }, isOnlineOnly: Reachability.isOnlineOnly)
             }.value
             model.data.records = merged.records
+            model.data.records.office = current.office
             if setup == .merge {
                 // The records of a copy on a disk that isn't connected stay, or Cicero would forget it turned that font on.
                 model.data.records.installedCopies.merge(current.installedCopies) { new, _ in new }
                 model.data.records.appFolderOrigins.merge(current.appFolderOrigins) { new, _ in new }
             }
             if setup != .merge { model.keepFontLibrariesAsLocations(former: formerLibrary) }
+            var note = ""
             if !merged.reactivate.isEmpty {
-                let input = model.scanInput
-                if let library = try? await model.scanner.scan(input, progress: { _ in }) {
-                    let wanted = Set(merged.reactivate)
-                    let faces = library.families.flatMap(\.faces).filter { wanted.contains($0.face.path) && $0.canActivate }
-                    if !faces.isEmpty {
-                        let result = await model.engine.activate(faces, method: .inPlace, records: model.data.records)
-                        model.data.records = result.records
-                    }
-                }
+                let wanted = Set(merged.reactivate)
+                let library = try? await model.scanner.scan(model.scanInput, progress: { _ in })
+                let found = Set(library?.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } ?? [])
+                let wishes = await UnsettledEntry.capture(wanted.intersection(found), wantOn: true, restoring: backupRecords, current: current)
+                let outcome = await model.applyWanted(wishes, summarizing: true)
+                let fallback = String(localized: "The backup was restored, but some fonts couldn’t be turned back on.")
+                note = outcome?.result.restoreNote(wanted: wanted, fallback: fallback) ?? fallback
             }
             model.rescanQuietly()
-            model.showToast(setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
-                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult))
+            let message = setup == .merge ? Self.mergeSummary(summary, fonts: fontResult)
+                : Self.restoreSummary(settings: setup == .replace, data: restored, fonts: fontResult)
+            model.showToast(note.isEmpty ? message : message.withFullStop + " " + note)
         }
     }
 

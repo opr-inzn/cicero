@@ -39,7 +39,7 @@ public enum FontBookImport {
         }
         if !unreadable.isEmpty {
             let names = unreadable.map { String(localized: "“\($0)”") }.listed()
-            library.notes.append(unreadable.count == 1
+            library.noteUnread(unreadable.count == 1
                 ? String(localized: "the file \(names), which Cicero can’t read")
                 : String(localized: "the files \(names), which Cicero can’t read"))
         }

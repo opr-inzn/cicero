@@ -4,8 +4,10 @@ public struct KeptItemError: Error, Sendable {
     public var name: String
     public var isFolder: Bool
     public var noTrash = false
+    var inTrash = false
 
     public var message: String {
+        if inTrash { return String(localized: "The old file is in the Trash") }
         if noTrash {
             return isFolder
                 ? String(localized: "“\(name)” isn’t empty and that disk has no Trash, so it wasn’t replaced. Choose another name or location.")
@@ -18,6 +20,7 @@ public struct KeptItemError: Error, Sendable {
 }
 
 struct ItemReplacement {
+    @TaskLocal static var stagingFolder: URL?
     let destination: URL
     let staged: URL
     private let folder: URL
@@ -27,7 +30,7 @@ struct ItemReplacement {
     init(for destination: URL, keeping kept: [String], appFolders: [WatchedFolder]) throws {
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
-        let folder = (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
+        let folder = Self.stagingFolder ?? (try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: destination.deletingLastPathComponent(), create: true))
             ?? fm.temporaryDirectory.appendingPathComponent("Cicero \(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
         self.destination = destination
@@ -37,7 +40,7 @@ struct ItemReplacement {
         staged = folder.appendingPathComponent(destination.lastPathComponent, isDirectory: false)
     }
 
-    func commit(trash: (URL) throws -> URL?) throws {
+    func commit(support: URL, trash: (URL) throws -> URL?) throws {
         // The replaced item goes to the Trash, never under the new one, and never when it is, or holds, something Cicero must keep.
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
@@ -50,12 +53,49 @@ struct ItemReplacement {
                 return
             }
         }
+        let font = FontFormat.fileExtensions.contains(destination.pathExtension.lowercased())
+        let recovery = trashed.flatMap { saved -> ActivationEngine.Replacing? in
+            guard font, let stamp = SharedFontStamp(saved.path) else { return nil }
+            return ActivationEngine.Replacing(staged: "", old: destination.path, original: stamp.digest, trashed: saved.path)
+        }
+        let note = support.appendingPathComponent("Replacing/\(UUID().uuidString).json")
+        var lock: Int32 = -1
+        defer { if lock >= 0 { close(lock) } }
         do {
-            try fm.moveItem(at: staged, to: destination)
+            if let recovery {
+                try recovery.save(note, holding: &lock)
+                try publish()
+                try? fm.removeItem(at: note)
+            } else {
+                try fm.moveItem(at: staged, to: destination)
+            }
         } catch {
-            if let trashed { try? fm.moveItem(at: trashed, to: destination) }
+            if let recovery {
+                if recovery.rollback() {
+                    recovery.complete(note)
+                } else {
+                    throw KeptItemError(name: destination.lastPathComponent, isFolder: false, inTrash: true)
+                }
+            } else if let trashed { try? Trash.restore(trashed, to: destination) }
             throw error
         }
+    }
+
+    private func publish() throws {
+        let parent = destination.deletingLastPathComponent()
+        guard ActivationEngine.isFolder(staged.path),
+              ActivationEngine.disk(of: staged.path) != ActivationEngine.disk(of: parent.path) else {
+            return try Trash.restore(staged, to: destination)
+        }
+        let fm = FileManager.default
+        let folder = parent.appendingPathComponent(".cicero-export-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let copy = folder.appendingPathComponent(staged.lastPathComponent, isDirectory: true)
+        try fm.copyItem(at: staged, to: copy)
+        guard fm.contentsEqual(atPath: staged.path, andPath: copy.path) else { throw CocoaError(.fileWriteUnknown) }
+        try Trash.exclusive(copy, destination)
+        guard fm.contentsEqual(atPath: staged.path, andPath: destination.path) else { throw CocoaError(.fileWriteUnknown) }
     }
 
     private func replaceWithoutTrash() throws {

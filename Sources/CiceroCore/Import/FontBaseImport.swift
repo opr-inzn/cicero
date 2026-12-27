@@ -27,14 +27,30 @@ public enum FontBaseImport {
 
     public static func read(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> ImportedLibrary {
         guard let leveldb = leveldb(in: url) else { throw Failure.notALibrary }
-        let values: [String: JSValue]
-        do {
-            values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db")
-        } catch {
-            throw Failure.notALibrary
+        var values: [String: JSValue] = [:]
+        var incomplete = false
+        // FontBase writes while it's open, so a file read at that moment can end in half a record.
+        for attempt in 1...3 {
+            incomplete = false
+            do {
+                values = try ChromiumIndexedDB.values(in: leveldb, database: "fontbase", store: "fontbase_db") { key in
+                    switch key {
+                    case nil, "fontbase_settings", "fontbase_pathsAll", "fontbase_fontsAll", "fontbase_collectionsAll",
+                         "fontbase_fontsTagsUser", "fontbase_fontsStatus": incomplete = true
+                    default: break
+                    }
+                }
+            } catch {
+                guard attempt < 3 else { throw Failure.notALibrary }
+                incomplete = true
+            }
+            guard incomplete, attempt < 3 else { break }
+            Thread.sleep(forTimeInterval: 0.4)
         }
         guard values["fontbase_pathsAll"] != nil || values["fontbase_settings"] != nil else { throw Failure.notALibrary }
-        return Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
+        var library = Reader(values: values, home: home.path).library(copies: isThisMacs(url, home: home) ? copiesFolder(home: home) : nil)
+        if incomplete { library.noteUnread(String(localized: "parts of FontBase’s library that Cicero couldn’t read")) }
+        return library
     }
 
     public static func isThisMacs(_ url: URL, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Bool {
@@ -177,7 +193,7 @@ public enum FontBaseImport {
             }
             library.notes.append(String(localized: "sample texts and preview settings"))
             for kind in FontExplorerImport.UnreadableKind.allCases {
-                if let count = unreadable[kind] { library.notes.append(kind.describe(count)) }
+                if let count = unreadable[kind] { library.noteUnread(kind.describe(count)) }
             }
             let total = notDownloaded.values.reduce(0, +)
             if total > 0 {
@@ -187,7 +203,7 @@ public enum FontBaseImport {
                     : String(localized: "\(total.plain) \(providers) fonts you haven’t downloaded"))
             }
             if missing > 0 {
-                library.notes.append(missing == 1
+                library.noteUnread(missing == 1
                     ? String(localized: "1 font file that isn’t on this Mac")
                     : String(localized: "\(missing.plain) font files that aren’t on this Mac"))
             }

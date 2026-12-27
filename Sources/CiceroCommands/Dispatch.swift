@@ -25,7 +25,7 @@ public enum WriteDispatcher {
             closed: {
                 let saved = try LibraryContext.loadUserData(environment)
                 if saved.isFromNewerVersion { throw CommandError(.failed, UserData.newerVersionMessage) }
-                try repairIfNeeded(environment)
+                try await repairIfNeeded(environment)
                 if LibraryContext.proofingDiffers(shown.applied(to: saved), from: saved, environment: environment) {
                     _ = try? await LibraryContext.load(environment, rescan: true, shown: ShownFonts(), savesScan: true)
                     return try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false)
@@ -104,7 +104,7 @@ public enum WriteDispatcher {
 
     private static func closed(_ request: WriteRequest, environment: ToolEnvironment) async throws -> JSON {
         if try LibraryContext.loadUserData(environment).isFromNewerVersion { throw CommandError(.failed, UserData.newerVersionMessage) }
-        try repairIfNeeded(environment)
+        try await repairIfNeeded(environment)
         let context = request.command.needsLibrary
             ? try await LibraryContext.load(environment, rescan: request.command.activates, shown: request.shown)
             : LibraryContext(library: .empty, data: try LibraryContext.loadUserData(environment), shown: request.shown, environment: environment)
@@ -119,13 +119,22 @@ public enum WriteDispatcher {
 }
 
 extension WriteDispatcher {
-    static func repairIfNeeded(_ environment: ToolEnvironment) throws {
+    static func repairIfNeeded(_ environment: ToolEnvironment) async throws {
         let support = environment.locations.support
+        guard !SyncStore.removalPending(support: support) else { throw CommandError(.failed, String(localized: "This Mac was removed from sync.")) }
         let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
-        guard journal != nil || hasMoves else { return }
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
         var data = try LibraryContext.loadUserData(environment)
-        var changed = false
+        engine.configureLibrary(data)
+        guard await engine.finishTransfer(records: data.records) else {
+            throw CommandError(.failed, String(localized: "Reconnect both folders and open Cicero to finish moving fonts."))
+        }
+        var changed = engine.clearTransfer(&data.records)
+        if let journal {
+            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
+            changed = true
+        }
         if hasMoves {
             let recovered = AppFolderMoves.recover(data.records, support: support)
             if recovered != data.records {
@@ -133,15 +142,23 @@ extension WriteDispatcher {
                 changed = true
             }
         }
-        if let journal {
-            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
-            changed = true
-        }
         let store = UserDataStore(locations: environment.locations)
-        if changed { store.save(data) }
-        if !changed || store.flush(durably: true) {
-            if journal != nil { ActivationJournal.remove(support: support) }
-            if hasMoves { AppFolderMoves.remove(support: support) }
+        if changed {
+            store.save(data)
+            guard store.flush(durably: true) else {
+                throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
+            }
+        }
+        if journal != nil { ActivationJournal.remove(support: support) }
+        if hasMoves { AppFolderMoves.remove(recorded: data.records.appFolderOrigins, support: support) }
+        if data.records.needsActivationRecovery {
+            let snapshot = data
+            let intent = ActiveIntent(data: data, support: support) { edits, date, stamp in
+                SyncStore.publishActive(edits, at: date, stamp: stamp, data: snapshot, support: support)
+            }
+            let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
+                                                     defaults: environment.defaults, recovering: true, intent: intent)
+            guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }
 }
@@ -162,46 +179,85 @@ final class ClosedAppWriter: Writer {
 
     var isApp: Bool { false }
 
+    func renameTag(_ old: String, to new: String) {
+        let recording = SyncStore.hasRecord(support: environment.locations.support)
+        update { $0.renameTag(old, to: new, recording: recording) }
+    }
+
     func update(_ change: (inout UserData) -> Void) {
+        let before = data
+        let modified = try? environment.locations.support.appendingPathComponent("user-data.json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         change(&data)
         if !store.hasSavedData, environment.defaults.object(forKey: ClassificationGuesses.guessingKey) == nil {
             environment.defaults.set(true, forKey: ClassificationGuesses.askingKey)
         }
         store.save(data)
-        if !store.flush(durably: true) { saveFailed = true }
+        if store.flush(durably: true) {
+            SyncStore.record(data, before: before, modified: modified, support: environment.locations.support)
+        } else {
+            saveFailed = true
+        }
     }
 
     private var engine: ActivationEngine {
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
-        engine.fontLibrary = data.fontLibrary?.url
-        engine.installsIntoFontLibrary = data.installsIntoFontLibrary
+        engine.configureLibrary(data)
         return engine
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
-        try begin(faces, turningOn: true)
-        let result = await engine.activate(faces, method: .inPlace, records: data.records)
-        finish(result)
-        return result
+        if untilQuit {
+            let result = await engine.activateTemporarily(faces, records: data.records)
+            return await finish(result)
+        }
+        return try await change(faces, on: true)
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
-        try begin(faces, turningOn: false)
-        let result = await engine.deactivate(faces, records: data.records)
-        finish(result)
+        try await change(faces, on: false)
+    }
+
+    private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
+        let support = environment.locations.support
+        let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent(data: data, support: support) { edits, date, stamp in
+            let saved = SyncStore.publishActive(edits, at: date, stamp: stamp, data: self.data, support: support)
+            if !saved { self.saveFailed = true }
+            return saved
+        } : nil
+        let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
+                                                   publish: { self.data = $0 })
+        guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
+        activated = true
+        if data.records != result.records { return await finish(result) }
         return result
     }
 
-    func addLocation(_ url: URL) async throws {
+    func addLocation(_ url: URL) async throws -> [JSON] {
         let folder = WatchedFolder(path: url.standardizedFileURL.path)
-        let known = Set(((try? await LibraryContext.load(environment, savesScan: false))?.library.families ?? []).flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+        var known = Set<String>()
+        if data.activatesLocationFonts {
+            let previous: Library
+            do { previous = try await LibraryContext.load(environment, savesScan: false).library }
+            catch { previous = try await LibraryContext.load(environment, rescan: true, savesScan: false).library }
+            known = Set(previous.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
+        }
         update { data in
             data.folders.append(folder)
             data.absorbNestedFolders()
             data.sidebar.hidden.remove("section.folders")
             data.sidebar.expanded.insert("folder.\(folder.id)")
         }
-        guard !saveFailed, let library = await rescan(shown: ShownFonts()), data.activatesLocationFonts else { return }
+        func failure(_ path: String, _ reason: String) -> JSON {
+            var object = JSONObject()
+            object.set("path", path)
+            object.set("reason", reason)
+            return object.json
+        }
+        guard !saveFailed else { return [] }
+        guard let library = await rescan(shown: ShownFonts()) else {
+            return [failure(folder.path, "Cicero couldn’t scan the location.")]
+        }
+        guard data.activatesLocationFonts else { return [] }
         let prefixes = FolderPath.prefixes(of: folder)
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
         let faces = library.families.flatMap(\.faces).filter { face in
@@ -209,22 +265,17 @@ final class ClosedAppWriter: Writer {
             return face.canActivate && !known.contains(path) && prefixes.contains(where: path.hasPrefix) && !linked.contains(where: path.hasPrefix)
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
-        if !faces.isEmpty { _ = try await activate(faces, untilQuit: false) }
+        guard !faces.isEmpty else { return [] }
+        let result = try await activate(faces, untilQuit: false)
+        return result.failed.map { failure($0, "macOS didn’t turn it on.") }
     }
 
     @discardableResult func rescan(shown: ShownFonts) async -> Library? {
         try? await LibraryContext.load(environment, rescan: true, shown: shown).library
     }
 
-    // Nothing turns without the note: a command stopped halfway would leave changes the records never learn of.
-    private func begin(_ faces: [LibraryFace], turningOn: Bool) throws {
-        let journal = ActivationJournal(turningOn: turningOn, paths: faces.map(\.face.path))
-        guard (try? journal.write(support: environment.locations.support)) != nil else {
-            throw CommandError(.failed, "Couldn’t write a note in \(environment.locations.support.path) before the change, so nothing changed. Check that the disk has space and can be written to.")
-        }
-    }
-
-    private func finish(_ result: ActivationResult) {
+    private func finish(_ change: ActivationResult) async -> ActivationResult {
+        let result = change
         activated = true
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         if ProcessInfo.processInfo.environment["CICERO_STOP_BEFORE_RECORDS"] == "1" { exit(9) }
@@ -232,12 +283,9 @@ final class ClosedAppWriter: Writer {
             data.records = result.records
             data.forgetInstalledAddedFiles()
         }
-        // Kept when the records couldn't be saved, so the next program to hold the lock repairs them.
-        if !saveFailed {
-            ActivationJournal.remove(support: environment.locations.support)
-            if hadMoves {
-                AppFolderMoves.remove(recorded: Set(data.records.appFolderOrigins.keys), support: environment.locations.support)
-            }
+        if !saveFailed, hadMoves {
+            AppFolderMoves.remove(recorded: data.records.appFolderOrigins, support: environment.locations.support)
         }
+        return result
     }
 }

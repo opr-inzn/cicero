@@ -1,17 +1,43 @@
 import CoreText
 import Foundation
+import Synchronization
 
 enum FontFiles {
     static func ownFont(for face: FontFace, in list: [CTFontDescriptor]) -> (CTFont, CTFontDescriptor)? {
-        let fromFile = FontFiles.descriptor(for: face, in: list)
-        let descriptor = fromFile ?? FontFiles.installedDescriptor(named: face.postScriptName)
+        let fromFile = descriptor(for: face, in: list)
+        let descriptor = fromFile ?? installedDescriptor(named: face.postScriptName)
         let font = CTFontCreateWithFontDescriptor(descriptor, 0, nil)
-        guard FontFiles.isOwn(font, for: face, file: FontFiles.ownFile(of: fromFile, for: face, in: list)) else { return nil }
+        guard isOwn(font, for: face, file: ownFile(of: fromFile, for: face, in: list)) else { return nil }
         return (font, descriptor)
     }
 
+    private static let remounted = Mutex([String: UUID]())
+
+    static func volumeReturned(_ paths: Set<String>) {
+        let event = UUID()
+        remounted.withLock { pending in
+            for path in paths { pending[path] = event }
+        }
+    }
+
+    static func needsValidation(_ path: String) -> Bool {
+        remounted.withLock { $0[path] != nil }
+    }
+
     static func descriptors(at path: String) -> [CTFontDescriptor] {
-        CTFontManagerCreateFontDescriptorsFromURL(URL(fileURLWithPath: path, isDirectory: false) as CFURL) as? [CTFontDescriptor] ?? []
+        let event = remounted.withLock { $0[path] }
+        let url = URL(fileURLWithPath: path, isDirectory: false)
+        let list = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor] ?? []
+        guard let event else { return list }
+        // After a forced unmount Core Text can return a descriptor for the old file with no readable glyphs.
+        if let first = list.first, CTFontCopyTable(CTFontCreateWithFontDescriptor(first, 12, nil), CTFontTableTag(kCTFontTableCmap), []) != nil {
+            remounted.withLock { pending in
+                if pending[path] == event { pending[path] = nil }
+            }
+            return list
+        }
+        guard !Thread.isMainThread, Reachability.canReadFile(path), let data = try? Data(contentsOf: url) else { return [] }
+        return CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor] ?? []
     }
 
     static func descriptor(for face: FontFace, in descriptors: [CTFontDescriptor]) -> CTFontDescriptor? {

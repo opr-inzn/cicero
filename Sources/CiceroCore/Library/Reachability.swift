@@ -171,26 +171,39 @@ public enum Reachability {
         return (errno == ENOENT || errno == ENOTDIR) && disconnectedVolume(of: path) == nil
     }
 
-    public static func isOnLocalDisk(_ path: String) -> Bool {
-        let all = mounts()
-        guard all.contains(where: { !$0.isLocal }) else { return true }
-        func local(_ candidate: String) -> Bool {
-            let withSlash = candidate.hasSuffix("/") ? candidate : candidate + "/"
-            var closest = (length: 0, isLocal: true)
-            for mount in all where mount.prefix.count > closest.length && withSlash.hasPrefix(mount.prefix) {
-                closest = (mount.prefix.count, mount.isLocal)
-            }
-            return closest.isLocal
+    private struct Mount: Sendable {
+        let point: String, lowercased: String, depth: Int, isLocal: Bool
+    }
+
+    private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
+        // Put together again: /Volumes//Server is /Volumes/Server too.
+        let path = path.split(separator: "/").reduce(into: "/") { $0 += $1 + "/" }, lowercased = path.lowercased()
+        // Small letters too: /Volumes/server is /Volumes/Server, as a typed path may have it.
+        return mounts().filter { lowercased.hasPrefix($0.lowercased) }.map { ($0, path.hasPrefix($0.point)) }
+    }
+
+    private static func closest(_ mounts: [(mount: Mount, isExact: Bool)], depth: Int = .max) -> Mount? {
+        var closest: (mount: Mount, isExact: Bool)?
+        for next in mounts where next.mount.depth <= depth {
+            if let found = closest, (found.mount.depth, found.isExact ? 1 : 0) >= (next.mount.depth, next.isExact ? 1 : 0) { continue }
+            closest = next
         }
-        guard local(path) else { return false }
+        return closest?.mount
+    }
+
+    static func mountPoint(of path: String) -> String { closest(mounts(above: path))?.point ?? "/" }
+
+    public static func isOnLocalDisk(_ path: String) -> Bool {
+        guard mounts().contains(where: { !$0.isLocal }) else { return true }
         var current = path
         for _ in 0..<16 {
-            let components = (current as NSString).pathComponents
+            let components = (current as NSString).pathComponents, mounts = mounts(above: current)
+            guard closest(mounts)?.isLocal != false else { return false }
             var prefix = ""
             var expanded: String?
             for (index, part) in components.enumerated() {
                 prefix = prefix.isEmpty ? part : (prefix as NSString).appendingPathComponent(part)
-                guard local(prefix) else { return false }
+                guard closest(mounts, depth: index + 1)?.isLocal != false else { return false }
                 var info = stat()
                 guard lstat(prefix, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { continue }
                 var target = [CChar](repeating: 0, count: Int(PATH_MAX))
@@ -204,13 +217,12 @@ public enum Reachability {
                 break
             }
             guard let next = expanded else { return true }
-            guard local(next) else { return false }
             current = next
         }
-        return local(current)
+        return closest(mounts(above: current))?.isLocal != false
     }
 
-    private static func mounts() -> [(prefix: String, isLocal: Bool)] {
+    private static func mounts() -> [Mount] {
         let now = ContinuousClock.now
         if let listed = mountList.withLock({ $0 }), now - listed.at < .seconds(2) { return listed.mounts }
         // macOS's own list of mounted disks, which asks none of them: a server that stopped answering holds up whatever asks it anything.
@@ -222,24 +234,56 @@ public enum Reachability {
         let mounts = entries.prefix(Int(listed)).map { entry in
             var entry = entry
             let point = withUnsafeBytes(of: &entry.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            return (prefix: point.hasSuffix("/") ? point : point + "/", isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
+            let folder = point.hasSuffix("/") ? point : point + "/"
+            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
         }
         mountList.withLock { $0 = (now, mounts) }
         return mounts
     }
 
-    private static let mountList = Mutex<(at: ContinuousClock.Instant, mounts: [(prefix: String, isLocal: Bool)])?>(nil)
+    private static let mountList = Mutex<(at: ContinuousClock.Instant, mounts: [Mount])?>(nil)
+
+    @TaskLocal static var evictedPaths: Set<String> = []
+
+    static func dataless(_ path: String, flags: UInt32) -> Bool {
+        flags & UInt32(SF_DATALESS) != 0 || evictedPaths.contains(path)
+    }
+
+    static func canReadFile(_ path: String) -> Bool {
+        fileStatus(path) == .readable
+    }
+
+    enum FileStatus {
+        case readable, missing, unavailable
+    }
+
+    static func fileStatus(_ path: String) -> FileStatus {
+        func failure(_ code: Int32) -> FileStatus {
+            code == ENOENT || code == ENOTDIR ? .missing : .unavailable
+        }
+        var info = stat()
+        guard stat(path, &info) == 0 else { return failure(errno) }
+        guard info.st_mode & S_IFMT == S_IFREG, !dataless(path, flags: info.st_flags) else { return .missing }
+        let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return failure(errno) }
+        defer { close(fd) }
+        var byte: UInt8 = 0
+        let count = pread(fd, &byte, 1, 0)
+        guard count >= 0 else { return failure(errno) }
+        return count == (info.st_size == 0 ? 0 : 1) ? .readable : .missing
+    }
 
     public static func isOnlineOnly(_ path: String) -> Bool {
         var info = stat()
-        return stat(path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
+        return stat(path, &info) == 0 && dataless(path, flags: info.st_flags)
     }
 
-    public static func onlineOnly(among paths: some Sequence<String>) -> (paths: [String], bytes: Int64) {
+    public static func onlineOnly(among paths: some Sequence<String>, copies: [String: OfficeCopy] = [:], in folder: URL? = nil) -> (paths: [String], bytes: Int64) {
         var found: [String] = []
         var bytes: Int64 = 0
         var info = stat()
-        for path in Set(paths) where stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG && info.st_flags & UInt32(SF_DATALESS) != 0 {
+        for path in Set(paths) where stat(path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG && dataless(path, flags: info.st_flags) {
+            if let folder, let copy = copies[path], copy.canActivateOffline(path, in: folder) { continue }
             found.append(path)
             bytes += Int64(info.st_size)
         }
@@ -270,8 +314,17 @@ public enum Reachability {
         return queue
     }()
 
+    public static func waitForReads() async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(2)
+        while downloads.operationCount > 0 {
+            guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return true
+    }
+
     @concurrent
-    public static func download(_ paths: [String], progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
+    public static func download(_ paths: [String], shared: SharedDownload? = nil, progress: @escaping @Sendable (DownloadProgress) -> Void) async -> [String] {
         var sizes: [String: Int64] = [:]
         var info = stat()
         for path in paths { sizes[path] = stat(path, &info) == 0 ? Int64(info.st_size) : 0 }
@@ -283,19 +336,27 @@ public enum Reachability {
         if !big.isEmpty { await MainActor.run { count.watch(big) } }
         return await withTaskGroup(of: (String, Bool).self) { group in
             var pending = paths[...]
+            var reserved: Int64 = 0
             func addNext() {
-                guard !Task.isCancelled, let path = pending.popFirst() else { return }
+                guard !Task.isCancelled else { return }
+                let next = if let shared { shared.next(&pending, sizes: sizes, reserved: reserved) } else { pending.popFirst() }
+                guard let path = next else { return }
                 let size = sizes[path, default: 0]
+                reserved += size
                 group.addTask { (path, await download(path, size: size)) }
             }
             for _ in 0..<4 { addNext() }
             var failed: [String] = []
+            var consecutiveFailures = 0
             while let (path, downloaded) = await group.next() {
+                reserved -= sizes[path, default: 0]
+                shared?.finish(path, success: downloaded)
                 if !downloaded { failed.append(path) }
                 count.finish(path, downloaded: downloaded)
-                addNext()
+                consecutiveFailures = downloaded ? 0 : consecutiveFailures + 1
+                if shared == nil || consecutiveFailures < 4 { addNext() }
             }
-            return (failed + pending).sorted()
+            return (failed + (shared?.remaining() ?? Array(pending))).sorted()
         }
     }
 
@@ -307,13 +368,13 @@ public enum Reachability {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 answer.wait(continuation, timer: Task {
-                    try? await Task.sleep(for: .seconds(120 + size / 500_000))
+                    try? await Task.sleep(for: .seconds(120 + size / 500_000), clock: .suspending)
                     guard !Task.isCancelled else { return }
                     answer.give(false)
                 })
                 // A coordinated read has the cloud service bring the file down first. Reading it then makes sure it's all there.
                 answer.coordinate(intent, queue: downloads) { error in
-                    answer.give(error == nil && allowingDownloads { readsToEnd(intent.url.path, until: { answer.isOver }) })
+                    answer.give(error == nil && !answer.isOver && allowingDownloads { readsToEnd(intent.url.path, until: { answer.isOver }) })
                 }
             }
         } onCancel: {
@@ -379,5 +440,99 @@ public enum Reachability {
             timer?.cancel()
             continuation?.resume(returning: value)
         }
+    }
+}
+
+public final class SharedDownload: Sendable {
+    private struct State {
+        var pending: Set<String>
+        var urgent = Set<String>()
+        var waiters: [String: [CheckedContinuation<Bool, Never>]] = [:]
+        var finished: [String: Bool] = [:]
+        var arrived = Set<String>()
+        var full = false
+        var available: Int64 = 0
+        var checked: SuspendingClock.Instant?
+    }
+
+    private let state: Mutex<State>
+    private let root: URL
+    public let paths: Set<String>
+
+    public init(paths: [String], root: URL) {
+        self.paths = Set(paths)
+        self.root = root
+        state = Mutex(State(pending: self.paths))
+    }
+
+    public static func freeSpace(_ root: URL) -> Int64 {
+        let volume = URL(fileURLWithPath: root.path)
+        return (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+    }
+
+    public var full: Bool { state.withLock { $0.full } }
+
+    public func arrivals() -> Set<String> {
+        state.withLock { state in
+            defer { state.arrived.removeAll() }
+            return state.arrived
+        }
+    }
+
+    @concurrent
+    public func prioritize(_ requested: [String]) async -> [String] {
+        let wanted = requested.filter(paths.contains)
+        state.withLock { state in
+            state.urgent.formUnion(wanted.filter(state.pending.contains))
+        }
+        var failed = Set<String>()
+        for path in wanted {
+            if !(await completed(path)) { failed.insert(path) }
+        }
+        return wanted.filter { failed.contains($0) || !FileManager.default.fileExists(atPath: $0) || Reachability.isOnlineOnly($0) }
+    }
+
+    private func completed(_ path: String) async -> Bool {
+        guard paths.contains(path) else { return false }
+        return await withCheckedContinuation { waiter in
+            state.withLock { state in
+                if let result = state.finished[path] { return waiter.resume(returning: result) }
+                state.waiters[path, default: []].append(waiter)
+            }
+        }
+    }
+
+    fileprivate func next(_ pending: inout ArraySlice<String>, sizes: [String: Int64], reserved: Int64) -> String? {
+        state.withLock { state in
+            guard !state.full else { return nil }
+            while let path = pending.first, !state.pending.contains(path) { pending.removeFirst() }
+            guard let path = state.urgent.popFirst() ?? pending.first else { return nil }
+            let now = SuspendingClock.now
+            if state.checked.map({ now - $0 >= .seconds(1) }) ?? true {
+                state.available = Self.freeSpace(root) - reserved
+                state.checked = now
+            }
+            state.available -= sizes[path, default: 0]
+            guard state.available >= 100_000_000 else {
+                state.full = true
+                return nil
+            }
+            state.pending.remove(path)
+            return path
+        }
+    }
+
+    fileprivate func finish(_ path: String, success: Bool) {
+        state.withLock { state in
+            state.finished[path] = success
+            if success { state.arrived.insert(path) }
+            for waiter in state.waiters.removeValue(forKey: path) ?? [] { waiter.resume(returning: success) }
+        }
+    }
+
+    fileprivate func remaining() -> [String] {
+        let paths = state.withLock { Array($0.pending) }
+        for path in paths { finish(path, success: false) }
+        return paths
     }
 }

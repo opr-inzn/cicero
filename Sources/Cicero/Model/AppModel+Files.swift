@@ -10,6 +10,13 @@ struct OpenedFiles {
     var folderAssignments: [(parentID: UUID, rootName: String?, groups: [(relativePath: String, paths: Set<String>, names: Set<String>)])] = []
 }
 
+struct AddedLocations {
+    let scan: Int
+    let folders: [WatchedFolder]
+    let message: String
+    let undo: () -> Void
+}
+
 struct AddNote {
     var message = ""
     var installedAll = false
@@ -51,16 +58,10 @@ extension AppModel {
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
-        case .copy: data.installsIntoFontLibrary
-            ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
-            : String(localized: "They’re copied into your Fonts folder and activated. Originals stay where they are.")
-        case .move: data.installsIntoFontLibrary
-            ? String(localized: "They’re moved into Cicero’s Library and activated.")
-            : String(localized: "They’re moved into your Fonts folder and activated.")
+        case .copy: String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
+        case .move: String(localized: "They’re moved into Cicero’s Library and activated.")
         case .inPlace: String(localized: "They’re listed in your library where they are, without being activated.")
-        case .ask: data.installsIntoFontLibrary
-            ? String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
-            : String(localized: "Cicero asks whether to copy them into your Fonts folder, move them there or leave them where they are.")
+        case .ask: String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
         }
         switch target {
         case .set(let id):
@@ -330,12 +331,15 @@ extension AppModel {
 
     func addCheckingDuplicates(_ paths: [String], method: InstallMethod? = nil, into location: DropLocation? = nil,
                                then: @escaping (AppModel, Set<String>, AddNote) -> Void) {
+        let originalRoot = data.fontLibrary?.path
         let lookup = pathLookup()
         let new = paths.filter { !lookup.isListed($0) }
         guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then) }
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
+            checkingAdditions += 1
+            defer { checkingAdditions -= 1 }
             if method == nil, data.installMethod == .ask, case let online = Set(await Task.detached { Reachability.onlineOnly(among: new) }.value.paths), !online.isEmpty {
                 let onDisk = new.filter { !online.contains($0) }, library = self.library
                 let found = onDisk.isEmpty ? [] : await Task.detached(priority: .userInitiated) {
@@ -348,6 +352,7 @@ extension AppModel {
                 let offAdded = lookup.movableFiles(among: paths).filter { !self.library.activePaths.contains($0) }
                 let asked = paths.filter { !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }
                 let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
+                    guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                     model.addCheckingDuplicates(paths, method: method, into: location, then: then)
                 }
                 return offerInstall(prompt)
@@ -355,19 +360,21 @@ extension AppModel {
             if reads, !(await downloadFirst(new, to: .add)) { return }
             let added = await Task.detached(priority: .userInitiated) { AddedDuplicates.faces(of: new) }.value
             var checked = self.library
-            let offline = Set(added.values.joined().map(\.familyName)).flatMap { checked.onlineOnlyFamilies[$0] ?? [] }
+            let offline = checked.filesToCheck(for: Set(added.values.joined().map(\.familyName)))
             if !offline.isEmpty {
                 guard await downloadFirst(offline, to: .checkAdded) else { return }
                 await waitForScan(rescanQuietly())
                 checked = self.library
             }
-            let target = checked
+            await waitForSharing()
+            let target = checked, sharedRoot = self.sharedRoot
             let duplicates = await Task.detached(priority: .userInitiated) {
-                AddedDuplicates.find(in: added, library: target)
+                AddedDuplicates.find(in: added, library: target, sharedRoot: sharedRoot)
             }.value
+            guard originalRoot == data.fontLibrary?.path else { return sharingChanged() }
             guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then) }
-            let prompt = DuplicatePrompt(paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
-                                         location: location, then: then)
+            let prompt = DuplicatePrompt(libraryRoot: originalRoot, paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
+                                         location: location, then: then, sharedRoot: sharedRoot)
             let handling = data.duplicateHandling
             let chosen = duplicates.map { $0.choice(for: handling) }
             guard !chosen.contains(nil) else {
@@ -388,22 +395,25 @@ extension AppModel {
     }
 
     func replaceEverywhere(_ prompt: DuplicatePrompt) {
+        guard prompt.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
         let choices = Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first })
         addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method, into: prompt.location,
-                     then: prompt.then)
+                     then: prompt.then, approvedRoot: prompt.sharedRoot)
     }
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
-                      askedAboutOpenApps: Bool = false) {
+                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false) {
+        let originalRoot = data.fontLibrary?.path
         let skipped = duplicates.filter { choices[$0.id] == .skip }
         let replacements = duplicates.filter { choices[$0.id] == .replace && $0.canReplace }.flatMap(\.replacements)
         if !replacements.isEmpty, !askedAboutOpenApps, case let apps = openAppsKeepingFonts, !apps.isEmpty {
             let prompt = OpenAppsReplacePrompt(apps: apps) { model in
+                guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
             }
             return ask(next: true) { $0.openAppsReplacePrompt = prompt }
         }
@@ -414,8 +424,9 @@ extension AppModel {
         if method == nil, data.installMethod == .ask,
            case let asked = paths.filter({ !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }), !asked.isEmpty {
             let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
+                guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
             }
             return offerInstall(prompt)
         }
@@ -442,44 +453,81 @@ extension AppModel {
             if !new.isEmpty { rescan() }
             return
         }
+        let intent = activeIntent
+        checkingAdditions += 1
         afterDownloading(installing + replacements.map(\.added), to: replacements.isEmpty ? .add : .replace,
-                         otherwise: { [self] in if !new.isEmpty { rescan() } }) { [self] in
+                         otherwise: { [self] in
+                             checkingAdditions -= 1
+                             if !new.isEmpty { rescan() }
+                         }) { [self] in
             let shown = Set(paths).subtracting(installing)
-            enqueue { model in
+            let queued = enqueue { model in
+                model.checkingAdditions -= 1
+                guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
+                model.fileStage = .preparing
+                defer { model.fileStage = nil }
+                var first: String?
+                if !installing.isEmpty, location == nil {
+                    guard let start = await model.prepareLibraryForImport(installing) else { return }
+                    first = start.first
+                }
+                let sources = installing + replacements.map(\.added)
+                let takesOriginal = moving && sources.contains(where: model.engine.isInFontLibrary)
+                if replacements.contains(where: { model.engine.isInFontLibrary($0.old) }),
+                   !(await model.sharingStillMatches(approvedRoot)) { return model.sharingChanged() }
+                var moveFiles = moving
+                if takesOriginal {
+                    moveFiles = await model.sharingStillMatches(nil)
+                }
                 var messages: [String] = []
-                var failed = false
+                var failed = Set<String>()
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
+                    model.fileStage = .copying(0, location == nil ? Set(installing).count : 0)
                     let result = if let location {
-                        await model.engine.place(installing, into: location.folder, named: location.name, moving: moving, records: model.data.records)
+                        await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
-                        await model.engine.install(installing, moving: moving, records: model.data.records)
+                        await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent)
                     }
-                    model.data.records = result.records
+                    model.fileStage = .finishing
+                    if location != nil { model.data.records = result.records }
                     messages.append(result.message)
-                    failed = !result.failed.isEmpty
+                    failed = Set(result.failed).union(result.retainedSources)
                     copies = result.placed
+                    if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }
                 if !replacements.isEmpty {
-                    let result = await model.engine.replace(replacements, moving: moving, records: model.data.records)
+                    guard await model.prepareActivation() else { return }
+                    model.fileStage = .replacing
+                    let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
+                    model.fileStage = .finishing
                     model.data.records = result.records
-                    messages.append(result.message)
+                    if result.failed.isEmpty {
+                        messages.append(result.message)
+                    } else {
+                        model.ask { $0.replacementFailure = result.message }
+                    }
+                    if model.syncOn {
+                        let done = Set(replaced).subtracting(result.failed)
+                        await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 }))
+                    }
                     replaced = replaced.map { result.placed[$0] ?? $0 }
                     if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
-                model.data.fontFiles.removeAll { copies[$0] != nil }
+                model.data.forgetPlacedFiles(copies, retaining: failed)
                 model.data.forgetInstalledAddedFiles()
-                let message = (messages + [skipNote]).filter { !$0.isEmpty }.joined(separator: ". ")
+                let message = (messages + [skipNote]).filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
                 let found = shown.union(copies.values).union(existing).union(replaced)
                 guard let then, !found.isEmpty else {
                     if !message.isEmpty { model.showToast(message) }
                     model.rescan()
                     return
                 }
-                then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && !failed
+                then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && failed.isEmpty
                                                                            && replacements.isEmpty && skipNote.isEmpty))
             }
+            if !queued { checkingAdditions -= 1 }
         }
     }
 
@@ -580,7 +628,7 @@ extension AppModel {
             family.faces.contains { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
         }
         let say = { (more: String) in
-            let message = [opened.note.message, more].filter { !$0.isEmpty }.joined(separator: ". ")
+            let message = [opened.note.message, more].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
             if !message.isEmpty { self.showToast(message) }
         }
         guard !found.isEmpty else {
@@ -612,39 +660,72 @@ extension AppModel {
             opened.note.installedAll ? self.showToast(String(localized: "\(names) installed and added to “\(place)”")) : say(String(localized: "\(names) added to “\(place)”"))
         }
         if !opened.folderAssignments.isEmpty {
-            let installedCopies = data.records.installedCopies
-            func matchingFamilies(_ originalPaths: Set<String>, names: Set<String>) -> [Family] {
-                let copyPaths = Set(installedCopies.filter { originalPaths.contains($0.value) }.keys)
-                let wanted = originalPaths.union(copyPaths)
-                return families.filter { family in
-                    family.faces.contains {
-                        wanted.contains($0.face.path) || $0.otherCopies.contains(where: wanted.contains) || names.contains($0.face.postScriptName)
+            var data = self.data
+            var matching = opened.folderAssignments.map { $0.groups.map { _ in [String]() } }
+            let groups = opened.folderAssignments.flatMap(\.groups)
+            var byPath = [String: [(Int, Int)]](minimumCapacity: groups.reduce(0) { $0 + $1.paths.count })
+            var byName = [String: [(Int, Int)]](minimumCapacity: groups.reduce(0) { $0 + $1.names.count })
+            var byCopy: [String: [(Int, Int)]] = [:]
+            for (index, assignment) in opened.folderAssignments.enumerated() {
+                for (group, found) in assignment.groups.enumerated() {
+                    let place = [(index, group)]
+                    byPath.merge(found.paths.lazy.map { ($0, place) }) { $0 + $1 }
+                    byName.merge(found.names.lazy.map { ($0, place) }) { $0 + $1 }
+                }
+            }
+            for (copy, original) in data.records.installedCopies {
+                if let places = byPath[original] { byCopy[copy] = places }
+            }
+            for family in families {
+                func match(_ places: [(Int, Int)]?) {
+                    for (index, group) in places ?? [] where matching[index][group].last != family.id { matching[index][group].append(family.id) }
+                }
+                for face in family.faces {
+                    match(byName[face.face.postScriptName])
+                    for path in [face.face.path] + face.otherCopies {
+                        match(byPath[path])
+                        match(byCopy[path])
                     }
                 }
             }
-            func ensureChildSet(named name: String, parentID: UUID) -> UUID {
-                if let existing = data.sets.first(where: { $0.parentID == parentID && $0.name == name }) {
-                    data.sidebar.collapsed.remove("set.\(parentID)")
-                    return existing.id
-                }
-                return data.addSet(named: name, parentID: parentID) ?? parentID
+            var children: [UUID: [String: UUID]] = [:]
+            for set in data.sets.reversed() {
+                if let parentID = set.parentID { children[parentID, default: [:]][set.name] = set.id }
             }
+            var holdsFolders: [UUID: Bool] = [:]
+            func ensureChildSet(named name: String, parentID: UUID) -> UUID {
+                if let existing = children[parentID]?[name] {
+                    data.sidebar.collapsed.remove("set.\(parentID)")
+                    return existing
+                }
+                let canHold = holdsFolders[parentID] ?? data.canHoldFolders(parentID)
+                holdsFolders[parentID] = canHold
+                guard canHold, let added = data.addSet(named: name) else { return parentID }
+                let index = data.sets.count - 1
+                data.sets[index].parentID = parentID
+                data.sidebar.collapsed.remove("set.\(parentID)")
+                children[parentID, default: [:]].merge([data.sets[index].name: added]) { first, _ in first }
+                return added
+            }
+            var members: [UUID: [String]] = [:]
             var firstCreated: UUID?
-            for assignment in opened.folderAssignments where data.sets.contains(where: { $0.id == assignment.parentID }) {
+            for (assignment, matching) in zip(opened.folderAssignments, matching) where data.sets.contains(where: { $0.id == assignment.parentID }) {
                 let rootID = assignment.rootName.map { ensureChildSet(named: $0, parentID: assignment.parentID) } ?? assignment.parentID
                 if firstCreated == nil { firstCreated = rootID }
-                for group in assignment.groups {
-                    let groupFamilies = matchingFamilies(group.paths, names: group.names)
-                    guard !groupFamilies.isEmpty else { continue }
+                for (group, groupFamilies) in zip(assignment.groups, matching) where !groupFamilies.isEmpty {
                     var targetID = rootID
                     if assignment.rootName != nil, !group.relativePath.isEmpty {
                         for part in group.relativePath.split(separator: "/") {
                             targetID = ensureChildSet(named: String(part), parentID: targetID)
                         }
                     }
-                    setMembership(true, for: groupFamilies, in: targetID)
+                    members[targetID, default: []] += groupFamilies
                 }
             }
+            for index in data.sets.indices {
+                if let families = members.removeValue(forKey: data.sets[index].id) { data.sets[index].add(families: families) }
+            }
+            if firstCreated != nil { self.data = data }
             if let firstCreated, let targetName = data.sets.first(where: { $0.id == opened.folderAssignments[0].parentID })?.name {
                 joins(targetName)
                 clearSearch()

@@ -1,4 +1,5 @@
 import CiceroCore
+import os
 import SwiftUI
 
 struct ImportSheet: View {
@@ -6,18 +7,14 @@ struct ImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var choices: ImportChoices
-    @State private var stage: ImportStage?
+    @State private var progress: Progress?
     @State private var task: Task<Void, Never>?
     @State private var summary: ImportSummary?
     @State private var appIsOpen = false
     @State private var isRereading = false
     @State private var rereading: Task<Void, Never>?
-    @State private var copies: Copies?
-    @State private var candidates: [(path: String, source: String)] = []
+    @State private var copySummary: CopySummary?
     @State private var isLooking = true
-    @State private var onlineOnly: Set<String> = []
-    @State private var estimate = CopyTimeEstimate(intoFontsFolder: true)
-    @State private var choseFontLibrary = false
     @State private var contentHeight: CGFloat?
     @State private var headerHeight: CGFloat = 0
 
@@ -27,7 +24,10 @@ struct ImportSheet: View {
     }
 
     private var library: ImportedLibrary { prompt.library }
+    private var display: ImportDisplay { prompt.display }
     private var appName: String { prompt.source.appName }
+    private var usesLazyList: Bool { display.estimatedRows > 10 }
+    private var maxScrollHeight: CGFloat { max(0, 640 - (headerHeight > 0 ? headerHeight : 76) - 70) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,33 +37,41 @@ struct ImportSheet: View {
                 header
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) { sections }
-                        .padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                if usesLazyList {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 4) { sections }
+                            .padding(.vertical, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(height: maxScrollHeight)
+                    .disabled(progress != nil)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 4) { sections }
+                            .padding(.vertical, 16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    }
+                    .frame(height: contentHeight.map { min($0, maxScrollHeight) })
+                    .disabled(progress != nil)
                 }
-                .frame(height: contentHeight.map { min($0, max(0, 640 - headerHeight - 70)) })
-                .disabled(stage != nil)
                 Divider()
                 footer
             }
         }
         .frame(width: 600)
-        .interactiveDismissDisabled(stage != nil)
+        .interactiveDismissDisabled(progress != nil)
         .onAppear { appIsOpen = isAppRunning }
         .onDisappear { rereading?.cancel() }
         .onChange(of: prompt.id) {
-            copies = nil
-            candidates = []
-            onlineOnly = []
+            copySummary = nil
         }
-        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary)") { await findCopies() }
+        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
-            if isOtherApp(note), stage == nil, summary == nil { appIsOpen = isAppRunning }
+            if isOtherApp(note), progress == nil, summary == nil { appIsOpen = isAppRunning }
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { note in
-            guard isOtherApp(note), stage == nil, summary == nil else { return }
+            guard isOtherApp(note), progress == nil, summary == nil else { return }
             appIsOpen = isAppRunning
             if !appIsOpen { reread() }
         }
@@ -94,7 +102,11 @@ struct ImportSheet: View {
             let fresh = await model.reread(prompt)
             guard !Task.isCancelled else { return }
             isRereading = false
-            guard let fresh else { return }
+            guard let fresh else {
+                model.showToast(String(localized: "Couldn’t read FontBase’s library again. Try importing it again"))
+                dismiss()
+                return
+            }
             let before = prompt.library
             let defaults = ImportChoices(for: fresh.library)
             let oldSets = Set(before.sets.map(\.id))
@@ -133,7 +145,7 @@ struct ImportSheet: View {
                 Text(prompt.origin).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Button("Choose Another") { model.chooseImportFile(for: prompt.source) }
                     .buttonStyle(.link)
-                    .disabled(stage != nil)
+                    .disabled(progress != nil)
             }
             if appIsOpen { quitBanner.padding(.top, 10) }
         }
@@ -147,126 +159,119 @@ struct ImportSheet: View {
 
     @ViewBuilder
     private var sections: some View {
-        if library.fontFolder != nil || !library.otherFiles.isEmpty {
-            section(String(localized: "Fonts")) {
-                Text(copies != nil && toCopy.isEmpty ? "They’re in your library already. \(appName)’s own files stay where they are."
-                    : model.data.installsIntoFontLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
-                    : "They’re copied into your Fonts folder. \(appName)’s own files stay where they are.")
+        let hasFonts = library.fontFolder != nil || !library.otherFiles.isEmpty
+        if hasFonts {
+            sectionHeader(String(localized: "Fonts"), first: true)
+            Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
+                : "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 2)
+            if progress == nil, copySummary != nil, case let online = pickedOnlineCount, online > 0 {
+                Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
+                    : "\(online.plain) files are online only. Cicero downloads them first, so these numbers can change.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 2)
-                if stage == nil, copies != nil, case let online = picked.intersection(onlineOnly).count, online > 0 {
-                    Text(online == 1 ? "1 file is online only. Cicero downloads it first, so these numbers can change."
-                        : "\(online.plain) files are online only. Cicero downloads them first, so these numbers can change.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 2)
-                }
-                if stage == nil, copies != nil, case let count = copyingCount,
-                   FontLibraryOffer.isShown(count: count, chose: choseFontLibrary, installsIntoFontLibrary: model.data.installsIntoFontLibrary) {
-                    FontLibraryOffer(count: count, chose: $choseFontLibrary)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 4)
-                }
-                if let folder = library.fontFolder {
-                    checkbox(fontFolderTitle, detail: fontLibraryDetail(folder), isOn: $choices.fontFolder)
-                }
-                if !library.otherFiles.isEmpty {
-                    checkbox(String(localized: "Fonts in other folders"), detail: otherFilesDetail, isOn: $choices.otherFiles)
-                }
+            }
+            if let folder = library.fontFolder {
+                checkbox(fontFolderTitle, detail: fontLibraryDetail(folder), isOn: $choices.fontFolder)
+            }
+            if !library.otherFiles.isEmpty {
+                checkbox(String(localized: "Fonts in other folders"), detail: otherFilesDetail, isOn: $choices.otherFiles)
             }
         }
-        let plain = library.sets.filter { !$0.isApplicationSet && !$0.isFolder }
-        if !plain.isEmpty {
-            section(prompt.source == .fontExplorer ? String(localized: "Sets") : String(localized: "Collections"), selecting: plain.map(\.id), in: \.sets) {
-                ForEach(plain) { set in checkbox(set.path ?? set.name, detail: detail(set), isOn: member(set.id, of: \.sets)) }
+        if !display.plainSets.isEmpty {
+            sectionHeader(prompt.source == .fontExplorer ? String(localized: "Sets") : String(localized: "Collections"),
+                          selecting: display.plainSetIDs, in: \.sets, first: !hasFonts)
+            ForEach(display.plainSets) { set in
+                checkbox(set.path ?? set.name, detail: display.setDetails[set.id] ?? "", isOn: member(set.id, of: \.sets))
             }
         }
-        let applicationSets = library.sets.filter { $0.isApplicationSet && !$0.isFolder }
-        if !applicationSets.isEmpty {
-            section(String(localized: "Application Sets"), selecting: applicationSets.map(\.id), in: \.sets) {
-                ForEach(applicationSets) { set in checkbox(set.path ?? set.name, detail: detail(set), isOn: member(set.id, of: \.sets)) }
+        let hasBeforeAppSets = hasFonts || !display.plainSets.isEmpty
+        if !display.applicationSets.isEmpty {
+            sectionHeader(String(localized: "Application Sets"), selecting: display.applicationSetIDs, in: \.sets, first: !hasBeforeAppSets)
+            ForEach(display.applicationSets) { set in
+                checkbox(set.path ?? set.name, detail: display.setDetails[set.id] ?? "", isOn: member(set.id, of: \.sets))
             }
         }
+        let hasBeforeSmart = hasBeforeAppSets || !display.applicationSets.isEmpty
         if !library.smartSets.isEmpty {
-            section(String(localized: "Smart Sets"), selecting: library.smartSets.filter(\.unsupported.isEmpty).map(\.id), in: \.smartSets) {
-                ForEach(library.smartSets) { smart in
-                    if smart.unsupported.isEmpty {
-                        checkbox(smart.path ?? smart.name, detail: rulesDetail(smart), isOn: member(smart.id, of: \.smartSets))
-                    } else {
-                        checkbox(smart.path ?? smart.name, detail: String(localized: "Cicero has no rule for \(smart.unsupported.listed())."),
-                                 isOn: .constant(false))
-                            .disabled(true)
-                    }
+            sectionHeader(String(localized: "Smart Sets"), selecting: display.selectableSmartSetIDs, in: \.smartSets, first: !hasBeforeSmart)
+            ForEach(library.smartSets) { smart in
+                if smart.unsupported.isEmpty {
+                    checkbox(smart.path ?? smart.name, detail: display.smartSetDetails[smart.id] ?? "", isOn: member(smart.id, of: \.smartSets))
+                } else {
+                    checkbox(smart.path ?? smart.name, detail: display.smartSetDetails[smart.id] ?? "", isOn: .constant(false))
+                        .disabled(true)
                 }
             }
         }
-        if !library.tags.isEmpty || !library.classifications.isEmpty || !library.ratings.isEmpty || !library.comments.isEmpty
-            || !library.history.isEmpty || !library.active.isEmpty || (!library.leftoverCopies.isEmpty && !isWaiting) {
-            section(prompt.source == .fontBase ? String(localized: "Tags and Activations") : String(localized: "Tags, Classifications, Ratings and Activations")) {
-                if !library.tags.isEmpty, prompt.source == .fontBase {
-                    checkbox(String(localized: "Tags"), detail: String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the tag."),
-                             isOn: $choices.tags)
-                } else if !library.tags.isEmpty {
-                    checkbox(String(localized: "Labels as tags"), detail: String(localized: "\(library.tags.map(\.name).listed()), given to each family whose styles have the label."),
-                             isOn: $choices.tags)
-                }
-                if !library.classifications.isEmpty {
-                    checkbox(String(localized: "Classifications"), detail: classificationsDetail, isOn: $choices.classifications)
-                }
-                if !library.ratings.isEmpty {
-                    checkbox(String(localized: "Ratings"), detail: library.ratings.count == 1
-                        ? String(localized: "1 rated style. A family gets its best style’s stars, unless it has a rating already.")
-                        : String(localized: "\(library.ratings.count.plain) rated styles. A family gets its best style’s stars, unless it has a rating already."),
-                             isOn: $choices.ratings)
-                }
-                if !library.comments.isEmpty {
-                    checkbox(String(localized: "Comments as notes"), detail: library.comments.count == 1
-                        ? String(localized: "1 comment, each in its family’s note, unless the family has a note already.")
-                        : String(localized: "\(library.comments.count.plain) comments, each in its family’s note, unless the family has a note already."),
-                             isOn: $choices.comments)
-                }
-                if !library.history.isEmpty {
-                    checkbox(String(localized: "Activation history"), detail: String(localized: "How often each family was activated, and when it was last activated. Smart folders can use this."),
-                             isOn: $choices.history)
-                }
-                if !library.active.isEmpty {
-                    checkbox(String(localized: "Activate previously active fonts"), detail: activateDetail, isOn: $choices.activate)
-                }
-                if !library.leftoverCopies.isEmpty, !isWaiting {
-                    let folder = ((library.leftoverCopies[0] as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
-                    checkbox(String(localized: "Remove \(appName)’s copies"), detail: library.leftoverCopies.count == 1
-                        ? String(localized: "Moves 1 copy left in \(folder) to the Trash so those fonts aren’t active twice.")
-                        : String(localized: "Moves \(library.leftoverCopies.count.plain) copies left in \(folder) to the Trash so those fonts aren’t active twice."),
-                             isOn: $choices.removeCopies)
-                }
+        let hasBeforeDetails = hasBeforeSmart || !library.smartSets.isEmpty
+        let hasDetails = !library.tags.isEmpty || !library.classifications.isEmpty || !library.ratings.isEmpty || !library.comments.isEmpty
+            || !library.history.isEmpty || !library.active.isEmpty || (!library.leftoverCopies.isEmpty && !isWaiting)
+        if hasDetails {
+            sectionHeader(prompt.source == .fontBase ? String(localized: "Tags and Activations") : String(localized: "Tags, Classifications, Ratings and Activations"),
+                          first: !hasBeforeDetails)
+            if !library.tags.isEmpty, prompt.source == .fontBase {
+                checkbox(String(localized: "Tags"), detail: display.tagsDetail, isOn: $choices.tags)
+            } else if !library.tags.isEmpty {
+                checkbox(String(localized: "Labels as tags"), detail: display.tagsDetail, isOn: $choices.tags)
+            }
+            if !library.classifications.isEmpty {
+                checkbox(String(localized: "Classifications"), detail: display.classificationsDetail, isOn: $choices.classifications)
+            }
+            if !library.ratings.isEmpty {
+                checkbox(String(localized: "Ratings"), detail: library.ratings.count == 1
+                    ? String(localized: "1 rated style. A family gets its best style’s stars, unless it has a rating already.")
+                    : String(localized: "\(library.ratings.count.plain) rated styles. A family gets its best style’s stars, unless it has a rating already."),
+                         isOn: $choices.ratings)
+            }
+            if !library.comments.isEmpty {
+                checkbox(String(localized: "Comments as notes"), detail: library.comments.count == 1
+                    ? String(localized: "1 comment, each in its family’s note, unless the family has a note already.")
+                    : String(localized: "\(library.comments.count.plain) comments, each in its family’s note, unless the family has a note already."),
+                         isOn: $choices.comments)
+            }
+            if !library.history.isEmpty {
+                checkbox(String(localized: "Activation history"), detail: String(localized: "How often each family was activated, and when it was last activated. Smart folders can use this."),
+                         isOn: $choices.history)
+            }
+            if !library.active.isEmpty {
+                checkbox(String(localized: "Activate previously active fonts"), detail: activateDetail, isOn: $choices.activate)
+            }
+            if !library.leftoverCopies.isEmpty, !isWaiting {
+                let folder = display.leftoverFolder
+                checkbox(String(localized: "Remove \(appName)’s copies"), detail: library.leftoverCopies.count == 1
+                    ? String(localized: "Moves 1 copy left in \(folder) to the Trash so those fonts aren’t active twice.")
+                    : String(localized: "Moves \(library.leftoverCopies.count.plain) copies left in \(folder) to the Trash so those fonts aren’t active twice."),
+                         isOn: $choices.removeCopies)
             }
         }
         if !library.notes.isEmpty {
-            section(String(localized: "Not Imported")) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(library.notes, id: \.self) { note in
-                        Label { Text(note.prefix(1).uppercased() + note.dropFirst()).fixedSize(horizontal: false, vertical: true) }
-                            icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
-                            .labelStyle(BulletLabelStyle())
-                    }
+            sectionHeader(String(localized: "Not Imported"), first: !(hasBeforeDetails || hasDetails))
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(library.notes, id: \.self) { note in
+                    Label { Text(note.prefix(1).uppercased() + note.dropFirst()).fixedSize(horizontal: false, vertical: true) }
+                        icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
+                        .labelStyle(BulletLabelStyle())
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, 2)
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.top, 2)
         }
     }
 
     private var footer: some View {
         HStack(spacing: 12) {
-            if let stage {
-                ImportProgress(stage: stage, starting: String(localized: "Importing…"), estimate: estimate, stacked: false)
+            if let progress {
+                ProgressLine(progress: progress)
             } else if isRereading {
                 ProgressView().controlSize(.small)
                 Text("Reading \(appName)’s library…").font(.callout).foregroundStyle(.secondary)
@@ -282,28 +287,66 @@ struct ImportSheet: View {
             Spacer()
             // While fonts are copied, the task closes the sheet once it has stopped: closing it discards the unzipped backup, which a copy may still be reading.
             Button("Cancel", role: .cancel) {
-                if let task { stage = .stopping; task.cancel() } else { dismiss() }
+                if let task { progress?.stage = .stopping; task.cancel() } else { dismiss() }
             }
-            .disabled(stage.map { !$0.canStop } ?? false)
+            .disabled(progress?.canStop == false)
             Button("Import") { start() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(stage != nil || !hasChoice || isWaiting || (isLooking && (library.fontFolder != nil || !library.otherFiles.isEmpty)))
+                .disabled(progress != nil || !hasChoice || isWaiting || (isLooking && (library.fontFolder != nil || !library.otherFiles.isEmpty)))
         }
         .padding(16)
     }
 
+    @Observable fileprivate final class Progress {
+        var stage = ImportStage.starting {
+            didSet { if canStop != stage.canStop { canStop = stage.canStop } }
+        }
+        var canStop = false
+        var estimate = CopyTimeEstimate()
+    }
+
+    private struct ProgressLine: View {
+        let progress: Progress
+
+        var body: some View {
+            ImportProgress(stage: progress.stage, starting: String(localized: "Importing…"), estimate: progress.estimate, stacked: false)
+        }
+    }
+
     private func start() {
-        stage = .starting
         let choices = choices
-        estimate = CopyTimeEstimate(intoFontsFolder: !model.data.installsIntoFontLibrary)
+        let precomputed = copySummary?.reusablePlan
+        let progress = Progress()
+        self.progress = progress
+        let throttle = OSAllocatedUnfairLock(initialState: (time: 0.0, copying: false))
         task = Task {
-            let result = await model.performImport(prompt, choices: choices) { stage in
+            let result = await model.performImport(prompt, choices: choices, precomputedPlan: precomputed) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
+                let shouldSend: Bool = switch stage {
+                case .copying(let done, let total):
+                    done == 0 || done >= total || throttle.withLock { state in
+                        guard !state.copying || now - state.time >= 0.08 else { return false }
+                        state = (now, true)
+                        return true
+                    }
+                case .reading(let done, let total):
+                    done == 0 || done >= total || throttle.withLock { state in
+                        guard !state.copying || now - state.time >= 0.08 else { return false }
+                        state = (now, true)
+                        return true
+                    }
+                default:
+                    throttle.withLock { state in
+                        state = (now, false)
+                        return true
+                    }
+                }
+                guard shouldSend else { return }
                 Task { @MainActor in
                     guard self.summary == nil else { return }
-                    guard self.stage != .stopping else { return }
-                    if case .copying(let done, _) = stage { self.estimate.note(done: done, at: now) }
-                    self.stage = stage
+                    guard progress.stage != .stopping else { return }
+                    if case .copying(let done, _) = stage { progress.estimate.note(done: done, at: now) }
+                    progress.stage = stage
                 }
             }
             task = nil
@@ -314,24 +357,21 @@ struct ImportSheet: View {
 
     // MARK: Rows
 
-    private func section<Content: View>(_ title: String, selecting ids: [String] = [], in keyPath: WritableKeyPath<ImportChoices, Set<String>>? = nil,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                if let keyPath, ids.count > 1 {
-                    let all = ids.allSatisfy(choices[keyPath: keyPath].contains)
-                    Button(all ? "Deselect All" : "Select All") {
-                        if all { choices[keyPath: keyPath].subtract(ids) } else { choices[keyPath: keyPath].formUnion(ids) }
-                    }
-                    .buttonStyle(.link)
-                    .font(.callout)
+    private func sectionHeader(_ title: String, selecting ids: [String] = [], in keyPath: WritableKeyPath<ImportChoices, Set<String>>? = nil, first: Bool = false) -> some View {
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            if let keyPath, ids.count > 1 {
+                let all = ids.allSatisfy(choices[keyPath: keyPath].contains)
+                Button(all ? "Deselect All" : "Select All") {
+                    if all { choices[keyPath: keyPath].subtract(ids) } else { choices[keyPath: keyPath].formUnion(ids) }
                 }
+                .buttonStyle(.link)
+                .font(.callout)
             }
-            .padding(.horizontal, 20)
-            content()
         }
+        .padding(.horizontal, 20)
+        .padding(.top, first ? 0 : 14)
     }
 
     private func checkbox(_ title: String, detail: String, isOn: Binding<Bool>) -> some View {
@@ -371,80 +411,106 @@ struct ImportSheet: View {
 
     private var activateDetail: String {
         let count = library.active.count
-        var sentences = [copies != nil && toCopy.isEmpty
+        var sentences = [copySummary != nil && !hasAnythingToCopy
             ? count == 1 ? String(localized: "1 style, activated.") : String(localized: "\(count.plain) styles, activated.")
             : count == 1 ? String(localized: "1 style, activated once they’re copied.") : String(localized: "\(count.plain) styles, activated once they’re copied.")]
-        if model.data.installsIntoFontLibrary { sentences.append(String(localized: "Microsoft Office can’t use fonts in Cicero’s Library.")) }
         if !prompt.waitsForQuit { sentences.append(String(localized: "Quit \(appName) first so they aren’t active twice.")) }
         return sentences.joined(separator: " ")
     }
 
-    private var picked: Set<String> {
-        let all = Set(candidates.map(\.path))
-        var picked = Set<String>()
-        if choices.fontFolder, let folder = library.fontFolder { picked.formUnion(all.filter { $0.hasPrefix(folder + "/") }) }
-        if choices.otherFiles { picked.formUnion(library.otherFiles.filter(all.contains)) }
-        return picked
+    private var hasAnythingToCopy: Bool {
+        (copySummary?.totalToCopy ?? 0) > 0
     }
 
-    private var copyingCount: Int {
-        let picked = picked
-        let copies = self.copies ?? Copies()
-        let copied = picked.filter { !copies.inAlready.contains($0) && copies.sameAs[$0] == nil }
-        let standingIn = Set(picked.compactMap { copies.sameAs[$0] }.filter { !picked.contains($0) })
-        return copied.count + standingIn.count
+    private var pickedOnlineCount: Int {
+        guard let copySummary else { return 0 }
+        switch (choices.fontFolder && library.fontFolder != nil, choices.otherFiles && !library.otherFiles.isEmpty) {
+        case (true, true): return copySummary.onlineBoth
+        case (true, false): return copySummary.onlineFontFolder
+        case (false, true): return copySummary.onlineOtherFiles
+        case (false, false): return 0
+        }
     }
 
-    private var classificationsDetail: String {
-        let own = Array(Set(library.classifications.filter { $0.builtIn == nil }.map(\.name))).sorted()
-        let count = library.classifications.count
-        let first = count == 1
-            ? String(localized: "1 classified style. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
-            : String(localized: "\(count.plain) classified styles. A family goes in the classification most of its styles have, unless you’ve chosen one for it.")
-        return own.isEmpty ? first : first + " " + String(localized: "Your own, \(own.map { String(localized: "“\($0)”") }.listed()), come along.")
-    }
-
-    private var toCopy: Set<String> {
-        let copies = self.copies ?? Copies()
-        return Set(candidates.map(\.path)).subtracting(copies.inAlready).subtracting(copies.sameAs.keys)
-    }
-
-    private struct Copies {
-        var inAlready: Set<String> = []
-        var sameAs: [String: String] = [:]
+    private struct CopySummary: Sendable {
+        let totalToCopy: Int
+        let fontFolderCopying: Int
+        let fontFolderSame: Int
+        let otherFilesCopying: Int
+        let otherFilesSame: Int
+        let otherFilesFolders: [String]
+        let onlineBoth: Int
+        let onlineFontFolder: Int
+        let onlineOtherFiles: Int
+        let reusablePlan: ActivationEngine.CopyPlan
     }
 
     private func findCopies() async {
         isLooking = true
-        let engine = model.importEngine
+        let baseEngine = model.incomingEngine
+        let currentLibrary = model.library
         let library = library
         let baseData = model.data
         let locations = model.locations
         var all = choices
         all.fontFolder = true
         all.otherFiles = true
-        let work = Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: .userInitiated) { () -> CopySummary in
+            var engine = baseEngine
+            engine.appFontFolders = currentLibrary.appFontFolders
             var data = baseData
             let files = LibraryImport.fontFiles(library, choices: all, data: &data, locations: locations)
-            let sources = Set(Reachability.onlineOnly(among: files.map(\.source)).paths)
-            let online = Set(files.filter { sources.contains($0.source) }.map(\.path))
-            let plan = engine.copyPlan(files.map(\.source))
-            return (files: files, plan: plan, online: online)
+            let sources = files.map(\.source)
+            let plan = engine.copyPlan(sources)
+            let online = Set(files.filter { plan.onlineOnly.contains($0.source) }.map(\.path))
+            let sourceToPath = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
+            var inAlready = Set<String>()
+            inAlready.reserveCapacity(plan.inAlready.count)
+            var sameAs: [String: String] = [:]
+            sameAs.reserveCapacity(plan.sameAs.count)
+            var allPaths = Set<String>()
+            allPaths.reserveCapacity(files.count)
+            for file in files {
+                allPaths.insert(file.path)
+                if plan.inAlready[file.source] != nil { inAlready.insert(file.path) }
+                if let canonical = plan.sameAs[file.source], let canonicalPath = sourceToPath[canonical] {
+                    sameAs[file.path] = canonicalPath
+                }
+            }
+            let toCopy = allPaths.subtracting(inAlready).subtracting(sameAs.keys)
+            let folderPrefix = library.fontFolder.map { $0 + "/" }
+            let fontFolderPaths: Set<String> = folderPrefix.map { prefix in Set(allPaths.filter { $0.hasPrefix(prefix) }) } ?? []
+            let otherPaths = Set(library.otherFiles.filter(allPaths.contains))
+            let bothPicked = fontFolderPaths.union(otherPaths)
+            let fontFolderCopying = folderPrefix.map { prefix in toCopy.count { $0.hasPrefix(prefix) } } ?? 0
+            let fontFolderSame = folderPrefix.map { prefix in sameAs.keys.count { $0.hasPrefix(prefix) } } ?? 0
+            let otherFilesCopying = library.otherFiles.count(where: toCopy.contains)
+            let otherFilesSame = library.otherFiles.count { sameAs[$0] != nil }
+            let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
+                .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
+                .map { ($0.key as NSString).abbreviatingWithTildeInPath }
+            let namedFolders = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
+            return CopySummary(
+                totalToCopy: toCopy.count,
+                fontFolderCopying: fontFolderCopying,
+                fontFolderSame: fontFolderSame,
+                otherFilesCopying: otherFilesCopying,
+                otherFilesSame: otherFilesSame,
+                otherFilesFolders: namedFolders,
+                onlineBoth: bothPicked.intersection(online).count,
+                onlineFontFolder: fontFolderPaths.intersection(online).count,
+                onlineOtherFiles: otherPaths.intersection(online).count,
+                reusablePlan: plan
+            )
         }
         let result = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
         guard !Task.isCancelled else { return }
-        let files = result.files, plan = result.plan
-        candidates = files
-        onlineOnly = result.online
-        let paths = Dictionary(files.map { ($0.source, $0.path) }, uniquingKeysWith: { first, _ in first })
-        copies = Copies(inAlready: Set(files.filter { plan.inAlready[$0.source] != nil }.map(\.path)),
-                        sameAs: Dictionary(files.compactMap { file in plan.sameAs[file.source].flatMap { paths[$0] }.map { (file.path, $0) } },
-                                           uniquingKeysWith: { first, _ in first }))
+        copySummary = result
         isLooking = false
     }
 
     private func fileCount(total: Int, fromBackup: Bool, copying: Int, same: Int) -> String {
-        if copies != nil, copying + same == 0, total > 0 {
+        if copySummary != nil, copying + same == 0, total > 0 {
             return fromBackup
                 ? total == 1 ? String(localized: "1 font file from the backup, in your library already") : String(localized: "\(total.plain) font files from the backup, in your library already")
                 : total == 1 ? String(localized: "1 font file, in your library already") : String(localized: "\(total.plain) font files, in your library already")
@@ -452,7 +518,7 @@ struct ImportSheet: View {
         let files = fromBackup
             ? total == 1 ? String(localized: "1 font file from the backup") : String(localized: "\(total.plain) font files from the backup")
             : total == 1 ? String(localized: "1 font file") : String(localized: "\(total.plain) font files")
-        guard copies != nil else { return files }
+        guard copySummary != nil else { return files }
         let inAlready = total - copying - same
         var parts: [String] = []
         if inAlready > 0 { parts.append(String(localized: "\(inAlready.plain) in your library already")) }
@@ -462,8 +528,8 @@ struct ImportSheet: View {
 
     private func fontLibraryDetail(_ folder: String) -> String {
         let place = (folder as NSString).abbreviatingWithTildeInPath
-        let copying = toCopy.count { $0.hasPrefix(folder + "/") }
-        let same = (copies?.sameAs.keys).map { $0.count { $0.hasPrefix(folder + "/") } } ?? 0
+        let copying = copySummary?.fontFolderCopying ?? 0
+        let same = copySummary?.fontFolderSame ?? 0
         if let bundled = library.bundledFonts {
             return "\(place) (\(fileCount(total: bundled.files.count, fromBackup: true, copying: copying, same: same)))"
         }
@@ -471,31 +537,21 @@ struct ImportSheet: View {
     }
 
     private var otherFilesDetail: String {
-        let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
-            .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
-            .map { ($0.key as NSString).abbreviatingWithTildeInPath }
-        let named = folders.count > 3 ? folders.prefix(2) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
-        let copying = library.otherFiles.count(where: toCopy.contains)
-        let same = library.otherFiles.count { copies?.sameAs[$0] != nil }
-        return "\(named.listed()) (\(fileCount(total: library.otherFiles.count, fromBackup: false, copying: copying, same: same)))"
-    }
-
-    private func detail(_ set: ImportedSet) -> String {
-        var parts: [String] = []
-        if !set.families.isEmpty { parts.append(set.families.count == 1 ? String(localized: "1 family") : String(localized: "\(set.families.count.plain) families")) }
-        if !set.fonts.isEmpty { parts.append(set.fonts.count == 1 ? String(localized: "1 style") : String(localized: "\(set.fonts.count.plain) styles")) }
-        let contents = parts.isEmpty ? String(localized: "Empty") : parts.listed()
-        guard !set.apps.isEmpty else { return contents }
-        let apps = set.apps.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
-        return String(localized: "For \(apps.listed()) · \(contents)")
-    }
-
-    private func rulesDetail(_ smart: ImportedSmartSet) -> String {
-        switch smart.rules.count {
-        case 0: String(localized: "No rules")
-        case 1: String(localized: "1 rule")
-        default: smart.matchAll ? String(localized: "\(smart.rules.count.plain) rules, all of them") : String(localized: "\(smart.rules.count.plain) rules, any of them")
+        let named: [String]
+        if let copySummary {
+            named = copySummary.otherFilesFolders
+        } else if library.otherFiles.count <= 200 {
+            let folders = Dictionary(grouping: library.otherFiles) { ($0 as NSString).deletingLastPathComponent }
+                .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }
+                .map { ($0.key as NSString).abbreviatingWithTildeInPath }
+            named = folders.count > 3 ? Array(folders.prefix(2)) + [String(localized: "\((folders.count - 2).plain) other folders")] : folders
+        } else {
+            named = []
         }
+        let copying = copySummary?.otherFilesCopying ?? 0
+        let same = copySummary?.otherFilesSame ?? 0
+        let countText = fileCount(total: library.otherFiles.count, fromBackup: false, copying: copying, same: same)
+        return named.isEmpty ? countText : "\(named.listed()) (\(countText))"
     }
 
     // MARK: Done
@@ -548,11 +604,8 @@ struct ImportSheet: View {
         }
         if !made.isEmpty { lines.append(made.listed() + ".") }
         if summary.fonts > 0 {
-            let library = model.data.installsIntoFontLibrary
             let one = summary.fonts == 1
-            lines.append(library
-                ? one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library.")
-                : one ? String(localized: "1 font file copied into your Fonts folder.") : String(localized: "\(summary.fonts.plain) font files copied into your Fonts folder."))
+            lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
         }
         if summary.notCopied > 0 {
             lines.append(summary.notCopied == 1 ? String(localized: "1 font file couldn’t be copied. Import again to try it again.")
@@ -568,6 +621,7 @@ struct ImportSheet: View {
                     : String(localized: "When FontBase opens, it activates them again from its own copies, so they’re active twice. Deactivate them in FontBase to prevent this."))
             }
         }
+        lines += summary.activationWarnings
         if summary.removedCopies > 0 {
             lines.append(summary.removedCopies == 1 ? String(localized: "1 copy \(appName) left in your Fonts folder moved to the Trash.")
                 : String(localized: "\(summary.removedCopies.plain) copies \(appName) left in your Fonts folder moved to the Trash."))
@@ -581,6 +635,7 @@ struct ImportSheet: View {
         if summary.notedFamilies > 0 {
             lines.append(summary.notedFamilies == 1 ? String(localized: "1 family with a note from its comments.") : String(localized: "\(summary.notedFamilies.plain) families with notes from their comments."))
         }
+        if summary.historyChanged { lines.append(String(localized: "Activation history updated.")) }
         if lines.isEmpty { lines.append(String(localized: "Nothing new: Cicero has all of it from before.")) }
         if summary.notFound > 0 {
             let n = summary.notFound

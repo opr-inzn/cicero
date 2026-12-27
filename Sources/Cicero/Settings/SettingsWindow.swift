@@ -5,18 +5,37 @@ struct SettingsWindow: View {
     @Environment(Updates.self) private var updates
     @State private var tab = SettingsTab.general
 
-    private enum SettingsTab { case general, locations, sidebar, coverage, tools }
+    private enum SettingsTab { case general, locations, sync, sidebar, coverage, tools }
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("General", systemImage: "gearshape", value: .general) { GeneralSettings() }
             Tab("Locations", systemImage: "folder", value: .locations) { FoldersSettings() }
+            Tab("Sync", systemImage: "arrow.triangle.2.circlepath", value: .sync) { SyncSettings() }
             Tab("Sidebar", systemImage: "sidebar.leading", value: .sidebar) { SidebarSettings() }
             Tab("Coverage", systemImage: "character.textbox", value: .coverage) { CharacterSetsSettings() }
             Tab("CLI & MCP", systemImage: "terminal", value: .tools) { ToolsSettings() }
         }
         .frame(width: 600, height: 580)
-        .onAppear(perform: showGeneralIfAsked)
+        .onAppear {
+            showGeneralIfAsked()
+            showSyncIfAsked()
+        }
+        .task(id: model.syncSettingsBlocked) {
+            if model.syncSettingsBlocked {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            model.syncOptions.delayedBlock = model.syncSettingsBlocked
+        }
+        .onDisappear {
+            model.syncOptions.windowRevision &+= 1
+            model.syncOptions.click.cancelWait()
+            model.syncOptions.changingLibrary = false
+            model.syncOptions.shareFailures = []
+            model.syncOptions.delayedBlock = false
+        }
+        .onChange(of: model.showsSyncSettings, showSyncIfAsked)
         .onChange(of: updates.showsGeneralSettings, showGeneralIfAsked)
         .confirmationDialog(
             updates.switchOffer.map(switchTitle) ?? "",
@@ -40,6 +59,12 @@ struct SettingsWindow: View {
         } message: { failure in
             Text("\(failure.message) This version stays. You can download Cicero \(failure.release.version) and put it in place of this one yourself.")
         }
+    }
+
+    private func showSyncIfAsked() {
+        guard model.showsSyncSettings else { return }
+        model.showsSyncSettings = false
+        tab = .sync
     }
 
     private func showGeneralIfAsked() {

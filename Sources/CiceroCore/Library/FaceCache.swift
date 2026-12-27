@@ -5,7 +5,7 @@ struct FaceStamp: Hashable, Sendable {
     var size: Int64
 
     init(modified: Date, size: Int64) {
-        self.modified = Int64((modified.timeIntervalSince1970 * 1000).rounded())
+        self.modified = Int64((modified.timeIntervalSince1970 * 1000).rounded(.down))
         self.size = size
     }
 
@@ -36,6 +36,7 @@ enum FaceCache {
 
     static func encode(_ files: [String: CachedFile], version: UInt32 = Self.version) -> Data {
         var writer = ByteWriter()
+        writer.data.reserveCapacity(files.count * 256 + 64)
         writer.write(magic)
         writer.write(version)
         writer.write(UInt32(files.count))

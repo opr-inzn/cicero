@@ -165,8 +165,10 @@ public enum DocumentFonts {
     private static func unzip(_ url: URL, _ members: [String]) throws -> Data {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        let name = url.lastPathComponent.replacingOccurrences(of: "[", with: "[[]")
+            .replacingOccurrences(of: "*", with: "[*]").replacingOccurrences(of: "?", with: "[?]")
         // To standard output, so nothing in the archive is written anywhere.
-        process.arguments = ["-p", url.path] + members
+        process.arguments = ["-p", url.deletingLastPathComponent().appendingPathComponent(name, isDirectory: false).path] + members
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

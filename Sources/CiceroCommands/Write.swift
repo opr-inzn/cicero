@@ -47,7 +47,7 @@ public enum WriteCommand: Codable, Sendable, Equatable {
 
     public var needsLibrary: Bool {
         switch self {
-        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .anyFolderRename, .anyFolderDelete, .locationAdd, .rescan: false
+        case .tagCreate, .tagRename, .tagDelete, .tagColor, .folderCreate, .smartFolderCreate, .folderMove, .folderRename, .folderDelete, .anyFolderRename, .anyFolderDelete, .locationAdd, .rescan, .showConflicts, .importFrom: false
         default: true
         }
     }
@@ -87,7 +87,7 @@ public protocol Writer: AnyObject {
     func deleteFolders(_ ids: Set<UUID>)
     func deleteSmartFolders(_ ids: Set<UUID>)
     func moveFolder(_ item: SidebarItem, to parent: UUID?)
-    func addLocation(_ url: URL) async throws
+    func addLocation(_ url: URL) async throws -> [JSON]
     func askToTrash(_ families: [Family]) throws
     func showConflicts() throws
     func startImport(from app: ImportApp) throws
@@ -194,7 +194,7 @@ public enum WriteRunner {
             return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
         case .folderMove(let typed, let typedParent):
             let folder = try Names.folder(typed, in: writer.data)
-            let parent = try typedParent.map { try Names.plainFolder($0, in: writer.data) }
+            let parent = try typedParent.map { try parentFolder($0, in: writer.data) }
             if folder.parentID == parent?.id { return changes(changed: [], unchanged: [folder.path]) }
             if let other = clash(folder.name, in: parent?.id, writer.data) {
                 throw CommandError.invalid("There’s already a folder called “\(other.name)” there. Nothing changed.")
@@ -226,7 +226,8 @@ public enum WriteRunner {
             let smartToo = if case .anyFolderDelete = request.command { true } else { false }
             guard !typed.isEmpty else { throw CommandError.invalid("Give at least one folder.") }
             var seen = Set<UUID>()
-            let folders = try typed.map { try Names.folder($0, in: writer.data, smartToo: smartToo) }.filter { seen.insert($0.id).inserted }
+            let known = Names.folders(in: writer.data).filter { smartToo || !$0.isSmart }
+            let folders = try typed.map { try Names.folder($0, among: known) }.filter { seen.insert($0.id).inserted }
             let smart = Set(folders.filter(\.isSmart).map(\.id)), plain = Set(folders.filter { !$0.isSmart }.map(\.id))
             if !smart.isEmpty { writer.deleteSmartFolders(smart) }
             if !plain.isEmpty { writer.deleteFolders(plain) }
@@ -247,8 +248,8 @@ public enum WriteRunner {
             }) {
                 return changes(changed: [], unchanged: [existing.path])
             }
-            try await writer.addLocation(url)
-            return changes(changed: [path], unchanged: [])
+            let failed = try await writer.addLocation(url)
+            return changes(changed: [path], unchanged: [], failed: failed)
         case .trash(let families):
             let ids = try familyIDs(families, in: context)
             try writer.askToTrash(ids.compactMap { id in context.listedFamilies.first { $0.id == id } })
@@ -335,12 +336,17 @@ public enum WriteRunner {
         return known
     }
 
+    private static func parentFolder(_ typed: String, in data: UserData) throws -> Names.Folder {
+        let parent = try Names.folder(typed, in: data)
+        guard !parent.isSmart else { throw CommandError.invalid("“\(parent.name)” is a smart folder, which can’t hold folders. Nothing changed.") }
+        return parent
+    }
+
     private static func newFolder(_ name: String, parent typed: String?, in data: UserData) throws -> (name: String, parent: Names.Folder?) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
         guard let typed else { return (trimmed, nil) }
-        let parent = try Names.folder(typed, in: data)
-        guard !parent.isSmart else { throw CommandError.invalid("“\(parent.name)” is a smart folder, which can’t hold folders. Nothing changed.") }
+        let parent = try parentFolder(typed, in: data)
         guard data.sets.first(where: { $0.id == parent.id })?.apps.isEmpty == true else {
             throw CommandError.invalid("“\(parent.name)” is an app folder, which can’t hold folders. Nothing changed.")
         }
@@ -363,9 +369,12 @@ public enum WriteRunner {
         func canTurnOn(_ face: LibraryFace) -> Bool { untilQuit ? face.canActivateTemporarily : face.canActivate }
         var context = context
         var found = try targets.find(in: context, allowingOnlineOnly: true)
-        let unlisted = found.onlineOnly.values.flatMap(\.self)
+        let folder = context.environment.locations.userFonts
+        let listed = Set(found.faces.map(\.face.path))
+        let unlisted = Set(found.onlineOnly.values.joined()).subtracting(listed)
         if !unlisted.isEmpty {
-            let cloud = Reachability.onlineOnly(among: unlisted + found.faces.map(\.face.path))
+            let copies = untilQuit ? [:] : writer.data.records.office.filter { listed.contains($0.key) }
+            let cloud = await Task.detached { Reachability.onlineOnly(among: unlisted.union(listed), copies: copies, in: folder) }.value
             if !request.confirmed, !cloud.paths.isEmpty {
                 let count = Set(found.faces.filter(canTurnOn).map(\.face.familyName)).union(found.onlineOnlyFamilies ?? Set(found.onlineOnly.keys)).count
                 throw onlineOnlyQuestion(cloud, also: writer.data.asksBeforeActivatingMany && count > UserData.manyFamilies ? manyNote(count) : "")
@@ -377,7 +386,9 @@ public enum WriteRunner {
             found = try targets.find(in: context, allowingOnlineOnly: false)
         }
         let wanted = found.faces.filter(canTurnOn)
-        let online = Reachability.onlineOnly(among: wanted.map(\.face.path))
+        let copies = untilQuit ? [:] : writer.data.records.office
+        let paths = wanted.map(\.face.path)
+        let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
         let many = ActivationQuestions.many(for: wanted, temporarily: untilQuit, data: writer.data)
         if !request.confirmed, !online.paths.isEmpty {
             throw onlineOnlyQuestion(online, also: many.map { manyNote($0.families) } ?? "")
@@ -395,6 +406,7 @@ public enum WriteRunner {
     }
 
     private static func turnOff(_ targets: ActivationTargets, in context: LibraryContext, writer: Writer) async throws -> JSON {
+        try targets.check(takesDocument: false)
         let found = try targets.find(in: context, allowingOnlineOnly: false)
         let wanted = found.faces.filter(\.canDeactivate)
         let records = writer.data.records

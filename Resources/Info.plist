@@ -9,7 +9,6 @@
 		<string>en</string>
 		<string>en-GB</string>
 		<string>de</string>
-		<string>fr</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Cicero</string>
@@ -57,15 +56,19 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Cicero asks InDesign, Illustrator and Photoshop which fonts their open documents use, to activate the ones that are off, asks the app in front which document it has open when you choose Find Fonts in Current Document, and asks macOS to restart your Mac when you choose Restart Now after clearing font caches.</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac.</string>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac.</string>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Cicero reads the fonts in your library that are kept here, like ones you added or a folder it watches. Nothing leaves your Mac.</string>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Maximilian Inzinger</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Cicero reads the fonts you keep here. If Cicero’s Library is in this folder, it also saves fonts here.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>

@@ -9,6 +9,8 @@ struct GeneralSettings: View {
     @AppStorage(UsageStatistics.defaultsKey) private var sharesUsageStatistics = true
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
+    @State private var officeInstalled = false
+    @State private var candidates = (paths: Set<String>(), mixed: Set<String>())
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -41,21 +43,29 @@ struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .formRowCentered()
+                LabeledContent {
+                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
+                        get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
+                        set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
+                    ))
+                } label: {
+                    Text("Dock and menu bar")
+                }
+                .formRowCentered()
+                Toggle(isOn: Binding(
+                    get: { opensAtLogin },
+                    set: { loginItem = LoginItem.set($0, model: model) }
+                )) {
+                    Text("Open at login")
+                    Text(loginItem == .requiresApproval
+                        ? "Allow Cicero in System Settings → General → Login Items & Extensions."
+                        : "App folders activate fonts only while Cicero is open.")
+                }
             }
             Section("Installation") {
-                Toggle(isOn: Binding(get: { model.data.installsIntoFontLibrary }, set: { model.setInstallsIntoFontLibrary($0) })) {
-                    Text("Install fonts into Cicero’s Library")
-                    Text("Instead of putting the installed fonts into your Fonts folder, Cicero keeps them in a folder of its own, and macOS uses them from there. Microsoft Office can’t use these fonts.")
-                }
-                .disabled(model.job != nil)
-                LabeledContent {
-                    Button("Change") { model.changeFontLibrary() }
-                        .disabled(model.job != nil)
-                } label: {
-                    Text("Cicero’s Library")
-                    Text((model.data.fontLibraryPath as NSString).abbreviatingWithTildeInPath)
-                }
-                if case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
+                if !model.syncOn { LibrarySettingsRow() }
+                if officeInstalled || model.officeProgress != nil { OfficeAvailabilityRow(candidates: candidates) }
+                if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
                         if let progress = model.downloadProgress(in: scope) {
@@ -70,7 +80,7 @@ struct GeneralSettings: View {
                     }
                 }
                 LabeledContent {
-                    PopUpPicker(options: InstallMethod.allCases.map { (title: $0.title(intoFontLibrary: model.data.installsIntoFontLibrary), value: $0) },
+                    PopUpPicker(options: InstallMethod.allCases.map { (title: $0.title, value: $0) },
                                 selection: $model.data.installMethod)
                 } label: {
                     Text("When you add font files")
@@ -83,25 +93,15 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
+            .task(id: officeInstalled && model.officeProgress == nil ? [model.library.fingerprint, model.dataRevision] : []) {
+                guard officeInstalled, model.officeProgress == nil else { return }
+                let plan = await model.engine.officeCandidates(in: model.library, records: model.data.records)
+                if !Task.isCancelled { candidates = plan }
+            }
+            if FileManager.default.fileExists(atPath: model.engine.recoveredFonts.path) {
+                Button(String(localized: "Show Recovered Fonts in Finder")) { NSWorkspace.shared.open(model.engine.recoveredFonts) }
+            }
             Section("Activation") {
-                Toggle(isOn: Binding(
-                    get: { opensAtLogin },
-                    set: { loginItem = LoginItem.set($0, model: model) }
-                )) {
-                    Text("Open at login")
-                    Text(loginItem == .requiresApproval
-                        ? "Allow Cicero in System Settings → General → Login Items & Extensions."
-                        : "App folders activate fonts only while Cicero is open.")
-                }
-                LabeledContent {
-                    PopUpPicker(options: [(title: String(localized: "Hide Menu Bar Icon"), value: "dock"), (title: String(localized: "Hide Dock Icon"), value: "menuBar"), (title: String(localized: "Show Both"), value: "both")], selection: Binding(
-                        get: { !showsDockIcon ? "menuBar" : showsMenuBarIcon ? "both" : "dock" },
-                        set: { showsDockIcon = $0 != "menuBar"; showsMenuBarIcon = $0 == "both" }
-                    ))
-                } label: {
-                    Text("Dock and menu bar")
-                }
-                .formRowCentered()
                 LabeledContent {
                     PopUpPicker(options: [(title: String(localized: "Permanent"), value: false), (title: String(localized: "Temporary Activation", defaultValue: "Temporary"), value: true)],
                                 selection: $model.data.activatesTemporarily)
@@ -197,9 +197,13 @@ struct GeneralSettings: View {
         }
         .fontCacheSheet(isPresented: $isClearingCaches)
         .sheet(isPresented: $isBackingUp) { BackupSheet() }
-        .onAppear { loginItem = LoginItem.status }
+        .onAppear {
+            loginItem = LoginItem.status
+            officeInstalled = AppModel.officeInstalled
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             loginItem = LoginItem.status
+            officeInstalled = AppModel.officeInstalled
         }
     }
 
@@ -246,12 +250,59 @@ private extension DuplicateHandling {
 }
 
 private extension InstallMethod {
-    func title(intoFontLibrary: Bool) -> String {
+    var title: String {
         switch self {
         case .ask: String(localized: "Ask Each Time")
-        case .copy: intoFontLibrary ? String(localized: "Copy to Cicero’s Library") : String(localized: "Copy to ~/Library/Fonts")
-        case .move: intoFontLibrary ? String(localized: "Move to Cicero’s Library") : String(localized: "Move to ~/Library/Fonts")
+        case .copy: String(localized: "Copy to Cicero’s Library")
+        case .move: String(localized: "Move to Cicero’s Library")
         case .inPlace: String(localized: "Leave Files in Place")
+        }
+    }
+}
+
+private struct OfficeAvailabilityRow: View {
+    @Environment(AppModel.self) private var model
+    let candidates: (paths: Set<String>, mixed: Set<String>)
+
+    var body: some View {
+        Group {
+            if let progress = model.officeProgress {
+                LabeledContent {
+                    Button("Cancel") { model.officeCancelled = true }.disabled(model.officeCancelled)
+                } label: {
+                    Text("Active fonts in Microsoft Office")
+                    Text("\(progress.done.plain) of \(progress.total.plain)")
+                }
+            } else if !candidates.paths.isEmpty {
+                let count = candidates.paths.count
+                LabeledContent {
+                    Button("Make Available") { model.makeAvailable(candidates.paths, mixed: candidates.mixed) }
+                        .disabled(!model.officeAvailable || model.job != nil || model.syncBusy || model.isWorking)
+                } label: {
+                    Text("Active fonts in Microsoft Office")
+                    Text(count == 1 ? "1 active font can’t be used in Office yet." : "\(count.plain) active fonts can’t be used in Office yet.")
+                }
+            }
+        }
+    }
+}
+
+struct LibrarySettingsRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        LabeledContent {
+            Button(String(localized: "Change")) {
+                model.afterExchange { if !model.syncOn { await model.changeFontLibrary() } }
+            }
+            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable)
+        } label: {
+            Text(String(localized: "Cicero’s Library"))
+            if let library = model.data.fontLibrary {
+                Text(SyncPlace.displayPath(library.path))
+            } else {
+                Text("Your fonts stay where they are. Cicero’s Library starts with your next import.")
+            }
         }
     }
 }

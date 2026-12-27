@@ -32,25 +32,15 @@ struct FontPage: View {
 
     private func page(_ family: Family) -> some View {
         let face = model.previewStyle(of: family).face.face
+        let online = model.library.onlineOnlyFamilies[family.id]?.contains(face.path) == true
         let ready = model.pageContents.content(of: face) ?? loaded.flatMap { $0.face == face.id ? $0.content : nil }
-        let shown = ready.map { (face: face, content: $0) } ?? loaded.flatMap { last in
+        let file: FileFace? = online ? nil : FileFace(face)
+        let shown: (face: FontFace, content: PageContent)? = online ? nil : ready.map { (face: face, content: $0) } ?? loaded.flatMap { last in
             family.face(matching: last.face).map { (face: $0.face, content: last.content) }
         }
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Header(family: family)
-                    Divider()
-                    TypeTester(family: family)
-                    StyleRows(family: family, selection: styleSelection)
-                    if let shown {
-                        if let glyphs = glyphsSection(family, shown) {
-                            glyphs
-                        }
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
-                    }
-                }
+                rows(family, face: face, online: online, shown: shown)
                 .background {
                     Color.clear
                         .contentShape(.rect)
@@ -118,7 +108,8 @@ struct FontPage: View {
                 model.pageFeatures.prepare(family.regular.face)
             }
             // Here, not on a row of the lazy stack, which wouldn't see a change of style while scrolled out of view.
-            .task(id: FileFace(face)) {
+            .task(id: file) {
+                guard !online else { loaded = nil; return }
                 let content = await model.pageContents.content(loading: face)
                 guard !Task.isCancelled else { return }
                 loaded = (face.id, content)
@@ -201,6 +192,26 @@ struct FontPage: View {
         }
     }
 
+    private func rows(_ family: Family, face: FontFace, online: Bool, shown: (face: FontFace, content: PageContent)?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Header(family: family)
+            Divider()
+            if online {
+                MembersOnlineOnlyBar(paths: [face.path])
+            } else {
+                TypeTester(family: family)
+            }
+            StyleRows(family: family, selection: styleSelection)
+            if !online, let shown {
+                if let glyphs = glyphsSection(family, shown) {
+                    glyphs
+                }
+            } else if !online {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 56)
+            }
+        }
+    }
+
     private func focusPage() {
         if let window = TextEditingKeys.mainWindow, window.firstResponder is NSTextView {
             window.makeFirstResponder(nil)
@@ -253,7 +264,7 @@ private struct Header: View {
         HStack(alignment: .center, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
                 FamilyName(name: family.name, face: family.regular.face)
-                let online = Array(model.onlineOnlyStylePaths(of: [family]))
+                let online = Array(model.onlineOnlyStylePaths(of: [family]).subtracting([model.previewStyle(of: family).face.face.path]))
                 HStack(spacing: 0) {
                     Text(summary)
                         .lineLimit(1)
@@ -1170,28 +1181,37 @@ private struct GlyphColumnsReader: ViewModifier {
     let zooming: () -> Void
     @Environment(\.infoPanelShown) private var infoShown
     @Environment(\.displayScale) private var scale
-    @State private var width: CGFloat?
+    @State private var room: Room?
+
+    private nonisolated struct Room: Equatable {
+        var width: CGFloat
+        var start: CGFloat
+    }
 
     func body(content: Content) -> some View {
         let isSliding = (infoShown > 0 && infoShown < 1) || SidebarRoom.shared.isSliding
         content
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                self.width = width
+            .onGeometryChange(for: Room.self) { Room(width: $0.size.width, start: $0.frame(in: .global).minX) } action: { room in
+                self.room = room
                 // Not while a panel slides: the room it takes is measured a frame apart from the page's width, and in between the count would flicker.
-                if !isSliding || columns == nil { columns = resting(width) }
+                if !isSliding || columns == nil { columns = resting(room) }
             }
             .onChange(of: isSliding) { _, sliding in
-                if !sliding, let width { columns = resting(width) }
+                if !sliding, let room { columns = resting(room) }
+            }
+            // The page can be measured before the sidebar's edge that was dragged.
+            .onChange(of: SidebarRoom.shared.detailStart) {
+                if !isSliding, let room { columns = resting(room) }
             }
             .onChange(of: tile) {
-                guard let width, resting(width) != columns else { return }
+                guard let room, resting(room) != columns else { return }
                 zooming()
-                columns = resting(width)
+                columns = resting(room)
             }
     }
 
-    private func resting(_ width: CGFloat) -> Int {
-        GlyphsSection.columns(fitting: width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth, tile: tile)
+    private func resting(_ room: Room) -> Int {
+        GlyphsSection.columns(fitting: room.width + InfoPanelOverlay.room(shown: infoShown, scale: scale) - SidebarRoom.shared.hiddenWidth(from: room.start), tile: tile)
     }
 }
 
@@ -1301,15 +1321,14 @@ private struct StyleRows: View {
     }
 
     private final class MetricsCache {
-        var key: (id: String, faces: [FaceID], states: [FaceState], kinds: [String])?
+        var key: (id: String, faces: [FontFace], states: [FaceState])?
         var metrics: Metrics?
     }
 
     private func metrics() -> Metrics {
-        let ids = family.faces.map(\.id)
+        let faces = family.faces.map(\.face)
         let states = family.faces.map(\.state)
-        let kinds = family.faces.map(\.face.kind)
-        if let key = metricsCache.key, key.id == family.id, key.faces == ids, key.states == states, key.kinds == kinds, let cached = metricsCache.metrics {
+        if let key = metricsCache.key, key.id == family.id, key.faces == faces, key.states == states, let cached = metricsCache.metrics {
             return cached
         }
         let headerFont = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
@@ -1328,13 +1347,13 @@ private struct StyleRows: View {
             axes = []
             showsWeight = false
         }
-        let showsFormat = Set(kinds).count > 1
+        let showsFormat = Set(faces.map(\.kind)).count > 1
         let others = [statusWidth, showsWeight ? 56 : 0, showsFormat ? 56 : 0].reduce(0, +) + axes.map(\.width).reduce(0, +)
         let gaps = CGFloat(2 + (showsWeight ? 1 : 0) + (showsFormat ? 1 : 0) + axes.count) * Self.gap
         let styleIdealWidth = Self.width(fitting: family.faces.map(\.face.styleName), in: .preferredFont(forTextStyle: .body), minimum: 140)
         let result = Metrics(axes: axes, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat,
                              styleIdealWidth: styleIdealWidth, others: others, gaps: gaps)
-        metricsCache.key = (family.id, ids, states, kinds)
+        metricsCache.key = (family.id, faces, states)
         metricsCache.metrics = result
         return result
     }
@@ -1374,8 +1393,12 @@ private struct StyleRows: View {
                 ForEach(Array(family.faces.enumerated()), id: \.element.id) { index, style in
                     let selected = isSelected(index)
                     row(styleWidth: styleWidth, statusWidth: statusWidth, showsWeight: showsWeight, showsFormat: showsFormat) {
-                        FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
-                                 weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                        if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+                            Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
+                        } else {
+                            FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
+                                     weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                        }
                     } style: {
                         Text(style.face.styleName)
                     } weight: {

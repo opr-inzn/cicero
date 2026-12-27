@@ -46,7 +46,7 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            _ = try await FontExporter().export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
+            _ = try await FontExporter(support: context.environment.locations.support).export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
                                                 appFolders: context.environment.appFontFolders)
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)

@@ -2,19 +2,23 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 5
+    public static let currentVersion = 6
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
+    public static var lockUnavailableMessage: String { String(localized: "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.") }
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
-    // Only a Smart Folder group, Weight, Width, Figures, newer Kind value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
+    // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
+        if departure != nil || records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
         return smartSets.contains {
             $0.rules.contains {
                 newerFields.contains($0.field) || ($0.field == .kind && newerKinds.contains($0.value))
+                    || ($0.field == .status && ["hasActive", "hasInactive"].contains($0.value))
                     || ($0.field == .format && $0.value == FontFormat.openTypePostScript2.rawValue)
             }
         } ? 5 : 4
@@ -34,6 +38,11 @@ public struct UserData: Codable, Equatable, Sendable {
     public var familyTags: [String: [String]] = [:]
     public var tagColors: [String: TagColor] = [:]
     public var familyRatings: [String: Int] = [:]
+    var tagRenames: [String: String]?
+    public var pendingShare: JoinOffer?
+    public var departure: LibraryDeparture?
+    public var shareLocation: UUID?
+    var syncCommit: UUID?
     public var familyNotes: [String: String] = [:]
     public var activations: [String: ActivationHistory] = [:]
     public var licenseStatusesAdded = true
@@ -113,6 +122,11 @@ public struct UserData: Codable, Equatable, Sendable {
         familyTags = try value(.familyTags, d.familyTags)
         tagColors = try value(.tagColors, [String: String]()).compactMapValues(TagColor.init(rawValue:))
         familyRatings = try value(.familyRatings, d.familyRatings).filter { (1...5).contains($0.value) }
+        tagRenames = try c.decodeIfPresent([String: String].self, forKey: .tagRenames)
+        departure = try c.decodeIfPresent(LibraryDeparture.self, forKey: .departure)
+        pendingShare = try c.decodeIfPresent(JoinOffer.self, forKey: .pendingShare)
+        shareLocation = try c.decodeIfPresent(UUID.self, forKey: .shareLocation)
+        syncCommit = try c.decodeIfPresent(UUID.self, forKey: .syncCommit)
         familyNotes = try value(.familyNotes, d.familyNotes).filter { !$0.value.isEmpty }
         activations = try value(.activations, d.activations)
         licenseStatusesAdded = try value(.licenseStatusesAdded, false)
@@ -185,6 +199,11 @@ public struct UserData: Codable, Equatable, Sendable {
         return WatchedFolder(id: WatchedFolder.fontLibraryID, path: fontLibraryPath)
     }
 
+    public var formerFontLibrary: URL? {
+        guard !installsIntoFontLibrary, !fontLibraryPath.isEmpty else { return nil }
+        return URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL
+    }
+
     public var fontLibraryLocation: WatchedFolder? {
         guard !fontLibraryPath.isEmpty else { return nil }
         let path = URL(fileURLWithPath: fontLibraryPath).standardizedFileURL.path
@@ -220,7 +239,7 @@ public struct UserData: Codable, Equatable, Sendable {
         var folder = folder
         folder.customName = folderNames[folder.id.uuidString]
         if folder.customName == nil, folder.id != WatchedFolder.fontLibraryID, folder.id == fontLibraryLocation?.id {
-            folder.customName = WatchedFolder(id: WatchedFolder.fontLibraryID, path: fontLibraryPath).displayName
+            folder.isFormerFontLibrary = true
         }
         return folder
     }
@@ -228,13 +247,15 @@ public struct UserData: Codable, Equatable, Sendable {
     public var namedFolders: [WatchedFolder] { folders.map(named) }
 
     public mutating func recordActivations(from old: Library, to new: Library, at date: Date = Date()) {
-        guard !old.families.isEmpty else { return }
-        for family in new.families where family.hasActive && family.state != .system && !old.offlineFamilies.contains(family.id) {
-            if old.family(family.id)?.hasActive == true { continue }
-            var history = activations[family.id] ?? ActivationHistory()
+        recordActivations(new.newlyActive(since: old), at: date)
+    }
+
+    public mutating func recordActivations(_ names: [String], at date: Date = Date()) {
+        for name in names {
+            var history = activations[name] ?? ActivationHistory()
             history.count += 1
             history.last = date
-            activations[family.id] = history
+            activations[name] = history
         }
     }
 
@@ -249,6 +270,43 @@ public struct UserData: Codable, Equatable, Sendable {
     public func tags(of family: String, in order: [String]) -> [String] {
         guard let names = familyTags[family], !names.isEmpty else { return [] }
         return order.filter(names.contains)
+    }
+}
+
+extension Library {
+    public struct ActivationChanges: Sendable {
+        public let activated: [String]
+        public let added: [LibraryFace]
+        public let away: Set<String>
+    }
+
+    fileprivate func newlyActive(since old: Library) -> [String] {
+        guard !old.families.isEmpty else { return [] }
+        return families.compactMap { family in
+            guard family.hasActive, family.state != .system, !old.offlineFamilies.contains(family.id),
+                  old.family(family.id)?.hasActive != true else { return nil }
+            return family.id
+        }
+    }
+
+    public func activationChanges(since old: Library, locations: Locations) -> ActivationChanges {
+        guard !hasSameSnapshot(as: old) else { return ActivationChanges(activated: [], added: [], away: []) }
+        let away = Set(old.onlineOnlyFiles.values.joined()).union(old.neverOnDisk).union(old.offlinePaths)
+        var added: [LibraryFace] = []
+        for family in families {
+            let previous = old.family(family.id)
+            if let previous, previous.isIdentical(to: family) { continue }
+            let former = Set(previous?.faces.map(\.face.path) ?? [])
+            added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
+        }
+        if !added.isEmpty {
+            let known = Set(old.families.lazy.flatMap(\.faces).map(\.face.path))
+            added.removeAll { face in
+                let path = face.face.path
+                return known.contains(path) || locations.isInInactiveFolder(path) || WatchedFolder.detectAppName(forPath: path) != nil
+            }
+        }
+        return ActivationChanges(activated: newlyActive(since: old), added: added, away: away)
     }
 }
 
@@ -278,13 +336,14 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var apps: [LinkedApp]
     public var showsSubfolders: Bool?
     public var customName: String?
+    public var isFormerFontLibrary = false
 
     public static let inactiveFolderID = UUID(uuidString: "00000000-0000-0000-0000-0000000DEAD0")!
     public static let fontLibraryID = UUID(uuidString: "00000000-0000-0000-0000-000000F0711B")!
     public static let adobeAppsID = UUID(uuidString: "00000000-0000-0000-0000-00000000AD0B")!
     public static let adobeFontsID = UUID(uuidString: "00000000-0000-0000-0000-0000AD0BEF00")!
     public static let addedFilesID = UUID(uuidString: "00000000-0000-0000-0000-0000000ADDED")!
-    static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
+    public static let builtInIDs: Set = [inactiveFolderID, fontLibraryID, adobeAppsID, adobeFontsID, addedFilesID]
 
     public init(id: UUID = UUID(), path: String, appName: String? = nil, apps: [LinkedApp] = []) {
         self.id = id
@@ -313,25 +372,29 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var displayName: String {
         if let customName { return customName }
         if id == Self.inactiveFolderID { return "Inactive" }
-        if id == Self.fontLibraryID { return "Cicero’s Library" }
+        if id == Self.fontLibraryID || isFormerFontLibrary { return "Cicero’s Library" }
         if id == Self.adobeAppsID { return "Proofing" }
         if id == Self.adobeFontsID { return "Adobe Fonts" }
         if id == Self.addedFilesID { return "Added Fonts" }
         let last = url.lastPathComponent
-        guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
+        guard isNamedAfterParent else { return last }
         return url.deletingLastPathComponent().lastPathComponent + " Fonts"
     }
 
     public var localizedDisplayName: String {
         if let customName { return customName }
         if id == Self.inactiveFolderID { return String(localized: "Inactive") }
-        if id == Self.fontLibraryID { return String(localized: "Cicero’s Library") }
+        if id == Self.fontLibraryID || isFormerFontLibrary { return String(localized: "Cicero’s Library") }
         if id == Self.adobeAppsID { return String(localized: "Proofing") }
         if id == Self.adobeFontsID { return String(localized: "Adobe Fonts") }
         if id == Self.addedFilesID { return String(localized: "Added Fonts") }
         let last = url.lastPathComponent
-        guard last.caseInsensitiveCompare("Fonts") == .orderedSame else { return last }
+        guard isNamedAfterParent else { return last }
         return String(localized: "\(url.deletingLastPathComponent().lastPathComponent) Fonts")
+    }
+
+    private var isNamedAfterParent: Bool {
+        url.lastPathComponent.caseInsensitiveCompare("Fonts") == .orderedSame && url.deletingLastPathComponent().path != "/Volumes"
     }
 
     private static let adobeFolderSuffix = "/application support/adobe/fonts"
@@ -339,6 +402,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public static func detectAppName(forPath path: String) -> String? {
         let lower = path.lowercased()
         if lower.hasSuffix(adobeFolderSuffix) || lower.contains(adobeFolderSuffix + "/") { return "Adobe" }
+        guard lower.hasPrefix("/applications/") else { return nil }
         guard let match = path.firstMatch(of: #/^/Applications/Adobe ([^/]+?)(?: \d{4})?/Fonts(?:/|$)/#.ignoresCase()) else { return nil }
         return String(match.1)
     }
@@ -428,6 +492,17 @@ public struct FontSet: Codable, Hashable, Identifiable, Sendable {
         var list = styles[family] ?? []
         if !list.contains(style) { list.append(style) }
         styles[family] = list
+    }
+
+    public mutating func add(styles newStyles: [String: [String]]) {
+        guard !newStyles.isEmpty else { return }
+        let whole = Set(families)
+        for (family, names) in newStyles where !whole.contains(family) {
+            var list = styles[family] ?? []
+            var existing = Set(list)
+            for name in names where existing.insert(name).inserted { list.append(name) }
+            if !list.isEmpty { styles[family] = list }
+        }
     }
 
     public mutating func remove(style: String, of family: String, all: [String]) {
@@ -650,6 +725,12 @@ public struct CustomCharacterSet: Codable, Hashable, Identifiable, Sendable {
 }
 
 public struct SidebarPreferences: Codable, Equatable, Sendable {
+    public mutating func mergeImportChanges(from previous: Self, current: Self) {
+        let revealed = previous.hidden.subtracting(hidden)
+        self = current
+        hidden.subtract(revealed)
+    }
+
     public var hidden: Set<String> = []
     public var collapsed: Set<String> = ["foundries", "characterSets", "charsetgroup.unicode", "charsetgroup.google"]
     public var expanded: Set<String> = []
@@ -722,24 +803,126 @@ public enum InstallMethod: String, Codable, CaseIterable, Sendable {
     case inPlace
 }
 
+public struct UnsettledEntry: Codable, Equatable, Sendable {
+    public var wantOn: Bool
+    public var inode: UInt64?
+    public var size: Int64?
+    public var modified: Int64?
+    public var volumeUUID: String?
+    public var after: [String]
+    var activeClick: ActiveClick?
+    public var handoff = false
+    public var useCopy: Bool?
+    var latePromotion: Bool?
+    var allowInPlace: Bool?
+    var trashRollback: Bool?
+    var refresh: Bool?
+    public var retry = false
+
+    public init(
+        wantOn: Bool,
+        inode: UInt64? = nil,
+        size: Int64? = nil,
+        modified: Int64? = nil,
+        volumeUUID: String? = nil,
+        after: [String] = []
+    ) {
+        self.wantOn = wantOn
+        self.inode = inode
+        self.size = size
+        self.modified = modified
+        self.volumeUUID = volumeUUID
+        self.after = after
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        wantOn = try c.decode(Bool.self, forKey: .wantOn)
+        inode = try c.decodeIfPresent(UInt64.self, forKey: .inode)
+        size = try c.decodeIfPresent(Int64.self, forKey: .size)
+        modified = try c.decodeIfPresent(Int64.self, forKey: .modified)
+        volumeUUID = try c.decodeIfPresent(String.self, forKey: .volumeUUID)
+        activeClick = try c.decodeIfPresent(ActiveClick.self, forKey: .activeClick)
+        handoff = try c.decodeIfPresent(Bool.self, forKey: .handoff) ?? false
+        useCopy = try c.decodeIfPresent(Bool.self, forKey: .useCopy)
+        latePromotion = try c.decodeIfPresent(Bool.self, forKey: .latePromotion)
+        allowInPlace = try c.decodeIfPresent(Bool.self, forKey: .allowInPlace)
+        trashRollback = try c.decodeIfPresent(Bool.self, forKey: .trashRollback)
+        refresh = try c.decodeIfPresent(Bool.self, forKey: .refresh)
+        retry = try c.decodeIfPresent(Bool.self, forKey: .retry) ?? false
+        after = try c.decodeIfPresent([String].self, forKey: .after) ?? []
+    }
+
+    public static func capture(_ path: String, wantOn: Bool, after: [String] = []) -> UnsettledEntry {
+        var info = stat()
+        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+            return UnsettledEntry(wantOn: wantOn, after: after)
+        }
+        let modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
+        let volumeUUID = try? URL(fileURLWithPath: path, isDirectory: false).resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+        return UnsettledEntry(
+            wantOn: wantOn,
+            inode: UInt64(info.st_ino),
+            size: Int64(info.st_size),
+            modified: modified,
+            volumeUUID: volumeUUID,
+            after: after
+        )
+    }
+}
+
 public struct ActivationRecords: Codable, Equatable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case installedCopies, office, transfer, sharedActivations, inPlace, copiedSources, temporary, appFolderOrigins, unsettled, officePreference, pendingOffice
+    }
+
     public var installedCopies: [String: String] = [:]
+    public var office: [String: OfficeCopy] = [:]
+    var transfer: UUID?
     public var inPlace: Set<String> = []
+    public var copiedSources: Set<String>?
+    public var sharedActivations: [String: SharedActivation] = [:]
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
+    public var officePreference: Bool?
+    public var pendingOffice: Bool?
+    public var unsettled: [String: UnsettledEntry] = [:]
 
     public init() {}
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         installedCopies = try c.decodeIfPresent([String: String].self, forKey: .installedCopies) ?? [:]
+        office = try c.decodeIfPresent([String: OfficeCopy].self, forKey: .office) ?? [:]
+        transfer = try c.decodeIfPresent(UUID.self, forKey: .transfer)
         inPlace = try c.decodeIfPresent(Set<String>.self, forKey: .inPlace) ?? []
+        copiedSources = try c.decodeIfPresent(Set<String>.self, forKey: .copiedSources)?.intersection(inPlace)
+        sharedActivations = try c.decodeIfPresent([String: SharedActivation].self, forKey: .sharedActivations) ?? [:]
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]
+        officePreference = try c.decodeIfPresent(Bool.self, forKey: .officePreference)
+        pendingOffice = try c.decodeIfPresent(Bool.self, forKey: .pendingOffice)
+        unsettled = try c.decodeIfPresent([String: UnsettledEntry].self, forKey: .unsettled) ?? [:]
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(installedCopies, forKey: .installedCopies)
+        try c.encode(office, forKey: .office)
+        try c.encodeIfPresent(transfer, forKey: .transfer)
+        try c.encode(inPlace, forKey: .inPlace)
+        try c.encodeIfPresent(copiedSources, forKey: .copiedSources)
+        if !sharedActivations.isEmpty { try c.encode(sharedActivations, forKey: .sharedActivations) }
+        try c.encode(temporary, forKey: .temporary)
+        try c.encode(appFolderOrigins, forKey: .appFolderOrigins)
+        try c.encodeIfPresent(officePreference, forKey: .officePreference)
+        try c.encodeIfPresent(pendingOffice, forKey: .pendingOffice)
+        if !unsettled.isEmpty { try c.encode(unsettled, forKey: .unsettled) }
     }
 }
 
 public struct TemporaryRecord: Codable, Equatable, Sendable {
+    public var disabledDuringSession: Bool?
     public var scope: TemporaryScope
     public var session: String
     public var apps: [String]?

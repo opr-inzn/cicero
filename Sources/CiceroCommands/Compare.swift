@@ -112,13 +112,13 @@ public enum CompareCommand {
         guard !names.isEmpty else { throw CommandError.invalid("Give the families to compare, or styles by their PostScript names.") }
         var result: [(Family, LibraryFace)] = []
         var seen: Set<FaceID> = []
+        lazy var named = stylesByFoldedName(Set(names.map(Names.fold)), in: context)
         for name in names {
             let found: [(Family, LibraryFace)]
-            do {
-                let family = try Names.family(name, in: context)
+            if let family = try Names.listedFamily(name, in: context) {
                 found = allStyles ? family.faces.map { (family, $0) } : [(family, family.regular)]
-            } catch let error as CommandError where error.code == .notFound {
-                guard let style = try style(name, in: context) else { throw error }
+            } else {
+                guard let style = try style(name, among: named) else { throw Names.notFound(name, in: context) }
                 found = [style]
             }
             for (family, style) in found where seen.insert(style.id).inserted {
@@ -128,14 +128,23 @@ public enum CompareCommand {
         return result
     }
 
-    static func style(_ typed: String, in context: LibraryContext) throws -> (Family, LibraryFace)? {
-        let key = Names.fold(typed)
-        let found = context.listedFamilies.flatMap { family in
-            family.faces.filter { style in
-                [style.face.postScriptName, style.face.fullName, "\(family.id) \(style.face.styleName)"].contains { Names.fold($0) == key }
-            }.map { (family, $0) }
+    private static func stylesByFoldedName(_ wanted: Set<String>, in context: LibraryContext) -> [String: [(Family, LibraryFace)]] {
+        var styles: [String: [(Family, LibraryFace)]] = [:]
+        for family in context.listedFamilies {
+            for style in family.faces {
+                let names = Set([style.face.postScriptName, style.face.fullName, "\(family.id) \(style.face.styleName)"].map(Names.fold))
+                for name in names.intersection(wanted) { styles[name, default: []].append((family, style)) }
+            }
         }
+        return styles
+    }
+
+    private static func style(_ typed: String, among styles: [String: [(Family, LibraryFace)]]) throws -> (Family, LibraryFace)? {
+        let found = styles[Names.fold(typed)] ?? []
         guard found.count > 1 else { return found.first }
+        if Set(found.map(\.0.id)).count == 1 {
+            throw CommandError(.ambiguous, "“\(found[0].0.id)” has more than one style called “\(typed)”. Compare its styles with --all-styles.", suggestions: [found[0].0.id])
+        }
         throw CommandError(.ambiguous, "More than one family has a style called “\(typed)”. Compare those families with --all-styles.",
                            suggestions: found.map(\.0.id))
     }
@@ -186,9 +195,7 @@ struct Sample {
         let font = FontLoader.shared.ownFont(style.face, size: size, cached: false)
         self.font = font
         missing = font.map { font in
-            CoverageSearch.scalars(in: text).filter {
-                Unicode.Scalar($0)?.properties.isDefaultIgnorableCodePoint != true && !font.has($0)
-            }
+            CoverageSearch.scalars(in: text).filter { !font.has($0) }
         } ?? []
         isOnlineOnly = font == nil && Reachability.isOnlineOnly(style.face.path)
     }
@@ -325,7 +332,7 @@ enum SampleSheet {
         let breaks = { (scalar: Unicode.Scalar) in scalar.properties.isWhitespace || scalar.properties.generalCategory == .control }
         let checked = Set(CoverageSearch.scalars(in: text))
         for (index, scalar) in scalars.enumerated() {
-            if !checked.contains(scalar.value) || scalar.properties.isDefaultIgnorableCodePoint || font.has(scalar.value) {
+            if !checked.contains(scalar.value) || font.has(scalar.value) {
                 layout.unicodeScalars.append(scalar)
                 continue
             }

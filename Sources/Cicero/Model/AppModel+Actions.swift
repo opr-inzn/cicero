@@ -56,8 +56,9 @@ extension AppModel {
         }) {
             return
         }
-        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source)
+        let intent = activeIntent
+        afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
+            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
         }
     }
 
@@ -94,16 +95,19 @@ extension AppModel {
         !onlineOnlyStylePaths(of: families, in: places).isEmpty
     }
 
-    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, then work: @escaping ([Family]) -> Void) {
+    func afterDownloadingOnlineStyles(of families: [Family], in places: Set<SidebarItem>? = nil, to reason: DownloadReason, usingCopies: Bool = false, then work: @escaping ([Family]) -> Void) {
         if reason == .export, refusesWhileReading() { return }
         let ids = families.map(\.id), places = places ?? shownPlaces
-        let unlisted = onlineOnlyStylePaths(of: families, in: places)
+        var unlisted = onlineOnlyStylePaths(of: families, in: places)
+        guard !unlisted.isEmpty else { return work(families) }
+        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
+        if usingCopies { unlisted.subtract(listed) }
         guard !unlisted.isEmpty else { return work(families) }
         let keys = Set(ids.map { "family." + $0 })
         guard fetchingStyles.isDisjoint(with: keys) else { return showToast(String(localized: "Wait for the download to finish first")) }
         fetchingStyles.formUnion(keys)
-        let listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
-        afterDownloading(Array(unlisted) + listed, to: reason, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
+        let copies = usingCopies ? data.records.office.filter { !unlisted.contains($0.key) } : [:]
+        afterDownloading(Array(unlisted) + listed, to: reason, copies: copies, otherwise: { [weak self] in self?.fetchingStyles.subtract(keys) }) { [weak self] in
             guard let self else { return }
             Task {
                 defer { self.fetchingStyles.subtract(keys) }
@@ -122,7 +126,7 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil) {
+    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil) {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
@@ -136,24 +140,128 @@ extension AppModel {
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
             return handleLocationSwitch(plan, source: source)
         }
-        performActivation(targets)
+        performActivation(targets, reserved: intent)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, temporarily: Bool = false) {
-        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+    func prepareActivation() async -> Bool {
+        guard !awaitingPrivateLibrary else { return false }
+        guard await store.prepareForActivation() else {
+            showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+            return false
+        }
+        return true
+    }
+
+    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, summarizing: Bool = false) async -> ActivationOutcome? {
+        guard !awaitingPrivateLibrary else { return nil }
+        let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
+                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport)
+        guard outcome.saved || summarizing else {
+            showToast(outcome.result.message)
+            return nil
+        }
+        return outcome
+    }
+
+    func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
+        if awaitingPrivateLibrary { return removalInProgress(faces) }
+        var result = await ActivationRunner.change(faces, on: true, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        if result.failed.isEmpty {
+            if let note { result.message += ". " + note }
+        }
+        return result
+    }
+
+    private func removalInProgress(_ faces: [LibraryFace]) -> ActivationResult {
+        let message = sync.removing || sync.removalNotice ? String(localized: "This Mac was removed from sync.") : String(localized: "The font library changed. Try again.")
+        return ActivationResult(records: data.records, succeeded: 0, failed: faces.map(\.face.path), message: message)
+    }
+
+    func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?, removingLocation: Bool = false) async -> ActivationResult {
+        if awaitingPrivateLibrary { return removalInProgress(faces) }
+        if !removingLocation, !data.records.sharedActivations.isEmpty {
+            let keys = Set(faces.map { SharedActivation.key($0.face) })
+            data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
+        }
+        return await ActivationRunner.change(faces, on: false, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+    }
+
+    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
+        guard !awaitingPrivateLibrary else { return removalInProgress(switches.flatMap { $0.others + [$0.target].compactMap { $0 } }) }
+        return await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
+                                              current: { self.data }, publish: publishActivation, temporarily: temporarily)
+    }
+
+    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
+        await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine,
+                                       progress: { done, total in
+            self.fileStage = done == total ? .activating : .copying(done, total)
+        }, current: { self.data }, publish: publishActivation)
+    }
+
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
+        let folders = data.folders
+        let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
+        let returning = UUID()
+        facesReturning[returning] = faces
+        afterDownloading(faces.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+            let faces = stillKept(faces, since: folders)
+            guard !faces.isEmpty else {
+                facesReturning[returning] = nil
+                return
+            }
+            facesReturning[returning] = faces
             let operation = expect(faces, at: .on)
-            enqueue { model in
+            let queued = enqueue { model in
+                defer { model.facesReturning[returning] = nil }
                 let records = model.data.records
-                var result = if temporarily {
-                    await model.engine.activateTemporarily(faces, records: records)
-                } else {
-                    await model.engine.activate(faces, method: .inPlace, records: records)
+                let faces = model.stillKept(faces, since: folders)
+                guard !faces.isEmpty else {
+                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
                 }
-                if let named, result.failed.isEmpty { result.message = FontNames.describe(named).map { String(localized: "\($0) activated") } ?? "" }
+                var result = await model.runWantedActivation(faces, intent: intent, named: named)
+                let shown = model.leaveOutGoingOff(faces, from: &result, records: records)
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
-                model.finish(result, operation: operation, undo: model.undo(restoring: named ?? faces, result: result, records: records))
+                var undo = model.undo(restoring: named ?? shown, result: result, records: records, syncActive: !automatic)
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    result.message = added.message.withFullStop + " " + result.message
+                    undo = { _ in added.undo() }
+                }
+                model.finish(result, operation: operation, undo: undo)
+            }
+            if !queued { facesReturning[returning] = nil }
+        }
+    }
+
+    private func leaveOutGoingOff(_ faces: [LibraryFace], from result: inout ActivationResult, records: ActivationRecords) -> [LibraryFace] {
+        let goingOff = filesGoingOff.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        let shown = faces.filter { !goingOff.contains($0.face.path) || result.switched[$0.id] != nil }
+        if shown.count < faces.count {
+            let failed = FailedFiles(result, faces: faces, records: records)
+            result.message = ActivationEngine.activatedMessage(for: shown) { !failed.paths(of: $0).isEmpty }
+        }
+        return shown
+    }
+
+    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder]) -> [LibraryFace] {
+        let gone = folders.filter { !data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
+        guard !gone.isEmpty else { return faces }
+        let staying = Set(stillInLibrary(faces).map(\.id))
+        return faces.filter { face in
+            staying.contains(face.id) || data.records.inPlace.contains(face.face.path) || !gone.contains(where: face.face.path.hasPrefix)
+        }
+    }
+
+    private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
+        let prefixes = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
+            + [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
+        let files = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
+        return faces.filter { face in
+            face.app != nil || FolderPath.spellings(of: face.face.path).contains { path in
+                files.contains(path) || prefixes.contains(where: path.hasPrefix) || WatchedFolder.detectAppName(forPath: path) != nil
             }
         }
     }
@@ -196,10 +304,29 @@ extension AppModel {
             if !blocked.isEmpty {
                 let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
                 guard !free.isEmpty else { return showToast(note) }
-                return performActivation(free, note: note, temporarily: true)
+                return performTemporaryActivation(free, note: note)
             }
         }
-        performActivation(targets, temporarily: true)
+        performTemporaryActivation(targets)
+    }
+
+    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
+        let root = data.fontLibrary?.path
+        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+            let operation = expect(faces, at: .on)
+            enqueue { model in
+                guard !model.awaitingPrivateLibrary, root == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(faces), operation: operation)
+                    return
+                }
+                let records = model.data.records
+                var result = await model.engine.activateTemporarily(faces, records: records)
+                if let note, result.failed.isEmpty, !result.message.isEmpty {
+                    result.message += ". " + note
+                }
+                model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records))
+            }
+        }
     }
 
     private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
@@ -208,22 +335,26 @@ extension AppModel {
             guard !plan.styles.isEmpty else { return showToast(note) }
             return performActivation(plan.styles, note: note)
         }
-        ask { $0.locationSwitchPrompt = LocationSwitchRequest(source: source, plan: plan) }
+        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, source: source, plan: plan)
+        ask { $0.locationSwitchPrompt = request }
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+            guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             let restoring = request.plan.styles + request.plan.others
             let lockedNote = request.plan.locked.isEmpty
                 ? nil
                 : activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies))
             enqueue { model in
+                guard request.libraryRoot == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(request.plan.styles), operation: operation)
+                    return
+                }
                 let records = model.data.records
-                var result = await model.engine.switchCopies(
-                    request.plan.switches, records: records, trashingCopies: false
-                )
-                if result.failed.isEmpty {
+                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: false)
+                if result.failed.isEmpty, result.message.isEmpty {
                     let count = Set(request.plan.styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
                         + (lockedNote.map { ". \($0)" } ?? "")
@@ -284,11 +415,12 @@ extension AppModel {
     }
 
     func performDeactivation(_ faces: [LibraryFace]) {
+        let intent = activeIntent?.including(faces)
         let (operation, changing) = expectDeactivated(faces)
         enqueue { model in
             let records = model.data.records
-            let result = await model.engine.deactivate(faces, records: records)
-            model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records))
+            let result = await model.runWantedDeactivation(faces, intent: intent)
+            model.finish(result, operation: operation, undo: model.undo(restoring: changing, result: result, records: records, syncActive: true))
         }
     }
 
@@ -297,7 +429,7 @@ extension AppModel {
     }
 
     func toggle(_ family: Family) {
-        guard !isExpecting(family) else { return }
+        guard !supersedeUndo(family.faces), !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
             return family.position == .on ? deactivate(targets) : activateByDefault(targets)
@@ -317,7 +449,7 @@ extension AppModel {
     }
 
     func toggle(_ face: LibraryFace, in family: Family) {
-        guard expectedFacePositions[face.id] == nil else { return }
+        guard !supersedeUndo([face]), expectedFacePositions[face.id] == nil else { return }
         let inShownLocation = !shownPlaces.isEmpty
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
@@ -338,7 +470,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: (() -> Void)? = nil) -> Int {
+    func finish(_ result: ActivationResult, operation: Int? = nil, operations: [Int] = [], undo: ((Int) -> Void)? = nil) -> Int {
         var data = data
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
         data.records = result.records
@@ -347,18 +479,18 @@ extension AppModel {
         if hadMoves {
             let support = locations.support
             let store = store
-            let recorded = Set(data.records.appFolderOrigins.keys)
+            let recorded = data.records.appFolderOrigins
             Task.detached(priority: .utility) {
                 if store.flush(durably: true) { AppFolderMoves.remove(recorded: recorded, support: support) }
             }
         }
-        if !result.message.isEmpty { showToast(result.message, undo: undo) }
         var except: Set<String> = [locations.userFonts.path, locations.allUsersFonts.path]
         except.formUnion(locations.allInactiveFolders.map(\.path))
         if hadMoves { except.formUnion(data.scannedFolders().filter { $0.appName != nil }.map(\.path)) }
         if let libraryFolder = data.fontLibrary?.path { except.insert(libraryFolder) }
-        let scan = rescanFontd(except: except)
+        let scan = result.failed.isEmpty ? rescanFontd(except: except) : rescanQuietly()
         for operation in [operation].compactMap(\.self) + operations { settle(operation, after: scan) }
+        if !result.message.isEmpty { showToast(result.message, undo: undo.map { action in { action(scan) } }) }
         return scan
     }
 
@@ -384,16 +516,35 @@ extension AppModel {
         }
     }
 
-    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords) -> (() -> Void)? {
+    func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> ((Int) -> Void)? {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
         let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
         guard !changed.isEmpty else { return nil }
-        return { [weak self] in self?.restore(changed) }
+        let root = data.fontLibrary?.path
+        return { [weak self] scan in
+            guard let self else { return }
+            guard !self.store.isReadOnly else { return self.showToast(self.store.readOnlyMessage) }
+            let intent = syncActive ? self.activeIntent : nil
+            let undo = ActivationUndo(changed, after: scan)
+            let operation = self.expect(changed, undo: undo) { $0.position }
+            Task {
+                guard await self.waitForUndo(operation), self.data.fontLibrary?.path == root, !self.awaitingPrivateLibrary else {
+                    guard self.waitingUndo(operation) != nil else { return }
+                    self.releaseUndo(operation)
+                    return self.showToast(String(localized: "Couldn’t undo. Check the library and try again."))
+                }
+                self.restore(operation, records: records, intent: intent, root: root)
+            }
+        }
     }
 
-    func restore(_ earlier: [LibraryFace]) {
+    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?) {
+        guard let earlier = waitingUndo(operation)?.faces else { return }
         let found = findAgain(earlier)
-        guard !found.isEmpty else { return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library")) }
+        guard !found.isEmpty else {
+            releaseUndo(operation)
+            return showToast(String(localized: "Couldn’t undo: these fonts are no longer in your library"))
+        }
         var off: [LibraryFace] = [], app: [LibraryFace] = [], on: [LibraryFace] = [], untilQuit: [LibraryFace] = []
         var forApps = Set<String>()
         for (old, current) in found {
@@ -416,31 +567,90 @@ extension AppModel {
                 if state == .untilQuit { untilQuit.append(current) } else { forApps.insert(current.face.postScriptName) }
             }
         }
-        guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else { return }
-        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn) { [self] in
+        guard !off.isEmpty || !app.isEmpty || !on.isEmpty || !untilQuit.isEmpty || !forApps.isEmpty else {
+            releaseUndo(operation)
+            return showToast(String(localized: "Nothing to undo"))
+        }
+        afterDownloading((app + on + untilQuit).map(\.face.path), to: .turnOn, otherwise: { [self] in releaseUndo(operation) }) { [self] in
+            guard let pending = waitingUndo(operation) else { return }
+            guard data.fontLibrary?.path == root, !awaitingPrivateLibrary else {
+                releaseUndo(operation)
+                return sharingChanged()
+            }
+            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root) }
+            releaseUndo(operation)
+            let intent = intent?.including(on + off)
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
-            let named = found.map(\.current)
+            let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
+            let activating = !on.isEmpty || !reactivating.isEmpty
+            let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
+            let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
+            let named = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
             enqueue { model in
-                var records = model.data.records
+                guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root else {
+                    model.finish(model.removalInProgress(earlier), operations: operations)
+                    return
+                }
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
                 func take(_ result: ActivationResult) {
-                    records = result.records
                     failed += result.failed
                     if !result.failed.isEmpty, failure == nil { failure = result.message }
                     kept = kept ?? result.keptNote
                 }
-                if !off.isEmpty { take(await model.engine.deactivate(off, records: records)) }
-                if !app.isEmpty { take(await model.engine.useInAppOnly(app, records: records)) }
-                if !on.isEmpty { take(await model.engine.activate(on, method: .inPlace, records: records)) }
+                let (wantedOn, appOn) = model.engine.splitActivation(on, on: true, records: model.data.records)
+                let (wantedOff, separateOff) = model.engine.splitActivation(off, on: false, records: model.data.records)
+                if !wantedOn.isEmpty || !wantedOff.isEmpty {
+                    var onByStyle: [String: [String]] = [:]
+                    let turningOn = Set(wantedOn.map(\.face.path))
+                    let turningOff = Set(wantedOff.map(\.face.path)).subtracting(turningOn)
+                    var wishes = await UnsettledEntry.capture(turningOn, wantOn: true, restoring: records, current: model.data.records)
+                    wishes.merge(await UnsettledEntry.capture(turningOff, wantOn: false)) { first, _ in first }
+                    for face in wantedOn {
+                        let key = face.face.familyName + "\u{0}" + face.face.postScriptName
+                        onByStyle[key, default: []].append(face.face.path)
+                    }
+                    for face in wantedOff where turningOff.contains(face.face.path) {
+                        let key = face.face.familyName + "\u{0}" + face.face.postScriptName
+                        wishes[face.face.path]?.after.append(contentsOf: onByStyle[key] ?? [])
+                    }
+                    if let outcome = await model.applyWanted(wishes, intent: intent) {
+                        failed += outcome.result.failed.sorted()
+                        if !outcome.result.message.isEmpty, failure == nil { failure = outcome.result.message }
+                    } else {
+                        let scan = model.rescan()
+                        for operation in operations { model.settle(operation, after: scan) }
+                        return
+                    }
+                }
+                if !separateOff.isEmpty {
+                    let res = await model.engine.deactivate(separateOff, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                if !app.isEmpty {
+                    let res = await model.engine.useInAppOnly(app, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                if !appOn.isEmpty {
+                    let res = await model.engine.activate(appOn, method: .inPlace, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
                 let temporary = untilQuit.filter { !failed.contains($0.face.path) }.map { face in
                     face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
                 }
-                if !temporary.isEmpty { take(await model.engine.activateTemporarily(temporary, records: records)) }
-                let message = failure ?? [FontNames.describe(named).map { String(localized: "\($0) restored") } ?? String(localized: "Fonts restored"), kept].compactMap { $0 }.joined(separator: ". ")
-                model.finish(ActivationResult(records: records, succeeded: 0, failed: failed, message: message), operations: operations)
+                if !temporary.isEmpty {
+                    let res = await model.engine.activateTemporarily(temporary, records: model.data.records)
+                    model.data.records = res.records
+                    take(res)
+                }
+                let change = ActivationEngine.undoMessage(activated: activating, deactivated: deactivating, returningToApp: returningToApp, name: FontNames.describe(named))
+                let message = failure ?? [change, kept].compactMap { $0 }.joined(separator: change.hasSuffix(".") ? " " : ". ")
+                model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: failed, message: message), operations: operations)
                 model.appSets.allow(forApps)
             }
         }
@@ -483,7 +693,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
-        let request = CopySwitchRequest(source: source.name, plan: plan)
+        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, source: source.name, plan: plan)
         if plan.alsoTurnsOff.isEmpty {
             confirmCopySwitch(request)
         } else {
@@ -493,11 +703,15 @@ extension AppModel {
 
     func confirmCopySwitch(_ request: CopySwitchRequest) {
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
+            guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
             enqueue { model in
-                var result = await model.engine.switchCopies(request.plan.switches, records: model.data.records,
-                                                                     temporarily: model.data.activatesTemporarily)
-                if result.failed.isEmpty {
+                guard request.libraryRoot == model.data.fontLibrary?.path else {
+                    model.finish(model.removalInProgress(request.plan.styles), operation: operation)
+                    return
+                }
+                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
+                if result.failed.isEmpty, result.message.isEmpty {
                     result.message = request.plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
                         : String(localized: "Using copies from \(request.source)")
@@ -596,11 +810,23 @@ extension AppModel {
             let path = replacement.old
             let isCiceros = path.hasPrefix(locations.userFonts.path + "/") || locations.isInInactiveFolder(path)
                 || data.fontLibrary.map { path.hasPrefix($0.path + "/") } == true
-            return !isCiceros
+            return !isCiceros || sharedRoot.map { path.hasPrefix($0 + "/") } == true
         }
     }
 
+    func replacesSharedFile(_ duplicate: AddedDuplicate) -> Bool {
+        guard let sharedRoot else { return false }
+        return duplicate.replacements.contains { $0.old.hasPrefix(sharedRoot + "/") }
+    }
+
     func replaceWarning(_ duplicate: AddedDuplicate) -> String {
+        let detail = replacementDetails(duplicate)
+        guard replacesSharedFile(duplicate) else { return detail }
+        let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
+        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
+    }
+
+    private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
         let spare = spareCopies(duplicate)
         let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
         let files = places(of: replaced), count = replaced.count.plain
@@ -616,17 +842,82 @@ extension AppModel {
         }
     }
 
-    func setInstallsIntoFontLibrary(_ on: Bool) {
-        guard on != data.installsIntoFontLibrary else { return }
-        var changed = data
-        if on {
-            if let location = changed.takeBackFontLibrary() { deselect { $0 == .folder(location.id) } }
-        } else {
-            changed.keepFontLibraryAsLocation(hasFonts: changed.fontLibrary.map { fontLibraryHasFonts($0.url) } ?? false)
+    struct ImportStart {
+        var engine: ActivationEngine
+        var plan: ActivationEngine.CopyPlan?
+        var first: String?
+    }
+
+    func firstLibraryFolder(_ proposed: URL, folders: [WatchedFolder]) async -> URL? {
+        let locations = locations
+        if await Task.detached(operation: {
+            ActivationEngine.canStartLibrary(at: proposed, folders: folders, locations: locations)
+        }).value { return proposed }
+        guard !Task.isCancelled else { return nil }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose an empty folder for Cicero’s Library. Your existing folders will stay as they are.")
+        let checker = FontLibraryFolderCheck { url in
+            ActivationEngine.canStartLibrary(at: url, folders: folders, locations: locations) ? nil
+                : String(localized: "Choose an empty folder outside your locations.")
         }
-        changed.installsIntoFontLibrary = on
-        data = changed
-        rescan()
+        panel.delegate = checker
+        defer { withExtendedLifetime(checker) {} }
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
+                                 proposedFolder: URL? = nil) async -> ImportStart? {
+        guard !awaitingPrivateLibrary else {
+            showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+            return nil
+        }
+        var start = ImportStart(engine: incomingEngine, plan: plan)
+        if bulk {
+            start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
+        }
+        guard data.fontLibrary == nil, !files.isEmpty else { return start }
+        let folders = data.scannedFolders(), locations = locations
+        let proposed = proposedFolder ?? incomingEngine.fontLibrary ?? locations.defaultFontLibrary
+        guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }
+        func canContinue() -> Bool {
+            guard !Task.isCancelled else { return false }
+            guard !syncBusy, data.fontLibrary == nil else {
+                showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+                return false
+            }
+            return true
+        }
+        guard canContinue(), await prepareActivation() else { return nil }
+        start.engine.fontLibrary = destination
+        let incoming = start.engine
+        if bulk {
+            start.plan = await Task.detached(priority: .userInitiated) {
+                plan.map { incoming.revalidatePlan($0, files: files) } ?? incoming.copyPlan(files)
+            }.value
+        }
+        guard let source = bulk ? start.plan?.toCopy.first?.path : files.first else { return start }
+        guard !Task.isCancelled else { return nil }
+        do {
+            let first = try await incoming.stageFirstImport(source)
+            let free = await Task.detached { [destination] in
+                ActivationEngine.canStartLibrary(at: destination, folders: folders, locations: locations)
+            }.value
+            guard free, !Task.isCancelled, !syncBusy, data.fontLibrary == nil, data.scannedFolders() == folders else {
+                await incoming.discardFirstImport(first)
+                guard canContinue() else { return nil }
+                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination)
+            }
+            start.first = try await ActivationRunner.publishFirst(first, destination: destination, store: store, engine: incoming,
+                                                                  current: { self.data }, publish: publishActivation)
+            return start
+        } catch {
+            showToast(store.isReadOnly ? store.readOnlyMessage : error.localizedDescription)
+            return nil
+        }
     }
 
     func fontLibraryHasFonts(_ folder: URL) -> Bool {
@@ -634,7 +925,60 @@ extension AppModel {
         return ActivationEngine.hasFontFiles(in: folder) || data.records.inPlace.contains { $0.hasPrefix(prefix) }
     }
 
-    func changeFontLibrary() {
+    func cancelLibraryCopy() {
+        libraryCopy?.cancel()
+        copyTask?.cancel()
+        libraryCopy = nil
+    }
+
+    func canAskAboutSync(_ revision: Int?) -> Bool {
+        guard let revision, revision != syncOptions.windowRevision else { return true }
+        showToast(String(localized: "Open Preferences → Sync to continue."))
+        return false
+    }
+
+    func turnOffSync() async {
+        guard canStartSync, syncOn else { return }
+        let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
+        let destination = locations.defaultFontLibrary
+        let revision = syncOptions.windowRevision
+        sync.busy = true
+        let available = await syncOptions.canReachLibrary(current)
+        let (useDefault, count) = await Task.detached {
+            guard available, let current else { return (false, 0) }
+            let usable = ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
+            let files = ActivationEngine.filesToMove(in: current, locations: locations)
+            return (usable, files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) }.count)
+        }.value
+        guard current == data.fontLibrary?.url, syncOn, canAskAboutSync(revision) else { sync.busy = false; return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Turn off sync on this Mac?")
+        if !available {
+            alert.informativeText = String(localized: "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.")
+        } else if useDefault {
+            let path = SyncPlace.displayPath(destination.path)
+            alert.informativeText = count == 1
+                ? String(localized: "Cicero copies your font to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+                : String(localized: "Cicero copies your \(count.plain) fonts to \(path) and stops syncing here. The shared folder and your other Macs stay as they are.")
+        } else {
+            alert.informativeText = String(localized: "Choose a folder for a copy of your fonts. Cicero stops syncing here. The shared folder and your other Macs stay as they are.")
+        }
+        alert.addButton(withTitle: String(localized: "Turn Off"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        let response = await syncOptions.confirmTurnOff(alert)
+        sync.busy = false
+        if sync.retry { scheduleSync() }
+        guard response == .alertFirstButtonReturn, syncOn, current == data.fontLibrary?.url else { return }
+        guard canStartSync else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+        guard await finishShare(stopping: true) else { return }
+        if !available { await runSync(.stop) }
+        else if useDefault { await useLibraryFolder(destination, copy: true, turnOff: true, direct: true, settingsRevision: revision) }
+        else if canAskAboutSync(revision) { await changeFontLibrary(copy: true, turnOff: true) }
+    }
+
+    func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) async {
+        let sharing = reconnect || sharedMove || copy
+        guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -643,23 +987,246 @@ extension AppModel {
         panel.prompt = String(localized: "Choose")
         // One line: the panel cuts off a longer message.
         panel.message = String(localized: "Choose where Cicero’s Library goes. In a folder with other files, it goes into a new “Cicero Library” folder.")
-        panel.directoryURL = data.fontLibrary?.url.deletingLastPathComponent()
+        let former = sharing ? nil : data.formerFontLibrary
+        let location = data.fontLibraryLocation?.id
+        panel.directoryURL = (data.fontLibrary?.url ?? former)?.deletingLastPathComponent()
         let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
         let checker = FontLibraryFolderCheck { url in
-            ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: folders, locations: locations)
+            if !sharedMove && !copy && (url.path == current?.path || url.path == current?.deletingLastPathComponent().path) { return nil }
+            let watched = url.path == former?.path ? folders.filter { $0.id != location } : folders
+            return ActivationEngine.refusal(forFontLibraryAt: url, current: current, folders: watched, locations: locations)
         }
         panel.delegate = checker
-        let response = panel.runModal()
+        sync.busy = true
+        let response = syncOptions.click.confirm { panel.runModal() }
+        sync.busy = false
+        if sync.retry { scheduleSync() }
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
-        let destination = ActivationEngine.fontLibraryFolder(in: url)
-        Task {
+        if url.path == former?.path {
+            await enqueued { model in
+                guard await model.prepareActivation() else { return }
+                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
+                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+                }
+                let watched = model.data.scannedFolders().filter { $0.id != model.data.fontLibraryLocation?.id }
+                if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
+                    return model.showToast(reason)
+                }
+                var changed = model.data
+                if let taken = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(taken.id) } }
+                changed.installsIntoFontLibrary = true
+                model.data = changed
+                model.watchSync()
+                model.rescanQuietly()
+            }
+            return
+        }
+        await useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)
+    }
+
+    func useLibraryFolder(_ url: URL, reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false, direct: Bool = false, waiting: String? = nil, settingsRevision: Int? = nil) async {
+        let sharing = reconnect || sharedMove || copy
+        guard syncOn == sharing, !syncBusy, job == nil else { return }
+        let revision = waiting == nil ? settingsRevision ?? syncOptions.windowRevision : nil
+        let current = data.fontLibrary?.url, folders = data.scannedFolders(), locations = locations
+        sync.busy = true
+        sharedPaused = true
+        pendingDownload = nil
+        cancelSharedDownload()
+        let progress = copy ? Progress(totalUnitCount: 1) : nil
+        if copy {
+            libraryCopy = progress
+            copyProgress = WorkProgress(done: 0, total: 0)
+            copyingFonts = false
+        }
+        let task = Task {
+            defer {
+                if copy {
+                    libraryCopy = nil
+                    copyProgress = nil
+                    copyTask = nil
+                }
+            }
+            defer {
+                sharedPaused = false
+                fetchSharedFonts(retry: true)
+            }
+            await sharedTask?.value
+            defer {
+                sync.busy = false
+                if sync.retry { scheduleSync() }
+                if let waiting, waitingForLibrary == waiting { waitForLibrary(URL(fileURLWithPath: waiting)) }
+            }
+            if (sharedMove || copy), !(await Reachability.waitForReads()) {
+                return showToast(String(localized: "Wait for the download to finish first"))
+            }
+            if direct {
+                guard await Task.detached(operation: {
+                    ActivationEngine.canCopyToDefault(folders: folders, locations: locations)
+                }).value else { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
+            }
+            let arrival: LibraryArrival = direct ? .ordinary : await SyncPlace.arriving(in: url, search: false)
+            guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
+            let shared: URL?
+            switch arrival {
+            case .problem(let issue):
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(syncMessage(for: issue))
+            case .ambiguous:
+                return showToast(String(localized: "Choose one of the libraries inside this folder."))
+            case .ready(let root): shared = root
+            case .downloadFolder:
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(String(localized: "Download this folder in Finder, then try again."))
+            case .waiting:
+                if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
+                if waiting == nil { waitForLibrary(url) }
+                return
+            case .possible, .ordinary:
+                if waiting != nil { return }
+                if arrival == .possible {
+                    if sharing || ownSyncFile != nil, !canAskAboutSync(revision) { return }
+                    if sharing {
+                        let alert = NSAlert()
+                        alert.messageText = String(localized: "Is a library from another Mac still arriving?")
+                        alert.informativeText = String(localized: "If so, wait for the library to arrive before changing folders.")
+                        alert.addButton(withTitle: String(localized: "Cancel"))
+                        alert.addButton(withTitle: String(localized: "Continue"))
+                        guard syncOptions.click.confirm({ alert.runModal() }) == .alertSecondButtonReturn else { return }
+                    } else if ownSyncFile != nil, !confirmLibraryDestination(url) { return }
+                }
+                shared = nil
+            }
+            let same = await Task.detached { shared != nil && shared?.resolvingSymlinksInPath().path == current?.resolvingSymlinksInPath().path }.value
+            if same && !sharedMove && !copy {
+                if waiting != nil { stopWaitingForLibrary() }
+                watchSync()
+                scheduleSync()
+                rescanQuietly()
+                return
+            }
+            let refusal = await Task.detached {
+                direct ? nil : ActivationEngine.refusal(forFontLibraryAt: shared ?? url, current: current, folders: folders, locations: locations)
+            }.value
+            if let refusal {
+                if waiting != nil { stopWaitingForLibrary() }
+                return showToast(refusal)
+            }
+            if let shared {
+                if sharedMove || copy { return showToast(String(localized: "This folder already contains Cicero’s Library. Choose another one.")) }
+                let hasFonts = await Task.detached { current.map { !FileManager.default.fileExists(atPath: $0.path) || ActivationEngine.hasFontFiles(in: $0) } ?? false }.value
+                if reconnect, let problem = await sync.service?.checkFolder(shared) {
+                    if problem == .removed { scheduleRemoval() }
+                    sync.status = .problem(problem)
+                    if let message = syncMessage { showToast(message) }
+                    return
+                }
+                await enqueued { model in
+                    guard model.job == nil, model.data.fontLibrary?.url == current, model.waitingForLibrary == waiting else { return }
+                    if waiting != nil { model.stopWaitingForLibrary() }
+                    if reconnect {
+                        let result = await model.engine.reconnect(to: shared, records: model.data.records)
+                        model.data.records = result.records
+                        if result.failed { model.showToast(String(localized: "Some fonts stayed off. Try turning them on again.")) }
+                    } else {
+                        model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.union(model.data.records.temporary.keys).contains { $0.hasPrefix(url.path + "/") } } == true)
+                        model.sync.status = .off
+                    }
+                    model.data.installsIntoFontLibrary = true
+                    model.data.fontLibraryPath = shared.path
+                    if reconnect, await model.sync.service?.rememberFolder(shared) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
+                    model.watchSync()
+                    model.scheduleSync()
+                    model.rescanQuietly()
+                }
+                return
+            }
+            guard !reconnect else { return showToast(String(localized: "Choose the folder with your shared library.")) }
+            let destination = direct ? url : await Task.detached { ActivationEngine.fontLibraryFolder(in: url) }.value
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
-            guard await downloadFirst(files, files: .files, to: .move) else { return }
-            enqueue { model in
-                let result = await model.engine.moveFontLibrary(to: destination, records: model.data.records)
+            await waitForSharing()
+            let copying = copy || (!sharing && libraryShared)
+            let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
+            if copy, let current {
+                let missing = await Task.detached { ActivationEngine.missingCopySpace(needed, from: current, to: destination) }.value
+                if missing > 0 {
+                    let size = missing.formatted(.byteCount(style: .file))
+                    return showToast(String(localized: "Free up \(size) more space to copy your fonts, then try again."))
+                }
+            }
+            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: .move, settingsRevision: revision, progress: { state in
+                if copy { self.copyProgress = WorkProgress(done: state.files, total: state.totalFiles) }
+            }) else { return }
+            await enqueued { model in
+                guard model.job == nil, model.data.fontLibrary?.url == current else { return }
+                guard (model.syncOn == sharing) else { return }
+                if sharedMove, let current, let problem = await model.sync.service?.checkFolder(current) {
+                    if problem == .removed { model.scheduleRemoval() }
+                    model.sync.status = .problem(problem)
+                    if let message = model.syncMessage { model.showToast(message) }
+                    return
+                }
+                guard await model.prepareActivation() else { return }
+                guard progress?.isCancelled != true else { return }
+                let original = model.data.records
+                let engine = model.engine
+                if copy {
+                    model.copyingFonts = true
+                    model.copyProgress = WorkProgress(done: 0, total: needed.count)
+                }
+                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
+                    guard copy else { return }
+                    Task { @MainActor in
+                        if model.libraryCopy === progress { model.copyProgress = WorkProgress(done: done, total: total) }
+                    }
+                }
                 let moved = result.succeeded > 0 || result.failed.isEmpty
-                if moved { model.data.fontLibraryPath = destination.path }
+                if copy, let current {
+                    model.libraryCopy = nil
+                    guard moved else {
+                        if progress?.isCancelled != true { model.showToast(result.message) }
+                        return
+                    }
+                    let snapshot = model.data
+                    var next = snapshot
+                    next.fontLibraryPath = destination.path
+                    next.installsIntoFontLibrary = true
+                    next.records = result.records
+                    let encoded = await Task.detached(priority: .userInitiated) { [next] in try? UserDataStore.encoded(next) }.value
+                    model.sync.busy = false
+                    let left = await model.sync.leave(on: model) {
+                        guard progress?.isCancelled != true, model.data.records == original, model.data.fontLibrary?.url == current else { return false }
+                        if model.data != snapshot {
+                            next = model.data
+                            next.fontLibraryPath = destination.path
+                            next.records = result.records
+                            return model.store.saveLibraryCopy(next)
+                        }
+                        return model.store.saveLibraryCopy(next, encoded: encoded)
+                    }
+                    model.sync.busy = true
+                    guard left else {
+                        _ = await engine.finishLibraryMove(libraryPath: current.path, records: original)
+                        if progress?.isCancelled != true { model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed.")) }
+                        return
+                    }
+                    model.data = next
+                    model.data.pendingShare = nil
+                    model.finish(result)
+                    await model.sync.service?.finishLeaving(retire: !turnOff)
+                    engine.forgetLibraryMove()
+                    model.scheduleSync()
+                    return
+                }
+                if moved {
+                    model.data.fontLibraryPath = destination.path
+                    model.data.installsIntoFontLibrary = true
+                    if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
+                    if !sharedMove { model.sync.status = .off }
+                    model.watchSync()
+                    model.scheduleSync()
+                }
                 model.finish(result)
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
@@ -670,6 +1237,8 @@ extension AppModel {
                 }
             }
         }
+        if copy { copyTask = task }
+        await task.value
     }
 
     // MARK: Trash
@@ -683,8 +1252,10 @@ extension AppModel {
     func requestTrash(styles: [(family: Family, face: LibraryFace)]) {
         let present = styles.filter { !$0.face.isMissingFile }
         guard !present.isEmpty else { return }
-        let families = families(of: present)
-        let whole = families.filter { family in family.faces.allSatisfy { face in present.contains { $0.family.id == family.id && $0.face.id == face.id } } }
+        var seen = Set<String>()
+        let families = present.map(\.family).filter { seen.insert($0.id).inserted }
+        let chosen = Set(present.map { SelectedStyle(familyID: $0.family.id, faceID: $0.face.id) })
+        let whole = families.filter { family in family.faces.allSatisfy { chosen.contains(SelectedStyle(familyID: family.id, faceID: $0.id)) } }
         let title: String = if present.count == 1 {
             String(localized: "“\(present[0].family.name + " " + present[0].face.face.styleName)”")
         } else if families.count == 1 {
@@ -696,22 +1267,45 @@ extension AppModel {
     }
 
     func requestTrash(_ faces: [LibraryFace], onlineOnly: [String] = [], removing families: [String], title: String) {
-        // Any listed family may have files not read yet: forgetting it would lose the tags and notes of a font that stays.
         guard !refusesWhileReading() else { return }
-        guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title) else {
+        afterSharingCheck { $0.presentTrash(faces, onlineOnly: onlineOnly, removing: families, title: title) }
+    }
+
+    private func presentTrash(_ faces: [LibraryFace], onlineOnly: [String], removing families: [String], title: String) {
+        guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title, office: data.records.office) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
         ask { $0.trashPlan = plan }
     }
 
     func moveToTrash(_ plan: TrashPlan) {
-        guard !refusesWhileReading() else { return }
-        let before = TrashUndo(plan: plan, data: data, library: library)
+        guard !store.isReadOnly, !refusesWhileReading() else { return }
+        let shared = trashSharedRoot
         enqueue { model in
-            let result = await model.engine.moveToTrash(plan, records: model.data.records)
-            model.data.records = result.records
-            if result.failed.isEmpty {
-                model.forget(families: plan.removedFamilies)
+            guard !model.sync.removing, model.data.fontLibrary?.path == plan.libraryRoot else { return model.sharingChanged() }
+            let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
+            let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
+            if !required.isEmpty {
+                guard await model.downloadFirst(Array(required), to: .trash) else { return }
+            }
+            if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
+            model.fileStage = .trashing
+            defer { model.fileStage = nil }
+            let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
+            let paths = Set(plan.paths)
+            model.pageContents.forget(paths: paths)
+            model.pageFeatures.forget(paths: paths)
+            FeatureSampleStore.shared.forget(paths: paths)
+            FontLoader.shared.releaseForTrash(paths)
+            let result = await ActivationRunner.moveToTrash(plan, store: model.store, engine: model.engine,
+                                                             current: { model.data }, publish: model.publishActivation)
+            if result.failed.isEmpty && !model.store.isReadOnly {
+                for path in plan.paths where model.data.records.sharedActivations[path] != nil {
+                    model.data.records.sharedActivations[path] = nil
+                }
+                model.data.forgetTrashed(before.removedFamilies, keeping: before.keeping)
+                model.selectedIDs.subtract(plan.removedFamilies)
+                if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }
             }
             let trashed = result.trashed
             if result.succeeded > 0 { TrashSound.play() }
@@ -719,14 +1313,22 @@ extension AppModel {
             #if CICERO_MEASURE
             model.lastTrashed = trashed
             #endif
-            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before) })
+            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
             model.rescan()
         }
     }
 
-    func putBack(_ trashed: [String: String], unknown: Int, as before: TrashUndo) {
+    func putBack(_ trashed: [String: String], unknown: Int, as before: TrashUndo, forgotten: Bool) {
         enqueue { model in
-            let outcome = await model.engine.putBack(trashed, off: before.off)
+            if let root = before.data.fontLibrary?.path, root != model.data.fontLibrary?.path, trashed.keys.contains(where: { $0.hasPrefix(root + "/") }) {
+                return model.showToast(String(localized: "Cicero’s Library moved. Put the files back from the Trash in Finder."))
+            }
+            guard !model.awaitingPrivateLibrary else { return model.sharingChanged() }
+            guard await model.prepareActivation() else { return }
+            model.fileStage = .puttingBack
+            defer { model.fileStage = nil }
+            let outcome = await model.engine.putBack(trashed, off: before.off.union(before.onForNow))
+            var note = ""
             let back = Set(outcome.back)
             var records = model.data.records
             for path in back {
@@ -734,38 +1336,34 @@ extension AppModel {
                 if let origin = before.data.records.appFolderOrigins[path] { records.appFolderOrigins[path] = origin }
             }
             model.data.records = records
-            model.restore(families: before.removedFamilies, from: before.data)
-            if !back.isEmpty, let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) {
-                let faces = library.faces(inFiles: back)
-                let on = faces.filter { before.on.contains($0.face.path) && $0.canActivate }
-                if !on.isEmpty { model.data.records = await model.engine.activate(on, method: .inPlace, records: model.data.records).records }
+            if forgotten && !back.isEmpty {
+                let returned = before.removedFamilies.filter { !(before.files[$0] ?? []).isDisjoint(with: back) }
+                model.data.restoreTrashed(returned, from: before.data, keeping: before.keeping)
+            }
+            if !back.isEmpty {
+                guard let library = try? await model.scanner.scan(model.scanInput, progress: { _ in }) else {
+                    model.rescan()
+                    return model.showToast(String(localized: "Cicero put the files back but couldn’t check which fonts were on."))
+                }
+                let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
+                let wishes = await model.engine.putBackWishes(on: back.intersection(before.on), off: back.intersection(before.off),
+                                                              earlier: before.data.records, current: model.data.records)
+                if !wishes.isEmpty {
+                    let change = await model.applyWanted(wishes, summarizing: true)
+                    let fallback = String(localized: "Cicero couldn’t turn some fonts back on or off.")
+                    note = change?.result.restoreNote(wanted: [], fallback: fallback) ?? fallback
+                }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
-                if !forNow.isEmpty { model.data.records = await model.engine.activateTemporarily(forNow, records: model.data.records).records }
-                // macOS turns a file that comes back into the Fonts folder on by itself.
-                let off = faces.filter { before.off.contains($0.face.path) && $0.state.isActive && $0.canDeactivate }
-                if !off.isEmpty { model.data.records = await model.engine.deactivate(off, records: model.data.records).records }
+                if !forNow.isEmpty {
+                    let result = await model.engine.activateTemporarily(forNow, records: model.data.records)
+                    model.data.records = result.records
+                    if !result.failed.isEmpty { note = [note, result.message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
+                }
             }
             model.rescan()
-            model.showToast(Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown))
+            let message = Self.putBackMessage(back: back.count, problems: outcome.problems, unknown: unknown)
+            model.showToast(note.isEmpty ? message : message.withFullStop + " " + note)
         }
-    }
-
-    private func restore(families names: [String], from before: UserData) {
-        var data = self.data
-        for name in names {
-            for old in before.sets where old.families.contains(name) || old.styles[name] != nil {
-                guard let index = data.sets.firstIndex(where: { $0.id == old.id }) else { continue }
-                if old.families.contains(name), !data.sets[index].families.contains(name) { data.sets[index].families.append(name) }
-                if let styles = old.styles[name], data.sets[index].styles[name] == nil { data.sets[index].styles[name] = styles }
-            }
-            if data.familyTags[name] == nil { data.familyTags[name] = before.familyTags[name] }
-            if data.familyRatings[name] == nil { data.familyRatings[name] = before.familyRatings[name] }
-            if data.familyNotes[name] == nil { data.familyNotes[name] = before.familyNotes[name] }
-            if data.activations[name] == nil { data.activations[name] = before.activations[name] }
-            if data.foundryOverrides[name] == nil { data.foundryOverrides[name] = before.foundryOverrides[name] }
-            if data.classificationOverrides[name] == nil { data.classificationOverrides[name] = before.classificationOverrides[name] }
-        }
-        self.data = data
     }
 
     static func putBackMessage(back: Int, problems: [String: ActivationEngine.PutBackProblem], unknown: Int = 0) -> String {
@@ -791,14 +1389,28 @@ extension AppModel {
     struct TrashUndo {
         let data: UserData
         let removedFamilies: [String]
+        let keeping: Set<String>
+        let files: [String: Set<String>]
         let on: Set<String>
         let onForNow: Set<String>
         let off: Set<String>
 
-        init(plan: TrashPlan, data: UserData, library: Library) {
+        init(plan: TrashPlan, data: UserData, library: Library, shared: String?) {
             self.data = data
-            removedFamilies = plan.removedFamilies
             let paths = Set(plan.paths)
+            var removed = Set(plan.removedFamilies)
+            var local = Set<String>()
+            if let shared {
+                let sharedFamilies = plan.sharedRemovals(in: library, root: shared)
+                local = removed.subtracting(sharedFamilies)
+                removed.formUnion(sharedFamilies)
+            }
+            removedFamilies = Array(removed)
+            keeping = local
+            files = Dictionary(uniqueKeysWithValues: removed.map { name in
+                let visible = library.family(name)?.faces.flatMap { [$0.face.path] + $0.otherCopies } ?? []
+                return (name, Set(visible + (library.onlineOnlyFamilies[name] ?? [])))
+            })
             var on: Set<String> = [], onForNow: Set<String> = [], off: Set<String> = []
             for face in library.families.lazy.flatMap(\.faces) {
                 for copy in [face] + face.copies.map(\.libraryFace) where paths.contains(copy.face.path) {
@@ -812,24 +1424,6 @@ extension AppModel {
             }
             (self.on, self.onForNow, self.off) = (on, onForNow, off)
         }
-    }
-
-    private func forget(families names: [String]) {
-        guard !names.isEmpty else { return }
-        let removed = Set(names)
-        var data = data
-        for index in data.sets.indices { data.sets[index].remove(families: removed) }
-        for name in names {
-            data.familyTags[name] = nil
-            data.familyRatings[name] = nil
-            data.familyNotes[name] = nil
-            data.activations[name] = nil
-            data.foundryOverrides[name] = nil
-            data.classificationOverrides[name] = nil
-        }
-        self.data = data
-        selectedIDs.subtract(removed)
-        if let openFamilyID, removed.contains(openFamilyID) { self.openFamilyID = nil }
     }
 
     // MARK: Finder
@@ -929,27 +1523,37 @@ extension AppModel {
 
         if !added.isEmpty {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
-            rescan()
-            if !absorbedNames.isEmpty, added.count == 1 {
-                let outerName = data.named(added[0]).localizedDisplayName
-                let message = if absorbedNames.count == 1 {
+            let scan = rescan()
+            let outerName = data.named(added[0]).localizedDisplayName
+            let message = if !absorbedNames.isEmpty, added.count == 1 {
+                if absorbedNames.count == 1 {
                     String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
                 } else if absorbedNames.count > 3 {
                     String(localized: "\(absorbedNames.count.plain) locations are now inside “\(outerName)”")
                 } else {
                     String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
                 }
-                let after = data
-                showToast(message) { [weak self] in
-                    guard let self else { return }
-                    self.data.undoChange(from: before, to: after)
-                    self.rescan()
-                }
             } else if added.count == 1 {
-                showToast(String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location"))
+                String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location")
             } else {
-                showToast(String(localized: "Added \(added.count.plain) locations"))
+                String(localized: "Added \(added.count.plain) locations")
             }
+            let prefixes = added.flatMap { FolderPath.prefixes(of: $0) }
+            let leaving = facesLeaving.values.joined().filter { face in prefixes.contains(where: face.face.path.hasPrefix) }
+            let onBefore = before.records.inPlace.subtracting(leaving.map(\.face.path))
+            let after = data
+            let undo = { [weak self] in
+                guard let self else { return }
+                self.data.undoChange(from: before, to: after)
+                let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
+                if after.activatesLocationFonts { _ = self.keptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
+                self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
+                self.rescan()
+            }
+            let locations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
+            addedLocations = locations
+            showToast(message, undo: undo)
+            if data.activatesLocationFonts { turnOnAgain(leaving, added: locations) }
             return
         }
         if let inside = alreadyInside {
@@ -974,24 +1578,37 @@ extension AppModel {
     }
 
     func removeFolders(_ ids: Set<UUID>) {
+        enqueue { await $0.removeLocations(ids) }
+    }
+
+    private func removeLocations(_ ids: Set<UUID>) async {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let before = data
-        let keptOn = removingFolders(ids)
+        guard let bringBack = await removingFolders(ids) else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
-        let after = data
-        showToast(message) { [weak self] in
+        showToast(message) { [weak self, after = data] in
             guard let self else { return }
             self.data.undoChange(from: before, to: after)
-            self.rescanQuietly(removed.map(\.id))
-            self.turnOnAgain(keptOn)
+            bringBack()
         }
     }
 
-    func removingFolders(_ ids: Set<UUID>) -> [LibraryFace] {
-        let keptOn = turnOffKeptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil })
+    private func removingFolders(_ ids: Set<UUID>) async -> (() -> Void)? {
+        let records = data.records
+        let removed = data.folders.filter { ids.contains($0.id) }
+        let keptOn = keptFonts(in: removed.filter { $0.appName == nil })
+        let paths = Set(keptOn.map(\.face.path)).intersection(records.inPlace)
+        if !paths.isEmpty {
+            let wishes = await UnsettledEntry.capture(paths, wantOn: false)
+            guard let outcome = await applyWanted(wishes), paths.isSubset(of: outcome.result.confirmedOff) else {
+                rescan()
+                showToast(String(localized: "Some fonts couldn’t be turned off, so the locations were kept."))
+                return nil
+            }
+        }
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
         for index in data.smartSets.indices {
@@ -1003,25 +1620,60 @@ extension AppModel {
             }
         }
         forgetFolders(ids)
+        let known = faces(in: removed) + keptOn
+        let staying = Set(stillInLibrary(known).map(\.id))
+        let own = known.filter { !staying.contains($0.id) }
+        let read = removed.filter { folder in
+            library.hasRead(folder.id) || quietLocations[folder.id] != nil || !hasScanned && library.families.isEmpty || !faces(in: [folder], of: own).isEmpty
+        }
         rescan()
-        return keptOn
+        return { [weak self] in
+            guard let self else { return }
+            rescanQuietly(read.map(\.id))
+            turnOnAgain(keptOn, records: records)
+        }
     }
 
-    func turnOnAgain(_ faces: [LibraryFace]) {
+    func turnOnAgain(_ faces: [LibraryFace], records: ActivationRecords? = nil, added: AddedLocations? = nil) {
         guard !faces.isEmpty else { return }
         let paths = Set(faces.map(\.face.path))
-        afterDownloading(paths, to: .turnOn) { [self] in
+        let isUndone = { (model: AppModel) in added.map { added in !model.data.folders.contains { folder in added.folders.contains { $0.id == folder.id } } } ?? false }
+        let kept = { (faces: [LibraryFace], model: AppModel) in isUndone(model) ? [] : model.stillInLibrary(faces) }
+        let returning = UUID()
+        facesReturning[returning] = faces
+        afterDownloading(paths, to: .turnOn, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+            let faces = kept(faces, self)
+            guard !faces.isEmpty else {
+                facesReturning[returning] = nil
+                return
+            }
             let operation = expect(faces, at: .on)
             enqueue { model in
-                let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
-                let on = library.families.flatMap(\.faces)
-                    .filter { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
-                    .flatMap(\.everyCopy)
-                    .filter { paths.contains($0.face.path) && $0.canActivate }
-                    .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
-                let result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
-                    : await model.engine.activate(on, method: .inPlace, records: model.data.records)
-                model.finish(result, operation: operation)
+                var on: [LibraryFace] = []
+                if !kept(faces, model).isEmpty {
+                    let library = (try? await model.scanner.scan(model.scanInput, progress: { _ in })) ?? model.library
+                    on = library.families.flatMap(\.faces)
+                        .filter { paths.contains($0.face.path) || $0.otherCopies.contains(where: paths.contains) }
+                        .flatMap(\.everyCopy)
+                        .filter { paths.contains($0.face.path) && $0.canActivate && $0.state.temporaryScope == nil }
+                        // Without its copies, or activate would turn on an installed copy of it in ~/Library/Fonts in its place.
+                        .map { LibraryFace(face: $0.face, state: $0.state, app: $0.app) }
+                    on = kept(on, model)
+                }
+                var result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                    : await ActivationRunner.change(on, on: true, restoring: records, store: model.store, engine: model.engine, current: { model.data }, publish: model.publishActivation)
+                _ = model.leaveOutGoingOff(on, from: &result, records: model.data.records)
+                if isUndone(model) { result.message = "" }
+                var undo: ((Int) -> Void)?
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    result.message = added.message.withFullStop + " " + result.message
+                    undo = { _ in added.undo() }
+                }
+                let scan = model.finish(result, operation: operation, undo: undo)
+                Task {
+                    await model.waitForScan(scan)
+                    model.facesReturning[returning] = nil
+                }
             }
         }
     }
@@ -1064,15 +1716,33 @@ extension AppModel {
 
     func downloadOnlineOnlyFonts(in scope: DownloadScope) {
         let paths = onlineOnlyFiles(in: scope)
-        guard !paths.isEmpty, downloadProgress(in: scope) == nil else { return }
+        guard !paths.isEmpty else { return }
+        if scope.folder == WatchedFolder.fontLibraryID, let task = sharedTask, task.isCancelled {
+            if scope.relativePath == nil {
+                pendingDownload = paths
+            } else {
+                let root = data.fontLibrary
+                Task {
+                    await task.value
+                    guard syncOn, !sharedPaused, data.fontLibrary?.url == root?.url else { return }
+                    downloadOnlineOnlyFonts(in: scope)
+                }
+            }
+            return
+        }
+        guard downloadProgress(in: scope) == nil else { return }
+        if syncOn, scope.folder == WatchedFolder.fontLibraryID, scope.relativePath == nil {
+            fetchSharedFonts(manual: paths)
+            return
+        }
         guard !isDownloading(any: paths) else { return showToast(String(localized: "Wait for the download to finish first")) }
         downloads[scope] = WorkProgress(done: 0, total: paths.count)
         let wanted = Set(paths).filter { library.neverOnDisk.contains($0) || data.records.inPlace.contains($0) }
         Task { [weak self] in
             guard let self else { return }
-            let (failed, stopped) = await trackedDownload(paths) { [weak self] state in
+            let (failed, stopped) = await trackedDownload(paths, progress: { [weak self] state in
                 if self?.downloads[scope]?.done != state.files { self?.downloads[scope]?.done = state.files }
-            }
+            })
             if failed.count < paths.count {
                 downloadedToTurnOn.formUnion(wanted.subtracting(failed))
                 turnOnDownloaded()
@@ -1084,27 +1754,39 @@ extension AppModel {
     }
 
     func afterDownloading(_ paths: some Sequence<String>, to reason: DownloadReason,
-                          otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
+                          copies: [String: OfficeCopy] = [:], otherwise: (() -> Void)? = nil, then work: @escaping () -> Void) {
         let paths = Array(paths)
         func go(_ online: (paths: [String], bytes: Int64)) {
             guard !online.paths.isEmpty else { return work() }
             Task { if await download(online, to: reason) { work() } else { otherwise?() } }
         }
-        guard paths.count > 200 else { return go(Reachability.onlineOnly(among: paths)) }
-        Task { go(await Task.detached { Reachability.onlineOnly(among: paths) }.value) }
+        guard paths.count > 20 || paths.contains(where: { copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
+            return go(Reachability.onlineOnly(among: paths))
+        }
+        let folder = locations.userFonts
+        Task { go(await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value) }
     }
 
-    func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, asking: () -> Void = {},
+    func downloadFirst(_ paths: [String], files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason, settingsRevision: Int? = nil, asking: () -> Void = {},
                        progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
         let online = await Task.detached { Reachability.onlineOnly(among: paths) }.value
         guard !Task.isCancelled else { return false }
         guard !online.paths.isEmpty else { return true }
+        guard canAskAboutSync(settingsRevision) else { return false }
         asking()
         return await download(online, files: kind, to: reason, progress: progress)
     }
 
     private func download(_ online: (paths: [String], bytes: Int64), files kind: DownloadedFiles = .fontFiles, to reason: DownloadReason,
                           progress: (@MainActor (DownloadProgress) -> Void)? = nil) async -> Bool {
+        if reason == .turnOn, let batch = sharedBatch, !batch.paths.isDisjoint(with: online.paths) {
+            guard await batch.prioritize(online.paths).isEmpty else {
+                showToast(String(localized: "Couldn’t download the font file. Check your connection and try again"))
+                return false
+            }
+            let rest = online.paths.filter { !batch.paths.contains($0) }
+            return await downloadFirst(rest, files: kind, to: reason, progress: progress)
+        }
         guard !isAskingToDownload else {
             showToast(String(localized: "Answer the download question first"))
             return false
@@ -1131,6 +1813,7 @@ extension AppModel {
         isAskingToDownload = true
         let response = if let window { await alert.beginSheetModal(for: window) } else { alert.runModal() }
         isAskingToDownload = false
+        if waitingForWindow { fetchSharedFonts() }
         guard response == .alertFirstButtonReturn else { return false }
         guard !isDownloading(any: online.paths) else {
             showToast(String(localized: "Wait for the download to finish first"))
@@ -1152,14 +1835,22 @@ extension AppModel {
         return true
     }
 
-    func trackedDownload(_ paths: [String], holding: Bool = true,
+    func trackedDownload(_ paths: [String], holding: Bool = true, automatic: Bool = false,
+                         shared: SharedDownload? = nil,
                          progress: (@MainActor (DownloadProgress) -> Void)? = nil,
                          beforeEnd: (([String]) async -> Void)? = nil) async -> (failed: [String], stopped: Bool) {
         let id = UUID()
-        downloadingPaths[id] = Set(paths)
+        if shared == nil { downloadingPaths[id] = Set(paths) }
+        if automatic && paths.count < 20 {
+            quietDownload = id
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                if self?.quietDownload == id { self?.quietDownload = nil }
+            }
+        }
         fileDownloads[id] = DownloadProgress(files: 0, totalFiles: paths.count, bytes: 0, totalBytes: 0)
         let task = Task { [weak self] in
-            await Reachability.download(paths) { [weak self] state in
+            await Reachability.download(paths, shared: shared) { [weak self] state in
                 Task { @MainActor in
                     guard let self, let shown = self.fileDownloads[id], state.sequence > shown.sequence else { return }
                     self.fileDownloads[id] = state
@@ -1170,6 +1861,7 @@ extension AppModel {
         fileDownloadTasks[id] = task
         let failed = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
         fileDownloads[id] = nil
+        if quietDownload == id { quietDownload = nil }
         fileDownloadTasks[id] = nil
         FontLoader.shared.invalidate(paths: Set(paths).subtracting(failed))
         await beforeEnd?(failed)
@@ -1191,10 +1883,22 @@ extension AppModel {
 
     func downloadForCommand(_ paths: [String]) async -> (failed: [String], stopped: Bool)? {
         guard !isDownloading(any: paths) else { return nil }
+        if let batch = sharedBatch {
+            let failed = await batch.prioritize(paths)
+            let rest = paths.filter { !batch.paths.contains($0) }
+            guard !rest.isEmpty else { return (failed, false) }
+            let result = await trackedDownload(rest)
+            return (failed + result.failed, result.stopped)
+        }
         return await trackedDownload(paths)
     }
 
     func stopFileDownloads() {
+        if sharedTask != nil {
+            sharedDownloads.stopped = true
+            pendingDownload = nil
+            cancelSharedDownload()
+        }
         for task in fileDownloadTasks.values { task.cancel() }
     }
 
@@ -1211,43 +1915,48 @@ extension AppModel {
         }
     }
 
-    func keepOn(_ faces: [LibraryFace]) {
+    func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         let targets = faces.filter { $0.canActivate && !isExpected($0) }
         guard !targets.isEmpty else { return }
-        performActivation(targets)
+        performActivation(targets, automatic: true, added: added)
     }
 
-    private func turnOffKeptFonts(in folders: [WatchedFolder]) -> [LibraryFace] {
+    private func keptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil, turningOn: [LibraryFace] = []) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
-        let inPlace = data.records.inPlace
-        guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
-        let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
-        let candidates = library.families.flatMap(\.faces)
+        guard !removed.isEmpty else { return [] }
+        let inRemoved = { (path: String) in previous?.contains(path) != true && removed.contains(where: path.hasPrefix) }
+        let on = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
-            .filter { copy in
-                guard case .active(.inPlace) = copy.state, copy.app == nil else { return false }
-                return inRemoved(copy.face.path) && !locations.isInInactiveFolder(copy.face.path)
-            }
+            .filter { data.records.inPlace.contains($0.face.path) && ($0.state == .active(.inPlace) || isExpected($0)) }
+        var seen = Set<FaceID>()
+        let candidates = (on + turningOn + facesReturning.values.flatMap(\.self))
+            .filter { $0.app == nil && inRemoved($0.face.path) && !locations.isInInactiveFolder($0.face.path) && seen.insert($0.id).inserted }
+            .map { LibraryFace(face: $0.face, state: .active(.inPlace)) }
         guard !candidates.isEmpty else { return [] }
-        let leaving = Set(folders.map(\.id))
-        let staying = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
-        let added = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
-        let targets = candidates.filter { copy in
-            FolderPath.spellings(of: copy.face.path).allSatisfy { path in
-                WatchedFolder.detectAppName(forPath: path) == nil && !staying.contains(where: path.hasPrefix) && !added.contains(path)
-            }
-        }
+        let staying = Set(stillInLibrary(candidates, without: Set(folders.map(\.id))).map(\.id))
+        let targets = candidates.filter { !staying.contains($0.id) }
         guard !targets.isEmpty else { return [] }
-        let goingOff = Set(targets.map(\.id))
-        let rowsOff = library.families.flatMap(\.faces).filter { row in
-            goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
-        }
-        let operation = expect(rowsOff, at: .off)
-        enqueue { model in
-            var result = await model.engine.deactivate(targets, records: model.data.records)
-            if result.failed.isEmpty { result.message = "" }
-            model.finish(result, operation: operation)
+        if previous != nil {
+            let goingOff = Set(targets.map(\.id))
+            let rowsOff = library.families.flatMap(\.faces).filter { row in
+                goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
+            }
+            let operation = expect(rowsOff, at: .off)
+            if enqueue({ model in
+                model.filesGoingOff[operation] = nil
+                let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
+                var result = await model.runWantedDeactivation(targets, intent: nil, removingLocation: true)
+                if result.failed.isEmpty { result.message = "" }
+                let scan = model.finish(result, operation: operation)
+                Task {
+                    await model.waitForScan(scan)
+                    model.facesLeaving[operation] = nil
+                }
+            }) {
+                filesGoingOff[operation] = Set(targets.map(\.face.path))
+                facesLeaving[operation] = targets
+            }
         }
         return targets
     }
@@ -1850,7 +2559,10 @@ extension AppModel {
                 let added = Set(data.fontFiles)
                 return { _, files in files.contains(where: added.contains) != negate }
             }
-            guard let folder = folder(location.id) else { return { _, _ in negate } }
+            guard let folder = folder(location.id) else {
+                let matches = WatchedFolder.builtInIDs.contains(location.id) && negate
+                return { _, _ in matches }
+            }
             let prefixes = FolderPath.prefixes(of: folder, relativePath: location.relativePath)
             return { _, files in files.contains { path in prefixes.contains(where: path.hasPrefix) } != negate }
         case .rating:
@@ -1948,6 +2660,10 @@ extension AppModel {
     func deleteCharacterSets(_ ids: Set<UUID>) {
         let setIDs = Set(ids.map { "custom.\($0.uuidString)" })
         data.customCharacterSets.removeAll { ids.contains($0.id) }
+        let matches = { (rule: SmartRule) in rule.field == .characterSet && setIDs.contains(rule.value) }
+        for index in data.smartSets.indices where data.smartSets[index].leafRules.contains(where: matches) {
+            data.smartSets[index].removeRules(where: matches)
+        }
         for setID in setIDs { data.sidebar.forget("charset.\(setID)") }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
@@ -2228,6 +2944,10 @@ extension AppModel {
     }
 
     func dragOutOfSidebar(_ rows: [SidebarRow]) {
+        enqueue { await $0.removeSidebarRows(rows) }
+    }
+
+    private func removeSidebarRows(_ rows: [SidebarRow]) async {
         let rows = rows.filter { $0.canHide && isVisible($0.key) }
         guard !rows.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
@@ -2240,7 +2960,12 @@ extension AppModel {
             default: hidden.append(row)
             }
         }
-        let keptOn = locations.isEmpty ? [] : removingFolders(Set(locations.compactMap(\.folderID)))
+        let ids = Set(locations.compactMap(\.folderID))
+        var bringBack: (() -> Void)?
+        if !ids.isEmpty {
+            bringBack = await removingFolders(ids)
+            guard bringBack != nil else { return }
+        }
         let sets = Set(deleted.compactMap(\.setID))
         if !sets.isEmpty { deleteSets(sets, undoable: false) }
         let smartSets = Set(deleted.compactMap(\.smartSetID))
@@ -2270,10 +2995,7 @@ extension AppModel {
         showToast(message) { [weak self] in
             guard let self else { return }
             self.data.undoChange(from: before, to: after)
-            if !locations.isEmpty {
-                self.rescanQuietly(locations.compactMap(\.folderID))
-                self.turnOnAgain(keptOn)
-            }
+            bringBack?()
         }
     }
 
@@ -2401,13 +3123,27 @@ extension AppModel {
     }
 
     func addToCompare(_ names: [String]) {
-        let new = names.filter { name in family(name) != nil && !compareEntries.contains { $0.familyID == name } }
-        let added = new.prefix(Self.compareLimit - compareEntries.count)
-        for name in added {
-            compareEntries.append(CompareEntry(familyID: name, tint: nextCompareTint))
-        }
-        if added.count < new.count {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
+        addToCompare(names.map { (family: $0, style: nil) })
+    }
+
+    func addToCompare(_ drags: [FontDrag]) {
+        addToCompare(drags.flatMap { drag in
+            drag.families.map { name in
+                (family: name, style: drag.style.flatMap { style in family(name)?.faces.first { $0.face.postScriptName == style }?.id })
+            }
+        })
+    }
+
+    private func addToCompare(_ wanted: [(family: String, style: FaceID?)]) {
+        for (name, style) in wanted {
+            guard let family = shownLibrary.family(name) else { continue }
+            let shown = { (style: FaceID?) in (style.flatMap(family.face(matching:)) ?? family.regular).id }
+            guard !compareEntries.contains(where: { $0.familyID == name && (style == nil || shown($0.style) == shown(style)) }) else { continue }
+            guard !isCompareFull else {
+                showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
+                break
+            }
+            compareEntries.append(CompareEntry(familyID: name, style: style, tint: nextCompareTint))
         }
     }
 
@@ -2422,12 +3158,7 @@ extension AppModel {
     }
 
     func addStyleToCompare(_ family: Family, style: FaceID) {
-        guard !compareEntries.contains(where: { $0.familyID == family.id && $0.style == style }) else { return }
-        guard !isCompareFull else {
-            showToast(String(localized: "Compare holds up to \(Self.compareLimit.plain) styles"))
-            return
-        }
-        compareEntries.append(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint))
+        addToCompare([(family: family.id, style: style)])
     }
 
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {
@@ -2482,6 +3213,7 @@ extension AppModel {
             failures += await Task.detached(priority: .userInitiated) { AppFontCaches.trash(found) }.value
             trashed.append(app.title)
         }
+        var warnings: [String] = []
         var clearedSystem = false
         for scope in scopes {
             do {
@@ -2489,20 +3221,32 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                showToast(String(localized: "Couldn’t clear the macOS font caches"))
+                let warning = String(localized: "Couldn’t clear the macOS font caches")
+                if !warnings.contains(warning) { warnings.append(warning) }
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
         if clearedSystem {
             await enqueued { model in
-                let result = await model.engine.registerAgain(model.data.records)
+                let prior = model.data.records
+                let result = await model.engine.registerAgain(prior)
+                if result.records.temporary != prior.temporary {
+                    var records = model.data.records
+                    for (path, entry) in result.records.temporary where records.temporary[path] == prior.temporary[path] {
+                        records.temporary[path] = entry
+                    }
+                    model.data.records = records
+                }
                 if !result.failed.isEmpty {
-                    model.showToast(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
+                    warnings.append(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
             }
         }
         if failures > 0 {
-            showToast(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+            warnings.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+        }
+        if !warnings.isEmpty {
+            showToast(warnings.joined(separator: ". "))
         } else if !trashed.isEmpty && !clearedSystem {
             showToast(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"))
         }
@@ -2527,7 +3271,7 @@ extension AppModel {
             if !faces.isEmpty { deactivate(faces) }
         case .trash(let paths):
             guard !refusesWhileReading() else { return }
-            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library) else { return }
+            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library, office: data.records.office) else { return }
             ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
             enqueue { model in
@@ -2542,6 +3286,7 @@ extension AppModel {
                 model.updateProblems()
             }
         case .removeFromSet(let id, let family):
+            guard !syncOn else { return }
             if let index = data.sets.firstIndex(where: { $0.id == id }) { data.sets[index].remove(families: [family]) }
             updateProblems()
         case .removeFromAdobeFonts(let paths):
@@ -2555,7 +3300,7 @@ extension AppModel {
             switch fix {
             case .forgetInPlace(let path): inPlace.append(path)
             case .forgetInstalledCopy(let path): copies.append(path)
-            case .removeFromSet(let id, let family): members.append((id, family))
+            case .removeFromSet(let id, let family): if !syncOn { members.append((id, family)) }
             default: break
             }
         }
@@ -2580,7 +3325,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         var seen = Set<String>()
         let paths = chosen.filter { seen.insert($0).inserted }
-        guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library) else { return }
+        guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library, office: data.records.office) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
         if !problems.contains(where: { $0.kind == .unreadable }) {
             plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
@@ -2592,17 +3337,11 @@ extension AppModel {
 private final class FontLibraryFolderCheck: NSObject, NSOpenSavePanelDelegate {
     let refusal: (URL) -> String?
 
-    init(refusal: @escaping (URL) -> String?) {
-        self.refusal = refusal
-    }
+    init(refusal: @escaping (URL) -> String?) { self.refusal = refusal }
 
     func panel(_ sender: Any, validate url: URL) throws {
-        let url = url.standardizedFileURL
-        if let reason = refusal(url) {
-            throw NSError(domain: "Cicero", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: String(localized: "Cicero’s Library can’t be placed in “\(url.lastPathComponent)”."),
-                NSLocalizedRecoverySuggestionErrorKey: reason,
-            ])
+        if let reason = refusal(url.standardizedFileURL) {
+            throw NSError(domain: "Cicero", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
         }
         guard let service = ActivationEngine.cloudService(syncing: url) else { return }
         let alert = NSAlert()

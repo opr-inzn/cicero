@@ -40,7 +40,8 @@ public final class LibraryContext: @unchecked Sendable {
         let proofingDiffers = proofingDiffers(data, from: saved, environment: environment)
         let scans = rescan || proofingDiffers
         // Never while Cicero is open: it writes its caches itself, and would write over the tool's or keep showing its own.
-        let saves = savesScan && scans && !proofingDiffers && WriteDispatcher.runningApp(environment) == nil
+        let syncing = SyncStore.isShared(support: environment.locations.support, data: saved)
+        let saves = savesScan && scans && !proofingDiffers && WriteDispatcher.runningApp(environment) == nil && !syncing
         let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: saves)
         let languages = environment.resources.map { LanguageCatalog(contentsOf: $0.appendingPathComponent("Languages.json")) }
         let coverage = languages.map { CoverageIndex(caches: environment.locations.caches, languages: $0) }
@@ -48,7 +49,9 @@ public final class LibraryContext: @unchecked Sendable {
         let lastScan: Date?
         if scans {
             if saves { _ = scanner.savedLibrary(records: data.records) }
-            library = try await scanner.scan(ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)) { _ in }
+            var input = ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)
+            input.syncing = syncing
+            library = try await scanner.scan(input) { _ in }
             if saves {
                 scanner.flush()
                 await coverage?.update(library.families.filter(saved.lists), keepingPaths: Set(library.onlineOnlyFamilies.values.joined())) { _, _ in }
@@ -123,7 +126,7 @@ public final class LibraryContext: @unchecked Sendable {
                 throw CommandError(.unreadableUserData, "Cicero’s data can’t be read (\(url.path)). Open Cicero: it keeps the file aside and starts again.")
             }
             data.updateLicenseTags()
-        } else if FileManager.default.fileExists(atPath: url.path) {
+        } else if ActivationEngine.exists(url.path) {
             throw CommandError(.unreadableUserData, "Cicero’s data can’t be read (\(url.path)).")
         } else {
             data = UserData()
@@ -140,6 +143,20 @@ public final class LibraryContext: @unchecked Sendable {
     }
 
     public lazy var listedFamilies: [Family] = library.families.filter(data.lists)
+
+    lazy var familiesByFoldedName: [String: [Family]] = {
+        var families: [String: [Family]] = [:]
+        families.reserveCapacity(library.families.count)
+        for family in library.families {
+            // By bytes: “↚” as one character or as “←” and a stroke is equal to Swift, but the two fold differently.
+            let id = Names.fold(family.id), name = family.name.utf8.elementsEqual(family.id.utf8) ? id : Names.fold(family.name)
+            families[id, default: []].append(family)
+            if name != id { families[name, default: []].append(family) }
+        }
+        return families
+    }()
+
+    lazy var onlineOnlyByFoldedName: [String: [String]] = Dictionary(grouping: library.onlineOnlyFamilies.keys, by: Names.fold)
 
     public lazy var filters = FamilyFilters(
         library: library, data: data, classificationGuess: classificationGuess,

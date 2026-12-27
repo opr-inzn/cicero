@@ -137,6 +137,7 @@ final class PageContents {
     }
 
     private func keep(_ content: PageContent, for id: FaceID) {
+        guard !FontLoader.shared.failedPaths.contains(id.path) else { return }
         ready[id] = content
         recent.removeAll { $0 == id }
         recent.append(id)
@@ -226,6 +227,7 @@ final class PageFeatures {
     }
 
     private func keep(_ groups: [FontFeatureGroup], for key: FileFace) {
+        guard !FontLoader.shared.failedPaths.contains(key.id.path) else { return }
         guard !groups.isEmpty || !FontLoader.shared.wouldWait(for: key.id.path) else { return }
         ready[key] = groups
         recent.removeAll { $0 == key }

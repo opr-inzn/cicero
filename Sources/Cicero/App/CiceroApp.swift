@@ -318,7 +318,8 @@ struct CiceroCommands: Commands {
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!hasFile)
-            Button("Move to Trash", systemImage: "trash") {
+            FontMoveCommands(model: model, faces: faces ?? selection.flatMap(\.faces))
+            Button(String(localized: "Move to Trash"), systemImage: "trash") {
                 if case let targets = model.selectedStyleTargets, !targets.isEmpty {
                     model.requestTrash(styles: targets)
                 } else {

@@ -2,6 +2,64 @@ import CoreText
 import Foundation
 
 enum FontFileReader {
+    static func familyName(atPath path: String) -> String? {
+        if let name = sfntFamilyName(atPath: path) { return name }
+        guard let first = FontFiles.descriptors(at: path).first else { return nil }
+        return CTFontDescriptorCopyAttribute(first, kCTFontFamilyNameAttribute) as? String
+    }
+
+    private static func sfntFamilyName(atPath path: String) -> String? {
+        let fd = open(path, O_RDONLY | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var header = [UInt8](repeating: 0, count: 12)
+        guard pread(fd, &header, 12, 0) == 12 else { return nil }
+        func u16(_ bytes: [UInt8], _ offset: Int) -> Int {
+            Int(bytes[offset]) << 8 | Int(bytes[offset + 1])
+        }
+        func u32(_ bytes: [UInt8], _ offset: Int) -> UInt32 {
+            UInt32(bytes[offset]) << 24 | UInt32(bytes[offset + 1]) << 16 | UInt32(bytes[offset + 2]) << 8 | UInt32(bytes[offset + 3])
+        }
+        let magic = u32(header, 0)
+        guard magic == 0x0001_0000 || magic == 0x4F54_544F || magic == 0x7472_7565 else { return nil }
+        let tableCount = u16(header, 4)
+        guard tableCount > 0, tableCount <= 256 else { return nil }
+        let dirSize = tableCount * 16
+        var dir = [UInt8](repeating: 0, count: dirSize)
+        guard pread(fd, &dir, dirSize, 12) == dirSize else { return nil }
+        var nameOffset: UInt32 = 0
+        var nameLength: UInt32 = 0
+        for index in 0..<tableCount {
+            let at = index * 16
+            if u32(dir, at) == 0x6E61_6D65 {
+                nameOffset = u32(dir, at + 8)
+                nameLength = u32(dir, at + 12)
+                break
+            }
+        }
+        guard nameLength >= 6, nameLength <= 4_000_000 else { return nil }
+        var data = Data(count: Int(nameLength))
+        let readCount = data.withUnsafeMutableBytes { ptr -> Int in
+            guard let base = ptr.baseAddress else { return -1 }
+            return pread(fd, base, Int(nameLength), off_t(nameOffset))
+        }
+        guard readCount == Int(nameLength), let names = NameTable(data) else { return nil }
+        let chosen: String?
+        if let preferred = names.name(16) {
+            if let value = preferred {
+                chosen = value
+            } else if let family = names.name(1) {
+                chosen = family
+            } else {
+                return nil
+            }
+        } else {
+            return nil
+        }
+        guard let chosen, !chosen.isEmpty, !chosen.hasPrefix(".") else { return nil }
+        return chosen
+    }
+
     static func faces(atPath path: String) -> [FontFace] {
         let descriptors = FontFiles.descriptors(at: path)
         let isCollection = isCollection(atPath: path)

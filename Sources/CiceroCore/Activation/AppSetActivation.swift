@@ -22,13 +22,13 @@ extension ActivationEngine {
         let register = candidates.filter { !online.contains($0) }
 
         if !release.isEmpty {
-            let stuck = await endSessionRegistrations(release)
+            let stuck = await endSessionRegistrations(release, records: records)
             for path in release where !stuck.contains(path) { records.temporary[path] = nil }
         }
         var failed: [String] = []
         var succeeded = 0
         if !register.isEmpty {
-            Self.stopKeepingOff(register)
+            await cancelTurningOff(register)
             let session = Self.currentSession()
             let stuck = await registerAndConfirm(register, scope: .session)
             for path in register {
@@ -40,8 +40,14 @@ extension ActivationEngine {
                 }
             }
         }
+        verifyDisabledSessions(register, records: &records)
         failed += online
-        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: "")
+        let message = !online.isEmpty
+            ? (online.count == 1 ? String(localized: "1 font file is online only, so it wasn’t activated. Download it first") : String(localized: "\(online.count.plain) font files are online only, so they weren’t activated. Download them first"))
+            : failed.isEmpty
+            ? (succeeded == 1 ? String(localized: "Activated 1 file") : String(localized: "Activated \(succeeded.plain) files"))
+            : String(localized: "Couldn’t activate \(failed.count.plain) of \((failed.count + succeeded).plain) files")
+        var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
         result.onlineOnly = online
         return result
     }

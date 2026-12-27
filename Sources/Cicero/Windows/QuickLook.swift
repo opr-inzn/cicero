@@ -524,10 +524,11 @@ private struct QuickLookText: View {
     var variations: [String: Double] = [:]
     var lineLimit: Int? = 1
     var lineHeight: Double?
-    @State private var readPath: String?
+    @State private var readFace: FileFace?
 
     var body: some View {
-        if readPath == face.path || FontLoader.shared.hasDescriptors(for: face.path) {
+        let file = FileFace(face)
+        if readFace == file || FontLoader.shared.hasDescriptors(for: face.path) {
             FontText(text: text, face: face, size: size, weight: face.styleWeight, variations: variations,
                      lineLimit: lineLimit, lineHeight: lineHeight, cached: false)
         } else {
@@ -536,9 +537,9 @@ private struct QuickLookText: View {
                 .lineLimit(lineLimit)
                 .lineHeight(lineHeight, natural: (NSFont.systemFont(ofSize: size) as CTFont).naturalLineHeight)
                 .hidden()
-                .task(id: face.id) {
+                .task(id: file) {
                     await FontLoader.shared.read(face.path)
-                    readPath = face.path
+                    if !Task.isCancelled, FontLoader.shared.hasDescriptors(for: face.path) { readFace = file }
                 }
         }
     }

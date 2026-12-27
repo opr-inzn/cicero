@@ -138,13 +138,13 @@ public enum Wikipedia {
     public static func message(for error: Error) -> String {
         switch (error as? URLError)?.code {
         case .timedOut:
-            "Wikipedia took too long to answer. Try again."
+            String(localized: "Wikipedia took too long to answer. Try again.")
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
              .dataNotAllowed, .internationalRoamingOff, .secureConnectionFailed:
-            "Cicero couldn’t reach Wikipedia. Check your internet connection and try again."
+            String(localized: "Cicero couldn’t reach Wikipedia. Check your internet connection and try again.")
         default:
-            error is URLError ? "Cicero couldn’t reach Wikipedia. Try again."
-                : "Wikipedia didn’t send a text. Try again later."
+            error is URLError ? String(localized: "Cicero couldn’t reach Wikipedia. Try again.")
+                : String(localized: "Wikipedia didn’t send a text. Try again later.")
         }
     }
 

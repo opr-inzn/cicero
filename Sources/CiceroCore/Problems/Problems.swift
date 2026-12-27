@@ -126,10 +126,14 @@ public struct Problem: Identifiable, Hashable, Sendable {
 }
 
 public enum ProblemDetector {
-    public static func detect(in library: Library, data: UserData, locations: Locations,
+    public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
-        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context) + missing(&context) + unreadable(&context) + external(&context)
+        if syncing {
+            context.copies.shared = data.fontLibrary?.path
+            context.copies.previewOnline = true
+        }
+        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -336,12 +340,12 @@ public enum ProblemDetector {
             if remaining.isEmpty {
                 leavesAdobeFonts = []
             } else {
-                if withAdobeFonts == nil { withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true) }
+                if withAdobeFonts == nil { withAdobeFonts = SpareCopies(context.library, countingAdobeFonts: true, shared: context.copies.shared) }
                 leavesAdobeFonts = remaining.filter { withAdobeFonts!.areSpare([$0]) }
             }
             problems.append(Problem(
                 id: "installedTwice.\(family.id)", kind: .installedTwice, title: family.name, family: family.id,
-                summary: copies.count == 1 ? String(localized: "Active from \(paths.count) files.") : String(localized: "\(copies.count) styles active from \(paths.count) files."),
+                summary: copies.count == 1 ? String(localized: "Active from \(paths.count.plain) files.") : String(localized: "\(copies.count.plain) styles active from \(paths.count.plain) files."),
                 files: files, fixes: [], fileFixes: fileFixes,
                 copyGroups: copies.map { $0.sorted() }, trashable: Set(trashable + leavesAdobeFonts), newest: context.newest(of: paths),
                 leavesAdobeFonts: Set(leavesAdobeFonts)
@@ -422,7 +426,7 @@ public enum ProblemDetector {
                     file.id = Self.first(file.id, face.id)
                     files[face.path] = file
                 }
-                if let path = context.fileForName(name), let face = faces.first(where: { $0.path == path || $0.copies.contains(path) }) {
+                if let path = context.fileForName(name), let face = faces.first(where: { $0.path == path || $0.copies.contains(path) || context.data.records.office[$0.path]?.path == path }) {
                     files[face.path]?.won.append(name)
                     if !files[face.path]!.wonStyles.contains(where: { $0.name == face.style }) { files[face.path]?.wonStyles.append((face.style, face.rank)) }
                 }
@@ -453,7 +457,7 @@ public enum ProblemDetector {
             }
             return Problem(
                 id: "sharedNames.\(families.joined(separator: "|"))", kind: .sharedNames,
-                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\(families.count - 3) more")] : families).listed(),
+                title: (families.count > 4 ? Array(families.prefix(3)) + [String(localized: "\((families.count - 3).plain) more")] : families).listed(),
                 summary: summary, files: problemFiles, fixes: [],
                 fileFixes: Dictionary(uniqueKeysWithValues: problemFiles.map { file in
                     (file.path, [ProblemFix.reveal([file.path])] + (files[file.path]!.id.map { [.deactivate([$0])] } ?? []))
@@ -463,7 +467,7 @@ public enum ProblemDetector {
     }
 
     private static func abridged(_ items: [String]) -> [String] {
-        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\(items.count - 6) more")] : items
+        items.count > 7 ? Array(items.prefix(6)) + [String(localized: "\((items.count - 6).plain) more")] : items
     }
 
     private static func sorted(_ names: [String]) -> [String] {
@@ -478,7 +482,7 @@ public enum ProblemDetector {
 
     // MARK: Duplicates
 
-    private static func duplicates(_ context: inout Context) -> [Problem] {
+    private static func duplicates(_ context: inout Context, syncing: Bool) -> [Problem] {
         var problems: [Problem] = []
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()
@@ -526,7 +530,11 @@ public enum ProblemDetector {
                 let outsidePaths = locationPaths.isEmpty ? [] : allPaths.filter { out in
                     context.isOutsideLocation(out) && (records.installedCopies[out].map { !locationPaths.contains($0) } ?? true)
                 }
-                let crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+                var crossGroup = outsidePaths.isEmpty ? [] : (locationPaths + outsidePaths)
+                if syncing, activeCount < 2, let fontLibrary {
+                    let shared = allPaths.filter { $0.hasPrefix(fontLibrary) }
+                    if shared.count > 1 { crossGroup = Array(Set(crossGroup).union(shared)).sorted() }
+                }
 
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
@@ -588,10 +596,10 @@ public enum ProblemDetector {
             let summary: String
             if hasCrossPlace {
                 summary = allIdentical
-                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles) styles."))
-                    : (styles == 1 ? String(localized: "In \(paths.count) files.") : String(localized: "\(styles) styles in \(paths.count) files."))
+                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles.plain) styles."))
+                    : (styles == 1 ? String(localized: "In \(paths.count.plain) files.") : String(localized: "\(styles.plain) styles in \(paths.count.plain) files."))
             } else {
-                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles) styles")
+                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles.plain) styles")
                 summary = (states.count == 1 ? "\(base) · \(states.first!)" : base) + "."
             }
             problems.append(Problem(
@@ -629,10 +637,11 @@ public enum ProblemDetector {
 
     // MARK: Missing
 
-    private static func missing(_ context: inout Context) -> [Problem] {
+    private static func missing(_ context: inout Context, syncing: Bool) -> [Problem] {
         let fm = FileManager.default
         var problems: [Problem] = []
         for path in context.data.records.inPlace.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
+            if syncing, let root = context.data.fontLibrary?.path, path.hasPrefix(root + "/") { continue }
             problems.append(Problem(
                 id: "missing.inplace.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
                 summary: String(localized: "Installed from its own folder, now missing."),
@@ -642,6 +651,7 @@ public enum ProblemDetector {
         }
         for path in context.data.records.installedCopies.keys.sorted() where !fm.fileExists(atPath: path) && context.unreachable(path) == nil {
             let inLibrary = context.data.fontLibrary.map { path.hasPrefix($0.path + "/") } ?? false
+            if syncing && inLibrary { continue }
             let place = inLibrary ? String(localized: "Cicero’s Library") : (context.locations.userFonts.path as NSString).abbreviatingWithTildeInPath
             problems.append(Problem(
                 id: "missing.copy.\(path)", kind: .missing, title: (path as NSString).lastPathComponent,
@@ -650,6 +660,7 @@ public enum ProblemDetector {
                 fixes: [.forgetInstalledCopy(path)], fileFixes: [:]
             ))
         }
+        if syncing { return problems }
         for set in context.data.sets {
             for family in set.memberFamilies where context.library.family(family) == nil && !context.library.offlineFamilies.contains(family) {
                 problems.append(Problem(
@@ -761,7 +772,11 @@ struct SpareCopies: Sendable {
     private var faceCounts: [String: Int] = [:]
     private var fileIDs: [String: FileID?] = [:]
 
-    init(_ library: Library, countingAdobeFonts: Bool = false) {
+    var shared: String?
+    var previewOnline = false
+
+    init(_ library: Library, countingAdobeFonts: Bool = false, shared: String? = nil) {
+        self.shared = shared
         unreadable = Set(library.unreadableFiles)
         for family in library.families {
             for face in family.faces {
@@ -823,9 +838,12 @@ struct SpareCopies: Sendable {
     }
 
     private mutating func hasCopy(of key: FaceKey, outside paths: Set<String>, removed: Set<FileID>) -> Bool {
+        let prefix = shared.map { $0 + "/" }
+        let needsShared = prefix.map { root in (files[key] ?? []).contains { paths.contains($0) && $0.hasPrefix(root) } } ?? false
         for other in files[key] ?? [] where !paths.contains(other) {
+            if needsShared, let prefix, !other.hasPrefix(prefix) { continue }
             // The other copy must still be there, and be another file rather than the same one by another path.
-            if !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
+            if previewOnline && needsShared || !Reachability.isOnlineOnly(other), let id = fileID(of: other), !removed.contains(id) { return true }
         }
         return false
     }
@@ -833,7 +851,10 @@ struct SpareCopies: Sendable {
     private mutating func faceCount(of path: String) -> Int? {
         if let count = faceCounts[path] { return count }
         // Reading a file the cloud service took off the Mac finds no faces in it, which says nothing of what it holds.
-        guard !Reachability.isOnlineOnly(path) else { return nil }
+        if Reachability.isOnlineOnly(path) {
+            guard previewOnline, let shared, path.hasPrefix(shared + "/") else { return nil }
+            return faces[path]?.count
+        }
         let count = Set(FontFileReader.faces(atPath: path).map(FaceKey.init)).count
         faceCounts[path] = count
         return count

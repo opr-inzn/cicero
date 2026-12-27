@@ -49,8 +49,12 @@ struct DuplicatesSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button("Add") {
+                    guard prompt.libraryRoot == model.data.fontLibrary?.path else {
+                        dismiss()
+                        return model.sharingChanged()
+                    }
                     model.addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method,
-                                       into: prompt.location, then: prompt.then)
+                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -80,6 +84,7 @@ struct DuplicatesSheet: View {
                     Label(model.replaceWarning(duplicate), systemImage: "exclamationmark.triangle.fill")
                         .font(.callout)
                         .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 12)

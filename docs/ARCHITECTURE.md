@@ -48,12 +48,13 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   are turned off there with `CTFontManagerEnableFontDescriptors`, as Font Book does, and others
   unregistered, also before they move), and a file only counts once fontd reports it active: when an operation returns,
   every app already has the result. `SystemActivationTests` (opt-in) checks that against the real system.
-  The app's `engine` carries the Font Library (`fontLibrary`, from `UserData.fontLibraryPath`) and whether to install
-  into it (`installsIntoFontLibrary`): copies then go into a folder for each family there and are registered where
-  they are, recorded as in place, and files in the library are only ever registered and
-  unregistered (`FontLibrary.swift`: folder names, taking away folders left empty, moving the copies installed in
-  ~/Library/Fonts before into the library, moving the library, and where it can't go). The app activates with
-  `.inPlace` only; copying and moving are for adding files (`install`) and imports (`installOff`).
+  The app supplies the Library root from `UserData.fontLibraryPath`. `FontLibrary` handles family folders,
+  destination checks and moves. Copy and Move put additions there. Leave Files in Place uses the original.
+  For permanent activation of a Library font, `ActivationEngine` maintains a local file in the user’s Fonts
+  folder for Microsoft Office. `ActivationRecords.office` associates the source with its `OfficeCopy`.
+  Verify the copy before taking it away. Never remove an unrelated file at the same path. The scanner
+  presents the Library source and its copy as one font. Temporary registrations and fonts in a user’s
+  location stay in place. Earlier active Library fonts can acquire their copies through Make Available.
 - **Signposts** (`Signposts.swift`): os_signpost intervals (subsystem com.maximilianinzinger.Cicero) for activation
   (copy, register, confirm), scans (find, parse, build, save cache), restoring the saved library, applying a library, and coverage,
   for timing them in Instruments.
@@ -67,7 +68,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   `CoverageIndex`, which works out every family's coverage in the background and caches it on disk.
 - **Similarity** (`Similarity/`): `LetterMeasurements` measures a face's letters from their outlines (x-height,
   weight, contrast and stress, widths, spacing, slant, serifs, aperture, squareness, the a's and g's stories,
-  monospacing), with `LetterShapes`' outline runs; `LetterImages` draws 19 of its letters small, on one baseline and
+  monospacing), with `LetterShapes`' outline runs; `LetterImages` draws 16 of its letters small, on one baseline and
   x-height, with their advances, and `LetterEmbedding` turns them into 128 numbers with a small Core ML model
   learned from Google Fonts (Resources/LetterEmbedding.mlpackage, made by scripts/embedding), close together for
   faces that look alike;
@@ -110,6 +111,46 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   fonts named by file, PostScript name or family and style, sets, smart sets with their rules already in Cicero's
   terms, labels as tags, ratings, comments, activation history. `LibraryImport` adds the other app's fonts to the user data,
   then, once a scan has read them, matches the rest to the library and adds it, only ever adding.
+
+## Sync across Macs
+
+- **Storage.** The Library root holds the family folders and `Cicero Sync`. Each Mac writes its own
+  `<device UUID>.cicerosync` there. `SyncFile` carries the library and device identities, Mac name,
+  format and data versions, state and optional check-in. The header includes the uncompressed length
+  and checksum for the compressed JSON. `SyncFolder` reads the shared files. The folder provider moves
+  the bytes. `SyncStore` keeps `sync.cicerosync` and the pending write `sync-pending.cicerosync` locally.
+- **Merge.** `SyncState+UserData` maps shared fields to keys. These cover folder structure, membership,
+  app links, smart rules, tags, ratings, notes, coverage sets, foundries, classifications and shared
+  sidebar order. Resolve linked apps locally by bundle identifier. Keep locations, preferences and
+  registration paths local. `SyncSession` compares with the last values shown so displaying a repaired
+  tree does not create an edit. Per key, the greatest `SyncStamp` (time, counter, device, step) wins,
+  including a deletion. Record edits while disconnected or switched off.
+- **Exchange.** Open with the local file’s modification date and whether it loaded intact. Require the
+  app lock and writable user data. A local change schedules an exchange after three seconds. A folder
+  watch, app activation and periodic checks also trigger it. `LibrarySync` prepares changes off the main
+  actor. `SyncFlow` passes incoming data to `AppModel.receiveSync` on the same queue as imports, restores
+  and activation. Check the revision, current root, availability and editing state again there. Discard
+  stale work and retry. Save the user data before committing the exchange.
+- **Join.** A new participant keeps one-sided entries and uses one column for all differing entries after
+  backing up the local setup. A former Library with files can remain a location. Sharing those files is
+  a separate choice. A returning participant uses its saved record. Joining does not replay old switches.
+  Sync activation publishes and follows subsequent permanent changes to shared styles when enabled on
+  this Mac. Temporary activation remains local. The large activation prompt can defer incoming turn-ons.
+- **Deletions.** `SyncSession.Changes.isLargeDeletion` checks two populations separately. Pause at ten
+  or more removed items making up at least a quarter of the items, or at a hundred or more removed
+  memberships making up at least a quarter of the memberships. Review can restore shared values or
+  authorize removal. Trashing a shared font also removes its shared file. The last shared family copy
+  takes the family’s organization with it. A local-only family keeps its details.
+- **Versions.** Version choices travel separately from the font files. Keep the active copy while the
+  chosen version is unavailable or an open app prevents a switch. Cleanup checks the retained version and
+  upload status. An explicit incomplete upload blocks cleanup. Without a provider answer the acceptance
+  delay applies. Keep Both leaves the versions available.
+- **Departure.** Turn Off preserves the record and leaves the shared folder intact. With the folder
+  available, copy to a private Library. Replace in Restore must stop sync before replacing the setup.
+  Remove verifies the peer and records its removal under `removed/<device>`. On receipt, the departing
+  Mac records the receipt first. `LibraryDeparture` stages a private Library. Save the private root and
+  pending `UserData.departure` together so an interruption can resume the handoff. Preserve available
+  active fonts and report missing files. The removed Mac must join again. Folder access is independent.
 
 ## The cicero command
 
@@ -199,7 +240,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 - `Updates` (`App/`) owns Sparkle's `SPUStandardUpdaterController` for Check for Updates and the
   automatic-check switch. It starts the updater only when Cicero runs from an .app bundle: a `swift run`
   binary has no Info.plist with the feed. With the switch on, it checks right after starting the updater,
-  before Sparkle’s first scheduling pass, so Sparkle counts its 4-hour check interval (`SUScheduledCheckInterval`, 14,400 s) from that check.
+  before Sparkle's first scheduling pass, so Sparkle counts its day from that check.
 - `ApplicationsFolder` (`App/`) asks at launch to move Cicero into the Applications folder, and again
   instead of registering a login item from elsewhere (`LoginItem.set`). It finds disk images with
   DiskArbitration, moves through `AppLocation`, and relaunches the copy from a shell script that waits
@@ -228,7 +269,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   Everything else (selection, moves, menus, headers) stays SwiftUI's.
 - The deployment target is macOS 15. What Cicero uses of macOS 26 (glass, bars over scroll views, exact line
   heights, drop sessions and configurations, the on-device language model) is behind `#available(macOS 26, *)`,
-  mostly in small modifiers in `Components/Compatibility.swift` (`glass(in:)`, `topBar`, `outsideFileDrops(isOver:perform:)`, …) that
+  mostly in small modifiers in `Components/Compatibility.swift` (`glass(in:)`, `topBar`, `drops(of:)`, …) that
   give macOS 15 what it has instead, so call sites read the same for both. The SPEC's "macOS 15" lists them.
 - A soft top scroll edge on macOS 26 (AppKit's private `NSScrollPocket`, which samples the brightness under it)
   makes the toolbar's glass over it light or dark from what it sees. After a switch to Dark, AppKit set the
@@ -252,7 +293,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   from what it has; when that swings (a lazy grid of one row next to one of hundreds), every correction
   moves the content and changes what's placed, and the page can lay itself out again and again at full
   CPU. The font page's glyph blocks did that as `LazyVGrid`s in the page's `LazyVStack`; they're now rows
-  of fixed-size cells in the page’s own stack, so every row is one height, sharing one AppKit popover (`CellPopover`).
+  of fixed-size cells in the page's own stack, so every row is one height, with one popover per row.
   Only rows of about one height go in a lazy stack: the page's header, type tester and styles sit in a
   plain stack above the lazy one, since a family's fifty styles, one 2,000 pt row of it, made the guesses
   swing the same way whenever the page was scrolled to its end.
@@ -262,15 +303,17 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   stuttered. `GlyphGridRow` draws a row's cells in one `Canvas`, about 2 ms, characters on the pixels
   `Text` put them on (ascent and descent to the nearest point, no leading, the advance to the pixel above,
   cells shared out as a stack does); an AppKit view over the row tells clicks, drags, right-clicks and
-  tooltips apart by where they are.
+  tooltips apart by where they are, and gives VoiceOver a button per cell.
 - No SwiftUI accessibility elements per cell in a lazy stack's rows. The glyph rows' cells were a SwiftUI
   `Button` each in the row's `accessibilityRepresentation`; SwiftUI built them, some 600 elements a row,
   whenever an accessibility client (VoiceOver, a window manager, an automation tool) read the page, and
   kept them for every row the stack had made: Arial Unicode MS's page went from 245 MB to 1.4 GB, each
-  jump down it 1.3 s. Per-cell accessibility elements were later removed from `GridRowEventView`.
+  jump down it 1.3 s. `GridRowEventView` gives an `NSAccessibilityElement` per cell instead, made when
+  a client asks, kept until the cells change, asking the row for its frame: 419 MB, 0.3 s
+  (Tests/E2E/glyph-accessibility).
 - No GeometryReader over the rows of a lazy stack. One over each glyph row, measuring it for the popover's
   anchor, left rows in the middle of the font page undrawn on macOS 15 (on screen, with nothing in them);
-  the click gives the clicked cell’s frame instead, from the row’s AppKit view (`CellPopover`).
+  the click gives the clicked cell's frame instead, from the row's AppKit view (`cellPopover`).
 - A row of a lazy stack doesn't hold the whole list it's in. SwiftUI compares every row's inputs whenever
   it updates, and arrays of families compare every family in them unless they're the same array: the
   browser's tiles and rows hold a `FamilyOrder`, equal only to itself, for selecting ranges.
@@ -285,9 +328,9 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   with an `@AppStorage` again whenever anything is saved there, whatever the key: the browser behind a
   font page, Settings and the Compare window. The type tester's text is kept in memory and saved a second
   after typing stops, and at quit (`TesterTextStore`), with the glyphs pasted into it (`SampleGlyph`).
-- The network access is Sparkle’s (the appcast on GitHub and an update the user accepts), the usage
-  statistics (`UsageStatistics`, TelemetryDeck launch signals and, from `ProblemReports`, crash and freeze signals while statistics are on, see help/privacy.md), and on-demand Wikipedia requests when the user picks a random Wikipedia sample (`SampleTexts.swift` / `SampleSources.swift`). Nothing about the user’s
-  fonts is uploaded. Files Cicero removes go to the Trash; it never deletes a user's only copy of a font. Everything that trashes takes the trash as a parameter (`trash` on the
+- Sparkle checks for updates and downloads them. Usage statistics use a launch signal (see help/privacy.md).
+  For sync, Cicero writes font files and per-Mac records into the chosen Library. Its folder provider
+  transfers them between Macs. Cicero has no sync server. Files Cicero removes go to the Trash; it never deletes a user's only copy of a font. Everything that trashes takes the trash as a parameter (`trash` on the
   engine, exporter and backup, `using:` for app caches), so tests remove temporary files instead and
   never touch the user's Trash.
 
@@ -297,7 +340,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   compiled icon, and Sparkle.framework in Contents/Frameworks (the binary's rpath
   `@executable_path/../Frameworks` comes from Package.swift). Sparkle's XPC services are removed: they're
   for sandboxed apps, and Cicero isn't. Code is signed inside out, never with `--deep`: Sparkle's
-  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
+  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed ad hoc; with
   `SIGN_IDENTITY` (a Developer ID) every piece gets the hardened runtime and a secure timestamp.
   It hands the SDK to the link step as well (`-Xclang-linker -isysroot`): SwiftPM's build system leaves it
   out, so the binary would record the deployment target's SDK (15) and a newer macOS would treat Cicero as

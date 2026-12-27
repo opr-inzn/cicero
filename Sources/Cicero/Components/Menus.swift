@@ -105,6 +105,7 @@ struct FamilyMenu: View {
         let hasFile = online || families.contains { $0.faces.contains { !$0.isMissingFile } }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(families, in: places) }
             .disabled(!hasFile)
+        FontMoveCommands(model: model, faces: families.flatMap(\.faces))
         Button("Export Fonts", systemImage: "square.and.arrow.up") { model.afterDownloadingOnlineStyles(of: families, in: places, to: .export) { model.exportFonts($0, named: nil) } }
             .disabled(!hasFile)
 
@@ -120,7 +121,7 @@ struct FamilyMenu: View {
         if model.canRemoveFromLibrary(families) {
             Button("Remove from Library", systemImage: "minus.circle") { model.removeFromLibrary(families) }
         }
-        Button("Move to Trash", systemImage: "trash") { model.requestTrash(families, in: places) }
+        Button(String(localized: "Move to Trash"), systemImage: "trash") { model.requestTrash(families, in: places) }
             .disabled(!hasFile)
     }
 
@@ -247,6 +248,7 @@ struct StyleMenu: View {
         }
         Button("Reveal in Finder", systemImage: "finder") { model.reveal(paths: present.map(\.face.face.path)) }
             .disabled(present.isEmpty)
+        FontMoveCommands(model: model, faces: present.map(\.face))
         Button(one == nil ? "Export Styles" : "Export Style", systemImage: "square.and.arrow.up") {
             model.exportStyles(styles, families: families, named: title)
         }
@@ -292,7 +294,7 @@ struct CopySourcesMenu: View {
         var details: [String] = []
         if let version = source.version { details.append(String(localized: "version \(version)")) }
         if styles.count > 1 && source.choices.count < styles.count {
-            details.append(source.choices.count == 1 ? String(localized: "1 style") : String(localized: "\(source.choices.count) styles"))
+            details.append(source.choices.count == 1 ? String(localized: "1 style") : String(localized: "\(source.choices.count.plain) styles"))
         }
         return details.isEmpty ? source.name : "\(source.name) (\(details.joined(separator: ", ")))"
     }
@@ -320,7 +322,7 @@ struct RatingMenuItems: View {
 enum Rating {
     static func stars(_ count: Int) -> String { String(repeating: "★", count: count) }
 
-    static func description(_ count: Int) -> String { count == 1 ? String(localized: "1 star") : String(localized: "\(count) stars") }
+    static func description(_ count: Int) -> String { count == 1 ? String(localized: "1 star") : String(localized: "\(count.plain) stars") }
 }
 
 struct RatingStars: View {
@@ -370,5 +372,27 @@ struct ClassificationMenuItems: View {
         }
         Divider()
         Button("New Classification", systemImage: "plus") { model.newClassification(for: families) }
+    }
+}
+
+struct FontMoveCommands: View {
+    let model: AppModel
+    let faces: [LibraryFace]
+
+    var body: some View {
+        if !faces.isEmpty {
+            let paths = Set(faces.map(\.face.path))
+            let incomplete = faces.contains { model.library.onlineOnlyFamilies[$0.face.familyName]?.isEmpty == false }
+            let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
+            if (local || model.syncOn && paths.allSatisfy(model.engine.isInFontLibrary)) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
+                Button(local ? String(localized: "Move to Cicero’s Library…") : String(localized: "Keep on This Mac Only…"), systemImage: "folder") {
+                    let names = Set(faces.map(\.face.familyName))
+                    let name = names.count == 1 ? names.first : paths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
+                    let title = paths.count == 1 ? String(localized: "“\(name ?? "")”") : String(localized: "\(paths.count.plain) fonts")
+                    model.requestTransfer(paths, title: title, intoLibrary: local)
+                }
+                .disabled(incomplete || model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)
+            }
+        }
     }
 }

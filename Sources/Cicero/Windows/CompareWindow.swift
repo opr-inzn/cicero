@@ -26,7 +26,7 @@ struct CompareWindow: View {
     @AppStorage("compare.size") private var size = 72.0
     @Bindable private var savedText = SavedSoon.compareText
     private var text: String { savedText.value }
-    @State private var read: Set<String> = []
+    @State private var read: [String: Int] = [:]
     @State private var isAdding = false
     @State private var viewport: CGSize = .zero
     @FocusState private var focused: Bool
@@ -41,8 +41,12 @@ struct CompareWindow: View {
                 (entry: entry, family: family, path: CompareSample.face(for: entry, in: family).face.path)
             }
         }
-        let waiting = entries.map(\.path).filter { !read.contains($0) && FontLoader.shared.wouldWait(for: $0) }
-        let samples = entries.filter { !waiting.contains($0.path) }.map {
+        let waiting = entries.reduce(into: [String: Int]()) { result, entry in
+            let path = entry.path
+            let version = FontLoader.shared.generation(of: path)
+            if read[path] != version, FontLoader.shared.wouldWait(for: path) { result[path] = version }
+        }
+        let samples = entries.filter { waiting[$0.path] == nil }.map {
             CompareSample($0.entry, family: $0.family, text: text.isEmpty ? Self.placeholder : text, size: size, model: model)
         }
         Group {
@@ -81,11 +85,12 @@ struct CompareWindow: View {
         .onChange(of: isAdding) { if !$1 { focused = true } }
         .onDisappear { model.compareEntries = [] }
         .background(Color.canvas)
-        .background(FontDropTarget { drags in model.addToCompare(drags.flatMap(\.families)) })
+        .background(FontDropTarget { drags in model.addToCompare(drags) })
         .task(id: waiting) {
             guard !waiting.isEmpty else { return }
-            await FontLoader.shared.read(waiting)
-            read.formUnion(waiting)
+            await FontLoader.shared.read(Array(waiting.keys))
+            guard !Task.isCancelled else { return }
+            for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
         }
         .focusedSceneValue(\.compareSize, $size)
         .toolbar {
@@ -261,6 +266,10 @@ private struct CompareSample: Identifiable {
 
     static func topAscent(of samples: [CompareSample]) -> CGFloat {
         samples.map(\.letterAscent).max() ?? 0
+    }
+
+    static func chosenStyle(of entry: CompareEntry, in family: Family) -> LibraryFace? {
+        entry.style.flatMap { family.face(matching: $0) }
     }
 
     static func face(for entry: CompareEntry, in family: Family) -> LibraryFace {
@@ -467,7 +476,7 @@ private struct SampleCaption: View {
             if sample.family.faces.count > 1 {
                 Divider()
                 Button("Add Sample", systemImage: "plus") {
-                    let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { $0.style ?? automatic }
+                    let shown = model.compareEntries.filter { $0.familyID == sample.family.id }.map { CompareSample.face(for: $0, in: sample.family).id }
                     model.compareAnotherStyle(of: sample.id, besides: Set(shown))
                 }
                 .disabled(model.isCompareFull)

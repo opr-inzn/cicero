@@ -77,6 +77,7 @@ extension UserData {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         if !tags.contains(trimmed) {
+            tagRenames?[trimmed] = nil
             tags.append(trimmed)
             tagColors[trimmed] = color
             sidebar.hidden.remove(SidebarPreferences.tagsSectionKey)
@@ -95,9 +96,14 @@ extension UserData {
     }
 
     @discardableResult
-    public mutating func renameTag(_ old: String, to new: String) -> Bool {
+    public mutating func renameTag(_ old: String, to new: String, recording: Bool = true) -> Bool {
         let trimmed = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed != old, !tags.contains(trimmed), let index = tags.firstIndex(of: old) else { return false }
+        var renames = tagRenames ?? [:]
+        renames[trimmed] = nil
+        for (original, target) in renames where target == old { renames[original] = trimmed }
+        renames[old] = trimmed
+        tagRenames = recording ? renames : nil
         tags[index] = trimmed
         let color = tagColors.removeValue(forKey: old)
         tagColors[trimmed] = color
@@ -114,6 +120,7 @@ extension UserData {
     }
 
     public mutating func deleteTags(_ names: Set<String>) {
+        tagRenames = tagRenames?.filter { !names.contains($0.value) }
         tags.removeAll(where: names.contains)
         for (family, tags) in familyTags where tags.contains(where: names.contains) {
             let left = tags.filter { !names.contains($0) }
@@ -205,6 +212,10 @@ extension UserData {
     public func ancestorIDs(ofSet id: UUID) -> [UUID] {
         var byID: [UUID: FontSet] = [:]
         for set in sets { byID[set.id] = set }
+        return Self.ancestorIDs(ofSet: id, in: byID)
+    }
+
+    private static func ancestorIDs(ofSet id: UUID, in byID: [UUID: FontSet]) -> [UUID] {
         var chain: [UUID] = []
         var seen: Set<UUID> = [id]
         var current = byID[id]?.parentID
@@ -254,6 +265,31 @@ extension UserData {
               sets.first(where: { $0.id == parentID })?.apps.isEmpty == true else { return false }
         let above = ancestorIDs(ofSet: parentID)
         return !above.contains(id) && above.count + 1 + levels(inSet: id) <= Self.folderLevels
+    }
+
+    public func folderDestinations(for items: [SidebarItem], among folders: [UUID]) -> [(id: UUID, path: String)] {
+        let byID = Dictionary(sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var moving = Set<UUID>(), parents = Set<UUID?>(), levels = 1
+        for item in items {
+            switch item {
+            case .set(let id):
+                guard let set = byID[id], set.apps.isEmpty else { return [] }
+                moving.insert(id)
+                parents.insert(set.parentID)
+                levels = max(levels, self.levels(inSet: id))
+            case .smartSet(let id):
+                guard let smart = smartSets.first(where: { $0.id == id }) else { return [] }
+                parents.insert(smart.parentID)
+            default:
+                return []
+            }
+        }
+        return folders.compactMap { id in
+            guard let set = byID[id], set.apps.isEmpty, !moving.contains(id), parents.contains(where: { $0 != id }) else { return nil }
+            let above = Self.ancestorIDs(ofSet: id, in: byID)
+            guard moving.isDisjoint(with: above), above.count + 1 + levels <= Self.folderLevels else { return nil }
+            return (id, (above.compactMap { byID[$0]?.name } + [set.name]).joined(separator: " / "))
+        }
     }
 
     public mutating func moveSets(_ ids: Set<UUID>, to parentID: UUID?) {
@@ -307,15 +343,17 @@ extension UserData {
                 sets[index].parentID = nil
             }
         }
+        var parentByID = Dictionary(sets.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
         for index in sets.indices {
             var seen: Set<UUID> = [sets[index].id]
             var current = sets[index].parentID
             while let parent = current {
                 if !seen.insert(parent).inserted {
                     sets[index].parentID = nil
+                    parentByID[sets[index].id] = nil
                     break
                 }
-                current = sets.first { $0.id == parent }?.parentID
+                current = parentByID[parent] ?? nil
             }
         }
         let appFolders = Set(sets.filter { !$0.apps.isEmpty }.map(\.id))
@@ -369,16 +407,30 @@ extension UserData {
         let libraryID = fontLibraryLocation?.id
         var removed = Set<UUID>()
         let indices = folders.indices.sorted { folders[$0].path.count < folders[$1].path.count }
+        let absorbable = folders.indices.filter {
+            let id = folders[$0].id
+            return id != libraryID && folderNames[id.uuidString] == nil && !sidebar.hidden.contains("folder.\(id)")
+        }
+        var places: [Int: FolderPath.Place?] = [:]
+        func localPlace(_ index: Int) -> FolderPath.Place? {
+            if let known = places[index] { return known }
+            let place = Reachability.isOnLocalDisk(folders[index].path) ? FolderPath.Place(folders[index].url) : nil
+            places.updateValue(place, forKey: index)
+            return place
+        }
         for outerIndex in indices {
             let outer = folders[outerIndex]
             guard !removed.contains(outer.id), outer.id != libraryID else { continue }
-            for inner in folders where inner.id != outer.id && inner.id != libraryID && !removed.contains(inner.id) && inner.isSwitched(like: outer)
-                && folderNames[inner.id.uuidString] == nil && !sidebar.hidden.contains("folder.\(inner.id)") {
+            for innerIndex in absorbable {
+                let inner = folders[innerIndex]
+                guard inner.id != outer.id, !removed.contains(inner.id), inner.isSwitched(like: outer) else { continue }
                 let rel: String?
                 if inner.path.hasPrefix(outer.path + "/") {
                     rel = String(inner.path.dropFirst(outer.path.count + 1))
-                } else if Reachability.isOnLocalDisk(outer.path), Reachability.isOnLocalDisk(inner.path) {
-                    rel = FolderPath.relativePath(of: inner.url, inside: outer.url)
+                } else if let outerPlace = localPlace(outerIndex), let innerPlace = localPlace(innerIndex),
+                          let inside = FolderPath.relativePath(of: innerPlace, ifInside: outerPlace),
+                          FolderPath.relationship(between: outer.url, and: inner.url) == .contains {
+                    rel = inside
                 } else {
                     rel = nil
                 }
@@ -412,6 +464,10 @@ extension UserData {
     }
 
     // MARK: After an activation
+
+    public mutating func forgetPlacedFiles(_ copies: [String: String], retaining failed: Set<String>) {
+        fontFiles.removeAll { copies[$0] != nil && !failed.contains($0) }
+    }
 
     public mutating func forgetInstalledAddedFiles() {
         let installed = Set(records.installedCopies.values)

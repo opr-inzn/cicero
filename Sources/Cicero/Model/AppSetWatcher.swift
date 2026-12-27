@@ -74,7 +74,11 @@ final class AppSetWatcher {
         let changed = now.symmetricDifference(running)
         let opened = now.subtracting(running)
         running = now
-        let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys)
+        if model.syncOn, !changed.isSubset(of: opened) {
+            if !model.versionBlocks.isEmpty { model.rescanQuietly() }
+            if model.blockedActiveOff { model.followActive(retryOff: true) }
+        }
+        let linked = Set((model.data.sets.flatMap(\.apps) + model.data.folders.flatMap(\.apps)).map(\.bundleID)).union(requested.keys).union(model.data.records.temporaryApps)
         requested = requested.filter { now.contains($0.key) }
         if !opened.isDisjoint(with: linked) { untoldOnlineOnly.formUnion(onlineOnlyPaths(for: opened)) }
         if !changed.isDisjoint(with: linked) { scheduleSync(after: .zero) }
@@ -104,13 +108,21 @@ final class AppSetWatcher {
 
     // MARK: Syncing
 
+    func relocate(_ departure: LibraryDeparture?, to records: ActivationRecords) {
+        guard let departure else { return }
+        for (old, new) in departure.linkedPaths where records.temporary[new] != nil {
+            if let names = managed.removeValue(forKey: old) { managed[new] = names }
+        }
+    }
+
     private func sync() {
         guard let model, model.hasScanned else { return }
         guard !queued else { return syncsAgain = true }
         if !restoredRequests { restoreRequests() }
         let current = Self.onForAppSets(model.data.records)
-        for (path, names) in managed where !current.contains(path) { dismissed.formUnion(names) }
-        managed = managed.filter { current.contains($0.key) }
+        let retained = current.union(model.data.departure?.linkedPaths.keys.map { $0 } ?? [])
+        for (path, names) in managed where !retained.contains(path) { dismissed.formUnion(names) }
+        managed = managed.filter { retained.contains($0.key) }
         let missingManaged = current.filter { managed[$0]?.isEmpty ?? true }
         if !missingManaged.isEmpty {
             let namesByPath = Self.namesByPath(for: missingManaged, in: model.library)
@@ -150,6 +162,7 @@ final class AppSetWatcher {
             let before = Self.onForAppSets(model.data.records)
             let result = await model.engine.syncAppSets(wanted, faces: faces, records: model.data.records)
             model.data.records = result.records
+            if !before.subtracting(result.records.temporary.keys).isEmpty { model.engine.clearTemporaryCopies(model.data) }
             let activeForAppSets = Self.onForAppSets(result.records)
             let uncached = activeForAppSets.filter { self.managed[$0] == nil }
             let namesByPath = uncached.isEmpty ? [:] : Self.namesByPath(for: uncached, in: model.library)
@@ -235,6 +248,10 @@ final class AppSetWatcher {
         var wantedNames = Set<String>()
         let records = model.data.records
         let session = ActivationEngine.currentSession()
+        for (path, record) in records.temporary where record.scope == .whileAppsRun && record.session == session && model.engine.isTemporaryCopy(path) {
+            let open = running.intersection(record.apps ?? [])
+            if !open.isEmpty { wanted[path] = open }
+        }
         func isOnForOpenApp(_ copy: LibraryFace) -> Bool {
             guard let record = records.temporary[copy.face.path], record.scope == .whileAppsRun, record.session == session else { return false }
             return !ActivationEngine.isProtected(copy.face.path) && !running.isDisjoint(with: record.apps ?? [])
