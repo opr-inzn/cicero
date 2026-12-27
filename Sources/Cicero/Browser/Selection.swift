@@ -4,7 +4,9 @@ import SwiftUI
 
 extension AppModel {
     func click(_ family: Family, in families: [Family], anchor: inout SelectionAnchor) {
-        if FamilySelection.isPlainSingleClick, selectedIDs.contains(family.id),
+        let isFirstClickAfterSearch = selectedBySearch == family.id
+        selectedBySearch = nil
+        if FamilySelection.isPlainSingleClick, !isFirstClickAfterSearch, selectedIDs.contains(family.id),
            !families.contains(where: { $0.id != family.id && selectedIDs.contains($0.id) }) {
             deselectAll()
             anchor = SelectionAnchor()
@@ -301,7 +303,9 @@ struct FamilyKeys: ViewModifier {
             }
             .onChange(of: model.jumpTargets, initial: true) { _, targets in
                 guard let targets, let first = families.first(where: { targets.contains($0.id) }) else { return }
+                let isBySearch = model.selectedBySearch == first.id
                 model.selectedIDs = [first.id]
+                if isBySearch { model.selectedBySearch = first.id }
                 anchor = SelectionAnchor(id: first.id)
                 scrollToTop(first.id)
                 lastJump = (first.id, .now)

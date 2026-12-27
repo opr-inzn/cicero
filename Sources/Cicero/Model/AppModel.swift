@@ -334,8 +334,12 @@ final class AppModel {
         }
     }
     var selectedIDs: Set<String> = [] {
-        didSet { if !selectedIDs.isEmpty, !selectedStyles.isEmpty { selectedStyles = [] } }
+        didSet {
+            if !selectedIDs.isEmpty, !selectedStyles.isEmpty { selectedStyles = [] }
+            selectedBySearch = nil
+        }
     }
+    @ObservationIgnored var selectedBySearch: String?
     var selectedStyles: [SelectedStyle] = [] {
         didSet { if !selectedStyles.isEmpty, !selectedIDs.isEmpty { selectedIDs = [] } }
     }
@@ -1794,7 +1798,10 @@ final class AppModel {
                 } else {
                     families.first { $0.name.lowercased() == name }
                 }
-                if let match { self.jumpTargets = [match.id] }
+                if let match {
+                    if self.selectedIDs != [match.id] { self.selectedBySearch = match.id }
+                    self.jumpTargets = [match.id]
+                }
             }
             #if CICERO_MEASURE
             exact.end(detail: "\(families.count) families")
