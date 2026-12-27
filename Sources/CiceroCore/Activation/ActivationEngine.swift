@@ -840,7 +840,6 @@ public struct ActivationEngine: Sendable {
                                    undone: Self.names(of: versions, in: Set(failed)))
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
-        lastActive?.forget(versions, done: done)
         result.switched = Self.switches(chosen)
         return result
     }

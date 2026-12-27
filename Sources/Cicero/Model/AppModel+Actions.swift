@@ -139,7 +139,7 @@ extension AppModel {
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan, source: source)
+            return handleLocationSwitch(plan, source: source, places: places)
         }
         performActivation(targets, reserved: intent, exact: false, places: places)
     }
@@ -334,11 +334,11 @@ extension AppModel {
         }
     }
 
-    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
+    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String, places: Set<SidebarItem>) {
         if plan.others.isEmpty {
             let note = activeCopyMessage(for: plan.locked.map(\.face), copies: plan.locked.flatMap(\.copies))
             guard !plan.styles.isEmpty else { return showToast(note) }
-            return performActivation(plan.styles, note: note)
+            return performActivation(plan.styles, note: note, exact: false, places: places)
         }
         let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, source: source, plan: plan)
         ask { $0.locationSwitchPrompt = request }
