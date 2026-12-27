@@ -6,6 +6,7 @@ import Security
 public protocol FontRegistrar: Sendable {
     func register(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
     func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>)
+    func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>)
     func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String>
     func unregisterNow(_ urls: [URL], scope: CTFontManagerScope)
     func setEnabled(_ urls: [URL], _ enabled: Bool) async -> Set<String>
@@ -20,6 +21,10 @@ public protocol FontRegistrar: Sendable {
 extension FontRegistrar {
     public func registerUnderSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
         (await register(urls, scope: .persistent), [])
+    }
+
+    public func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        (await register(urls, scope: .session), [])
     }
 
     public func isActive(_ url: URL, scope: CTFontManagerScope) -> Bool { isActive(url) }
@@ -88,6 +93,10 @@ public struct CoreTextRegistrar: FontRegistrar {
         await register(urls, scope: .persistent, underSession: true)
     }
 
+    public func registerForSession(_ urls: [URL]) async -> (failed: Set<String>, already: Set<String>) {
+        await register(urls, scope: .session, underSession: false)
+    }
+
     private func register(_ urls: [URL], scope: CTFontManagerScope, underSession: Bool) async -> (failed: Set<String>, already: Set<String>) {
         let unique = Self.deduplicated(urls)
         // fontd isn't held back by Cicero's stop on downloads: given a file a cloud service took off the Mac, it would download it.
@@ -106,13 +115,6 @@ public struct CoreTextRegistrar: FontRegistrar {
         if result.timedOut, scope == .persistent {
             timedOut(Set(urls.map { $0.path(percentEncoded: false) }), enabling: true, failed: failed)
         }
-        if scope == .session {
-            let muted = urls.filter { url in
-                let path = url.path(percentEncoded: false)
-                return ignored.contains(path) && !failed.contains(path) && !isActive(url, scope: .session)
-            }
-            return (failed.union(online).union(await registerMuted(muted)), [])
-        }
         guard scope == .persistent, !underSession else {
             return (failed.union(online), result.timedOut ? [] : ignored.subtracting(failed))
         }
@@ -130,30 +132,6 @@ public struct CoreTextRegistrar: FontRegistrar {
             if !disabled.isEmpty { _ = await setEnabled(disabled, true) }
         }
         return (failed.union(online), [])
-    }
-
-    // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.
-    private func registerMuted(_ urls: [URL]) async -> Set<String> {
-        guard !urls.isEmpty else { return [] }
-        let off = Self.offListPaths()
-        let listed = urls.filter { url in
-            let path = url.path(percentEncoded: false)
-            return off.contains(path) || !LibraryScanner.linkedPaths(path).isDisjoint(with: off)
-        }
-        guard !listed.isEmpty else { return [] }
-        func without(_ paths: Set<String>, _ urls: [URL]) -> [URL] { urls.filter { !paths.contains($0.path(percentEncoded: false)) } }
-        let stayedOff = await setEnabled(listed, true)
-        let on = without(stayedOff, listed)
-        let ended = without(await unregister(on, scope: .session), on)
-        // Off before it's registered again: only then is it still off in macOS if the Mac stops before Cicero quits.
-        var stayedOn = await setEnabled(ended, false)
-        if !stayedOn.isEmpty { stayedOn = await setEnabled(ended.filter { stayedOn.contains($0.path(percentEncoded: false)) }, false) }
-        let again = without(stayedOn, ended)
-        guard !again.isEmpty else { return stayedOff.union(stayedOn) }
-        let result = await Self.perform(again, ignoring: .alreadyRegistered, undone: { !Self.isActive($0, scope: .session) }) { handler in
-            CTFontManagerRegisterFontURLs(again as CFArray, .session, true, handler)
-        }
-        return stayedOff.union(stayedOn).union(Self.given(result.failed, among: again))
     }
 
     public func unregister(_ urls: [URL], scope: CTFontManagerScope) async -> Set<String> {
@@ -1427,7 +1405,16 @@ public struct ActivationEngine: Sendable {
         let other: CTFontManagerScope = scope == .session ? .persistent : .session
         let occupied = Set(paths.concurrentFilter { registrar.isActive(Self.url($0), scope: other) })
         let available = paths.filter { !occupied.contains($0) }
-        let stuck = available.isEmpty ? occupied : await registrar.register(available.map(Self.url), scope: scope).union(occupied)
+        var refused = occupied
+        if !available.isEmpty, scope == .session {
+            let reply = await registrar.registerForSession(available.map(Self.url))
+            refused.formUnion(reply.failed)
+            let muted = listedOff(reply.already.filter { isInsideFontsFolder($0) && !registrar.isActive(Self.url($0)) }.sorted())
+            if !muted.isEmpty { refused.formUnion(await registerMuted(muted.sorted())) }
+        } else if !available.isEmpty {
+            refused.formUnion(await registrar.register(available.map(Self.url), scope: scope))
+        }
+        let stuck = refused
         Signposts.activation.endInterval("Register", signpost)
         let confirming = Signposts.activation.beginInterval("Confirm")
         var pending = paths.concurrentFilter { !stuck.contains($0) && !registrar.isActive(Self.url($0), scope: scope) }

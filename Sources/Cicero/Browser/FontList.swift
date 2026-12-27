@@ -823,7 +823,7 @@ struct FontList: View {
                         model.selectedStyle = SelectedStyle(familyID: family.id, faceID: next.id)
                         proxy.scrollTo(StyleRowID(familyID: family.id, faceID: next.id))
                     } else {
-                        stop(after: familyIndex, step: 1, in: families, proxy: proxy)
+                        select(familyIndex + 1, in: families, proxy: proxy)
                     }
                     return true
                 }
@@ -831,17 +831,17 @@ struct FontList: View {
                     let previous = family.faces[faceIndex - 1]
                     model.selectedStyle = SelectedStyle(familyID: family.id, faceID: previous.id)
                     proxy.scrollTo(StyleRowID(familyID: family.id, faceID: previous.id))
-                } else if families[..<familyIndex].contains(where: { $0.id == family.id }) {
-                    stop(after: familyIndex, step: -1, in: families, proxy: proxy)
                 } else {
-                    select(family, proxy: proxy)
+                    select(familyIndex, in: families, proxy: proxy)
                 }
                 return true
             }
         }
         let ids = families.map(\.id)
         let first = ids.firstIndex { model.selectedIDs.contains($0) }
-        guard let current = ids.lastIndex(where: { model.selectedIDs.contains($0) && $0 != anchor.id }) ?? first else { return false }
+        let item = model.showsTemporary ? anchor.item : nil
+        guard first != nil, let current = item.flatMap({ item in model.temporaryRows.firstIndex { $0.itemID == item } })
+            ?? ids.lastIndex(where: { model.selectedIDs.contains($0) && $0 != anchor.id }) ?? first else { return false }
         if step > 0 {
             let family = families[current]
             if family.faces.count > 1, expandedIDs.contains(family.id), let firstStyle = family.faces.first {
@@ -862,25 +862,12 @@ struct FontList: View {
         return false
     }
 
-    private func select(_ family: Family, proxy: ScrollViewProxy) {
-        model.selectedIDs = [family.id]
-        anchor = SelectionAnchor(id: family.id)
-        proxy.scrollTo(model.itemID(of: family.id))
-    }
-
-    private func stop(after index: Int, step: Int, in families: [Family], proxy: ScrollViewProxy) {
-        var index = index + step
-        while families.indices.contains(index) {
-            let family = families[index]
-            let isRepeated = model.showsTemporary && families[..<index].contains { $0.id == family.id }
-            let isExpanded = family.faces.count > 1 && expandedIDs.contains(family.id)
-            if isExpanded, isRepeated || step < 0, let style = step > 0 ? family.faces.first : family.faces.last {
-                model.selectedStyle = SelectedStyle(familyID: family.id, faceID: style.id)
-                return proxy.scrollTo(StyleRowID(familyID: family.id, faceID: style.id))
-            }
-            if !isRepeated { return select(family, proxy: proxy) }
-            index += step
-        }
+    private func select(_ index: Int, in families: [Family], proxy: ScrollViewProxy) {
+        guard families.indices.contains(index) else { return }
+        let id = families[index].id, item = model.showsTemporary ? model.temporaryRows[index].itemID : id
+        model.selectedIDs = [id]
+        anchor = SelectionAnchor(id: id, item: item)
+        proxy.scrollTo(item)
     }
 
     private var styleStart: SelectedStyle? {

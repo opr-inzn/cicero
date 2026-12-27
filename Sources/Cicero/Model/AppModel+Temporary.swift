@@ -114,6 +114,7 @@ extension AppModel {
     }
 
     func activateLastSession() {
+        temporaryHistory.prune()
         activateTemporarily(lastSessionFamilies.flatMap(\.self))
     }
 

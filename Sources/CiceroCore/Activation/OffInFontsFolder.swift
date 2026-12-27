@@ -567,6 +567,40 @@ extension ActivationEngine {
         }
     }
 
+    // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.
+    func registerMuted(_ paths: [String]) async -> Set<String> {
+        let entries = paths.compactMap { path in
+            TurningOffEntry.capture(path).map { entry in
+                var entry = entry
+                entry.disableOnly = true
+                return entry
+            }
+        }
+        let list = newTurningOffList(), noted = entries.map(\.path), urls = noted.map(Self.url)
+        // Noted first: between these steps the file is on for good, and stays so if Cicero stops.
+        guard !entries.isEmpty, (try? noteTurningOff(entries, in: list)) != nil else { return Set(paths) }
+        var failed = Set(paths).subtracting(noted)
+        let stayedOff = await registrar.setEnabled(urls, true)
+        failed.formUnion(stayedOff)
+        failed.formUnion(await registrar.unregister(noted.filter { !stayedOff.contains($0) }.map(Self.url), scope: .session))
+        var stayedOn = await registrar.setEnabled(urls, false)
+        if !stayedOn.isEmpty { stayedOn = await registrar.setEnabled(stayedOn.sorted().map(Self.url), false) }
+        failed.formUnion(stayedOn)
+        let off = listedOff(noted)
+        failed.formUnion(Set(noted).subtracting(off))
+        let ready = noted.filter { !failed.contains($0) }
+        if !ready.isEmpty { failed.formUnion(await registrar.register(ready.map(Self.url), scope: .session)) }
+        // One macOS answered too late for may still come on, so it stays noted.
+        let unsure = entries.filter { stayedOff.contains($0.path) || stayedOn.contains($0.path) || !off.contains($0.path) }
+        if unsure.isEmpty {
+            try? FileManager.default.removeItem(at: list)
+            _ = UserDataStore.syncDirectory(locations.support)
+        } else {
+            try? noteTurningOff(unsure, in: list)
+        }
+        return failed
+    }
+
     @concurrent
     public func finishInterruptedImports() async {
         await finishTurningOff()
@@ -628,7 +662,7 @@ extension ActivationEngine {
                     return matching
                 }
                 for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
-                    if registrar.isActive(Self.url(entry.path), scope: .persistent) { active.append(entry) }
+                    if registrar.isActive(Self.url(entry.path), scope: .persistent) || entry.disableOnly && registrar.isActive(Self.url(entry.path), scope: .session) { active.append(entry) }
                     else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
                 }
                 var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []

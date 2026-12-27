@@ -21,6 +21,7 @@ extension AppModel {
             if !anchor.base.isSubset(of: selectedIDs) { anchor.base = [] }
             selectedIDs = anchor.base.union(items[min(start, end)...max(start, end)].map(Self.familyID))
             anchor.head = family.id
+            anchor.headItem = itemID
             return
         }
         FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
@@ -38,6 +39,7 @@ struct SelectionAnchor {
     var base: Set<String> = []
     var head: String?
     var item: String?
+    var headItem: String?
 }
 
 enum FamilySelection {
@@ -357,6 +359,29 @@ struct FamilyKeys: ViewModifier {
         if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(model.itemID(of: id), anchor: .topLeading) }
     }
 
+    private func stepTemporary(extending: Bool, to target: (Int) -> Int, from outside: Int) {
+        let items = model.temporaryRows.map(\.itemID)
+        guard !items.isEmpty else { return }
+        func index(_ item: String?) -> Int? {
+            item.flatMap { model.selectedIDs.contains(AppModel.familyID(ofItem: $0)) ? items.firstIndex(of: $0) : nil }
+        }
+        let start = index(anchor.item) ?? items.firstIndex { model.selectedIDs.contains(AppModel.familyID(ofItem: $0)) }
+        let current = (extending ? index(anchor.headItem) : nil) ?? start
+        let next = current.map { min(max(target($0), 0), items.count - 1) } ?? (outside < 0 ? 0 : items.count - 1)
+        if extending, let start {
+            if !anchor.base.isSubset(of: model.selectedIDs) { anchor.base = [] }
+            model.selectedIDs = anchor.base.union(items[min(start, next)...max(start, next)].map(AppModel.familyID))
+            anchor.item = items[start]
+            anchor.id = AppModel.familyID(ofItem: items[start])
+        } else {
+            let id = AppModel.familyID(ofItem: items[next])
+            model.selectedIDs = [id]
+            anchor = SelectionAnchor(id: id, item: items[next])
+        }
+        anchor.headItem = items[next]
+        proxy.scrollTo(items[next])
+    }
+
     private func open() -> KeyPress.Result {
         if model.quickLook.isOpen, let shown = model.quickLook.shown {
             model.openFamilyID = shown.family.id
@@ -391,7 +416,7 @@ struct FamilyKeys: ViewModifier {
                 firstRowLimit = groups.count > 1 ? min(columns, groups[1]) : columns
             }
             if vertical, !groups.isEmpty {
-                let count = families.count - (pinned != nil && families.first?.id == pinned ? 1 : 0)
+                let count = (model.showsTemporary ? model.temporaryRows.count : families.count) - (pinned != nil && families.first?.id == pinned ? 1 : 0)
                 target = { FamilySelection.gridTarget(from: $0, forward: forward, columns: columns, groups: groups, count: count) }
             }
         case .list:
@@ -407,6 +432,10 @@ struct FamilyKeys: ViewModifier {
                 model.quickLook.updateOrder(families.map(\.id))
                 return model.quickLook.step(forward ? 1 : -1) ? .handled : .ignored
             }
+        }
+        if model.showsTemporary {
+            stepTemporary(extending: press.modifiers.contains(.shift), to: target ?? { $0 + (forward ? step : -step) }, from: forward ? -1 : .max)
+            return .handled
         }
         let ids = families.map(\.id)
         if let pinned, ids.first == pinned {
