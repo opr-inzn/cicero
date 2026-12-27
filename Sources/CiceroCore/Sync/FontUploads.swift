@@ -15,12 +15,49 @@ public actor FontUploads {
         }
     }
 
+    enum Reply: Equatable {
+        case uploaded, waiting, unknown, failure(Refusal)
+
+        init(uploading: Bool?, uploaded: Bool?, error: NSError?) {
+            if uploading == true { self = .waiting }
+            else if let refusal = Refusal(error) { self = .failure(refusal) }
+            else if error != nil || uploaded == false { self = .waiting }
+            else if uploaded == true { self = .uploaded }
+            else { self = .unknown }
+        }
+    }
+
+    struct Retries {
+        private var entries = [String: (due: SuspendingClock.Instant, seconds: Int, unknown: Int)]()
+
+        mutating func forget(_ path: String) { entries[path] = nil }
+
+        mutating func record(_ path: String, _ reply: Reply, at now: SuspendingClock.Instant) {
+            switch reply {
+            case .uploaded: forget(path)
+            case .failure: entries[path] = (now + .seconds(30), 30, 0)
+            case .waiting, .unknown:
+                let previous = entries[path]
+                let unknown = reply == .unknown ? (previous?.unknown ?? 0) + 1 : 0
+                guard unknown < 3 else { return forget(path) }
+                let seconds = min(600, (previous?.seconds ?? 15) * 2)
+                entries[path] = (now + .seconds(seconds), seconds, unknown)
+            }
+        }
+
+        func due(at now: SuspendingClock.Instant) -> Set<String> {
+            let ready = entries.filter { $0.value.due <= now }
+            return Set(ready.sorted { $0.value.due < $1.value.due }.prefix(128).map(\.key))
+        }
+
+        func delay(at now: SuspendingClock.Instant) -> Duration? {
+            entries.values.lazy.map(\.due).min().map { max(.seconds(30), $0 - now) }
+        }
+    }
+
     struct History {
         private var first = [String: (Refusal, SuspendingClock.Instant)]()
         private(set) var confirmed = [String: Refusal]()
-
-        var pending: Bool { first.count > confirmed.count }
-        func needsCheck(_ path: String) -> Bool { first[path] != nil }
 
         mutating func forget(_ path: String) {
             first[path] = nil
@@ -39,7 +76,8 @@ public actor FontUploads {
     }
 
     private static let slots = DispatchSemaphore(value: 3)
-    private let reads = SyncSearch<Refusal?>()
+    private let reads = SyncSearch<Reply>()
+    private var retries = Retries()
     private var checked = [String: SharedFontStamp]()
     private var folders = Set<String>()
     private var history = History()
@@ -63,34 +101,44 @@ public actor FontUploads {
         return String(localized: "\(service) couldn’t upload \(names.count.plain) fonts, so your other Macs don’t have them: \(FontNames.trashList(names)). Check \(check).")
     }
 
-    private func read(_ path: String, folder: Bool) async -> Bool {
+    private func read(_ path: String, folder: Bool) async {
         let result = await reads.read(path, timeout: .seconds(2)) {
             guard Self.slots.wait(timeout: .now()) == .success else { throw CancellationError() }
             defer { Self.slots.signal() }
             let url = URL(fileURLWithPath: path, isDirectory: folder)
-            let values = try? url.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey, .ubiquitousItemIsUploadingKey])
-            if values?.ubiquitousItemIsUploading == true { return nil }
-            return Refusal(values?.ubiquitousItemUploadingError)
+            let values = try url.resourceValues(forKeys: [.ubiquitousItemUploadingErrorKey, .ubiquitousItemIsUploadingKey, .ubiquitousItemIsUploadedKey])
+            return Reply(uploading: values.ubiquitousItemIsUploading, uploaded: values.ubiquitousItemIsUploaded, error: values.ubiquitousItemUploadingError)
         }
-        guard let result else { return false }
-        history.observe(path, result, at: .now)
-        return true
+        let now = SuspendingClock.now
+        retries.record(path, result ?? .waiting, at: now)
+        guard let result else { return }
+        if case .failure(let refusal) = result {
+            history.observe(path, refusal, at: now)
+            if history.confirmed[path] != nil { retries.forget(path) }
+        } else { history.forget(path) }
     }
 
-    public func inspect(_ library: Library) async -> (message: String?, pending: Bool)? {
+    public func inspect(_ library: Library, exchange: Bool) async -> (message: String?, retry: Duration?)? {
         let local = await SyncSearch<Bool>().read(root) { [root] in
-            guard Self.slots.wait(timeout: .now()) == .success else { return false }
+            guard Self.slots.wait(timeout: .now()) == .success else { throw CancellationError() }
             defer { Self.slots.signal() }
             let url = URL(fileURLWithPath: root, isDirectory: true)
-            return try url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
+            guard let local = try url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal else { throw CocoaError(.fileReadUnknown) }
+            return local
         }
-        guard local == true else { return nil }
+        guard let local else { return nil }
+        guard local else { return (nil, nil) }
+        let due = retries.due(at: .now)
+        func needsCheck(_ path: String) -> Bool {
+            due.contains(path) || exchange && history.confirmed[path] != nil
+        }
         let files = library.sharedStamps
         var next = Set<String>()
         var paths = [String]()
         var parents = Set<String>()
         for path in Array(checked.keys) where files[path] == nil {
             checked[path] = nil
+            retries.forget(path)
             history.forget(path)
         }
         let prefix = root + "/"
@@ -99,14 +147,20 @@ public actor FontUploads {
             let changed = checked[path]?.attributes != stamp.attributes
             if folder != root {
                 next.insert(folder)
-                if changed || !folders.contains(folder) || history.needsCheck(folder) { parents.insert(folder) }
+                if changed || !folders.contains(folder) || needsCheck(folder) { parents.insert(folder) }
             }
-            if changed || history.needsCheck(path) {
-                if changed { history.forget(path) }
+            if changed || needsCheck(path) {
+                if changed {
+                    history.forget(path)
+                    retries.forget(path)
+                }
                 paths.append(path)
             }
         }
-        for folder in folders.subtracting(next) { history.forget(folder) }
+        for folder in folders.subtracting(next) {
+            history.forget(folder)
+            retries.forget(folder)
+        }
         folders.formIntersection(next)
         paths.append(contentsOf: parents)
         for (index, path) in paths.enumerated() {
@@ -115,10 +169,9 @@ public actor FontUploads {
                 do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
             }
             let folder = next.contains(path)
-            if await read(path, folder: folder) {
-                if folder { folders.insert(path) }
-                else { checked[path] = files[path] }
-            }
+            await read(path, folder: folder)
+            if folder { folders.insert(path) }
+            else { checked[path] = files[path] }
         }
         let issues = history.confirmed
         var names = Set<String>()
@@ -133,6 +186,6 @@ public actor FontUploads {
                 }
             }
         }
-        return (Self.detail(root: providerPath, full: issues.values.contains(.full), names: names.sorted()), history.pending)
+        return (Self.detail(root: providerPath, full: issues.values.contains(.full), names: names.sorted()), retries.delay(at: .now))
     }
 }

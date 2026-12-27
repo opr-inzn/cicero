@@ -518,6 +518,8 @@ extension AppModel: SyncHost {
     }
 
     func stopCheckingUploads() {
+        uploadRetry?.cancel()
+        uploadRetry = nil
         uploadTask?.cancel()
         uploadTask = nil
         uploadChecks = nil
@@ -525,13 +527,23 @@ extension AppModel: SyncHost {
         uploadWarning = nil
     }
 
-    private func checkUploads() {
-        guard syncOn, !sharedPaused, !sync.removing, let root = data.fontLibrary?.path,
+    private func retryUploads(after delay: Duration, exchange: Bool) {
+        uploadRetry = Task(priority: .utility) { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.checkUploads(exchange: exchange)
+        }
+    }
+
+    private func checkUploads(exchange: Bool = true) {
+        guard syncOn, !sharedPaused || uploadChecks != nil, !sync.removing, let root = data.fontLibrary?.path,
               ActivationEngine.cloudService(ofPath: resolvedLibrary ?? root) != nil else { return }
         guard uploadTask == nil else {
             checkUploadsAgain = true
             return
         }
+        uploadRetry?.cancel()
+        uploadRetry = nil
         let first = uploadChecks == nil
         let checks = uploadChecks ?? FontUploads(root: root, providerPath: resolvedLibrary ?? root)
         uploadChecks = checks
@@ -540,16 +552,22 @@ extension AppModel: SyncHost {
             if first {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
             }
+            var exchanged = exchange
             while !Task.isCancelled {
-                guard let self, syncOn, !sharedPaused, !sync.removing, data.fontLibrary?.path == root,
-                      scannedShared, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return }
+                guard let self, syncOn, !sync.removing, data.fontLibrary?.path == root else { return }
+                guard !sharedPaused, scannedShared, library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else {
+                    return retryUploads(after: .seconds(30), exchange: exchanged || checkUploadsAgain)
+                }
+                exchanged = exchanged || checkUploadsAgain
                 checkUploadsAgain = false
                 let scan = sharedScan
-                guard let result = await checks.inspect(library), !Task.isCancelled, uploadChecks === checks, syncOn else { return }
+                let result = await checks.inspect(library, exchange: exchanged)
+                guard !Task.isCancelled, uploadChecks === checks, syncOn else { return }
+                guard let result else { return retryUploads(after: .seconds(30), exchange: exchanged || checkUploadsAgain) }
                 if scan != sharedScan || checkUploadsAgain { continue }
                 if uploadWarning != result.message { uploadWarning = result.message }
-                guard result.pending else { return }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if let delay = result.retry { retryUploads(after: delay, exchange: false) }
+                return
             }
         }
     }

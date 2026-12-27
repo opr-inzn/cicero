@@ -217,6 +217,7 @@ final class AppModel {
     @ObservationIgnored var lastSyncCheck: ContinuousClock.Instant?
     @ObservationIgnored var uploadChecks: FontUploads?
     @ObservationIgnored var uploadTask: Task<Void, Never>?
+    @ObservationIgnored var uploadRetry: Task<Void, Never>?
     @ObservationIgnored var checkUploadsAgain = false
     var uploadWarning: String?
     @ObservationIgnored var syncTimer: Task<Void, Never>?
