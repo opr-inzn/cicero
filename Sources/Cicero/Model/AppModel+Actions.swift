@@ -45,20 +45,20 @@ extension AppModel {
 
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [], since: data.folders)
     }
 
-    private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+    private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>, since folders: [WatchedFolder]) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         let source = locationName(of: places)
         if !confirmed, askFirstAboutMany(families, in: places, temporarily: false, then: { [weak self] in
-            self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
+            self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places, since: folders)
         }) {
             return
         }
         let intent = activeIntent
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
-            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
+            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent, since: folders)
         }
     }
 
@@ -126,21 +126,22 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil) {
+    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil, since earlier: [WatchedFolder]? = nil) {
         guard !refusesWhileReading(faces) else { return }
-        let targets = faces.filter(\.canActivate)
+        let folders = earlier ?? data.folders
+        let kept = stillKept(faces, since: folders)
+        guard kept.isEmpty == faces.isEmpty else { return }
+        let targets = kept.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? locationName(of: shownPlaces) : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: false) {
-            if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: true, source: source) }
-            }
+            afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: inShownLocation, source: source, since: folders) }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan, source: source)
+            return handleLocationSwitch(plan, source: source, since: folders)
         }
-        performActivation(targets, reserved: intent)
+        performActivation(targets, reserved: intent, since: folders)
     }
 
     func prepareActivation() async -> Bool {
@@ -199,8 +200,8 @@ extension AppModel {
         }, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
-        let folders = data.folders
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil, since earlier: [WatchedFolder]? = nil) {
+        let folders = earlier ?? data.folders
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         let returning = UUID()
         facesReturning[returning] = faces
@@ -246,7 +247,7 @@ extension AppModel {
         return shown
     }
 
-    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder]) -> [LibraryFace] {
+    func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder]) -> [LibraryFace] {
         let gone = folders.filter { !data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
         guard !gone.isEmpty else { return faces }
         let staying = Set(stillInLibrary(faces).map(\.id))
@@ -268,29 +269,30 @@ extension AppModel {
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [], since: data.folders)
     }
 
-    private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
+    private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>, since folders: [WatchedFolder]) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         if !confirmed, askFirstAboutMany(families, in: places, temporarily: true, then: { [weak self] in
-            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
+            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places, since: folders)
         }) {
             return
         }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation)
+            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, since: folders)
         }
     }
 
-    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
+    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, since earlier: [WatchedFolder]? = nil) {
         guard !refusesWhileReading(faces) else { return }
-        let targets = faces.filter(\.canActivateTemporarily)
+        let folders = earlier ?? data.folders
+        let kept = stillKept(faces, since: folders)
+        guard kept.isEmpty == faces.isEmpty else { return }
+        let targets = kept.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
-            if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
-            }
+            afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: inShownLocation, since: folders) }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation {
@@ -304,13 +306,13 @@ extension AppModel {
             if !blocked.isEmpty {
                 let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
                 guard !free.isEmpty else { return showToast(note) }
-                return performTemporaryActivation(free, note: note)
+                return performTemporaryActivation(free, note: note, since: folders)
             }
         }
-        performTemporaryActivation(targets)
+        performTemporaryActivation(targets, since: folders)
     }
 
-    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
+    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, since folders: [WatchedFolder]) {
         let root = data.fontLibrary?.path
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
@@ -320,6 +322,11 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
+                let faces = model.stillKept(faces, since: folders)
+                guard !faces.isEmpty else {
+                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
                 var result = await model.engine.activateTemporarily(faces, records: records)
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
@@ -329,13 +336,13 @@ extension AppModel {
         }
     }
 
-    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
+    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String, since folders: [WatchedFolder]) {
         if plan.others.isEmpty {
             let note = activeCopyMessage(for: plan.locked.map(\.face), copies: plan.locked.flatMap(\.copies))
             guard !plan.styles.isEmpty else { return showToast(note) }
-            return performActivation(plan.styles, note: note)
+            return performActivation(plan.styles, note: note, since: folders)
         }
-        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, folders: data.folders, source: source, plan: plan)
+        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, folders: folders, source: source, plan: plan)
         ask { $0.locationSwitchPrompt = request }
     }
 
@@ -2279,34 +2286,36 @@ extension AppModel {
         }
     }
 
-    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
+    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil, since earlier: [WatchedFolder]? = nil) {
+        let folders = earlier ?? data.folders
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
         guard !refusesWhileReading() else { return }
-        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0, since: folders) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: false, then: { [weak self] in
-            self?.activateFonts(in: rows, confirmed: true, known: known)
+            self?.activateFonts(in: rows, confirmed: true, known: known, since: folders)
         }) {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: items).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
-            activate(faces, confirmed: confirmed)
+            activate(faces, confirmed: confirmed, since: folders)
         }
     }
 
-    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
+    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil, since earlier: [WatchedFolder]? = nil) {
+        let folders = earlier ?? data.folders
         guard !refusesWhileReading() else { return }
-        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0, since: folders) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: true, then: { [weak self] in
-            self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
+            self?.activateFontsTemporarily(in: items, confirmed: true, known: known, since: folders)
         }) {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
-            activateTemporarily(faces, confirmed: confirmed)
+            activateTemporarily(faces, confirmed: confirmed, since: folders)
         }
     }
 
