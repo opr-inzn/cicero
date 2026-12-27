@@ -720,7 +720,7 @@ private struct SidebarRowMenu: View {
             return model.isRulesPanelShown && model.openFamilyID == nil && rows.count == 1 && !model.selectedItems.contains(row.item) && model.data.smartRule(for: row.item, isExcluded: false) != nil
         case .activation:
             switch row.item {
-            case .temporary: return rows.count == 1
+            case .temporary: return rows.count == 1 && (model.library.hasFacesOnUntilQuit || !model.lastSessionFamilies.isEmpty)
             case .folder, .subfolder: return !ownLocations(rows).isEmpty || isAdobeFontsLocation(rows)
             case .set, .smartSet: return true
             default: return false
@@ -781,8 +781,14 @@ private struct SidebarRowMenu: View {
     private func activationItems(_ rows: [SidebarRow]) -> some View {
         switch row.item {
         case .temporary:
-            Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
-            Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: [row.item]) }
+            let last = model.lastSessionFamilies.count
+            if last > 0 {
+                Button("Activate Last Session (\(last.plain))", systemImage: "clock") { model.activateLastSession() }
+            }
+            if model.library.hasFacesOnUntilQuit {
+                Button("Activate Permanently", systemImage: "checkmark.seal") { model.activateFonts(in: rows) }
+                Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: [row.item]) }
+            }
         case .folder, .subfolder:
             let own = ownLocations(rows)
             if !own.isEmpty {

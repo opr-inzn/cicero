@@ -27,6 +27,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Merge two Macs:** when you restore a backup, choose **Merge with this Mac’s setup** to add its folders, tags, ratings and notes to what you have. Where both differ, this Mac’s version stays.
 - **Better crash reports:** when Cicero crashes or stops responding, the note it sends now says where in Cicero’s code the problem happened, so it can be fixed faster. It never includes your files or fonts.
 - **Temporary activation by default:** in **Preferences → General**, set **Default activation** to **Temporary**. Fonts you activate then turn off again when Cicero quits. To keep one on, choose **Activate Permanently** (⌥⌘↩).
+- **Find temporary fonts again:** **Temporary** in the sidebar now has **Last 7 Days**, with the fonts you had on temporarily, and a **Last Active** column in the list. Click **Activate Last Session** to turn on what was still on when Cicero last quit.
 - **Export several locations:** exporting several locations includes all their styles.
 - Performance improvements and bug fixes.
 

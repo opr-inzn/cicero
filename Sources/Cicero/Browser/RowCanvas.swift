@@ -25,6 +25,7 @@ enum RowCell {
     case names([String])
     case format(String, isVariable: Bool)
     case checkmark
+    case tag(String)
     case preview(RowPreview)
 
     static func grey(_ text: String) -> RowCell { .ending(text) }
@@ -190,7 +191,7 @@ struct RowCanvas: View, Animatable {
     static let nameSpacing: CGFloat = 6
     static let styleIndent: CGFloat = 34
 
-    private enum Symbol { case dots, tag }
+    private enum Symbol { case dots, tag, cell }
 
     nonisolated var animatableData: AnimatablePair<RowWidths, AnimatablePair<CGFloat, Double>> {
         get { AnimatablePair(widths, AnimatablePair(knob, angle)) }
@@ -213,10 +214,16 @@ struct RowCanvas: View, Animatable {
         } symbols: {
             if !dots.isEmpty { TagDots(dots: dots).tag(Symbol.dots) }
             if let tag { tag.tag(Symbol.tag) }
+            if let text = cellTag { Tag(text: text, tint: .secondary).tag(Symbol.cell) }
         }
         .lineLimit(1)
         .truncationMode(.middle)
         .allowsHitTesting(false)
+    }
+
+    private var cellTag: String? {
+        for case .tag(let text) in cells { return text }
+        return nil
     }
 
     private func draw(_ cell: RowCell, in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
@@ -255,6 +262,9 @@ struct RowCanvas: View, Animatable {
             var image = context.resolve(Image(systemName: "checkmark"))
             image.shading = .style(.secondary)
             context.draw(image, in: CGRect(x: rect.minX, y: Self.top(image.size.height, in: height, scale: scale), width: image.size.width, height: image.size.height))
+        case .tag:
+            guard let mark = context.resolveSymbol(id: Symbol.cell) else { break }
+            context.draw(mark, in: CGRect(x: rect.minX, y: Self.top(mark.size.height, in: height, scale: scale), width: mark.size.width, height: mark.size.height))
         case .preview(let preview):
             FontLine.draw(preview.text, font: preview.font, in: &context, rect: rect, lineHeight: preview.lineHeight, scale: scale)
         }

@@ -3,7 +3,7 @@ import CiceroCore
 import SwiftUI
 
 extension AppModel {
-    func click(_ family: Family, in families: [Family], anchor: inout SelectionAnchor) {
+    func click(_ family: Family, itemID: String? = nil, in families: [Family], anchor: inout SelectionAnchor) {
         let isFirstClickAfterSearch = selectedBySearch == family.id
         selectedBySearch = nil
         if FamilySelection.isPlainSingleClick, !isFirstClickAfterSearch, selectedIDs.contains(family.id),
@@ -12,7 +12,20 @@ extension AppModel {
             anchor = SelectionAnchor()
             return
         }
+        guard showsTemporary, let itemID else {
+            return FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
+        }
+        let items = temporaryRows.map(\.itemID)
+        if NSEvent.modifierFlags.contains(.shift), !NSEvent.modifierFlags.contains(.command), let id = anchor.id, selectedIDs.contains(id),
+           let start = anchor.item.flatMap(items.firstIndex) ?? items.firstIndex(of: self.itemID(of: id)), let end = items.firstIndex(of: itemID) {
+            if !anchor.base.isSubset(of: selectedIDs) { anchor.base = [] }
+            selectedIDs = anchor.base.union(items[min(start, end)...max(start, end)].map(Self.familyID))
+            anchor.head = family.id
+            anchor.headItem = itemID
+            return
+        }
         FamilySelection.click(family.id, in: families.map(\.id), selection: &selectedIDs, anchor: &anchor)
+        anchor.item = itemID
     }
 
     func deselectAll() {
@@ -25,6 +38,8 @@ struct SelectionAnchor {
     var id: String?
     var base: Set<String> = []
     var head: String?
+    var item: String?
+    var headItem: String?
 }
 
 enum FamilySelection {
@@ -341,7 +356,32 @@ struct FamilyKeys: ViewModifier {
     }
 
     private func scrollToTop(_ id: String) {
-        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(id, anchor: .topLeading) }
+        if id == families.first?.id { proxy.scrollTo(ScrollTop.id, anchor: .topLeading) } else { proxy.scrollTo(model.itemID(of: id), anchor: .topLeading) }
+    }
+
+    private func stepTemporary(extending: Bool, to target: (Int) -> Int, from outside: Int) {
+        let items = model.temporaryRows.map(\.itemID)
+        guard !items.isEmpty else { return }
+        var anchor = anchor
+        func index(_ item: String?) -> Int? {
+            item.flatMap { model.selectedIDs.contains(AppModel.familyID(ofItem: $0)) ? items.firstIndex(of: $0) : nil }
+        }
+        let start = index(anchor.item) ?? items.firstIndex { model.selectedIDs.contains(AppModel.familyID(ofItem: $0)) }
+        let current = (extending ? index(anchor.headItem) : nil) ?? start
+        let next = current.map { min(max(target($0), 0), items.count - 1) } ?? (outside < 0 ? 0 : items.count - 1)
+        if extending, let start {
+            if !anchor.base.isSubset(of: model.selectedIDs) { anchor.base = [] }
+            model.selectedIDs = anchor.base.union(items[min(start, next)...max(start, next)].map(AppModel.familyID))
+            anchor.item = items[start]
+            anchor.id = AppModel.familyID(ofItem: items[start])
+        } else {
+            let id = AppModel.familyID(ofItem: items[next])
+            model.selectedIDs = [id]
+            anchor = SelectionAnchor(id: id, item: items[next])
+        }
+        anchor.headItem = items[next]
+        self.anchor = anchor
+        proxy.scrollTo(items[next])
     }
 
     private func open() -> KeyPress.Result {
@@ -378,7 +418,7 @@ struct FamilyKeys: ViewModifier {
                 firstRowLimit = groups.count > 1 ? min(columns, groups[1]) : columns
             }
             if vertical, !groups.isEmpty {
-                let count = families.count - (pinned != nil && families.first?.id == pinned ? 1 : 0)
+                let count = (model.showsTemporary ? model.temporaryRows.count : families.count) - (pinned != nil && families.first?.id == pinned ? 1 : 0)
                 target = { FamilySelection.gridTarget(from: $0, forward: forward, columns: columns, groups: groups, count: count) }
             }
         case .list:
@@ -394,6 +434,10 @@ struct FamilyKeys: ViewModifier {
                 model.quickLook.updateOrder(families.map(\.id))
                 return model.quickLook.step(forward ? 1 : -1) ? .handled : .ignored
             }
+        }
+        if model.showsTemporary {
+            stepTemporary(extending: press.modifiers.contains(.shift), to: target ?? { $0 + (forward ? step : -step) }, from: forward ? -1 : .max)
+            return .handled
         }
         let ids = families.map(\.id)
         if let pinned, ids.first == pinned {
@@ -411,7 +455,7 @@ struct FamilyKeys: ViewModifier {
                                                 anchor: &anchor, extending: press.modifiers.contains(.shift), target: target) else {
             return .ignored
         }
-        if target != pinned { proxy.scrollTo(target) }
+        if target != pinned { proxy.scrollTo(model.itemID(of: target)) }
         return .handled
     }
 }
@@ -463,18 +507,19 @@ struct FamilyItem: ViewModifier {
     let order: FamilyOrder
     let model: AppModel
     @Binding var anchor: SelectionAnchor
+    var itemID: String?
     let focus: () -> Void
     var hit: (CGPoint) -> Bool = { _ in false }
 
     func body(content: Content) -> some View {
         content
-            .id(family.id)
+            .id(itemID ?? family.id)
             .contentShape(.rect)
             // One tap gesture, which the switch's own takes precedence over: a gesture for two taps would hold every click back until it knew there was no second.
             .onTapGesture { place in
                 guard !hit(place) else { return }
                 focus()
-                model.click(family, in: order.families, anchor: &anchor)
+                model.click(family, itemID: itemID, in: order.families, anchor: &anchor)
                 if let event = NSApp.currentEvent, event.clickCount == 2,
                    event.modifierFlags.isDisjoint(with: [.command, .shift, .control, .option]) {
                     model.openFamilyID = family.id

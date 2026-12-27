@@ -80,6 +80,7 @@ struct VisibleKey: Equatable {
     var document: DocumentList?
     var externalSimilar: DocumentList?
     var measurementRevision: Int
+    var temporary: [Int]?
 }
 
 struct SuggestedPlacesKey: Equatable {
@@ -142,6 +143,7 @@ extension AppModel {
     var shownLocation: UUID? { shownPlace?.location?.id }
 
     func shown(_ family: Family) -> Family {
+        if showsTemporary, openFamilyID == nil { return temporaryLists.allByID[family.id] ?? family }
         let places = shownPlaces
         guard !places.isEmpty else { return family }
         return onlyIn(places)[family.id] ?? family
@@ -228,7 +230,7 @@ extension AppModel {
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
         let library = shownLibrary, places = shownPlaces
-        let only = places.isEmpty ? nil : onlyIn(places)
+        let only = showsTemporary ? temporaryLists.allByID : places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
             return only?[family.id] ?? family
@@ -501,7 +503,8 @@ extension AppModel {
             locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
             coverageRevision: (searching ? listDependsOnCoverage : selectionDependsOnCoverage) ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
-            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
+            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision,
+            temporary: showsTemporary ? temporaryStamp : nil
         )
     }
 
@@ -536,7 +539,8 @@ extension AppModel {
         defer { measuring.end(detail: "\(visibleFamilies.count) rows") }
         #endif
         let inputs = FontRow.Inputs(self)
-        let listed = visibleFamilies
+        let slices = showsTemporary ? temporarySlices(visibleFamilies) : nil
+        let listed = slices.map { $0.on + $0.earlier } ?? visibleFamilies
         var known = fontRowDetails.flatMap { $0.key == inputs.key && $0.details.count <= max(500, shownLibrary.families.count * 2) ? $0.details : nil } ?? [:]
         fontRowDetails = nil
         let details = FontRow.Details.all(of: listed, builder: inputs.builder, known: &known)
@@ -547,14 +551,21 @@ extension AppModel {
         for (index, item) in details.enumerated() {
             var row = FontRow(item, coverage: sources, inputs: inputs, needsLibraryPosition: needsLibraryPosition, model: self)
             row.position = index
+            if let slices, index >= slices.on.count { row.isEarlier = true }
             rows.append(row)
         }
         if !order.isEmpty {
             rows.sort(using: order)
+            if slices != nil { rows = rows.filter { !$0.isEarlier } + rows.filter(\.isEarlier) }
             for index in rows.indices { rows[index].position = index }
         }
         var families = order.isEmpty ? listed : rows.map(\.family)
-        if !order.isEmpty, let former = fontRowsCache?.families, Family.areIdentical(former, families) { families = former }
+        if slices != nil {
+            let whole = temporaryLists.allByID
+            var seen = Set<String>()
+            families = families.filter { seen.insert($0.id).inserted }.map { whole[$0.id] ?? $0 }
+        }
+        if !order.isEmpty || slices != nil, let former = fontRowsCache?.families, Family.areIdentical(former, families) { families = former }
         if let former = fontRowsCache?.rows, former == rows { rows = former }
         fontRowsCache = (key, rows, families)
         if key.visible.search.isEmpty, key.visible.rules.isEmpty, !selectionDependsOnTime { unfilteredFontRowsCache = (key, rows, families) }
@@ -605,6 +616,8 @@ extension AppModel {
             } else {
                 base = []
             }
+        } else if showsTemporary {
+            base = temporaryLists.all
         } else if (selectedItems.isEmpty || selectedItems == [.all]), data.showSystemFonts, data.showCreativeCloudFonts {
             base = shownLibrary.families
         } else {
@@ -632,7 +645,7 @@ extension AppModel {
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
     }
 
-    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
+    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] || showsTemporary }
     var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }
 
     func searchSuggestions(for query: SearchQuery) -> [Family] {

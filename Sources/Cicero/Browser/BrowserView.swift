@@ -634,7 +634,7 @@ private struct EmptyBrowser: View {
                        description: Text("Activate a font to see it here."))
         case .temporary:
             EmptyState("No Temporary Fonts", systemImage: "clock",
-                       description: Text("Fonts you activate temporarily appear here until Cicero quits."))
+                       description: Text("Fonts you activate temporarily appear here, and for a week after they turn off."))
         case .recent:
             EmptyState("No Recent Fonts", systemImage: "tray.and.arrow.down",
                        description: Text("Fonts added to your Mac appear here for a week."))
