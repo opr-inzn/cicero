@@ -2,7 +2,7 @@ import Foundation
 
 public enum FontExplorerImport {
     public enum Failure: Error, Equatable {
-        case notALibrary
+        case notALibrary, newestChanges
     }
 
     public static let fileExtensions: Set<String> = ["fexdb", "fexconfig", "fexbackup"]
@@ -73,12 +73,7 @@ public enum FontExplorerImport {
             }
             guard fm.fileExists(atPath: database.path) else { throw Failure.notALibrary }
             let copy = temporary.appendingPathComponent("Copy.db")
-            do { try fm.copyItem(at: database, to: copy) } catch { throw Failure.notALibrary }
-            // The log of a database FontExplorer X has open holds its newest changes, never its shared memory file, which only that process may use.
-            for suffix in ["-wal", "-journal"] {
-                let log = URL(fileURLWithPath: database.path + suffix)
-                if fm.fileExists(atPath: log.path) { try? fm.copyItem(at: log, to: URL(fileURLWithPath: copy.path + suffix)) }
-            }
+            try copyDatabase(at: database, to: copy)
             let preferences = settings.flatMap { NSDictionary(contentsOf: $0) as? [String: Any] } ?? [:]
             var library: ImportedLibrary = try {
                 let file: SQLiteFile
@@ -95,6 +90,26 @@ public enum FontExplorerImport {
             try? fm.removeItem(at: temporary)
             throw error
         }
+    }
+
+    private static func copyDatabase(at database: URL, to copy: URL) throws {
+        let fm = FileManager.default
+        // The log of a database FontExplorer X has open holds its newest changes, never its shared memory file, which only that process may use.
+        let suffixes = ["-wal", "-journal"]
+        for _ in 1...3 {
+            for suffix in [""] + suffixes { try? fm.removeItem(atPath: copy.path + suffix) }
+            do { try fm.copyItem(at: database, to: copy) } catch { throw Failure.notALibrary }
+            do {
+                for suffix in suffixes where fm.fileExists(atPath: database.path + suffix) {
+                    try fm.copyItem(atPath: database.path + suffix, toPath: copy.path + suffix)
+                }
+                return
+            } catch {
+                // A log that's gone went into the database after that was copied, so both are copied again.
+                continue
+            }
+        }
+        throw Failure.newestChanges
     }
 
     private static func find(_ name: String, in folder: URL, depth: Int = 2) -> URL? {

@@ -7739,6 +7739,16 @@
         }
       }
     },
+    "Couldn’t read the newest changes in FontExplorer X. Quit FontExplorer X, then try again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die neuesten Änderungen in FontExplorer X konnten nicht gelesen werden. Beenden Sie FontExplorer X und versuchen Sie es erneut"
+          }
+        }
+      }
+    },
     "Couldn’t Read Your Library": {
       "localizations": {
         "de": {
