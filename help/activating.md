@@ -157,7 +157,7 @@ To try a font without installing it, turn it on until Cicero quits:
 
 When the fonts are already on, for good or until Cicero quits, these items are dimmed or left out.
 
-Nothing is copied. The family gets a blue **Temporary** tag with a clock, and its styles say “Active until Cicero quits”. When you quit Cicero, it turns the fonts off again. If Cicero quits unexpectedly, it turns them off the next time it opens.
+Nothing is copied. The family gets a blue **Temporary** tag with a clock, also when only some of its styles are on this way. In the list, each of these styles has the tag too, and on the font page they say “Active until Cicero quits”. When you quit Cicero, it turns the fonts off again. If Cicero quits unexpectedly, it turns them off the next time it opens.
 
 Fonts for Adobe apps can be turned on temporarily too: they’re on in every app until Cicero quits, then back to how they were.
 
@@ -290,7 +290,7 @@ To give apps to a folder or a location you already have, right-click it and choo
 A few rules:
 
 - Fonts that are on for any other reason are never touched. Fonts you turned on yourself stay on.
-- Fonts an app folder turned on get a graphite **App Folder** tag with the symbol of an app, and say “Active while its app is open”.
+- Fonts an app folder turned on get a graphite **App Folder** tag with the symbol of an app, on the family and on each of these styles in the list. On the font page, the styles say “Active while its app is open”.
 - If you turn one of those fonts off, or on for good, while its app is open, Cicero leaves it that way until the app quits.
 - Cicero has to be open for this to work, and in your Applications folder. So it can [open when you log in](#open-cicero-at-login).
 - If you quit Cicero while an app is open, its fonts stay on until Cicero opens again or you log out.

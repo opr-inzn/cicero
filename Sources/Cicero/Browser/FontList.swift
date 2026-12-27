@@ -1174,7 +1174,7 @@ struct FontList: View {
         case .status, .preview:
             return nil
         case .name:
-            return (row.name, "\(row.tags.count) \(family.isVariable) \(family.isAdobeFonts) \(String(describing: family.temporaryScope)) \(String(describing: family.state))")
+            return (row.name, "\(row.tags.count) \(family.isVariable) \(family.isAdobeFonts) \(String(describing: family.anyTemporaryScope)) \(String(describing: family.state))")
         case .styles:
             return (row.styles.plain, "")
         case .classification:
@@ -1741,9 +1741,10 @@ private struct FontStyleRow: View {
 
     private func drawn(_ height: CGFloat) -> some View {
         let waits = columns.contains(.preview) && model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) != true && FontLoader.shared.wouldWait(for: style.face.path)
+        let tag = StatusTag(family: family, style: style)
         return DrawnRow(id: StyleRowID(familyID: family.id, faceID: style.id), pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate),
-                        waits: waits) {
+                        tag: tag.isShown ? tag : nil, waits: waits) {
             drawnCell($0, waits: waits)
         } waiting: {
             cell(.preview)
@@ -1756,7 +1757,7 @@ private struct FontStyleRow: View {
         switch column {
         case .status: return .toggle
         case .styles, .classification, .location, .rating: return .empty
-        case .name: return .text(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary), indent: 34)
+        case .name: return .styleName(Text("\(family.name) \(style.face.styleName)").foregroundStyle(.primary))
         case .preview:
             if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true { return middle(String(localized: "Online only")) }
             return waits ? .empty : .preview(RowPreview(family: family, style: style, weight: style.face.styleWeight, model: model, preview: preview))
@@ -1778,10 +1779,11 @@ private struct FontStyleRow: View {
             styleSwitch(style, in: family, model: model)
             .help(style.state.label)
         case .name:
-            Text("\(family.name) \(style.face.styleName)")
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .padding(.leading, 34)
+            HStack(spacing: RowCanvas.nameSpacing) {
+                Text("\(family.name) \(style.face.styleName)").lineLimit(1).truncationMode(.middle)
+                StatusTag(family: family, style: style)
+            }
+            .padding(.leading, RowCanvas.styleIndent)
         case .preview:
             PreviewCell(family: family, style: style, weight: style.face.styleWeight, model: model)
         case .styles, .classification, .location, .rating:

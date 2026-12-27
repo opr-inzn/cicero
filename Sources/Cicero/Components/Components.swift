@@ -397,6 +397,7 @@ struct VariableTag: View {
 
 struct StatusTag: View {
     let family: Family
+    var style: LibraryFace?
 
     var isShown: Bool { content != nil }
 
@@ -406,9 +407,12 @@ struct StatusTag: View {
         }
     }
 
+    private var scope: TemporaryScope? { style.map(\.state.temporaryScope) ?? family.anyTemporaryScope }
+
     private var content: (String, Color, String?)? {
-        if family.temporaryScope == .whileAppsRun { return (String(localized: "App Folder"), .appSet, "app.badge.checkmark") }
-        if family.temporaryScope != nil { return (String(localized: "Temporary"), .blue, "clock") }
+        if scope == .whileAppsRun { return (String(localized: "App Folder"), .appSet, "app.badge.checkmark") }
+        if scope != nil { return (String(localized: "Temporary"), .blue, "clock") }
+        guard style == nil else { return nil }
         if family.isAdobeFonts { return (String(localized: "Adobe Fonts"), .purple, nil) }
         switch family.state {
         case .system: return (String(localized: "System"), .secondary, nil)
@@ -419,7 +423,14 @@ struct StatusTag: View {
     }
 
     private var help: String {
-        switch (family.temporaryScope, family.state) {
+        if let style { return style.state.label }
+        if let scope {
+            let styles = family.faces.filter { $0.state.temporaryScope == scope }
+            if styles.count < family.faces.count {
+                return "\(styles[0].state.label): \(styles.map(\.face.styleName).joined(separator: ", "))"
+            }
+        }
+        return switch (scope, family.state) {
         case (.untilQuit, _): String(localized: "Active until Cicero quits")
         case (.whileAppsRun, _): String(localized: "Active while its apps are open")
         case (nil, .appOnly) where family.isAdobeFonts: String(localized: "From Adobe Fonts, managed in Creative Cloud. Active in Adobe apps only.")

@@ -66,8 +66,8 @@ Small capsules next to a family’s name tell you more about its state:
 | Partly Active | Some of its styles are on, others aren’t |
 | Proofing (or an app’s name) | On only in Adobe apps (or that app), from a folder they load by themselves, where type designers put fonts to test them. See [Fonts in Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) |
 | Adobe Fonts | From Adobe Fonts, managed in Creative Cloud: on in every app, or in Adobe apps only when its switch sits halfway. See [Adobe Fonts](activating.md#adobe-fonts) |
-| Temporary (with a clock) | On until Cicero quits. See [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now) |
-| App Folder (with an app) | On while its app is open. See [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app) |
+| Temporary (with a clock) | On until Cicero quits, all of the family or some of its styles. Expand the family in the list to see which. See [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now) |
+| App Folder (with an app) | On while its app is open, all of the family or some of its styles. See [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app) |
 
 A green **Variable** tag, with the symbol of sliders, marks a variable family, in the list and grid alike. Hold the pointer over it to see its axes, like “Variable: Weight, Width, Optical Size”, and move them with [Axes](#try-variable-axes) on its font page.
 

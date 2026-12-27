@@ -592,6 +592,7 @@ public struct Family: Identifiable, Hashable, Sendable {
         let hasTemporarilyActivatable: Bool
         let hasDeactivatable: Bool
         let temporaryScope: TemporaryScope?
+        let anyTemporaryScope: TemporaryScope?
         let fileKinds: String
 
         var regular: LibraryFace { faces[regularIndex] }
@@ -629,6 +630,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             var firstScope: TemporaryScope?
             var hasActiveScope = false
             var singleScope = true
+            var anyScope: TemporaryScope?
             for (index, face) in faces.enumerated() {
                 if let date = face.dateAdded, maxDate == nil || date > maxDate! { maxDate = date }
                 if !face.face.axes.isEmpty { variable = true }
@@ -646,6 +648,7 @@ public struct Family: Identifiable, Hashable, Sendable {
                 if face.state.isActive {
                     active += 1
                     let scope = face.state.temporaryScope
+                    if scope == .untilQuit || anyScope == nil { anyScope = scope }
                     if !hasActiveScope {
                         hasActiveScope = true
                         firstScope = scope
@@ -672,6 +675,7 @@ public struct Family: Identifiable, Hashable, Sendable {
             hasTemporarilyActivatable = tempActivatable
             hasDeactivatable = deactivatable
             temporaryScope = hasActiveScope && singleScope ? firstScope : nil
+            anyTemporaryScope = anyScope
         }
     }
 
@@ -702,6 +706,7 @@ public struct Family: Identifiable, Hashable, Sendable {
     public var hasTemporarilyActivatable: Bool { storage.fields.hasTemporarilyActivatable }
     public var hasDeactivatable: Bool { storage.fields.hasDeactivatable }
     public var temporaryScope: TemporaryScope? { storage.fields.temporaryScope }
+    public var anyTemporaryScope: TemporaryScope? { storage.fields.anyTemporaryScope }
     public var fileKinds: String { storage.fields.fileKinds }
 
     public static func == (a: Family, b: Family) -> Bool {

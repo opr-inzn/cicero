@@ -18,9 +18,10 @@ struct RowPreview {
 enum RowCell {
     case empty
     case toggle
-    case text(Text, indent: CGFloat = 0)
+    case text(Text)
     case ending(String, isMonospaced: Bool = false, plus: Bool = false)
     case name(Text, count: Text)
+    case styleName(Text)
     case names([String])
     case format(String, isVariable: Bool)
     case checkmark
@@ -186,7 +187,8 @@ struct RowCanvas: View, Animatable {
 
     static let arrowWidth: CGFloat = 14
     static let switchSize = CGSize(width: 26, height: 15)
-    private static let nameSpacing: CGFloat = 6
+    static let nameSpacing: CGFloat = 6
+    static let styleIndent: CGFloat = 34
 
     private enum Symbol { case dots, tag }
 
@@ -225,13 +227,14 @@ struct RowCanvas: View, Animatable {
         switch cell {
         case .empty: break
         case .toggle: drawSwitch(in: CGRect(origin: CGPoint(x: rect.minX, y: (height - Self.switchSize.height) / 2), size: Self.switchSize), context)
-        case .text(let text, let indent): draw(text, at: rect.minX + indent, width: rect.width - indent, context, scale: scale)
+        case .text(let text): draw(text, at: rect.minX, width: rect.width, context, scale: scale)
         case .ending(let text, let isMonospaced, let plus):
             func style(_ string: String) -> Text { (isMonospaced ? Text(string).monospacedDigit() : Text(string)).foregroundStyle(.secondary) }
             func width(_ string: String) -> CGFloat { context.resolve(style(string)).measure(in: Self.unlimited).width }
             let shown = style(Self.shortened(text, to: rect.width - (plus ? width("+") : 0), fits: width))
             draw(plus ? Text("\(shown)\(style("+").foregroundStyle(Color.accentColor))") : shown, at: rect.minX, width: rect.width, context, scale: scale)
         case .name(let name, let count): drawName(name, count: count, in: rect, context, scale: scale)
+        case .styleName(let name): drawStyleName(name, in: rect, context, scale: scale)
         case .names(let names): drawNames(names, in: rect, context, scale: scale)
         case .format(let plain, let isVariable):
             var room = rect.width
@@ -322,6 +325,18 @@ struct RowCanvas: View, Animatable {
         var x = rect.minX + Self.arrowWidth + Self.nameSpacing
         x += draw(name, at: x, width: max(0, room), context, scale: scale) + 4
         x += draw(count, at: Self.snapped(x, scale: scale), width: number, context, scale: scale)
+        draw(marks, after: x, context, scale: scale)
+    }
+
+    private func drawStyleName(_ name: Text, in rect: CGRect, _ context: GraphicsContext, scale: CGFloat) {
+        let marks = [tag == nil ? nil : context.resolveSymbol(id: Symbol.tag)].compactMap(\.self)
+        let x = rect.minX + Self.styleIndent
+        let room = rect.width - Self.styleIndent - marks.reduce(0) { $0 + $1.size.width + Self.nameSpacing }
+        draw(marks, after: x + draw(name, at: x, width: max(0, room), context, scale: scale), context, scale: scale)
+    }
+
+    private func draw(_ marks: [GraphicsContext.ResolvedSymbol], after x: CGFloat, _ context: GraphicsContext, scale: CGFloat) {
+        var x = x
         for mark in marks {
             x += Self.nameSpacing
             context.draw(mark, in: CGRect(x: Self.snapped(x, scale: scale), y: Self.top(mark.size.height, in: height, scale: scale), width: mark.size.width, height: mark.size.height))
