@@ -101,28 +101,34 @@ def optical_sizes(axes):
     return [small, large] if large >= small * 2 else []
 
 
+def variable_styles(file, weight, axes, italic):
+    weight_range, width_range = axis_range(axes, "wght"), axis_range(axes, "wdth")
+    normal = {"wdth": min(max(100, width_range[0]), width_range[1])} if width_range else {}
+    if weight_range is None:
+        return [(file, normal, weight, 100, None)]
+    low, high = weight_range
+    weights = [weight for weight in WEIGHTS if low <= weight <= high] or [min(max(400, low), high)]
+    found = [(file, {"wght": weight, **normal}, weight, 100, None) for weight in weights]
+    if not italic:
+        for width in widths(axes):
+            found += [(file, {"wght": weight, "wdth": width}, weight, width, None) for weight in weights if weight <= 500]
+        for size in optical_sizes(axes):
+            found += [(file, {"wght": weight, "opsz": size, **normal}, weight, 100, size) for weight in weights if weight <= 500]
+    return found
+
+
+def static_styles(files):
+    found = [(file, {}, weight, 100, None) for file, weight in files]
+    return [entry for entry in found if 300 <= entry[2] <= 700] or [min(found, key=lambda entry: abs(entry[2] - 400))]
+
+
 def instances(fonts, axes, italic):
     fonts = [font for font in fonts if (first(font, "style") == "italic") == italic]
     if not fonts:
         return []
-    variable = [font for font in fonts if "[" in first(font, "filename", "")]
-    if variable:
-        file = first(variable[0], "filename")
-        weight_range, width_range = axis_range(axes, "wght"), axis_range(axes, "wdth")
-        normal = {"wdth": min(max(100, width_range[0]), width_range[1])} if width_range else {}
-        if weight_range is None:
-            return [(file, normal, first(variable[0], "weight", 400), 100, None)]
-        low, high = weight_range
-        weights = [weight for weight in WEIGHTS if low <= weight <= high] or [min(max(400, low), high)]
-        found = [(file, {"wght": weight, **normal}, weight, 100, None) for weight in weights]
-        if not italic:
-            for width in widths(axes):
-                found += [(file, {"wght": weight, "wdth": width}, weight, width, None) for weight in weights if weight <= 500]
-            for size in optical_sizes(axes):
-                found += [(file, {"wght": weight, "opsz": size, **normal}, weight, 100, size) for weight in weights if weight <= 500]
-        return found
-    statics = [(first(font, "filename"), {}, first(font, "weight", 400), 100, None) for font in fonts]
-    return [entry for entry in statics if 300 <= entry[2] <= 700] or [min(statics, key=lambda entry: abs(entry[2] - 400))]
+    files = [(first(font, "filename"), first(font, "weight", 400)) for font in fonts]
+    variable = next((font for font in files if "[" in (font[0] or "")), None)
+    return variable_styles(*variable, axes, italic) if variable else static_styles(files)
 
 
 def tags(root):
@@ -183,30 +189,15 @@ def extra_families(extra_dir, inspect_bin, known_names, manifest):
             sub = [f for f in group if f["italic"] == italic]
             if not sub:
                 continue
-            variables = [f for f in sub if f["axes"]]
-            if variables:
-                v = variables[0]
-                axes = [{"tag": [a["tag"]], "min_value": [a["min_value"]], "max_value": [a["max_value"]]} for a in v["axes"]]
-                weight_range = axis_range(axes, "wght")
-                width_range = axis_range(axes, "wdth")
-                normal = {"wdth": min(max(100, width_range[0]), width_range[1])} if width_range else {}
-                if weight_range is None:
-                    picks = [(v["file"], normal, v["weight"], 100, None)]
-                else:
-                    low, high = weight_range
-                    ws = [w for w in WEIGHTS if low <= w <= high] or [min(max(400, low), high)]
-                    picks = [(v["file"], {"wght": w, **normal}, w, 100, None) for w in ws]
-                    if not italic:
-                        for wd in widths(axes):
-                            picks += [(v["file"], {"wght": w, "wdth": wd}, w, wd, None) for w in ws if w <= 500]
-                        for sz in optical_sizes(axes):
-                            picks += [(v["file"], {"wght": w, "opsz": sz, **normal}, w, 100, sz) for w in ws if w <= 500]
+            variable = next((f for f in sub if f["axes"]), None)
+            if variable:
+                axes = [{key: [value] for key, value in axis.items()} for axis in variable["axes"]]
+                picks = variable_styles(variable["file"], variable["weight"], axes, italic)
             else:
                 by_weight = {}
                 for f in sub:
-                    by_weight.setdefault(f["weight"], f)
-                statics = [(f["file"], {}, f["weight"], 100, None) for f in by_weight.values()]
-                picks = [e for e in statics if 300 <= e[2] <= 700] or [min(statics, key=lambda e: abs(e[2] - 400))]
+                    by_weight.setdefault(f["weight"], f["file"])
+                picks = static_styles([(file, weight) for weight, file in by_weight.items()])
             for file, variations, weight, width, size in picks:
                 entries.append({"row": len(manifest), "weight": weight, "width": width, "opsz": size, "italic": italic})
                 manifest.append({"file": file, "variations": variations})
