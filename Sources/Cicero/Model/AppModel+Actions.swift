@@ -1155,7 +1155,7 @@ extension AppModel {
                     return showToast(String(localized: "Free up \(size) more space to copy your fonts, then try again."))
                 }
             }
-            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: .move, settingsRevision: revision, progress: { state in
+            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: copying ? .copy : .move, settingsRevision: revision, progress: { state in
                 if copy { self.copyProgress = WorkProgress(done: state.files, total: state.totalFiles) }
             }) else { return }
             await enqueued { model in

@@ -2436,7 +2436,7 @@ enum DownloadedFiles {
 }
 
 enum DownloadReason {
-    case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, trash, useWithApps
+    case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, copy, trash, useWithApps
 
     func question(one: Bool, size: String) -> String {
         if one {
@@ -2451,6 +2451,7 @@ enum DownloadReason {
             case .readFonts: String(localized: "It’s online only, so it isn’t on this Mac. To read its fonts, Cicero downloads \(size).")
             case .importing: String(localized: "It’s online only, so it isn’t on this Mac. To import it, Cicero downloads \(size).")
             case .move: String(localized: "It’s online only, so it isn’t on this Mac. To move it with Cicero’s Library, Cicero downloads \(size).")
+            case .copy: String(localized: "It’s online only, so it isn’t on this Mac. To copy it, Cicero downloads \(size).")
             case .trash: String(localized: "Before moving it to the Trash, Cicero downloads \(size).")
             case .useWithApps: String(localized: "It’s online only, so it isn’t on this Mac. So the apps can use it, Cicero downloads \(size).")
             }
@@ -2466,6 +2467,7 @@ enum DownloadReason {
         case .readFonts: String(localized: "They’re online only, so they aren’t on this Mac. To read their fonts, Cicero downloads \(size).")
         case .importing: String(localized: "They’re online only, so they aren’t on this Mac. To import them, Cicero downloads \(size).")
         case .move: String(localized: "They’re online only, so they aren’t on this Mac. To move them with Cicero’s Library, Cicero downloads \(size).")
+        case .copy: String(localized: "They’re online only, so they aren’t on this Mac. To copy them, Cicero downloads \(size).")
         case .trash: String(localized: "Before moving them to the Trash, Cicero downloads \(size).")
         case .useWithApps: String(localized: "They’re online only, so they aren’t on this Mac. So the apps can use them, Cicero downloads \(size).")
         }
@@ -2483,6 +2485,7 @@ enum DownloadReason {
         case .readFonts: String(localized: "Download and Open")
         case .importing: String(localized: "Download and Import")
         case .move: String(localized: "Download and Move")
+        case .copy: String(localized: "Download and Copy")
         case .trash: String(localized: "Download and Move to Trash")
         case .useWithApps: String(localized: "Download")
         }
