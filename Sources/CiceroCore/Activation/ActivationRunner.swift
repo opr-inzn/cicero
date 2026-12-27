@@ -480,7 +480,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)),
                                         message: String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             }
-            let ready = await engine.cancelTurningOff(untilQuit)
+            let ready = await engine.cancelTurningOff(untilQuit, untilQuit: true)
             let refused = ready ? await engine.registerAndConfirm(Array(untilQuit), scope: .session) : untilQuit
             failed.formUnion(refused)
             on.formUnion(untilQuit.subtracting(refused))

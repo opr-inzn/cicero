@@ -45,7 +45,7 @@ extension AppModel {
 
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: clickedPlaces(inLocation))
     }
 
     private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
@@ -72,7 +72,7 @@ extension AppModel {
     }
 
     func onlineOnlyStylePaths(of families: [Family], in places: Set<SidebarItem>? = nil) -> Set<String> {
-        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [] }
+        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty, !showsTemporary || openFamilyID != nil else { return [] }
         var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         guard !paths.isEmpty else { return [] }
         let places = places ?? shownPlaces
@@ -143,7 +143,7 @@ extension AppModel {
     }
 
     func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil, source: String? = nil, intent: ActiveIntent? = nil, waited: Bool = false) {
-        let places = places ?? (inShownLocation ? shownPlaces : [])
+        let places = places ?? clickedPlaces(inShownLocation)
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
@@ -260,8 +260,12 @@ extension AppModel {
         }
     }
 
+    private func clickedPlaces(_ inShownLocation: Bool) -> Set<SidebarItem> {
+        showsTemporary && openFamilyID == nil ? [.temporary] : inShownLocation ? shownPlaces : []
+    }
+
     private func choosingVersions(of faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, then work: @escaping ([LibraryFace]?) -> Void) {
-        guard !exact, engine.choosesVersions(of: faces) else { return work(nil) }
+        guard !exact, !places.contains(.temporary), engine.choosesVersions(of: faces) else { return work(nil) }
         let engine = activationEngine(for: faces, in: places)
         Task { work(await engine.lastActiveVersions(of: faces)) }
     }
@@ -292,7 +296,7 @@ extension AppModel {
     func versionsToTurnOn(_ faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, checked: Set<String>?,
                                   copies: Bool) async -> (faces: [LibraryFace], versions: [LibraryFace], online: [String], changed: Bool) {
         var chosen = faces, found: [String] = []
-        let chooses = checked != nil || !exact && engine.choosesVersions(of: faces)
+        let chooses = checked != nil || !exact && !places.contains(.temporary) && engine.choosesVersions(of: faces)
         if chooses {
             chosen = await activationEngine(for: faces, in: places).lastActiveVersions(of: faces)
             found = await Reachability.onlineOnly(among: faces + chosen, except: checked ?? Set(faces.map(\.face.path)), copies: copies ? data.records.office : [:], in: locations.userFonts)
@@ -336,7 +340,7 @@ extension AppModel {
     }
 
     private func refusesGone(_ faces: [LibraryFace], in places: Set<SidebarItem>, silently: Bool = false) -> Bool {
-        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: isGone) || !engine.choosesVersions(of: faces) || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
+        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: { $0 == .temporary || isGone($0) }) || !engine.choosesVersions(of: faces) || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
         if !silently { showGone(one: Set(faces.map(\.face.familyName)).count == 1) }
         return true
     }
@@ -372,7 +376,7 @@ extension AppModel {
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
+        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: clickedPlaces(inLocation))
     }
 
     private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
@@ -389,7 +393,7 @@ extension AppModel {
     }
 
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil, waited: Bool = false) {
-        let places = places ?? (inShownLocation ? shownPlaces : [])
+        let places = places ?? clickedPlaces(inShownLocation)
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
@@ -551,16 +555,20 @@ extension AppModel {
         family.hasActivatable || family.hasDeactivatable || (family.faces.allSatisfy(\.isMissingFile) && hasOnlineOnlyStyles([family]))
     }
 
+    private func activateBySwitch(_ families: [Family]) {
+        if showsTemporary, openFamilyID == nil { activateTemporarily(families) } else { activateByDefault(families) }
+    }
+
     func toggle(_ family: Family) {
         guard !supersedeUndo(family.faces), !isExpecting(family) else { return }
         let targets = targets(for: family).filter { !isExpecting($0) }
         if targets.count > 1 {
-            return family.position == .on ? deactivate(targets) : activateByDefault(targets)
+            return family.position == .on ? deactivate(targets) : activateBySwitch(targets)
         }
         switch family.position {
         case .on: deactivate([family])
-        case .app: activateByDefault([family])
-        case .off: family.app == nil ? activateByDefault([family]) : useInAppOnly([family])
+        case .app: activateBySwitch([family])
+        case .off: family.app == nil ? activateBySwitch([family]) : useInAppOnly([family])
         }
     }
 
@@ -574,6 +582,7 @@ extension AppModel {
     func toggle(_ face: LibraryFace, in family: Family) {
         guard !supersedeUndo([face]), expectedFacePositions[face.id] == nil else { return }
         let inShownLocation = !shownPlaces.isEmpty
+        if showsTemporary, openFamilyID == nil, face.position == .app || face.position == .off && face.app == nil { return activateTemporarily([face]) }
         switch face.position {
         case .on: deactivate([face], inShownLocation: inShownLocation)
         case .app: activateByDefault([face], inShownLocation: inShownLocation)
@@ -733,6 +742,8 @@ extension AppModel {
                 let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
                 let activating = !on.isEmpty || !reactivating.isEmpty
                 let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
+                model.isRestoringTemporary = true
+                defer { model.isRestoringTemporary = false }
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
@@ -1278,7 +1289,8 @@ extension AppModel {
                     if waiting != nil { model.stopWaitingForLibrary() }
                     if reconnect {
                         let result = await model.engine.reconnect(to: shared, records: model.data.records)
-                        model.data.records = result.records
+                        model.moveTemporaryHistory(from: current?.path, to: shared.path)
+                        model.restoringTemporary { model.data.records = result.records }
                         if result.failed { model.showToast(String(localized: "Some fonts stayed off. Try turning them on again.")) }
                     } else {
                         model.data.keepFontLibraryAsLocation(hasFonts: hasFonts || current.map { url in model.data.records.inPlace.union(model.data.records.temporary.keys).contains { $0.hasPrefix(url.path + "/") } } == true)
@@ -1362,15 +1374,19 @@ extension AppModel {
                         if progress?.isCancelled != true { model.showToast(String(localized: "Couldn’t stop syncing. Nothing was changed.")) }
                         return
                     }
-                    model.data = next
-                    model.data.pendingShare = nil
-                    model.finish(result)
+                    model.moveTemporaryHistory(from: current.path, to: destination.path)
+                    model.restoringTemporary {
+                        model.data = next
+                        model.data.pendingShare = nil
+                        model.finish(result)
+                    }
                     await model.sync.service?.finishLeaving(retire: !turnOff)
                     engine.forgetLibraryMove()
                     model.scheduleSync()
                     return
                 }
                 if moved {
+                    model.moveTemporaryHistory(from: current?.path, to: destination.path)
                     model.data.fontLibraryPath = destination.path
                     model.data.installsIntoFontLibrary = true
                     if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }
@@ -1378,7 +1394,7 @@ extension AppModel {
                     model.watchSync()
                     model.scheduleSync()
                 }
-                model.finish(result)
+                model.restoringTemporary { model.finish(result) }
                 // What the move wrote down goes only once the new path is on the disk, so a stop in between still has it.
                 if moved {
                     let store = model.store
@@ -1510,7 +1526,7 @@ extension AppModel {
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty {
                     let result = await model.engine.activateTemporarily(forNow, records: model.data.records)
-                    model.data.records = result.records
+                    model.restoringTemporary { model.data.records = result.records }
                     if !result.failed.isEmpty { note = [note, result.message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
                 }
             }
@@ -2898,7 +2914,7 @@ extension AppModel {
             SidebarRow(key: "library.all", title: String(localized: "All Fonts"), icon: "books.vertical", item: .all),
             SidebarRow(key: "library.active", title: String(localized: "Active"), icon: "checkmark.seal", item: .active),
             SidebarRow(key: "library.inactive", title: String(localized: "Inactive"), icon: "xmark.seal", item: .inactive),
-            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary)
+            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary) || !temporaryLists.earlier.isEmpty
                 ? SidebarRow(key: "library.temporary", title: String(localized: "Temporary"), icon: "clock", item: .temporary) : nil,
             SidebarRow(key: "library.recent", title: String(localized: "Recents"), icon: "tray.and.arrow.down", item: .recent),
             data.showSystemFonts ? SidebarRow(key: "library.system", title: String(localized: "System Fonts"), icon: "apple.logo", item: .system) : nil,

@@ -224,7 +224,7 @@ extension ActivationEngine {
 
     @concurrent
     func latePromotions(_ paths: Set<String>) async -> [String: UnsettledEntry] {
-        let disabled = listedOff(paths.filter(isInsideFontsFolder).sorted())
+        let disabled = listedOff(paths.filter(isInsideFontsFolder).sorted()).union(await pendingTurnOffs(paths))
         var wishes: [String: UnsettledEntry] = [:]
         for path in paths where !disabled.contains(path) && registrar.isActive(Self.url(path), scope: .session) {
             var entry = UnsettledEntry.capture(path, wantOn: true)

@@ -111,6 +111,7 @@ struct KeepsTopOnResize: ViewModifier {
     @State private var scroll = ScrollViewRef()
     @State private var tracker = ScrollOrderTracker()
     @State private var topID: String?
+    @State private var topItem: String?
     @State private var isAtTop = true
     @State private var width: CGFloat = 0
     @State private var held: Held?
@@ -138,6 +139,7 @@ struct KeepsTopOnResize: ViewModifier {
 
     private struct Held {
         var id: String
+        var item: String?
         var offset: SavedOffset?
         var usedOffset = false
         var appliedY: CGFloat?
@@ -181,8 +183,18 @@ struct KeepsTopOnResize: ViewModifier {
                 }
             }
             // Needs .scrollTargetLayout() on the content, and macOS 26 can report visible IDs out of layout order.
-            .onScrollTargetVisibilityChange(idType: String.self) { ids in
+            .onScrollTargetVisibilityChange(idType: String.self) { items in
+                let ids = items.map(AppModel.familyID)
                 tracker.visibleIDs = Set(ids)
+                if model.showsTemporary {
+                    let visible = Set(items)
+                    topItem = model.temporaryRows.first { visible.contains($0.itemID) }?.itemID
+                    if let topItem {
+                        topID = AppModel.familyID(ofItem: topItem)
+                        if !SearchState(model).isActive { tracker.unfilteredTopID = topID }
+                    }
+                    return
+                }
                 let dir = libraryOrderDirection
                 if let first = tracker.first(among: ids, in: order, library: dir != nil ? model.shownLibrary : nil, ascending: dir ?? true) {
                     topID = first
@@ -343,7 +355,7 @@ struct KeepsTopOnResize: ViewModifier {
     }
 
     private func keep() {
-        if settling == nil { held = isAtTop ? nil : topID.map { Held(id: $0) } }
+        if settling == nil { held = isAtTop ? nil : topID.map { Held(id: $0, item: topItem) } }
         guard let held else { return }
         hold(held)
         // A turn later, after FontGrid's onGeometryChange updates its column count and rows reflow.
@@ -377,7 +389,7 @@ struct KeepsTopOnResize: ViewModifier {
             current.usedOffset = false
             current.appliedY = nil
             held = current
-            proxy.scrollTo(current.id, anchor: .topLeading)
+            proxy.scrollTo(model.showsTemporary ? current.item ?? model.itemID(of: current.id) : current.id, anchor: .topLeading)
         }
     }
 
