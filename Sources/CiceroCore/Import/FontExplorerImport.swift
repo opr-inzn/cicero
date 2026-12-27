@@ -72,8 +72,7 @@ public enum FontExplorerImport {
                     : url.standardizedFileURL.path == Self.database(home: home)?.standardizedFileURL.path ? preferences(home: home) : nil
             }
             guard fm.fileExists(atPath: database.path) else { throw Failure.notALibrary }
-            let copy = temporary.appendingPathComponent("Copy.db")
-            try copyDatabase(at: database, to: copy)
+            let copy = try copied(database, to: temporary)
             let preferences = settings.flatMap { NSDictionary(contentsOf: $0) as? [String: Any] } ?? [:]
             var library: ImportedLibrary = try {
                 let file: SQLiteFile
@@ -92,22 +91,26 @@ public enum FontExplorerImport {
         }
     }
 
-    private static func copyDatabase(at database: URL, to copy: URL) throws {
+    private static func copied(_ database: URL, to folder: URL) throws -> URL {
         let fm = FileManager.default
         // The log of a database FontExplorer X has open holds its newest changes, never its shared memory file, which only that process may use.
-        let suffixes = ["-wal", "-journal"]
-        for _ in 1...3 {
-            for suffix in [""] + suffixes { try? fm.removeItem(atPath: copy.path + suffix) }
-            do { try fm.copyItem(at: database, to: copy) } catch { throw Failure.notALibrary }
-            do {
-                for suffix in suffixes where fm.fileExists(atPath: database.path + suffix) {
-                    try fm.copyItem(atPath: database.path + suffix, toPath: copy.path + suffix)
-                }
-                return
-            } catch {
-                // A log that's gone went into the database after that was copied, so both are copied again.
-                continue
+        let logs = ["-wal", "-journal"]
+        func state() -> [[Int]?] {
+            ([""] + logs).map { suffix in
+                var info = stat()
+                guard stat(database.path + suffix, &info) == 0 else { return nil }
+                return [Int(info.st_ino), Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
             }
+        }
+        for attempt in 1...3 {
+            let copy = folder.appendingPathComponent("Copy \(attempt).db")
+            let before = state()
+            do { try fm.copyItem(at: database, to: copy) } catch { throw Failure.notALibrary }
+            let hasLogs = logs.allSatisfy { suffix in
+                !fm.fileExists(atPath: database.path + suffix) || (try? fm.copyItem(atPath: database.path + suffix, toPath: copy.path + suffix)) != nil
+            }
+            // FontExplorer X can write its log into the database between the two copies, which then lack those changes.
+            if hasLogs, state() == before { return copy }
         }
         throw Failure.newestChanges
     }
