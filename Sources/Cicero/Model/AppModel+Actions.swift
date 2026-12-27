@@ -133,18 +133,18 @@ extension AppModel {
         performActivation(targets)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false, added: AddedLocations? = nil) {
-        let folders = keepingOn ? data.folders : []
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, added: AddedLocations? = nil) {
+        let folders = data.folders
         let returning = UUID()
-        if keepingOn { facesReturning[returning] = faces }
+        facesReturning[returning] = faces
         afterDownloading(faces.map(\.face.path), to: .turnOn, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
             facesReturning[returning] = nil
-            let faces = keepingOn ? stillKept(faces, since: folders, records: data.records) : faces
+            let faces = stillKept(faces, since: folders)
             guard !faces.isEmpty else { return }
             let operation = expect(faces, at: .on)
             enqueue { model in
                 let records = model.data.records
-                let faces = keepingOn ? model.stillKept(faces, since: folders, records: records) : faces
+                let faces = model.stillKept(faces, since: folders)
                 guard !faces.isEmpty else {
                     model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
@@ -175,16 +175,24 @@ extension AppModel {
         return shown
     }
 
-    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder], records: ActivationRecords) -> [LibraryFace] {
-        guard folders != data.folders else { return faces }
-        let staying = data.folders.flatMap { FolderPath.prefixes(of: $0) }
-        return faces.filter { records.inPlace.contains($0.face.path) || staying.contains(where: $0.face.path.hasPrefix) }
+    private func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder]) -> [LibraryFace] {
+        let gone = folders.filter { !data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
+        guard !gone.isEmpty else { return faces }
+        let staying = Set(stillInLibrary(faces).map(\.id))
+        return faces.filter { face in
+            staying.contains(face.id) || data.records.inPlace.contains(face.face.path) || !gone.contains(where: face.face.path.hasPrefix)
+        }
     }
 
-    private func stillInLibrary(_ faces: [LibraryFace]) -> [LibraryFace] {
-        let prefixes = data.scannedFolders().flatMap { FolderPath.prefixes(of: $0) }
+    private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
+        let prefixes = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
+            + [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
         let files = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
-        return faces.filter { face in files.contains(face.face.path) || prefixes.contains(where: face.face.path.hasPrefix) }
+        return faces.filter { face in
+            face.app != nil || FolderPath.spellings(of: face.face.path).contains { path in
+                files.contains(path) || prefixes.contains(where: path.hasPrefix) || WatchedFolder.detectAppName(forPath: path) != nil
+            }
+        }
     }
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
@@ -1076,7 +1084,6 @@ extension AppModel {
 
     func removingFolders(_ ids: Set<UUID>) -> () -> Void {
         let removed = data.folders.filter { ids.contains($0.id) }
-        let unread = Set((addedLocations?.folders ?? []).filter { ids.contains($0.id) && faces(in: [$0]).isEmpty }.map(\.id))
         let keptOn = turnOffKeptFonts(in: removed.filter { $0.appName == nil }, turningOn: facesReturning.values.flatMap(\.self))
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }
@@ -1089,10 +1096,16 @@ extension AppModel {
             }
         }
         forgetFolders(ids)
+        let known = faces(in: removed) + keptOn
+        let staying = Set(stillInLibrary(known).map(\.id))
+        let own = known.filter { !staying.contains($0.id) }
+        let read = removed.filter { folder in
+            library.hasRead(folder.id) || quietLocations[folder.id] != nil || !hasScanned && library.families.isEmpty || !faces(in: [folder], of: own).isEmpty
+        }
         rescan()
         return { [weak self] in
             guard let self else { return }
-            rescanQuietly(removed.map(\.id).filter { !unread.contains($0) })
+            rescanQuietly(read.map(\.id))
             turnOnAgain(keptOn)
         }
     }
@@ -1334,37 +1347,24 @@ extension AppModel {
     func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil) {
         let targets = faces.filter { $0.canActivate && !isExpected($0, at: .on) }
         guard !targets.isEmpty else { return }
-        performActivation(targets, keepingOn: true, added: added)
+        performActivation(targets, added: added)
     }
 
     private func turnOffKeptFonts(in folders: [WatchedFolder], preserving previous: Set<String> = [], turningOn: [LibraryFace]) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
-        var inPlace = data.records.inPlace
-        inPlace.formUnion(faces(in: folders).filter { isExpected($0, at: .on) }.map(\.face.path))
-        inPlace.formUnion(turningOn.map(\.face.path))
-        inPlace.subtract(previous)
-        guard !removed.isEmpty, !inPlace.isEmpty else { return [] }
-        let inRemoved = { (path: String) in inPlace.contains(path) && removed.contains(where: path.hasPrefix) }
-        var candidates = library.families.flatMap(\.faces)
+        guard !removed.isEmpty else { return [] }
+        let inRemoved = { (path: String) in !previous.contains(path) && removed.contains(where: path.hasPrefix) }
+        let on = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
-            .compactMap { copy -> LibraryFace? in
-                guard copy.app == nil, inRemoved(copy.face.path), !locations.isInInactiveFolder(copy.face.path) else { return nil }
-                if case .active(.inPlace) = copy.state { return copy }
-                guard isExpected(copy, at: .on) else { return nil }
-                return LibraryFace(face: copy.face, state: .active(.inPlace))
-            }
-        var listed = Set(candidates.map(\.id))
-        candidates += turningOn.filter { inRemoved($0.face.path) && listed.insert($0.id).inserted }
+            .filter { $0.state == .active(.inPlace) && data.records.inPlace.contains($0.face.path) || isExpected($0, at: .on) }
+        var seen = Set<FaceID>()
+        let candidates = (on + turningOn)
+            .filter { $0.app == nil && inRemoved($0.face.path) && !locations.isInInactiveFolder($0.face.path) && seen.insert($0.id).inserted }
+            .map { LibraryFace(face: $0.face, state: .active(.inPlace)) }
         guard !candidates.isEmpty else { return [] }
-        let leaving = Set(folders.map(\.id))
-        let staying = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
-        let added = Set(data.fontFiles.flatMap(FolderPath.spellings(of:)))
-        let targets = candidates.filter { copy in
-            FolderPath.spellings(of: copy.face.path).allSatisfy { path in
-                WatchedFolder.detectAppName(forPath: path) == nil && !staying.contains(where: path.hasPrefix) && !added.contains(path)
-            }
-        }
+        let staying = Set(stillInLibrary(candidates, without: Set(folders.map(\.id))).map(\.id))
+        let targets = candidates.filter { !staying.contains($0.id) }
         guard !targets.isEmpty else { return [] }
         let goingOff = Set(targets.map(\.id))
         let rowsOff = library.families.flatMap(\.faces).filter { row in

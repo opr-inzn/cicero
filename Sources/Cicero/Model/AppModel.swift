@@ -70,7 +70,7 @@ final class AppModel {
     @ObservationIgnored var onlineOnlyNotes: OnlineOnlyNotes?
     @ObservationIgnored private var restoring: SavedLibraryRead?
     @ObservationIgnored private var rebuildScanID: Int?
-    @ObservationIgnored private var quietLocations: [UUID: Int] = [:]
+    @ObservationIgnored private(set) var quietLocations: [UUID: Int] = [:]
     @ObservationIgnored private var quietEverywhere: Int?
     @ObservationIgnored var downloadedToTurnOn = Set<String>()
     private(set) var hasScanned = false
