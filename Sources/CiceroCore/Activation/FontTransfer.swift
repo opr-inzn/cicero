@@ -207,7 +207,8 @@ extension ActivationEngine {
                 target = existing
             } else {
                 let parent = intoLibrary ? installer.installFolder(for: path, family: nil) : folder
-                let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: source.lastPathComponent, in: parent, taken: taken)
+                let name = intoLibrary ? Self.libraryName(source.lastPathComponent) : source.lastPathComponent
+                let destination = returning[path].map(Self.url) ?? Self.uniqueURL(for: name, in: parent, taken: taken)
                 guard destination.standardizedFileURL.path.hasPrefix(folder.path + "/"), !Self.exists(destination.path) else { throw CocoaError(.fileWriteFileExists) }
                 let temp = staging.appendingPathComponent(stagingNames[path]! + ".new")
                 do {

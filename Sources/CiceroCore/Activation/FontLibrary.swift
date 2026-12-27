@@ -41,10 +41,37 @@ extension ActivationEngine {
     }
 
     func installFolder(for path: String, family: String?) -> URL {
-        guard installsIntoFontLibrary, let fontLibrary else { return locations.userFonts }
+        installFolders(for: path, family: family).destination
+    }
+
+    func installFolders(for path: String, family: String?) -> (destination: URL, legacy: URL?) {
+        guard installsIntoFontLibrary, let fontLibrary else { return (locations.userFonts, nil) }
         let family = family ?? FontFileReader.familyName(atPath: path) ?? ""
         let fallback = (Self.url(path).lastPathComponent as NSString).deletingPathExtension
-        return fontLibrary.appendingPathComponent(Self.folderName(forFamily: family, fallback: fallback), isDirectory: true)
+        let original = Self.folderName(forFamily: family, fallback: fallback)
+        let safe = Self.libraryName(original, folder: true)
+        let name = safe == original ? original : Self.folderName(forFamily: safe)
+        let legacy = name == original ? nil : fontLibrary.appendingPathComponent(original, isDirectory: true)
+        return (fontLibrary.appendingPathComponent(name, isDirectory: true), legacy)
+    }
+
+    static func libraryName(_ original: String, folder: Bool = false) -> String {
+        let ext = folder ? "" : (original as NSString).pathExtension
+        let suffix = ext.isEmpty ? "" : "." + ext
+        var stem = String(original.dropLast(suffix.count))
+        stem = stem.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        if stem.isEmpty { stem = "Untitled" }
+        if stem.hasPrefix("~$") { stem = "_" + stem.dropFirst() }
+        while let range = stem.range(of: "_vti_", options: .caseInsensitive) {
+            stem.replaceSubrange(stem.index(before: range.upperBound)..<range.upperBound, with: "-")
+        }
+        if folder && stem.caseInsensitiveCompare(SyncFolder.name) == .orderedSame { stem = "_" + stem }
+        let base = stem.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
+        let device = base.count == 4 && (base.hasPrefix("COM") || base.hasPrefix("LPT")) && "0123456789".contains(base.suffix(1))
+        if device || ["CON", "PRN", "AUX", "NUL"].contains(base) || (stem + suffix).lowercased() == "desktop.ini" {
+            stem = "_" + stem
+        }
+        return stem + suffix
     }
 
     public static func folderName(forFamily family: String, fallback: String = "") -> String {

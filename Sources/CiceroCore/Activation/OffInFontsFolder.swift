@@ -258,8 +258,8 @@ extension ActivationEngine {
             let size: Int64 = hasStat ? Int64(info.st_size) : -1
             let sourceStamp = hasStat ? CopyPlan.FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: size,
                                                            modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
-            let folder = installFolder(for: path, family: nil)
-            let there = inventory.identicalFile(to: path, folder: folder, fixedFolders: fixedFolders)
+            let (folder, legacy) = installFolders(for: path, family: nil)
+            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders)
             return Analyzed(path: path, folder: folder, inAlready: there, size: size, sourceStamp: sourceStamp, destStamp: there.flatMap(CopyPlan.FileStamp.read), onlineOnly: false)
         }
         var plan = CopyPlan()
@@ -274,7 +274,8 @@ extension ActivationEngine {
                 if let destStamp = item.destStamp { plan.stamps[there] = destStamp }
                 continue
             }
-            let key = item.folder.path + "/" + Self.nameKey((item.path as NSString).lastPathComponent)
+            let name = (item.path as NSString).lastPathComponent
+            let key = item.folder.path + "/" + Self.nameKey(installsIntoFontLibrary ? Self.libraryName(name) : name)
             if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
                 plan.sameAs[item.path] = original.path; continue
             }
@@ -363,12 +364,15 @@ extension ActivationEngine {
             return listed.isEmpty ? nil : (actualPath, listed)
         }
 
-        func identicalFile(to path: String, folder: URL, fixedFolders: [URL]) -> String? {
+        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL]) -> String? {
             let name = (path as NSString).lastPathComponent
             let key = ActivationEngine.nameKey(name)
-            let looked = fixed[folder.path] != nil ? fixedFolders : [folder] + fixedFolders
+            let safe = ActivationEngine.nameKey(ActivationEngine.libraryName(name))
+            let looked = fixed[folder.path] != nil ? fixedFolders : [folder, legacy].compactMap { $0 } + fixedFolders
             for dir in looked {
-                guard let (dirPath, names) = entries(in: dir), let actuals = names[key] else { continue }
+                guard let (dirPath, names) = entries(in: dir) else { continue }
+                var actuals = names[key] ?? []
+                if key != safe, fixed[dir.path] == nil { actuals += names[safe] ?? [] }
                 for actual in actuals {
                     let candidatePath = (dirPath as NSString).appendingPathComponent(actual)
                     if ActivationEngine.isIdenticalCopy(candidatePath, of: path) { return candidatePath }
@@ -432,7 +436,7 @@ extension ActivationEngine {
         try FileManager.default.createDirectory(at: fontLibrary, withIntermediateDirectories: true)
         let created = mkdir(folder.path, 0o755) == 0
         if !created && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let destination = folder.appendingPathComponent(Self.url(first.source).lastPathComponent)
+        let destination = Self.uniqueURL(for: Self.libraryName(Self.url(first.source).lastPathComponent), in: folder)
         removexattr(first.file.path, "com.apple.quarantine", 0)
         do { try move(first.file, to: destination, preservingDateAdded: false) }
         catch {
@@ -499,7 +503,7 @@ extension ActivationEngine {
                         for path in entry.paths {
                             if Task.isCancelled { break }
                             processed += 1
-                            let destination = Self.uniqueURL(for: (path as NSString).lastPathComponent, in: entry.folder, taken: reserved)
+                            let destination = Self.uniqueURL(for: Self.libraryName((path as NSString).lastPathComponent), in: entry.folder, taken: reserved)
                             let temp = (sharedStaging ?? entry.folder).appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: false)
                             do {
                                 try fm.copyItem(at: Self.realFile(Self.url(path)), to: temp)

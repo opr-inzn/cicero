@@ -265,7 +265,7 @@ extension ActivationEngine {
         let fm = FileManager.default
         let name = Self.replacementName(of: old, by: added)
         let new = name.compare(old.lastPathComponent, options: .caseInsensitive) == .orderedSame
-            ? old : Self.uniqueURL(for: name, in: old.deletingLastPathComponent())
+            ? old : Self.uniqueURL(for: isInFontLibrary(old.path) ? Self.libraryName(name) : name, in: old.deletingLastPathComponent())
         let source = Self.realFile(added)
         guard let original = SharedFontStamp(old.path), expected == nil || original == expected,
               let incoming = SharedFontStamp(source.path) else { return nil }
@@ -457,7 +457,7 @@ extension ActivationEngine {
         for (path, replacement) in staged.sorted(by: { $0.key < $1.key }) {
             let old = Self.url(replacement.old)
             let folder = installFolder(for: replacement.added, family: nil)
-            let new = Self.uniqueURL(for: Self.replacementName(of: old, by: Self.url(replacement.added)), in: folder)
+            let new = Self.uniqueURL(for: Self.libraryName(Self.replacementName(of: old, by: Self.url(replacement.added))), in: folder)
             do {
                 try fm.createDirectory(at: folder, withIntermediateDirectories: true)
                 try fm.moveItem(at: Self.url(path), to: new)

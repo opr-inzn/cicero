@@ -1430,15 +1430,19 @@ public struct ActivationEngine: Sendable {
     private func placeCopy(of path: String, family: String?, into folder: URL? = nil, records: ActivationRecords? = nil) throws -> PlacedCopy {
         let fm = FileManager.default
         let source = Self.url(path)
-        let folder = folder ?? installFolder(for: path, family: family)
-        if let records, let earlier = earlierCopy(of: path, family: family, records: records) {
-            return PlacedCopy(destination: earlier, source: path, isNew: false)
+        let (folder, legacy) = folder.map { ($0, nil as URL?) } ?? installFolders(for: path, family: family)
+        let original = source.lastPathComponent
+        let name = isInFontLibrary(folder.appendingPathComponent(original).path) ? Self.libraryName(original) : original
+        for parent in [folder, legacy].compactMap({ $0 }) {
+            if let records, let earlier = earlierCopy(of: path, in: parent.path, records: records) {
+                return PlacedCopy(destination: earlier, source: path, isNew: false)
+            }
+            if let existing = Self.identicalFile(to: path, named: original, in: parent) ??
+                (name == original ? nil : Self.identicalFile(to: path, named: name, in: parent)) {
+                return PlacedCopy(destination: existing, source: path, isNew: false)
+            }
         }
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let name = source.lastPathComponent
-        if let existing = Self.identicalFile(to: path, named: name, in: folder) {
-            return PlacedCopy(destination: existing, source: path, isNew: false)
-        }
         // Copied into the staging folder first and then moved in, so macOS never sees a half-written file.
         let staged = try newStagedFile(named: name)
         defer { Self.removeStaged(staged) }
@@ -1454,8 +1458,7 @@ public struct ActivationEngine: Sendable {
         return PlacedCopy(destination: destination.path, source: path, isNew: true)
     }
 
-    private func earlierCopy(of path: String, family: String?, records: ActivationRecords) -> String? {
-        let folder = installFolder(for: path, family: family).path
+    private func earlierCopy(of path: String, in folder: String, records: ActivationRecords) -> String? {
         return records.installedCopies.filter { copy, origin in
             origin == path && (copy as NSString).deletingLastPathComponent == folder && Self.isIdenticalCopy(copy, of: path)
         }.keys.min()
