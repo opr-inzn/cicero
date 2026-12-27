@@ -101,9 +101,9 @@ extension AppModel {
         let ids = families.map(\.id), places = places ?? shownPlaces
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
-        if turningOn {
-            let gone = gonePrefixes
-            unlisted = unlisted.filter { path in !gone.contains(where: path.hasPrefix) }
+        if turningOn, !gonePrefixes.isEmpty {
+            let gone = gonePrefixes, read = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+            unlisted = unlisted.filter { path in read.contains(where: path.hasPrefix) || !gone.contains(where: path.hasPrefix) }
             if unlisted.isEmpty, families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) { return }
         }
         var listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
