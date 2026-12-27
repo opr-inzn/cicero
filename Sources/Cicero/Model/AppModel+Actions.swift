@@ -340,10 +340,10 @@ extension AppModel {
     }
 
     func confirmLocationSwitch(_ request: LocationSwitchRequest) {
+        let folders = data.folders
         afterDownloading(request.plan.switches.compactMap(\.target?.face.path), to: .turnOn) { [self] in
             guard request.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
             let operation = expect(request.plan.styles, at: .on)
-            let restoring = request.plan.styles + request.plan.others
             let lockedNote = request.plan.locked.isEmpty
                 ? nil
                 : activeCopyMessage(for: request.plan.locked.map(\.face), copies: request.plan.locked.flatMap(\.copies))
@@ -353,13 +353,20 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
-                var result = await model.runWantedSwitch(request.plan.switches, trashingCopies: false)
+                let kept = Set(model.stillKept(request.plan.styles, since: folders).map(\.id))
+                let switches = request.plan.switches.filter { $0.target.map { kept.contains($0.id) } ?? true }
+                let styles = switches.compactMap(\.target)
+                guard !styles.isEmpty else {
+                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    return
+                }
+                var result = await model.runWantedSwitch(switches, trashingCopies: false)
                 if result.failed.isEmpty, result.message.isEmpty {
-                    let count = Set(request.plan.styles.map(\.face.familyName)).count
+                    let count = Set(styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
                         + (lockedNote.map { ". \($0)" } ?? "")
                 }
-                let undo = result.failed.isEmpty ? model.undo(restoring: restoring, result: result, records: records) : nil
+                let undo = result.failed.isEmpty ? model.undo(restoring: styles + switches.flatMap(\.others), result: result, records: records) : nil
                 model.finish(result, operation: operation, undo: undo)
             }
         }
@@ -525,6 +532,7 @@ extension AppModel {
             guard let self else { return }
             guard !self.store.isReadOnly else { return self.showToast(self.store.readOnlyMessage) }
             let intent = syncActive ? self.activeIntent : nil
+            let folders = self.data.folders
             let undo = ActivationUndo(changed, after: scan)
             let operation = self.expect(changed, undo: undo) { $0.position }
             Task {
@@ -533,12 +541,12 @@ extension AppModel {
                     self.releaseUndo(operation)
                     return self.showToast(String(localized: "Couldn’t undo. Check the library and try again."))
                 }
-                self.restore(operation, records: records, intent: intent, root: root)
+                self.restore(operation, records: records, intent: intent, root: root, folders: folders)
             }
         }
     }
 
-    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?) {
+    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?, folders: [WatchedFolder]) {
         guard let earlier = waitingUndo(operation)?.faces else { return }
         let found = findAgain(earlier)
         guard !found.isEmpty else {
@@ -577,21 +585,30 @@ extension AppModel {
                 releaseUndo(operation)
                 return sharingChanged()
             }
-            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root) }
+            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root, folders: folders) }
             releaseUndo(operation)
             let intent = intent?.including(on + off)
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
                 + [(app, SwitchPosition.app), (on + untilQuit, .on)].filter { !$0.0.isEmpty }.map { expect($0.0, at: $0.1) }
             let reactivating = forApps.union(untilQuit.map(\.face.postScriptName))
-            let activating = !on.isEmpty || !reactivating.isEmpty
-            let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
             let returningToApp = app.filter { !reactivating.contains($0.face.postScriptName) }.map(\.position)
-            let named = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
+            let changing = found.filter { !EarlierState($0.old).matches($0.current) }.map(\.current)
+            let (wanted, leaving) = (on, off)
             enqueue { model in
                 guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root else {
                     model.finish(model.removalInProgress(earlier), operations: operations)
                     return
                 }
+                let on = model.stillKept(wanted, since: folders)
+                let gone = Set(wanted.map { SharedActivation.key($0.face) }).subtracting(on.map { SharedActivation.key($0.face) })
+                let off = leaving.filter { !gone.contains(SharedActivation.key($0.face)) }
+                let named = changing.filter { !gone.contains(SharedActivation.key($0.face)) }
+                guard !named.isEmpty else {
+                    model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operations: operations)
+                    return
+                }
+                let activating = !on.isEmpty || !reactivating.isEmpty
+                let deactivating = off.contains { !reactivating.contains($0.face.postScriptName) }
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
