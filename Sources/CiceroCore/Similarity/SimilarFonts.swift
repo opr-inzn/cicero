@@ -523,3 +523,22 @@ public struct SimilarFonts: Sendable {
         return apart
     }
 }
+
+extension SimilarFonts {
+    public init(families: [Family], index: MeasurementIndex, data: UserData, classification: (Family) -> String?) {
+        let snapshot = index.snapshot()
+        let unclassified = data.name(of: .unclassified)
+        self.init(
+            families: families,
+            measurements: { snapshot.measurements(of: $0.regular.face.id) },
+            embeddings: { snapshot.embedding(of: $0.regular.face.id) },
+            styleMeasurements: { snapshot.measurements(of: $0.id) },
+            styleEmbeddings: { snapshot.embedding(of: $0.id) },
+            tags: { snapshot.tags(of: $0.regular.face.id) },
+            styleTags: { snapshot.tags(of: $0.id) },
+            tagNames: index.tagNames,
+            classification: { family in classification(family).flatMap { $0 == unclassified ? nil : $0 } },
+            decorativeClassifications: [data.name(of: .script), data.name(of: .ornamental)]
+        )
+    }
+}

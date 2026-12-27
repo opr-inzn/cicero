@@ -138,8 +138,8 @@ enum CommandLineTool {
             }
         }
         let script = needPassword.map {
-            let new = quoted($0.temporary.path)
-            return "/bin/mkdir -p \(quoted($0.at.deletingLastPathComponent().path)) && /bin/ln -s \(quoted($0.to.path)) \(new) && /bin/mv -fh \(new) \(quoted($0.at.path)) || { /bin/rm -f \(new); false; }"
+            let new = $0.temporary.path.shellQuoted
+            return "/bin/mkdir -p \($0.at.deletingLastPathComponent().path.shellQuoted) && /bin/ln -s \($0.to.path.shellQuoted) \(new) && /bin/mv -fh \(new) \($0.at.path.shellQuoted) || { /bin/rm -f \(new); false; }"
         }
         if await runAsAdministrator(script, prompt: String(localized: "Cicero wants to install its CLI in \(prefix.path).")) { return .cancelled }
         return links.allSatisfy(\.isMade) ? .done : .failed
@@ -148,27 +148,14 @@ enum CommandLineTool {
     @concurrent
     nonisolated private static func unmake(_ links: [Link]) async -> Outcome {
         for link in links { try? FileManager.default.removeItem(at: link.at) }
-        let script = links.filter(\.isMade).map { "/bin/rm -f \(quoted($0.at.path))" }
+        let script = links.filter(\.isMade).map { "/bin/rm -f \($0.at.path.shellQuoted)" }
         if await runAsAdministrator(script, prompt: String(localized: "Cicero wants to remove its CLI from \(prefix.path).")) { return .cancelled }
         return links.contains(where: \.isMade) ? .failed : .done
     }
 
     nonisolated private static func runAsAdministrator(_ commands: [String], prompt: String) async -> Bool {
         guard !commands.isEmpty else { return false }
-        let source = "do shell script \(literal(commands.joined(separator: " && "))) with prompt \(literal(prompt)) with administrator privileges"
+        let source = "do shell script \(commands.joined(separator: " && ").appleScriptLiteral) with prompt \(prompt.appleScriptLiteral) with administrator privileges"
         return await AppleScript.run(source)?.number == -128
-    }
-
-    nonisolated private static func quoted(_ path: String) -> String {
-        "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
-
-    nonisolated private static func literal(_ text: String) -> String {
-        let escaped = text
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\r", with: "\" & return & \"")
-            .replacingOccurrences(of: "\n", with: "\" & linefeed & \"")
-        return "\"" + escaped + "\""
     }
 }

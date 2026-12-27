@@ -80,18 +80,7 @@ extension AppModel {
                 showToast(String(localized: "Couldn’t compare “\(font.displayName)” with your library"))
                 return
             }
-            if similarFamilyID == nil, documentList == nil, externalSimilar == nil {
-                listReturn = selectedItems
-                listReturnPage = openFamilyID
-            }
-            clearSearch()
-            selection = nil
-            similarFamilyID = nil
-            documentList = nil
-            externalSimilar = DocumentList(name: font.displayName, families: nearest)
-            openFamilyID = nil
-            selectedIDs = []
-            scrollsToTop += 1
+            show(externalSimilar: DocumentList(name: font.displayName, families: nearest))
         }
     }
 
@@ -101,15 +90,14 @@ extension AppModel {
     }
 
     func showInLibrary(_ report: DocumentFontsReport) {
-        if similarFamilyID == nil, documentList == nil, externalSimilar == nil {
-            listReturn = selectedItems
-            listReturnPage = openFamilyID
-        }
-        clearSearch()
-        selection = nil
+        show(documentList: DocumentList(name: report.name, families: libraryFamilies(of: report)))
+    }
+
+    private func show(documentList document: DocumentList? = nil, externalSimilar external: DocumentList? = nil) {
+        leaveForList()
         similarFamilyID = nil
-        externalSimilar = nil
-        documentList = DocumentList(name: report.name, families: libraryFamilies(of: report))
+        documentList = document
+        externalSimilar = external
         openFamilyID = nil
         selectedIDs = []
         scrollsToTop += 1

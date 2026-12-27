@@ -491,13 +491,15 @@ extension AppModel {
         return (active, appOnly)
     }
 
-    private var visibleKey: VisibleKey {
+    private var visibleKey: VisibleKey { listKey(searching: true) }
+
+    private func listKey(searching: Bool) -> VisibleKey {
         VisibleKey(
-            fingerprint: shownLibrary.fingerprint, selection: selectedItems, search: appliedSearch,
-            rules: searchRules, matchAll: searchMatchAll,
-            dataRevision: listDependsOnData ? dataRevision : 0, groupRevision: groupRevision,
+            fingerprint: shownLibrary.fingerprint, selection: selectedItems, search: searching ? appliedSearch : "",
+            rules: searching ? searchRules : [], matchAll: searching ? searchMatchAll : true,
+            dataRevision: (searching ? listDependsOnData : selectionDependsOnData) ? dataRevision : 0, groupRevision: groupRevision,
             locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
-            coverageRevision: listDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
+            coverageRevision: (searching ? listDependsOnCoverage : selectionDependsOnCoverage) ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
             measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
         )
@@ -572,17 +574,6 @@ extension AppModel {
     static let readAheadFirst = 200
     static let readAheadNewList = 60
 
-    private func baseListedKey() -> VisibleKey {
-        VisibleKey(
-            fingerprint: shownLibrary.fingerprint, selection: selectedItems, search: "", rules: [], matchAll: true,
-            dataRevision: selectionDependsOnData ? dataRevision : 0, groupRevision: groupRevision,
-            locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
-            coverageRevision: selectionDependsOnCoverage ? coverageRevision : 0, guessRevision: guessRevision,
-            similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
-            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
-        )
-    }
-
     private var selectionDependsOnData: Bool {
         selectedItems.contains { item in
             switch item {
@@ -602,7 +593,7 @@ extension AppModel {
     }
 
     private func baseListedFamilies() -> [Family] {
-        let key = baseListedKey()
+        let key = listKey(searching: false)
         if !selectionDependsOnTime, let cached = baseListedCache, cached.key == key { return cached.families }
         let base: [Family]
         if let list = documentList ?? externalSimilar {

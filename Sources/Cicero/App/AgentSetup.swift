@@ -47,7 +47,7 @@ enum AgentSetup: CaseIterable, Identifiable {
         case .pi: return "pi mcp add cicero -- " + command
         case .visualStudioCode:
             let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode")?.path ?? "/Applications/Visual Studio Code.app"
-            return Self.shellQuoted(app + "/Contents/Resources/app/bin/code") + " --add-mcp " + Self.shellQuoted("{ \"name\": \"cicero\", \"type\": \"stdio\", \(server) }")
+            return (app + "/Contents/Resources/app/bin/code").shellQuoted + " --add-mcp " + "{ \"name\": \"cicero\", \"type\": \"stdio\", \(server) }".shellQuoted
         case .other:
             return """
                 Add Cicero, my Mac’s font manager, as an MCP server for all my projects.
@@ -64,12 +64,8 @@ enum AgentSetup: CaseIterable, Identifiable {
 
     private static func commandLine(_ tool: URL) -> String {
         let plain = tool.path.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "/._-".unicodeScalars.contains($0) }
-        let path = plain ? tool.path : shellQuoted(tool.path)
+        let path = plain ? tool.path : tool.path.shellQuoted
         return path + " mcp"
-    }
-
-    private static func shellQuoted(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
     }
 
     private static func quoted(_ text: String) -> String {
