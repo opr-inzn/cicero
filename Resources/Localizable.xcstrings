@@ -637,8 +637,26 @@
         }
       }
     },
-    "%@ couldn’t upload %@ fonts, so your other Macs don’t have them: %@. Check %@.": {},
-    "%@ couldn’t upload “%@”, so your other Macs don’t have it. Check %@.": {},
+    "%@ couldn’t upload %@ fonts, so your other Macs don’t have them: %@. Check %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte %@ Schriften nicht hochladen, daher fehlen sie auf Ihren anderen Macs: %@. Prüfen Sie %@."
+          }
+        }
+      }
+    },
+    "%@ couldn’t upload “%@”, so your other Macs don’t have it. Check %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte „%@“ nicht hochladen, daher fehlt die Schrift auf Ihren anderen Macs. Prüfen Sie %@."
+          }
+        }
+      }
+    },
     "%@ coverage sets": {
       "localizations": {
         "de": {
@@ -1389,7 +1407,16 @@
         }
       }
     },
-    "%@ is full, so your other Macs don’t get new fonts.": {},
+    "%@ is full, so your other Macs don’t get new fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist voll, daher erhalten Ihre anderen Macs keine neuen Schriften."
+          }
+        }
+      }
+    },
     "%@ is shared now.": {
       "localizations": {
         "de": {
@@ -19616,7 +19643,16 @@
         }
       }
     },
-    "The cloud service": {},
+    "The cloud service": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Cloud-Dienst"
+          }
+        }
+      }
+    },
     "The copies are inactive, as the fonts are now.": {
       "localizations": {
         "de": {
@@ -22241,7 +22277,16 @@
         }
       }
     },
-    "the cloud service": {},
+    "the cloud service": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "den Cloud-Dienst"
+          }
+        }
+      }
+    },
     "the collection %@": {
       "localizations": {
         "de": {

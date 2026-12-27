@@ -71,7 +71,8 @@ extension ActivationEngine {
         if device || ["CON", "PRN", "AUX", "NUL"].contains(base) || (stem + suffix).lowercased() == "desktop.ini" {
             stem = "_" + stem
         }
-        let limit = folder ? 200 : 255 - suffix.utf8.count
+        if !folder, stem + suffix == original { return original }
+        let limit = folder ? 200 : 240 - suffix.utf8.count
         while !stem.isEmpty && stem.utf8.count > limit { stem.removeLast() }
         while let last = stem.last, last == "." || last.isWhitespace { stem.removeLast() }
         return (stem.isEmpty ? "Untitled" : stem) + suffix
