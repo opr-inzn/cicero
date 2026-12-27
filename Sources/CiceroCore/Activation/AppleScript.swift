@@ -25,3 +25,15 @@ public enum AppleScript {
         }
     }
 }
+
+extension String {
+    public var shellQuoted: String { "'" + replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+
+    public var appleScriptLiteral: String {
+        let escaped = replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\r", with: "\" & return & \"")
+            .replacingOccurrences(of: "\n", with: "\" & linefeed & \"")
+        return "\"" + escaped + "\""
+    }
+}

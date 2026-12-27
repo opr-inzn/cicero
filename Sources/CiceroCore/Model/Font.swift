@@ -1003,32 +1003,12 @@ struct StyleName {
         return spaced
     }
 
-    static let weights: [String: Int] = [
-        "hairline": 50, "extrathin": 70, "xthin": 70, "ultrathin": 80, "lazer": 85, "lz": 85, "thin": 100, "th": 100,
-        "ultralight": 190, "ultralt": 190, "ult": 190, "extralight": 200, "extralt": 200, "xlight": 200, "xlt": 200,
-        "light": 300, "lt": 300, "semilight": 340, "book": 350, "bk": 350,
-        "regular": 400, "rg": 400, "reg": 400, "roman": 400, "normal": 400, "plain": 400,
-        "medium": 500, "md": 500, "med": 500,
-        "semibold": 600, "semibd": 600, "sbd": 600, "demibold": 610, "demi": 610,
-        "bold": 700, "bd": 700,
-        "extrabold": 800, "extrabd": 800, "xbold": 800, "xbd": 800, "ultrabold": 810, "ultrabd": 810, "ubd": 810, "heavy": 850, "hv": 850,
-        "black": 900, "bl": 900, "blk": 900, "extrablack": 950, "extrablk": 950, "xblack": 950, "ultrablack": 960, "ultrablk": 960,
-        "ultra": 960, "super": 1000, "nord": 950, "fat": 950,
-    ]
+    static let weights = ranks(of: SearchToken.allWeights).merging(["lazer": 85, "lz": 85]) { $1 }
+    static let widths = ranks(of: SearchToken.allWidths)
 
-    static let widths: [String: Int] = [
-        "ultracondensed": 1, "ultracompressed": 1, "ultranarrow": 1, "supercondensed": 1, "supercompressed": 1,
-        "xxcondensed": 1, "xxcompressed": 1, "xxnarrow": 1, "xcm": 1,
-        "extracondensed": 2, "extracompressed": 2, "extranarrow": 2, "xcondensed": 2, "xcompressed": 2, "xnarrow": 2,
-        "compressed": 2, "comp": 2, "cm": 2,
-        "condensed": 3, "cond": 3, "cn": 3, "narrow": 3, "nar": 3, "slim": 3,
-        "semicondensed": 4, "semicompressed": 4, "seminarrow": 4, "semicond": 4, "compact": 4,
-        "semiextended": 6, "semiexpanded": 6, "semiwide": 6, "semiext": 6, "semiexp": 6,
-        "extended": 7, "ext": 7, "expanded": 7, "exp": 7, "wide": 7,
-        "extraextended": 8, "extraexpanded": 8, "extrawide": 8, "xextended": 8, "xexpanded": 8, "xwide": 8, "xext": 8,
-        "ultraextended": 9, "ultraexpanded": 9, "ultrawide": 9, "superextended": 9, "superexpanded": 9, "superwide": 9,
-        "xxextended": 9, "xxexpanded": 9, "xxwide": 9, "xexp": 9,
-    ]
+    private static func ranks(of options: [SearchToken.StyleOption]) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: options.flatMap { option in option.styleWords.map { ($0, option.rank) } })
+    }
 
     static let familyWidthWords: Set<String> = [
         "ultracondensed", "ultracompressed", "ultranarrow", "supercondensed", "supercompressed",

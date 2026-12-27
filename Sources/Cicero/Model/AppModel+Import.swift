@@ -230,8 +230,10 @@ extension AppModel {
                     }
                     #endif
                 }
-            case .failure:
+            case .failure(let error):
                 switch source {
+                case .fontExplorer where error as? FontExplorerImport.Failure == .newestChanges:
+                    showToast(String(localized: "Couldn’t read the newest changes in FontExplorer X. Quit FontExplorer X, then try again"))
                 case .fontExplorer: showToast(String(localized: "That isn’t a FontExplorer X library or backup"))
                 case .fontBook: showToast(String(localized: "Couldn’t read the collections"))
                 case .fontBase: showToast(String(localized: "That isn’t FontBase’s folder"))

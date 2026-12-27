@@ -2227,7 +2227,8 @@ final class AppModel {
         guard !watchingPrompts, !pendingPrompts.isEmpty else { return }
         watchingPrompts = true
         withObservationTracking {
-            observePromptStates()
+            _ = isAsking(overActivationSheets: false)
+            _ = isAsking(overActivationSheets: true)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -2243,31 +2244,6 @@ final class AppModel {
             next.show(self)
         }
         if !pendingPrompts.isEmpty { watchPrompts() }
-    }
-
-    private func observePromptStates() {
-        _ = installPrompt != nil
-        _ = documentFonts != nil
-        _ = manyActivationPrompt != nil
-        _ = copySwitchPrompt != nil
-        _ = locationSwitchPrompt != nil
-        _ = duplicatePrompt != nil
-        _ = replacementFailure != nil
-        _ = replacePrompt != nil
-        _ = openAppsReplacePrompt != nil
-        _ = trashPlan != nil
-        _ = textPrompt != nil
-        _ = newTagRequest != nil
-        _ = editingSmartSet != nil
-        _ = editingApps != nil
-        _ = editingCharacterSet != nil
-        _ = deletingCharacterSets.isEmpty
-        _ = isClearingCaches
-        _ = importing != nil
-        _ = earlierImportPrompt != nil
-        _ = showsGuessingQuestion
-        _ = showsBackupSheet
-        _ = restorePrompt != nil
     }
 
     var isShowingPrompt: Bool { isAsking(overActivationSheets: false) }

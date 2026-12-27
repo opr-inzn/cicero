@@ -61,6 +61,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var duplicateHandling: DuplicateHandling = .ask
     public var asksBeforeActivatingMany = true
     public static let manyFamilies = 100
+    public func asksBeforeActivating(_ families: Int) -> Bool { asksBeforeActivatingMany && families > Self.manyFamilies }
     public var showSystemFonts = true
     public var showAdobeAppFolders = true
     public var showCreativeCloudFonts = true
