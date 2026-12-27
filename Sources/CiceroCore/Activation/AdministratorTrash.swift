@@ -12,12 +12,12 @@ enum AdministratorTrash {
         }
         guard !moves.isEmpty else { return [] }
         let user = getuid()
-        let script = moves.map { "/bin/mv -n \(quoted($0.source)) \(quoted($0.destination)) && /usr/sbin/chown -h \(user) \(quoted($0.destination))" }
+        let script = moves.map { "/bin/mv -n \($0.source.shellQuoted) \($0.destination.shellQuoted) && /usr/sbin/chown -h \(user) \($0.destination.shellQuoted)" }
             .joined(separator: "; ")
         let prompt = moves.count == 1
             ? String(localized: "Cicero wants to move “\((moves[0].source as NSString).lastPathComponent)” to the Trash.")
             : String(localized: "Cicero wants to move \(moves.count.plain) files to the Trash.")
-        let source = "do shell script \(literal(script)) with prompt \(literal(prompt)) with administrator privileges"
+        let source = "do shell script \(script.appleScriptLiteral) with prompt \(prompt.appleScriptLiteral) with administrator privileges"
         _ = await AppleScript.run(source)
         return Set(moves.filter { !ActivationEngine.exists($0.source) && ActivationEngine.exists($0.destination) }.map(\.source))
     }
@@ -26,18 +26,5 @@ enum AdministratorTrash {
         let candidate = ActivationEngine.uniqueURL(for: url.lastPathComponent, in: trash, taken: taken).path
         taken.insert(candidate.lowercased())
         return candidate
-    }
-
-    private static func quoted(_ path: String) -> String {
-        "'" + path.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
-    }
-
-    private static func literal(_ text: String) -> String {
-        let escaped = text
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\r", with: "\" & return & \"")
-            .replacingOccurrences(of: "\n", with: "\" & linefeed & \"")
-        return "\"" + escaped + "\""
     }
 }

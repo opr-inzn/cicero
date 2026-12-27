@@ -319,7 +319,8 @@ extension UserData {
         for id in ids { sidebar.forget("smartset.\(id)") }
     }
 
-    public mutating func deleteSets(_ ids: Set<UUID>) {
+    @discardableResult
+    public mutating func deleteSets(_ ids: Set<UUID>) -> (sets: Set<UUID>, smartSets: Set<UUID>) {
         var allSets = ids
         var allSmartSets = Set<UUID>()
         for id in ids {
@@ -334,6 +335,7 @@ extension UserData {
         for index in smartSets.indices {
             smartSets[index].removeRules { $0.field == .set && values.contains($0.value) }
         }
+        return (allSets, allSmartSets)
     }
 
     public mutating func repairHierarchy() {

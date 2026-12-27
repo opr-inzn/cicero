@@ -24,7 +24,7 @@ public struct ActiveFont: Hashable, Sendable {
         Set(entries.map { $0.style.prefix { $0 != "\0" } }).count
     }
 
-    public static func asks(_ families: Int, preference: Bool) -> Bool { preference && families > 100 }
+    public static func asks(_ families: Int, preference: Bool) -> Bool { preference && families > UserData.manyFamilies }
 }
 
 extension Library {
