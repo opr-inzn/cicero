@@ -61,8 +61,12 @@ public enum MappedFonts {
             state.reads[volume, default: 0] += 1
             return (volume, false)
         }
-        defer { if let volume { state.withLock { $0.reads[volume] = $0.reads[volume] == 1 ? nil : $0.reads[volume]! - 1 } } }
-        return isLeaving ? nil : read()
+        guard let volume else { return isLeaving ? nil : read() }
+        defer { state.withLock { $0.reads[volume] = $0.reads[volume] == 1 ? nil : $0.reads[volume]! - 1 } }
+        let value = autoreleasepool { read() }
+        // CoreText keeps the font of a thread's last line, and so its file, until that thread sets another line.
+        _ = CTLineCreateWithAttributedString(NSAttributedString(string: "a", attributes: [.init(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 12, nil)]))
+        return value
     }
 
     static func readWhenStaying<Value>(_ path: String, _ read: () -> Value) -> Value {
