@@ -227,6 +227,10 @@ final class AppModel {
 
     var data: UserData {
         didSet {
+            if data.folders != oldValue.folders {
+                let paths = Set(data.folders.map(\.path))
+                goneFolders.formUnion(oldValue.folders.filter { !paths.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
+            }
             if applyingImportData { return }
             guard data != oldValue else { return }
             // Kept as it was saved: a newer Cicero's data, written by this one, would lose what only the newer one knows.
@@ -274,6 +278,7 @@ final class AppModel {
     private(set) var listsCreativeCloudFonts = true
     private(set) var groupRevision = 0
     private(set) var locationRevision = 0
+    @ObservationIgnored private(set) var goneFolders = Set<String>()
     @ObservationIgnored private var revertingData = false
     @ObservationIgnored private var applyingImportData = false
     @ObservationIgnored private var publishingActivation = false
@@ -2076,13 +2081,12 @@ final class AppModel {
         }
         let message = messages.joined(separator: " ")
         guard canUndo else { return presentToast(message, remote: true, undo: nil) }
-        let folders = data.folders
         presentToast(message, remote: true) { [weak self] in
             self?.enqueue { model in
                 let changed = String(localized: "The font changed since then.")
                 guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return model.showToast(changed) }
                 let records = model.data.records
-                let kept = Set(model.stillKept(changes.flatMap(\.faces), since: folders).map(\.face.path))
+                let kept = Set(model.stillKept(changes.flatMap(\.faces)).map(\.face.path))
                 let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine).filter { !$0.value.wantOn || kept.contains($0.key) }
                 guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return model.showToast(changed) }
                 let faces = changes.filter { wishes[$0.path] != nil }.flatMap(\.faces)
@@ -2525,7 +2529,6 @@ struct DropLocation: Equatable {
 
 struct CopySwitchRequest: Identifiable {
     let libraryRoot: String?
-    let folders: [WatchedFolder]
     let id = UUID()
     var source: String
     var plan: CopySwitchPlan
@@ -2533,7 +2536,6 @@ struct CopySwitchRequest: Identifiable {
 
 struct LocationSwitchRequest: Identifiable {
     let libraryRoot: String?
-    let folders: [WatchedFolder]
     let id = UUID()
     var source: String
     var plan: LocationSwitchPlan

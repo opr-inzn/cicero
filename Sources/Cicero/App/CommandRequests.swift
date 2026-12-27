@@ -110,12 +110,10 @@ final class CommandRequests {
 final class AppRequestWriter: Writer {
     let model: AppModel
     let environment: ToolEnvironment
-    private let folders: [WatchedFolder]
 
     init(model: AppModel, environment: ToolEnvironment) {
         self.model = model
         self.environment = environment
-        folders = model.data.folders
     }
 
     var data: UserData { model.data }
@@ -185,10 +183,10 @@ final class AppRequestWriter: Writer {
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
-            let queued = model.enqueue { [folders] model in
+            let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
                 let records = model.data.records
-                let kept = model.stillKept(faces, since: folders), keptIDs = Set(kept.map(\.id))
+                let kept = model.stillKept(faces), keptIDs = Set(kept.map(\.id))
                 var result = kept.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
                     ? await model.engine.activateTemporarily(kept, records: records)
                     : await model.runWantedActivation(kept, intent: model.activeIntent)

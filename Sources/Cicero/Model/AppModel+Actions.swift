@@ -45,20 +45,20 @@ extension AppModel {
 
     func activate(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [], since: data.folders)
+        activate(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
     }
 
-    private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>, since folders: [WatchedFolder]) {
+    private func activate(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         let source = locationName(of: places)
         if !confirmed, askFirstAboutMany(families, in: places, temporarily: false, then: { [weak self] in
-            self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places, since: folders)
+            self?.activate(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
         }
         let intent = activeIntent
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
-            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent, since: folders)
+            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
         }
     }
 
@@ -126,22 +126,21 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil, since earlier: [WatchedFolder]? = nil) {
+    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil) {
         guard !refusesWhileReading(faces) else { return }
-        let folders = earlier ?? data.folders
-        let kept = stillKept(faces, since: folders)
-        guard kept.isEmpty == faces.isEmpty else { return }
-        let targets = kept.filter(\.canActivate)
+        let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         let source = inShownLocation ? source ?? locationName(of: shownPlaces) : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: false) {
-            afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: inShownLocation, source: source, since: folders) }
+            if inShownLocation {
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: true, source: source) }
+            }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
-            return handleLocationSwitch(plan, source: source, since: folders)
+            return handleLocationSwitch(plan, source: source)
         }
-        performActivation(targets, reserved: intent, since: folders)
+        performActivation(targets, reserved: intent)
     }
 
     func prepareActivation() async -> Bool {
@@ -200,13 +199,12 @@ extension AppModel {
         }, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil, since earlier: [WatchedFolder]? = nil) {
-        let folders = earlier ?? data.folders
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         let returning = UUID()
         facesReturning[returning] = faces
         afterDownloading(faces.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
-            let faces = stillKept(faces, since: folders)
+            let faces = stillKept(faces)
             guard !faces.isEmpty else {
                 facesReturning[returning] = nil
                 return
@@ -216,7 +214,7 @@ extension AppModel {
             let queued = enqueue { model in
                 defer { model.facesReturning[returning] = nil }
                 let records = model.data.records
-                let faces = model.stillKept(faces, since: folders)
+                let faces = model.stillKept(faces)
                 guard !faces.isEmpty else {
                     model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
@@ -247,13 +245,19 @@ extension AppModel {
         return shown
     }
 
-    func stillKept(_ faces: [LibraryFace], since folders: [WatchedFolder]) -> [LibraryFace] {
-        let gone = folders.filter { !data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
+    var gonePrefixes: [String] {
+        guard !goneFolders.isEmpty else { return [] }
+        let read = (data.folders + [data.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
+        return goneFolders.filter { gone in !read.contains(where: gone.hasPrefix) }
+    }
+
+    func stillKept(_ faces: [LibraryFace]) -> [LibraryFace] {
+        let gone = gonePrefixes
         guard !gone.isEmpty else { return faces }
-        let staying = Set(stillInLibrary(faces).map(\.id))
-        return faces.filter { face in
-            staying.contains(face.id) || data.records.inPlace.contains(face.face.path) || !gone.contains(where: face.face.path.hasPrefix)
-        }
+        let leaving = faces.filter { face in gone.contains(where: face.face.path.hasPrefix) && !data.records.inPlace.contains(face.face.path) }
+        guard !leaving.isEmpty else { return faces }
+        let left = Set(leaving.map(\.id)).subtracting(stillInLibrary(leaving).map(\.id))
+        return faces.filter { !left.contains($0.id) }
     }
 
     private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
@@ -269,30 +273,29 @@ extension AppModel {
 
     func activateTemporarily(_ families: [Family], confirmed: Bool = false, inShownLocation: Bool? = nil) {
         let inLocation = inShownLocation ?? !shownPlaces.isEmpty
-        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [], since: data.folders)
+        activateTemporarily(families, confirmed: confirmed, inShownLocation: inLocation, places: inLocation ? shownPlaces : [])
     }
 
-    private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>, since folders: [WatchedFolder]) {
+    private func activateTemporarily(_ families: [Family], confirmed: Bool, inShownLocation inLocation: Bool, places: Set<SidebarItem>) {
         guard !refusesWhileReading(families.flatMap(\.faces)) else { return }
         if !confirmed, askFirstAboutMany(families, in: places, temporarily: true, then: { [weak self] in
-            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places, since: folders)
+            self?.activateTemporarily(families, confirmed: true, inShownLocation: inLocation, places: places)
         }) {
             return
         }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, since: folders)
+            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation)
         }
     }
 
-    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, since earlier: [WatchedFolder]? = nil) {
+    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
         guard !refusesWhileReading(faces) else { return }
-        let folders = earlier ?? data.folders
-        let kept = stillKept(faces, since: folders)
-        guard kept.isEmpty == faces.isEmpty else { return }
-        let targets = kept.filter(\.canActivateTemporarily)
+        let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
-            afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: inShownLocation, since: folders) }
+            if inShownLocation {
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
+            }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation {
@@ -306,13 +309,13 @@ extension AppModel {
             if !blocked.isEmpty {
                 let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
                 guard !free.isEmpty else { return showToast(note) }
-                return performTemporaryActivation(free, note: note, since: folders)
+                return performTemporaryActivation(free, note: note)
             }
         }
-        performTemporaryActivation(targets, since: folders)
+        performTemporaryActivation(targets)
     }
 
-    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, since folders: [WatchedFolder]) {
+    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
         let root = data.fontLibrary?.path
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
@@ -322,7 +325,7 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
-                let faces = model.stillKept(faces, since: folders)
+                let faces = model.stillKept(faces)
                 guard !faces.isEmpty else {
                     model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
@@ -336,13 +339,13 @@ extension AppModel {
         }
     }
 
-    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String, since folders: [WatchedFolder]) {
+    private func handleLocationSwitch(_ plan: LocationSwitchPlan, source: String) {
         if plan.others.isEmpty {
             let note = activeCopyMessage(for: plan.locked.map(\.face), copies: plan.locked.flatMap(\.copies))
             guard !plan.styles.isEmpty else { return showToast(note) }
-            return performActivation(plan.styles, note: note, since: folders)
+            return performActivation(plan.styles, note: note)
         }
-        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, folders: folders, source: source, plan: plan)
+        let request = LocationSwitchRequest(libraryRoot: data.fontLibrary?.path, source: source, plan: plan)
         ask { $0.locationSwitchPrompt = request }
     }
 
@@ -359,7 +362,7 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
-                let kept = Set(model.stillKept(request.plan.styles, since: request.folders).map(\.id))
+                let kept = Set(model.stillKept(request.plan.styles).map(\.id))
                 let switches = request.plan.switches.filter { $0.target.map { kept.contains($0.id) } ?? true }
                 let styles = switches.compactMap(\.target)
                 guard !styles.isEmpty else {
@@ -538,7 +541,6 @@ extension AppModel {
             guard let self else { return }
             guard !self.store.isReadOnly else { return self.showToast(self.store.readOnlyMessage) }
             let intent = syncActive ? self.activeIntent : nil
-            let folders = self.data.folders
             let undo = ActivationUndo(changed, after: scan)
             let operation = self.expect(changed, undo: undo) { $0.position }
             Task {
@@ -547,14 +549,14 @@ extension AppModel {
                     self.releaseUndo(operation)
                     return self.showToast(String(localized: "Couldn’t undo. Check the library and try again."))
                 }
-                self.restore(operation, records: records, intent: intent, root: root, folders: folders)
+                self.restore(operation, records: records, intent: intent, root: root)
             }
         }
     }
 
-    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?, folders: [WatchedFolder]) {
+    private func restore(_ operation: Int, records: ActivationRecords, intent: ActiveIntent?, root: String?) {
         guard let earlier = waitingUndo(operation)?.faces else { return }
-        let kept = Set(stillKept(earlier, since: folders).map(\.id))
+        let kept = Set(stillKept(earlier).map(\.id))
         let found = findAgain(earlier, kept: kept)
         let foundIDs = Set(found.map(\.old.id))
         let missing = earlier.filter { !kept.contains($0.id) && !foundIDs.contains($0.id) && EarlierState($0) != .off }
@@ -594,7 +596,7 @@ extension AppModel {
                 releaseUndo(operation)
                 return sharingChanged()
             }
-            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root, folders: folders) }
+            guard pending.faces.count == earlier.count else { return restore(operation, records: records, intent: intent, root: root) }
             releaseUndo(operation)
             let intent = intent?.including(on + off)
             let operations = (off.isEmpty ? [] : [expectDeactivated(off).operation])
@@ -606,9 +608,9 @@ extension AppModel {
                     model.finish(model.removalInProgress(earlier), operations: operations)
                     return
                 }
-                let on = model.stillKept(asked.on, since: folders)
-                let untilQuit = model.stillKept(asked.untilQuit, since: folders)
-                let forApps = model.stillKept(asked.forApps, since: folders)
+                let on = model.stillKept(asked.on)
+                let untilQuit = model.stillKept(asked.untilQuit)
+                let forApps = model.stillKept(asked.forApps)
                 let gone = Set((missing + asked.on + asked.untilQuit + asked.forApps).map { SharedActivation.key($0.face) })
                     .subtracting((on + untilQuit + forApps).map { SharedActivation.key($0.face) })
                 let isLeft = { (face: LibraryFace) in !gone.contains(SharedActivation.key(face.face)) }
@@ -724,7 +726,7 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         let plan = CopyChooser.plan(source, records: data.records, library: library)
         guard !plan.isEmpty else { return showToast(String(localized: "Already using the copies from \(source.name)")) }
-        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, folders: data.folders, source: source.name, plan: plan)
+        let request = CopySwitchRequest(libraryRoot: data.fontLibrary?.path, source: source.name, plan: plan)
         if plan.alsoTurnsOff.isEmpty {
             confirmCopySwitch(request)
         } else {
@@ -742,8 +744,8 @@ extension AppModel {
                     return
                 }
                 var plan = request.plan
-                let kept = Set(model.stillKept(plan.switches.compactMap(\.target), since: request.folders).map(\.id))
-                plan.switches.removeAll { $0.target.map { !kept.contains($0.id) } ?? false }
+                let kept = Set(model.stillKept(plan.switches.compactMap(\.chosen)).map(\.id))
+                plan.switches.removeAll { $0.chosen.map { !kept.contains($0.id) } ?? false }
                 guard !plan.isEmpty else {
                     model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
@@ -1385,7 +1387,7 @@ extension AppModel {
                 }
                 let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let listed = Set(faces.map(\.face.path))
-                let gone = before.data.folders.filter { !model.data.folders.contains($0) }.flatMap { FolderPath.prefixes(of: $0) }
+                let gone = model.gonePrefixes
                 let on = back.intersection(before.on).filter { path in listed.contains(path) || !gone.contains(where: path.hasPrefix) }
                 let wishes = await model.engine.putBackWishes(on: on, off: back.intersection(before.off),
                                                               earlier: before.data.records, current: model.data.records)
@@ -2242,7 +2244,12 @@ extension AppModel {
         return families.flatMap { family in family.faces.filter { lookup.contains(style: $0.face.postScriptName, of: family.id) } }
     }
 
+    private func isGone(_ item: SidebarItem) -> Bool {
+        item.location.map { place in !WatchedFolder.builtInIDs.contains(place.id) && !data.folders.contains { $0.id == place.id } } ?? false
+    }
+
     func families(in item: SidebarItem) -> [Family] {
+        guard !isGone(item) else { return [] }
         let test = filter(for: item)
         let families = library.families.filter { data.lists($0) && test($0) }
         switch item {
@@ -2289,36 +2296,36 @@ extension AppModel {
         }
     }
 
-    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil, since earlier: [WatchedFolder]? = nil) {
-        let folders = earlier ?? data.folders
+    func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
         guard !refusesWhileReading() else { return }
-        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0, since: folders) }) { return }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFonts(in: rows, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: false, then: { [weak self] in
-            self?.activateFonts(in: rows, confirmed: true, known: known, since: folders)
+            self?.activateFonts(in: rows, confirmed: true, known: known)
         }) {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
+            guard !items.allSatisfy(isGone) else { return }
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: items).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
-            activate(faces, confirmed: confirmed, since: folders)
+            activate(faces, confirmed: confirmed)
         }
     }
 
-    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil, since earlier: [WatchedFolder]? = nil) {
-        let folders = earlier ?? data.folders
+    func activateFontsTemporarily(in items: [SidebarItem], confirmed: Bool = false, known: Set<String>? = nil) {
         guard !refusesWhileReading() else { return }
-        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0, since: folders) }) { return }
+        if !confirmed, known == nil, readsKnownFirst(items, then: { [weak self] in self?.activateFontsTemporarily(in: items, known: $0) }) { return }
         if !confirmed, askFirstAboutMany(in: items, also: known ?? [], temporarily: true, then: { [weak self] in
-            self?.activateFontsTemporarily(in: items, confirmed: true, known: known, since: folders)
+            self?.activateFontsTemporarily(in: items, confirmed: true, known: known)
         }) {
             return
         }
         afterDownloadingMembers(of: items, known: known) { [self] in
+            guard !items.allSatisfy(isGone) else { return }
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
-            activateTemporarily(faces, confirmed: confirmed, since: folders)
+            activateTemporarily(faces, confirmed: confirmed)
         }
     }
 

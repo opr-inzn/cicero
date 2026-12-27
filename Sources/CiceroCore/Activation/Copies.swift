@@ -42,6 +42,7 @@ public struct CopySource: Identifiable, Hashable, Sendable {
 public struct CopySwitch: Sendable {
     public var target: LibraryFace?
     public var others: [LibraryFace]
+    public var chosen: LibraryFace?
     public var leavesOtherCopiesOn = false
     var replacesPermanent: Bool { others.contains { $0.state.isActive && $0.state.temporaryScope == nil } }
 }
@@ -147,7 +148,7 @@ public enum CopyChooser {
                     leavesOtherCopiesOn = true
                 }
             }
-            var change = CopySwitch(target: choice.copy.libraryFace, others: others, leavesOtherCopiesOn: leavesOtherCopiesOn)
+            var change = CopySwitch(target: choice.copy.libraryFace, others: others, chosen: choice.copy.libraryFace, leavesOtherCopiesOn: leavesOtherCopiesOn)
             let becomesPermanent = choice.copy.state.temporaryScope != nil && change.replacesPermanent
             if choice.isInUse, !becomesPermanent { change.target = nil }
             switches.append(change)
