@@ -78,6 +78,7 @@ New imports go into Cicero’s Library, initially `~/Cicero/Library`. Each famil
 - **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase go here too.
 - **Turning a font off** leaves its file in the Library, ready to turn on again. **Move to Trash** removes the file and its family folder if the folder is then empty.
 - **Its fonts are in your library** like the ones in your Fonts folder: under **All Fonts**, and **Active** or **Inactive**. Cicero’s Library itself isn’t in the sidebar.
+- **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library…**. With sync on, this shares it with your other Macs, where it’s off at first.
 - **A font from one of your locations** that an earlier version of Cicero copied into the library has two files: the one in its folder and the library’s copy. That’s not a duplicate: Conflicts leaves it alone, and **Use Copy From** counts the copy as being where its original is.
 - **Updating** leaves your files and their activation states alone. If you previously installed into your Fonts folder, Cicero’s Library starts with your next import. To use your former Library again, click **Change** and choose its folder.
 - **Removing Cicero** leaves active copies in your Fonts folder so your apps can still use them. The original files, including inactive fonts, remain in Cicero’s Library. Files you left in place stay in their own folders.
@@ -111,7 +112,7 @@ Joining leaves activation as it is. With **Sync activation** on, your Macs follo
 
 If another Mac turns on more than 100 families and the warning is enabled, look for **New active fonts** in the sidebar. Open **Preferences → Sync** and click **Turn On** to use them here.
 
-In **Conflicts → Different Versions**, click **Use** beside the version you want on all your Macs, or **Keep Both**. If you choose one, the other stays under **Unused Versions** until you remove it. For **Waiting to Update**, close the apps shown.
+In [**Conflicts → Different Versions**](problems.md#different-versions), click **Use** beside the version you want on all your Macs, or **Keep Both**. If you choose one, the other stays under **Unused Versions** until you remove it. For **Waiting to Update**, close the apps shown.
 
 ### Remove a font or a Mac
 
@@ -121,6 +122,8 @@ In **Conflicts → Different Versions**, click **Use** beside the version you wa
 - **Remove** next to a Mac under **Macs** disconnects it when it next syncs. It starts with an empty local library and keeps its folders, tags, ratings and notes. Permanently active fonts it can read stay in its Fonts folder. Inactive fonts stay in the shared library. To revoke access, stop sharing the folder through your service. To sync again, [add that Mac again](#add-another-mac).
 
 ### When you’re waiting for fonts
+
+The bottom of the sidebar shows how sync is going, like **Syncing…** or **Synced**. When it says **Check Sync**, click it to see what’s wrong in **Preferences → Sync**, for example which fonts your cloud service couldn’t upload.
 
 **Waiting for …** with the name of your cloud service means the service hasn’t finished uploading changes. On a Mac you’re adding, Cicero may be waiting for the library to arrive. Check that the service is running and signed in to the same account. You can close Preferences.
 
@@ -149,7 +152,7 @@ Selecting a location (or a folder inside one), **Proofing**, **Adobe Fonts** or 
 To try a font without installing it, turn it on until Cicero quits:
 
 - Choose **Fonts → Activate Temporarily** (⌥⌘↩).
-- Or right-click a family, or a style on its font page, and choose **Activate Temporarily**.
+- Or right-click a family and choose **Activate Temporarily**, or right-click a style on its font page and choose **Activate Style Temporarily**.
 - Or right-click a location, folder or smart folder in the sidebar and choose **Activate Temporarily**, for every font in it.
 
 When the fonts are already on, for good or until Cicero quits, these items are dimmed or left out.
@@ -282,7 +285,7 @@ To make one:
 2. Click **+** under the list and choose one or more apps.
 3. Click **Done**, then drag the fonts you need onto the folder.
 
-To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them. When one of the apps opens and some of the fonts are still online only, Cicero doesn’t download them: a message says how many weren’t turned on. To use them, download them in the Finder.
+To give apps to a folder or a location you already have, right-click it and choose **Activate with Apps** (**Edit Linked Apps** once it has some). In that window, “Open” marks apps that are running. To take apps out, select them and click **−**. When you add apps and some of the fonts are online only in a cloud folder, Cicero asks to download them, so the apps can use them. When one of the apps opens and some of the fonts are still online only, Cicero doesn’t download them: a message says how many weren’t turned on. To use them, download them in the Finder.
 
 A few rules:
 

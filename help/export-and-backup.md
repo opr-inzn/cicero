@@ -9,7 +9,7 @@ Export copies font files into a folder or a ZIP archive, for sending them to som
 ### Export the fonts you choose
 
 1. Select the families in the browser.
-2. Choose **File → Export Fonts** (⇧⌘E), or right-click them and choose **Export**
+2. Choose **File → Export Fonts** (⇧⌘E), or right-click them and choose **Export Fonts**
 3. Pick a place and a name. Next to **Format**, choose **Folder** or **ZIP Archive**.
 4. Click **Export**. Cicero shows the result in the Finder.
 

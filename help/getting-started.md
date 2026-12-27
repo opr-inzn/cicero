@@ -30,7 +30,7 @@ Cicero looks for fonts in these places:
 
 Looking changes nothing: no font is turned on, off, copied or moved until you ask.
 
-Until you choose, an **Organize** row sits at the top of **Classifications** in the sidebar. Click it, and Cicero asks whether to classify your fonts automatically: the ones whose files don’t say what they are. Choose **Classify**, and it sorts them by the shapes of their letters and, with Apple Intelligence on macOS 26, by their names, on your Mac. Choose **Not Now**, and they stay Unclassified until you put them somewhere. You can change your mind with **Classify fonts automatically** in **Preferences → General** (see [Classifications](organizing.md#classifications)).
+Until you choose, a **Classify Fonts** row sits at the top of **Classifications** in the sidebar. Click it, and Cicero asks whether to classify your fonts automatically: the ones whose files don’t say what they are. Choose **Classify**, and it sorts them by the shapes of their letters and, with Apple Intelligence on macOS 26, by their names, on your Mac. Choose **Not Now**, and they stay Unclassified until you put them somewhere. You can change your mind with **Classify fonts automatically** in **Preferences → General** (see [Classifications](organizing.md#classifications)).
 
 When a scan takes a moment, a small capsule at the bottom right says what Cicero is doing, like “Identifying fonts, 200 of 4,000”. Cicero reads each font file once and remembers what it found, so later scans are quick. Now and then an update to Cicero learns something new from each font, so it reads them all again once: your fonts stay in the window meanwhile, and the capsule says “Updating font details”. If you quit before it’s done, it goes on where it stopped.
 
@@ -46,7 +46,7 @@ The main window has three parts:
 
 Double-click a family to open its **font page**, with a large text to type into, its styles, and its characters and ligatures.
 
-The toolbar has, from left to right, the view switcher (List, Grid), **Preview Options**, **Info** and the search field.
+The toolbar has, from left to right, the view switcher (List, Grid), **Sort**, **Preview Options**, **Info** and the search field.
 
 Short messages at the bottom of the window confirm what Cicero did, like “Inter activated” or “Moved to the Trash”.
 
@@ -65,7 +65,7 @@ You can add single font files too, without adding the folder they’re in:
 - Drag font files from the Finder onto Cicero’s window, or copy them in the Finder (⌘C) and paste them into Cicero’s window (⌘V).
 - In the Finder, right-click a font file and choose **Open With → Cicero**, or double-click it when Cicero is the app that opens fonts.
 
-Cicero copies them into [Cicero’s Library](activating.md#ciceros-library) and turns them on, and they’re in **All Fonts** like any font you’ve installed. To move them there instead, or list them where they are without turning them on, choose next to **When you add font files** in Preferences → General, or choose **Ask each time** to decide whenever you add fonts. See [Added Fonts](organizing.md#added-fonts). While a folder, a tag or a location is selected in the sidebar, **File → Add Fonts** (with the Library window in front), a drop and a paste add the files to it; see [Add font files](organizing.md#add-font-files).
+Cicero copies them into [Cicero’s Library](activating.md#ciceros-library) and turns them on, and they’re in **All Fonts** like any font you’ve installed. To move them there instead, or list them where they are without turning them on, choose next to **When you add font files** in Preferences → General, or choose **Ask Each Time** to decide whenever you add fonts. See [Added Fonts](organizing.md#added-fonts). While a folder, a tag or a location is selected in the sidebar, **File → Add Fonts** (with the Library window in front), a drop and a paste add the files to it; see [Add font files](organizing.md#add-font-files).
 
 If a file has fonts your library has already, from another file, like a newer version of one you installed, Cicero asks whether to skip it, add it as a copy or replace your copy with it. See [Fonts already in your library](organizing.md#fonts-already-in-your-library).
 
@@ -94,7 +94,7 @@ What comes over:
 
 License details stay in FontExplorer X. Cicero opens a copy of its database and copies the fonts, so FontExplorer X and its library stay as they are.
 
-If you imported from FontExplorer X with Cicero 0.10.13 or earlier, Cicero added its Font Library as a location rather than copying the fonts. As it opens, Cicero offers to copy them in now: click **Copy Fonts**, and they’re copied into Cicero’s Library. Fonts that are active now are active as their copies; the others come in inactive. Then the location goes. Your folders, tags, ratings and notes stay as they are. Click **Not Now** to keep the location; Cicero asks again the next time it opens.
+If you imported from FontExplorer X with Cicero 0.10.13 or earlier, Cicero added its Font Library as a location rather than copying the fonts. As it opens, Cicero offers to copy them in now: click **Copy Fonts**, and they’re copied into Cicero’s Library. Fonts that are active now are active as their copies; the others come in inactive. Then the location goes. Your folders, tags, ratings and notes stay as they are. Click **Not Now** to keep the location; Cicero won’t ask again for that location.
 
 ### FontBase
 
@@ -148,7 +148,7 @@ Cicero checks for new versions each time it opens and every 4 hours while it sta
 - To stop checking by itself, turn off **Check for updates automatically** in the same place. It’s on at first. With it off, Cicero only checks when you choose **Check for Updates**
 - To choose each time whether to install a new version, turn off **Install updates automatically** in the same place. It’s on at first.
 
-Updates come from Cicero’s [releases page on GitHub](https://github.com/opr-inzn/cicero/releases). After an update, Cicero shows what’s new, and **Help → Version History** opens [what changed in each version](version-history.md).
+Updates come from Cicero’s [releases page on GitHub](https://github.com/opr-inzn/cicero/releases). Choose **Help → What’s New in Cicero** to see what changed in the current version, or **Help → Version History** for [what changed in each version](version-history.md).
 
 ## Get help
 
