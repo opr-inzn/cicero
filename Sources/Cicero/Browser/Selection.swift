@@ -4,7 +4,9 @@ import SwiftUI
 
 extension AppModel {
     func click(_ family: Family, in families: [Family], anchor: inout SelectionAnchor) {
-        if FamilySelection.isPlainSingleClick, selectedIDs.contains(family.id),
+        let isFirstClickAfterSearch = selectedBySearch == family.id
+        selectedBySearch = nil
+        if FamilySelection.isPlainSingleClick, !isFirstClickAfterSearch, selectedIDs.contains(family.id),
            !families.contains(where: { $0.id != family.id && selectedIDs.contains($0.id) }) {
             deselectAll()
             anchor = SelectionAnchor()
