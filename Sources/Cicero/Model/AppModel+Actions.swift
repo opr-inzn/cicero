@@ -130,6 +130,7 @@ extension AppModel {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
+        guard confirmed || !refusesGone(targets) else { return }
         let source = inShownLocation ? source ?? locationName(of: shownPlaces) : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: false) {
             if inShownLocation {
@@ -260,6 +261,13 @@ extension AppModel {
         return faces.filter { !left.contains($0.id) }
     }
 
+    private func refusesGone(_ faces: [LibraryFace]) -> Bool {
+        guard stillKept(faces).isEmpty else { return false }
+        showToast(Set(faces.map(\.face.familyName)).count == 1 ? String(localized: "This font is no longer in your library.")
+            : String(localized: "These families are no longer in the library"))
+        return true
+    }
+
     private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
         let prefixes = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
             + [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
@@ -292,6 +300,7 @@ extension AppModel {
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
+        guard confirmed || !refusesGone(targets) else { return }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
             if inShownLocation {
                 afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
