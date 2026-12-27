@@ -199,11 +199,15 @@ extension AppModel {
         let returning = UUID()
         facesReturning[returning] = faces
         afterDownloading(faces.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
-            facesReturning[returning] = nil
             let faces = stillKept(faces, since: folders)
-            guard !faces.isEmpty else { return }
+            guard !faces.isEmpty else {
+                facesReturning[returning] = nil
+                return
+            }
+            facesReturning[returning] = faces
             let operation = expect(faces, at: .on)
-            enqueue { model in
+            let queued = enqueue { model in
+                model.facesReturning[returning] = nil
                 let records = model.data.records
                 let faces = model.stillKept(faces, since: folders)
                 guard !faces.isEmpty else {
@@ -222,6 +226,7 @@ extension AppModel {
                 }
                 model.finish(result, operation: operation, undo: undo)
             }
+            if !queued { facesReturning[returning] = nil }
         }
     }
 
@@ -1937,7 +1942,7 @@ extension AppModel {
         let on = library.families.flatMap(\.faces)
             .filter { inRemoved($0.face.path) || $0.otherCopies.contains(where: inRemoved) }
             .flatMap(\.everyCopy)
-            .filter { $0.state == .active(.inPlace) && data.records.inPlace.contains($0.face.path) || isExpected($0, at: .on) }
+            .filter { data.records.inPlace.contains($0.face.path) && ($0.state == .active(.inPlace) || isExpected($0, at: .on)) }
         var seen = Set<FaceID>()
         let candidates = (on + turningOn)
             .filter { $0.app == nil && inRemoved($0.face.path) && !locations.isInInactiveFolder($0.face.path) && seen.insert($0.id).inserted }
