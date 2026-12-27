@@ -137,7 +137,7 @@ public final class CoverageIndex: Sendable {
         _ = loadIfNeeded()
         let source = FontLoader.shared.previewPath(face.path)
         if source != face.path {
-            return await Task.detached(priority: .userInitiated) { self.compute(face.at(source)) }.value
+            return await Task.detached(priority: .userInitiated) { MappedFonts.readWhenStaying(source) { self.compute(face.at(source)) } }.value
         }
         let stamp = CoverageStamp.of(path: face.path)
         let (entry, generation) = state.withLock { ($0.entries[face.id], $0.generation) }
@@ -145,8 +145,13 @@ public final class CoverageIndex: Sendable {
             return entry.coverage
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
-        let coverage = await Task.detached(priority: .userInitiated) { MappedFonts.readWhenStaying(face.path) { self.compute(face) } }.value
-        if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
+        let (coverage, canKeep) = await Task.detached(priority: .userInitiated) {
+            MappedFonts.readWhenStaying(face.path) {
+                let coverage = self.compute(face)
+                return (coverage, Self.canKeep(coverage, at: face.path))
+            }
+        }.value
+        if wasOnlineOnly || !canKeep { return coverage }
         state.withLock {
             guard $0.generation == generation else { return }
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)

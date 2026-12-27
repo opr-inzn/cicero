@@ -6,13 +6,19 @@ import Synchronization
 public enum MappedFonts {
     private struct State {
         var copies = false
-        var folders: [String: String] = [:]
+        var places: [String: String] = [:]
+        var volumes = Set<String>()
         var leaving = Set<String>()
         var reads: [String: Int] = [:]
 
         func volume(of path: String) -> String? {
-            guard copies else { return nil }
-            if let volume = folders[MappedFonts.folder(of: path)] { return volume.isEmpty ? nil : volume }
+            guard copies, !volumes.isEmpty || path.hasPrefix("/Volumes/") else { return nil }
+            // The nearest place decides: a scan follows no link inside one.
+            var place = path
+            while !place.isEmpty {
+                if let volume = places[place] { return volume.isEmpty ? nil : volume }
+                place = MappedFonts.folder(of: place)
+            }
             return path.hasPrefix("/Volumes/") ? "/Volumes/" + path.dropFirst(9).prefix { $0 != "/" } : nil
         }
     }
@@ -28,15 +34,25 @@ public enum MappedFonts {
     static func volume(of path: String) -> String? { state.withLock { $0.volume(of: path) } }
 
     public static func paths(_ known: some Sequence<String>, on volume: String) -> Set<String> {
-        state.withLock { state in Set(known.filter { state.volume(of: $0) == volume }) }
+        state.withLock { state in Set(known.filter { state.volume(of: $0) == volume }).union(state.places.filter { $0.value == volume }.keys) }
     }
 
     // Follows every link, which takes the disk, so never on the main thread. volume(of:) only looks it up.
-    @concurrent public static func learn(_ paths: some Sequence<String> & Sendable) async {
-        guard state.withLock({ $0.copies }), Reachability.hasDrive else { return }
-        var folders: [String: String] = [:]
-        for folder in Set(paths.map(folder(of:))) { folders[folder] = Reachability.drive(of: folder) }
-        state.withLock { $0.folders.merge(folders) { $1 } }
+    public static func learn(folders: [String], files: [String]) {
+        var places: [String: String] = [:], parents: [String: String] = [:], info = stat()
+        for folder in folders { places[folder] = Reachability.drive(of: folder) }
+        for file in files {
+            let folder = folder(of: file), drive = parents[folder] ?? Reachability.drive(of: folder)
+            parents[folder] = drive
+            places[file] = drive.isEmpty && lstat(file, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK ? Reachability.drive(of: file) : drive
+        }
+        state.withLock { ($0.places, $0.volumes) = (places, $0.volumes.union(places.values.filter { !$0.isEmpty })) }
+    }
+
+    public static func fontsAre(at paths: some Sequence<String>) {
+        let known = state.withLock { $0 }
+        let volumes = Set(paths.compactMap(known.volume(of:))).union(known.places.values.filter { !$0.isEmpty })
+        state.withLock { $0.volumes = volumes }
     }
 
     public static func readUnlessLeaving<Value>(_ path: String, _ read: () -> Value) -> Value? {
@@ -45,7 +61,7 @@ public enum MappedFonts {
             state.reads[volume, default: 0] += 1
             return (volume, false)
         }
-        defer { if let volume { state.withLock { $0.reads[volume]! -= 1 } } }
+        defer { if let volume { state.withLock { $0.reads[volume] = $0.reads[volume] == 1 ? nil : $0.reads[volume]! - 1 } } }
         return isLeaving ? nil : read()
     }
 
@@ -57,7 +73,7 @@ public enum MappedFonts {
     }
 
     public static func holdsFonts(on volume: String) -> Bool {
-        state.withLock { $0.reads[volume] != nil || $0.folders.values.contains(volume) }
+        state.withLock { $0.reads[volume] != nil || $0.volumes.contains(volume) }
     }
 
     public static func leave(_ volume: String) { state.withLock { _ = $0.leaving.insert(volume) } }

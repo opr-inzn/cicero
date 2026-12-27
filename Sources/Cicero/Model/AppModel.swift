@@ -599,6 +599,7 @@ final class AppModel {
         keepListSettings()
         refreshTagDots()
         restoreGroups()
+        MappedFonts.copyFromDrives()
         restoreLibrary()
         if appLock != nil, !store.isReadOnly, hasSync {
             openSync(modified: modified, whole: whole)
@@ -757,13 +758,14 @@ final class AppModel {
 
     private func restoreLibrary() {
         let scanner = scanner, records = data.records, folders = data.folders, coverage = coverage, measurements = measurements
+        let places = scanInput
         let read = SavedLibraryRead {
-            scanner.savedLibrary(records: records, folders: folders)
+            MappedFonts.learn(folders: places.folders.map(\.path), files: places.files)
+            return scanner.savedLibrary(records: records, folders: folders)
         }
         restoring = read
         Task.detached(priority: .utility) { [weak self] in
             await read.finished()
-            await MappedFonts.learn(scanner.knownStamps().keys)
             let loadedCoverage = coverage.loadSaved(removingOldFile: true)
             measurements.loadSaved(upgrading: true)
             guard loadedCoverage else { return }
@@ -928,7 +930,7 @@ final class AppModel {
             await self?.waitForSharing()
             if await self?.awaitingPrivateLibrary == true { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
             input.syncing = await self?.libraryShared == true
-            await MappedFonts.learn(input.folders.map { $0.path + "/" })
+            MappedFonts.learn(folders: input.folders.map(\.path), files: input.files)
             do {
                 let scanned = switch scope {
                 case .everything: try await scanner.scan(input, progress: report, showingParts: show)
@@ -945,7 +947,7 @@ final class AppModel {
                 let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
-                await MappedFonts.learn(scanner.knownStamps().keys)
+                MappedFonts.fontsAre(at: scanner.knownStamps().keys)
                 let returned = FontLoader.shared.returnedPreviews(in: library)
                 while true {
                     try Task.checkCancellation()
@@ -1531,7 +1533,9 @@ final class AppModel {
             guard !Task.isCancelled, let self else { return }
             defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
-            await MappedFonts.learn(self.scanner.knownStamps().keys)
+            Reachability.mountsChanged()
+            let places = self.scanInput
+            await Task.detached(priority: .userInitiated) { MappedFonts.learn(folders: places.folders.map(\.path), files: places.files) }.value
             guard !Task.isCancelled else { return }
             var pending = false
             if self.library(on: volume) == nil, !self.folderWatcher.watches(volume: volume) {

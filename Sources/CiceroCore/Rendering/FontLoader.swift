@@ -169,6 +169,7 @@ public final class FontLoader: Sendable, Observable {
         let features = features.sorted { $0.key < $1.key }
         let (generation, changes) = state.withLock { state in
             state.drawn.insert(face.path)
+            if !state.copies.isEmpty { state.copies[face.path]?.isDrawn = true }
             if state.office[face.path] != nil { state.drawnFromOffice.insert(face.path) }
             if state.descriptors[face.path] != nil { state.use(face.path) }
             return (state.generations[face.path] ?? 0, state.changes[face.path] ?? 0)
@@ -205,8 +206,9 @@ public final class FontLoader: Sendable, Observable {
         let isOwn = read.copy == nil ? FontFiles.isOwn(font, for: face, file: file)
             : CTFontCopyAttribute(font, kCTFontURLAttribute) == nil && (face.id.index < list.count || CTFontCopyPostScriptName(font) as String == face.postScriptName)
         let made = MadeFont(font: font, isOwn: isOwn)
-        if cached, !list.isEmpty || hasDescriptors(for: face.path),
-           state.withLock({ ($0.generations[face.path] ?? 0) == generation }) { fonts.keep(made, key: key, path: face.path) }
+        if cached, !list.isEmpty || hasDescriptors(for: face.path) {
+            state.withLock { if ($0.generations[face.path] ?? 0) == generation { fonts.keep(made, key: key, path: face.path) } }
+        }
         return made
     }
 
@@ -486,25 +488,26 @@ public final class FontLoader: Sendable, Observable {
     // Only the references kept here: a font still drawn somewhere keeps its copy, which is found again without reading.
     private func makeRoom(for bytes: Int) -> Bool {
         let old = ContinuousClock.now - .seconds(3)
-        let dropped = state.withLock { state in
-            var left = bytes, dropped = Set<String>()
-            for (path, kept) in state.copies.filter({ $0.value.used < old }).sorted(by: { $0.value.used < $1.value.used }) where left > 0 {
-                left -= kept.copy?.count ?? 0
-                state.forget(path)
-                state.copies[path]?.used = .now
-                dropped.insert(path)
+        var candidates = state.withLock { $0.copies.filter { $0.value.used < old } }.sorted { $0.value.used < $1.value.used }.map(\.key)[...]
+        var freed = 0, asks = false
+        while freed < bytes, !candidates.isEmpty {
+            let batch = candidates.prefix(16)
+            candidates = candidates.dropFirst(16)
+            let counts = state.withLock { state in batch.map { path in (state.copies[path]?.copy?.count ?? 0, state.forget(path)).0 } }
+            fonts.forget(Set(batch))
+            // A view that waited for one of them, or remembers it as read, has to ask again.
+            state.withLock { state in
+                for (path, count) in zip(batch, counts) {
+                    state.copies[path]?.used = .now
+                    guard state.copies[path]?.copy == nil else { continue }
+                    freed += count
+                    if state.copies.removeValue(forKey: path)?.isDrawn == false { asks = true }
+                    state.generations[path, default: 0] += 1
+                }
             }
-            return dropped
-        }
-        fonts.forget(dropped)
-        // A view that waited for one of them, or remembers it as read, has to ask again.
-        let asks = state.withLock { state in
-            let gone = dropped.filter { state.copies[$0]?.copy == nil }
-            for path in gone { state.copies[path] = nil; state.generations[path, default: 0] += 1 }
-            return !gone.isSubset(of: state.drawn)
         }
         if asks { notifyRecovery() }
-        return !dropped.isEmpty
+        return freed >= bytes
     }
 
     private func fileDescriptors(at path: String, ahead: Bool = false, cache: Bool = true) -> FileDescriptors {
@@ -598,6 +601,7 @@ fileprivate struct FileDescriptors: @unchecked Sendable {
 private struct KeptCopy: Sendable {
     private(set) weak var copy: FontCopy?
     var used = ContinuousClock.now
+    var isDrawn = false
 
     init(_ copy: FontCopy) { self.copy = copy }
 }

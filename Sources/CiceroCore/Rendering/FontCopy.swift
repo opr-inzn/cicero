@@ -31,6 +31,7 @@ final class FontCopy: Sendable {
         var disk = statfs()
         guard statfs(folder, &disk) == 0 else { throw .unreadable }
         let limit = min(1 << 30, Int(clamping: disk.f_bavail) / 10 * Int(disk.f_bsize))
+        guard count <= limit else { throw .unreadable }
         guard held.withLock({ held in
             guard count <= limit - held else { return false }
             held += count

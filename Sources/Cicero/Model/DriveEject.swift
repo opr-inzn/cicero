@@ -22,7 +22,6 @@ nonisolated final class DriveEject: Sendable {
             return nil
         }, Unmanaged.passRetained(self).toOpaque())
         DASessionSetDispatchQueue(Unmanaged.passRetained(session).takeUnretainedValue(), queue)
-        MappedFonts.copyFromDrives()
     }
 
     private func letGo(of volume: String) {

@@ -200,8 +200,6 @@ public enum Reachability {
         return place(of: path).mount?.isLocal != false
     }
 
-    static var hasDrive: Bool { mounts().contains { $0.lowercased.hasPrefix("/volumes/") } }
-
     static func drive(of path: String) -> String {
         let place = place(of: path)
         if let mount = place.mount, mount.lowercased.hasPrefix("/volumes/") { return String(mount.point.dropLast()) }
