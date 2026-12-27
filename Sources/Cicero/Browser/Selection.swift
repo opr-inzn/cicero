@@ -362,6 +362,7 @@ struct FamilyKeys: ViewModifier {
     private func stepTemporary(extending: Bool, to target: (Int) -> Int, from outside: Int) {
         let items = model.temporaryRows.map(\.itemID)
         guard !items.isEmpty else { return }
+        var anchor = anchor
         func index(_ item: String?) -> Int? {
             item.flatMap { model.selectedIDs.contains(AppModel.familyID(ofItem: $0)) ? items.firstIndex(of: $0) : nil }
         }
@@ -379,6 +380,7 @@ struct FamilyKeys: ViewModifier {
             anchor = SelectionAnchor(id: id, item: items[next])
         }
         anchor.headItem = items[next]
+        self.anchor = anchor
         proxy.scrollTo(items[next])
     }
 

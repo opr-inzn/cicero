@@ -189,7 +189,10 @@ struct KeepsTopOnResize: ViewModifier {
                 if model.showsTemporary {
                     let visible = Set(items)
                     topItem = model.temporaryRows.first { visible.contains($0.itemID) }?.itemID
-                    if let topItem { topID = AppModel.familyID(ofItem: topItem) }
+                    if let topItem {
+                        topID = AppModel.familyID(ofItem: topItem)
+                        if !SearchState(model).isActive { tracker.unfilteredTopID = topID }
+                    }
                     return
                 }
                 let dir = libraryOrderDirection

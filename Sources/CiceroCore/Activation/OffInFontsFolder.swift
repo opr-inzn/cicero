@@ -5,7 +5,7 @@ extension ActivationEngine {
     static let offBatchSize = 20
 
     @discardableResult
-    func cancelTurningOff(_ paths: some Sequence<String>) async -> Bool {
+    func cancelTurningOff(_ paths: some Sequence<String>, untilQuit: Bool = false) async -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
         let fm = FileManager.default
@@ -14,7 +14,8 @@ extension ActivationEngine {
             guard let data = try? Data(contentsOf: list) else { ok = false; continue }
             let remaining: Data?
             if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
-                let kept = entries.filter { !targets.contains($0.path) }
+                // A note that a file must end up off holds until it's turned on for good.
+                let kept = entries.filter { !targets.contains($0.path) || untilQuit && $0.disableOnly }
                 guard kept.count != entries.count else { continue }
                 remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
             } else { continue }
@@ -639,7 +640,7 @@ extension ActivationEngine {
             }
         }
         let done = listedOff(Array(pending)).filter { !registrar.isActive(Self.url($0)) }
-        if !done.isEmpty { await cancelTurningOff(done) }
+        if !done.isEmpty { await cancelTurningOff(done, untilQuit: true) }
         return pending
     }
 

@@ -804,7 +804,7 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
-        guard await cancelTurningOff(targets.map(\.face.path)) else {
+        guard await cancelTurningOff(targets.map(\.face.path), untilQuit: true) else {
             return ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path),
                                     message: Self.message("Activated", "activate", succeeded: 0, failed: targets.count))
         }
