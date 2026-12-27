@@ -2,7 +2,7 @@
 
 [Cicero Help](README.md) › Privacy
 
-Cicero has no accounts and no ads. To count how many people use it, and how often it crashes or freezes, it sends short notes, and one switch turns that off. A report on a problem goes only by email, when you send it yourself. If you turn on [Sync across Macs](activating.md#sync-across-macs), your cloud service transfers the library between your Macs.
+Cicero has no accounts and no ads. To count how many people use it, and how often it crashes or freezes, it sends short notes, and one switch turns that off. A report on a problem goes only by email, when you send it yourself. If you turn on [Sync across Macs](activating.md#sync-across-macs), your cloud service or network drive transfers the library between your Macs.
 
 The full [privacy policy](https://cicero.maximilianinzinger.com/privacy), for Cicero and its website, is on the website. **Help → Privacy Policy** opens it.
 

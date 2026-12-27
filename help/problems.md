@@ -10,12 +10,30 @@ Type in the search field to show only the conflicts whose family name, file name
 
 ## How files are shown
 
-- The list fills the window, like the font list. Under each group’s explanation are the column names: Name, Path, Version, Modified and Details. They stay at the top while you scroll through the group. Drag the line to the left of a column name to make that column wider in every group, for example to see a whole folder path. Hold the pointer over a cut text to read all of it.
+- The list fills the window, like the font list. Under each group’s explanation are the column names: Name, Path, Version, Modified and Details. They stay at the top while you scroll through the group. The groups marked **Sync** have Name, From, Version, Modified and On This Mac instead, and these scroll with the list. Drag the line to the left of a column name to make that column wider in every group, for example to see a whole folder path. Hold the pointer over a cut text to read all of it.
 - Each file has its own row. In Extra Copies, each family has a heading over its files.
 - To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash.
-- Right-click a file and choose **Show in Finder** to see it in the Finder.
+- Right-click a file and choose **Reveal in Finder** to see it in the Finder.
 
 Cicero never moves files that come with macOS or an app to the Trash, and never lets you select a file that holds the only copy of a style. A copy from Adobe Fonts doesn’t count as one: Creative Cloud takes it away when the font is deactivated there, so one of your own copies always stays.
+
+## Different Versions
+
+With [Sync across Macs](activating.md#sync-across-macs) on, conflicts in the shared library come first, marked **Sync**. The others are marked **This Mac**.
+
+Your Macs brought different versions of a font into the shared library. Until you choose one, each Mac keeps its own. **From** says which Mac a version came from, and a green **Newest** tag marks the newest.
+
+- Click **Use** next to the version you want on all your Macs.
+- **Use Newest for All** chooses the newest version of every font in the group. Fonts whose versions can’t be compared are left for you to choose.
+- **Keep Both**, where it’s offered, leaves both versions in the library.
+
+### Waiting to Update
+
+Another Mac has a new version, but an open app here may be using the font. It updates when you close the app. To update it right away, click **Update**. Text in open documents can move. If an update failed, close the apps shown and click **Retry**.
+
+### Unused Versions
+
+These are the versions you didn’t choose. To switch to one after all, click **Use** next to it. They stay in the shared library until you click **Move All to Trash**, which removes them on all your Macs. The button shows while the search field is empty, and is dimmed until your choice is uploaded.
 
 ## Extra Copies
 
