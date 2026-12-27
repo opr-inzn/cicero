@@ -116,9 +116,8 @@ extension AppModel {
                 guard await service.currentActive(edits, root: root), model.sharedScan == scan, model.data.records == records,
                       model.syncOn, model.activeSync, model.sharedRoot == root else { return }
                 model.heldActive.formUnion(edits)
-                guard let outcome = await model.applyWanted(wishes, knownTargets: true) else { return }
+                guard let outcome = await model.applyWanted(wishes) else { return }
                 applied = on.filter { outcome.result.confirmedOn.contains($0.path) }
-                await model.engine.forgetVersions(applied.flatMap(\.faces), confirmed: outcome.result.confirmedOn)
             }
             if !off.isEmpty, await model.prepareActivation() {
                 let links = model.linkedStyles

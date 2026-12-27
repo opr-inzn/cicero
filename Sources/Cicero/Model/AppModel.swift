@@ -44,7 +44,7 @@ final class AppModel {
             engine.installsIntoFontLibrary = false
         }
         if syncOn { engine.versionChoices = decisions.choices }
-        engine.configureVersions(library)
+        engine.configureVersions(storedLibrary)
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
         return engine
@@ -230,9 +230,12 @@ final class AppModel {
     var data: UserData {
         didSet {
             if data.folders != oldValue.folders {
-                let paths = Set(data.folders.map(\.path)), before = Set(oldValue.folders.map(\.path))
+                let paths = Set(data.folders.map(\.path))
                 goneFolders.formUnion(oldValue.folders.filter { !paths.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
-                goneFolders.subtract(data.folders.filter { !before.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
+                if !goneFolders.isEmpty {
+                    let read = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+                    goneFolders = goneFolders.filter { gone in !read.contains(where: gone.hasPrefix) }
+                }
             }
             if applyingImportData { return }
             guard data != oldValue else { return }
@@ -1350,7 +1353,7 @@ final class AppModel {
                     let candidates = returnedOff.subtracting(records.inPlace).union(refreshActive.intersection(records.inPlace))
                         .intersection(records.office.keys)
                     let wishes = await model.officeWishes(candidates)
-                    guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes, knownTargets: true) else { return }
+                    guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
                     if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
                 }
             }

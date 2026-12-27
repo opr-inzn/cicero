@@ -293,7 +293,7 @@ extension AppModel: SyncHost {
                 if model.syncOn, !replacements.isEmpty, !wishes.isEmpty {
                     failed.formUnion(await model.applySharedReplacement(wishes))
                 } else if !wishes.isEmpty {
-                    guard let outcome = await model.applyWanted(wishes, knownTargets: true) else { return }
+                    guard let outcome = await model.applyWanted(wishes) else { return }
                     failed.formUnion(outcome.result.failed)
                 }
                 let currentRecords = model.data.records

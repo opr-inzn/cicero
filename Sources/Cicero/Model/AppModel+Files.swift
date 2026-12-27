@@ -464,9 +464,13 @@ extension AppModel {
             let queued = enqueue { model in
                 model.checkingAdditions -= 1
                 guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
-                if let location, !installing.isEmpty, model.gonePrefixes.contains(where: (location.folder.path + "/").hasPrefix),
-                   !model.data.folders.contains(where: { (location.folder.path + "/").hasPrefix($0.path + "/") }) {
-                    return model.showToast(String(localized: "“\(location.name)” isn’t available, so nothing was added"))
+                let isGone = model.gonePaths()
+                let target = location.flatMap { !installing.isEmpty && isGone($0.folder.path + "/") ? $0.name : nil }
+                // Data loss: a file in a location removed since the question must never go to the Trash.
+                let old = replacements.first { isGone($0.old) }.map { URL(fileURLWithPath: $0.old).deletingLastPathComponent().lastPathComponent }
+                if let name = target ?? old {
+                    model.data.fontFiles.removeAll(where: new.contains)
+                    return model.showToast(String(localized: "“\(name)” isn’t available, so nothing was added"))
                 }
                 model.fileStage = .preparing
                 defer { model.fileStage = nil }

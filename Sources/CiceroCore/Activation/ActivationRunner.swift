@@ -42,7 +42,7 @@ public enum ActivationRunner {
             for path in wishes.keys { wishes[path]?.useCopy = true }
             guard !cancelled(), !Task.isCancelled else { break }
             if !wishes.isEmpty {
-                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: true, knownTargets: true)
+                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: true)
                 failed.formUnion(outcome.result.failed)
                 guard outcome.saved else { return (failed, mixed, false) }
             }
@@ -181,7 +181,7 @@ public enum ActivationRunner {
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
                            defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
-                           knownTargets: Bool = false, progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
+                           progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
         func failure() -> ActivationOutcome {
@@ -278,7 +278,6 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
-        if !knownTargets, engine.lastActive?.isEmpty == false { await engine.lastActive?.forgetFiles(Set(result.confirmedOn.map { latest.records.office[$0]?.path ?? $0 })) }
         return ActivationOutcome(result: result, saved: true, cleaned: cleaned,
                                  activatedByImport: inactive.intersection(result.confirmedOn).count)
     }
@@ -351,7 +350,7 @@ extension ActivationRunner {
         let before = current().records
         let capture = on ? nil : await engine.captureVersions(faces, records: before)
         let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
-        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent, knownTargets: true)
+        let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
         var result = ActivationResult(records: current().records, succeeded: done.count, failed: settled.failed.sorted(), message: settled.message)
@@ -380,10 +379,8 @@ extension ActivationRunner {
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
-        if capture?.isEmpty == false || on && engine.lastActive?.isEmpty == false {
-            let confirmed = done.union(separate.map(\.face.path)).subtracting(result.failed)
-            if let capture { await engine.rememberVersions(capture, confirmed: confirmed) }
-            else { await engine.forgetVersions(plan.versions, confirmed: confirmed) }
+        if let capture, !capture.isEmpty {
+            await engine.rememberVersions(capture, confirmed: done.union(separate.map(\.face.path)).subtracting(result.failed))
         }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(faces) {
@@ -413,7 +410,7 @@ extension ActivationEngine {
 
     @concurrent
     fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?) async
-        -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String], versions: [LibraryFace]) {
+        -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
         var resolved = records
         let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
@@ -424,7 +421,7 @@ extension ActivationEngine {
             }
         }
         let origins = resolved.installedCopies.filter { records.installedCopies[$0.key] != $0.value }
-        return (wishes, separate, plan.switched, origins, plan.versions)
+        return (wishes, separate, plan.switched, origins)
     }
 }
 
@@ -471,9 +468,8 @@ extension ActivationRunner {
             entry.after = dependencies[path]?.sorted() ?? []
             wishes[path] = entry
         }
-        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup), knownTargets: true)
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
         let result = outcome.result
-        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: result.confirmedOn) }
         var failed = result.failed.subtracting(result.skipped)
         var on = result.confirmedOn
         if outcome.saved, !sessions.isEmpty || !untilQuit.isEmpty {

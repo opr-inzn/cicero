@@ -189,11 +189,7 @@ final class AppRequestWriter: Writer {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
-                let chooses = model.engine.choosesVersions(of: faces)
-                let versions = chooses ? await model.activationEngine(for: faces, in: []).lastActiveVersions(of: faces) : faces
-                let found = await Reachability.onlineOnly(among: chooses ? faces + versions : faces, except: checked, copies: untilQuit ? [:] : model.data.records.office, in: model.locations.userFonts)
-                let (kept, used) = model.keptVersions(faces, as: chooses ? versions : nil)
-                let online = found.isEmpty ? [] : used.map(\.face.path).filter(found.contains)
+                let (kept, used, online, changed) = await model.versionsToTurnOn(faces, in: [], checked: model.engine.choosesVersions(of: faces) ? checked : nil, copies: !untilQuit)
                 guard online.isEmpty else {
                     model.releaseUndo(operation)
                     var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
@@ -201,7 +197,7 @@ final class AppRequestWriter: Writer {
                     continuation.resume(returning: (result, 0))
                     return
                 }
-                if chooses || kept.count < faces.count { model.expect(only: kept + used, in: operation) }
+                if changed { model.expect(only: kept + used, in: operation) }
                 let records = model.data.records
                 var result = used.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
                     ? await model.engine.activateTemporarily(used, records: records)

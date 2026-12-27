@@ -67,27 +67,15 @@ struct LastActiveVersions: @unchecked Sendable {
             }
         }
     }
-
-    @concurrent func forgetFiles(_ paths: Set<String>) async {
-        guard !paths.isEmpty else { return }
-        let paths = Array(paths)
-        var keys = Set<FaceKey>(), saved = Set(entries.map(\.key))
-        for start in stride(from: 0, to: paths.count, by: 64) where !saved.isEmpty {
-            let read = Array(paths[start..<min(start + 64, paths.count)]).concurrentMap { path in
-                Reachability.isOnlineOnly(path) ? [] : FontFileReader.faces(atPath: path).map(FaceKey.init)
-            }
-            keys.formUnion(read.joined())
-            saved.subtract(keys)
-        }
-        update { $0.removeAll { keys.contains($0.key) } }
-    }
 }
 
 extension ActivationEngine {
     @concurrent public func captureVersions(_ faces: [LibraryFace], records: ActivationRecords) async -> VersionCapture {
         var result = VersionCapture()
-        func hasCopies(_ face: LibraryFace) -> Bool { !face.copies.isEmpty || onlineOnlyFamilies[face.face.familyName] != nil }
-        guard lastActive != nil, faces.contains(where: hasCopies) else { return result }
+        guard let lastActive else { return result }
+        let saved = Set(lastActive.entries.map(\.key))
+        func hasCopies(_ face: LibraryFace) -> Bool { !face.copies.isEmpty || onlineOnlyFamilies[face.face.familyName] != nil || saved.contains(FaceKey(face.face)) }
+        guard faces.contains(where: hasCopies) else { return result }
         var sources = [String: String]()
         for (source, copy) in records.office { sources[copy.path] = source }
         var files = [String: SharedFontStamp.Attributes]()
@@ -105,10 +93,13 @@ extension ActivationEngine {
                 result.ambiguous.insert(key)
                 continue
             }
-            guard onlineOnlyFamilies[face.face.familyName] != nil || face.copies.contains(where: {
+            guard saved.contains(key) || onlineOnlyFamilies[face.face.familyName] != nil || face.copies.contains(where: {
                       (sources[$0.face.path] ?? $0.face.path) != path && (attributes($0.face.path) != nil || Reachability.isOnlineOnly($0.face.path))
-                  }),
-                  let file = attributes(path), seen.insert(key).inserted else { continue }
+                  }), seen.insert(key).inserted else { continue }
+            guard let file = attributes(path) else {
+                result.ambiguous.insert(key)
+                continue
+            }
             if let office = records.office[path],
                office.sourceInode.map({ $0 != file.inode }) == true ||
                office.sourceModified.map({ $0 != file.modified }) == true {
@@ -128,12 +119,6 @@ extension ActivationEngine {
             saved.removeAll { replaced.contains($0.key) }
             saved.append(contentsOf: additions)
         }
-    }
-
-    @concurrent public func forgetVersions(_ faces: [LibraryFace], confirmed: Set<String>) async {
-        guard let lastActive, !confirmed.isEmpty, !lastActive.isEmpty else { return }
-        let keys = Set(faces.compactMap { confirmed.contains($0.face.path) ? FaceKey($0.face) : nil })
-        lastActive.update { $0.removeAll { keys.contains($0.key) } }
     }
 
     public mutating func configureVersions(_ library: Library) {
@@ -183,6 +168,16 @@ extension ActivationEngine {
                     && isInFontLibrary(path) && digests[path] == answer[0]
             }
             if let shared, shared.canActivate { result[index] = shared }
+        }
+        var settled = false
+        while !settled {
+            settled = true
+            let going = Set(result.map(\.face.path))
+            let left = Set(zip(faces, result).flatMap { face, version in ([face.face.path] + face.otherCopies).filter { $0 != version.face.path } })
+            for (index, face) in faces.enumerated() where result[index].id != face.id && (going.contains(face.face.path) || left.contains(result[index].face.path)) {
+                result[index] = face
+                settled = false
+            }
         }
         if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
         return result
