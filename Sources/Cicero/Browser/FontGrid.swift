@@ -98,7 +98,7 @@ struct FontGrid: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: Self.spacing), count: count), spacing: Self.spacing) {
                     ForEach(groups) { group in
                         Section {
-                            ForEach(group.families) { family in
+                            ForEach(group.families, id: group.temporary == .earlier ? \.earlierID : \.id) { family in
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
                                      wraps: wraps, slide: slide, model: model)
                                     .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor, itemID: group.itemID(of: family)) { focused = true })

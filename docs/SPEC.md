@@ -40,7 +40,7 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
   One page, no switch: **Active** in the library's order, then **Last 7 Days** with the latest activated first. With only
   active fonts there are no headings, with only earlier ones just Last 7 Days. Each section shows only its own styles of a family, so
   a family can be in both; its two tiles are selected together, as one family (`AppModel.temporaryLists`). A tile or
-  row with one style names the style. A sort by a column sorts within the sections. A switch here turns fonts on until Cicero
+  row with one style names the style. The list leaves out the Temporary tag here. A sort by a column sorts within the sections. A switch here turns fonts on until Cicero
   quits, whatever Default activation is. Empty: “No Temporary Fonts”, “Fonts you activate temporarily appear here, and
   for a week after they turn off.”
 - Last 7 Days: styles off in every copy now, for 7 days after they went off (`TemporaryHistory.keptDays`). By file path,

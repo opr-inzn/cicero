@@ -22,6 +22,10 @@ enum LastActive {
     }
 }
 
+extension Family {
+    var earlierID: String { AppModel.earlierID(id) }
+}
+
 extension AppModel {
     var showsTemporary: Bool {
         selectedItems == [.temporary] && documentList == nil && similarFamilyID == nil && externalSimilar == nil

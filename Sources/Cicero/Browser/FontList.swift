@@ -1567,7 +1567,7 @@ struct FontListRow: View {
         let tag = StatusTag(family: row.family)
         return DrawnRow(id: row.itemID, pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: family, anyCopy: model.shownPlaces.isEmpty), isEnabled: model.canSwitch(family)),
-                        isExpanded: row.family.faces.count > 1 ? isExpanded : nil, dots: row.tags, tag: tag.isShown ? tag : nil, waits: waits) { column in
+                        isExpanded: row.family.faces.count > 1 ? isExpanded : nil, dots: row.tags, tag: tag.isShown && !model.showsTemporary ? tag : nil, waits: waits) { column in
             drawnCell(column, style: style, weight: weight, waits: waits)
         } waiting: {
             cell(.preview)
@@ -1632,7 +1632,7 @@ struct FontListRow: View {
                     Text(row.nameNote(namesStyle: model.showsTemporary)).foregroundStyle(.secondary).fixedSize()
                 }
                 if !row.tags.isEmpty { TagDots(dots: row.tags) }
-                StatusTag(family: family)
+                if !model.showsTemporary { StatusTag(family: family) }
             }
         case .preview:
             let (style, weight) = model.previewStyle(of: family)
@@ -1810,7 +1810,7 @@ private struct FontStyleRow: View {
         let tag = StatusTag(family: family, style: style)
         return DrawnRow(id: StyleRowID(familyID: family.id, faceID: style.id), pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate),
-                        tag: tag.isShown ? tag : nil, waits: waits) {
+                        tag: tag.isShown && !model.showsTemporary ? tag : nil, waits: waits) {
             drawnCell($0, waits: waits)
         } waiting: {
             cell(.preview)
@@ -1848,7 +1848,7 @@ private struct FontStyleRow: View {
         case .name:
             HStack(spacing: RowCanvas.nameSpacing) {
                 Text("\(family.name) \(style.face.styleName)").lineLimit(1).truncationMode(.middle)
-                StatusTag(family: family, style: style)
+                if !model.showsTemporary { StatusTag(family: family, style: style) }
             }
             .padding(.leading, RowCanvas.styleIndent)
         case .preview:
