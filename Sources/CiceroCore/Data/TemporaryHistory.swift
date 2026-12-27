@@ -46,6 +46,10 @@ public struct TemporaryHistory: Equatable, Sendable {
                 entries[path]?.turnedOff = !quitting
             }
         }
+        for (path, entry) in entries where entry.ended == nil && entry.run == run && new[path]?.scope != .untilQuit {
+            entries[path]?.ended = now
+            entries[path]?.turnedOff = !quitting
+        }
         prune(at: now)
     }
 

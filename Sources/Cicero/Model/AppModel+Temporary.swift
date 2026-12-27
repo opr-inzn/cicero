@@ -24,8 +24,8 @@ extension AppModel {
     func previousTemporary(_ id: String) -> Family? { previousTemporaryEntry.byID[id] }
 
     private var previousTemporaryEntry: PreviousTemporary {
-        let library = shownLibrary, key = [library.fingerprint, groupRevision, temporaryHistoryRevision]
-        if let cached = previousTemporaryCache, cached.key == key || isShowingPart && cached.key.last == key.last { return cached }
+        let library = library, key = [library.fingerprint, groupRevision, temporaryHistoryRevision]
+        if let cached = previousTemporaryCache, cached.key == key { return cached }
         let entries = temporaryHistory.entries
         var found: [(family: Family, activated: Date)] = []
         if !entries.isEmpty {
@@ -35,17 +35,17 @@ extension AppModel {
                 }
             }
             for family in remembered where data.lists(family) {
-                var chosen = Set<String>()
+                var chosen = Set<FaceID>()
                 var latest = Date.distantPast
                 for face in family.faces where !face.isMissingFile {
                     let copies = face.everyCopy
                     guard !copies.contains(where: \.state.isActive),
-                          let newest = copies.compactMap({ copy in entries[copy.face.path].map { (path: copy.face.path, activated: $0.activated) } })
+                          let newest = copies.compactMap({ copy in entries[copy.face.path].map { (id: copy.id, activated: $0.activated) } })
                               .max(by: { $0.activated < $1.activated }) else { continue }
-                    chosen.insert(newest.path)
+                    chosen.insert(newest.id)
                     latest = max(latest, newest.activated)
                 }
-                guard let off = family.only(where: { chosen.contains($0.face.path) && !$0.state.isActive }) else { continue }
+                guard let off = family.only(where: { chosen.contains($0.face.id) && !$0.state.isActive }) else { continue }
                 found.append((off, latest))
             }
         }
@@ -68,7 +68,7 @@ extension AppModel {
     func noteTemporary(since old: ActivationRecords) {
         guard data.records.temporary != old.temporary else { return }
         var history = temporaryHistory
-        history.note(from: old.temporary, to: data.records.temporary, quitting: isQuitting, undoing: isRestoringTemporary)
+        history.note(from: old.temporary, to: data.records.temporary, quitting: isQuitting, undoing: isRestoringTemporary && !isQuitting)
         guard history != temporaryHistory else { return }
         temporaryHistory = history
         temporaryHistoryFile.save(history)
