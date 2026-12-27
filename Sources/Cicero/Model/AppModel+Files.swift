@@ -464,6 +464,9 @@ extension AppModel {
             let queued = enqueue { model in
                 model.checkingAdditions -= 1
                 guard !model.awaitingPrivateLibrary, originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
+                if let location, !installing.isEmpty, model.gonePrefixes.contains(where: (location.folder.path + "/").hasPrefix) {
+                    return model.showToast(String(localized: "“\(location.name)” isn’t available, so nothing was added"))
+                }
                 model.fileStage = .preparing
                 defer { model.fileStage = nil }
                 var first: String?
