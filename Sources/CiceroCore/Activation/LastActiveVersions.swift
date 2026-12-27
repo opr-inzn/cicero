@@ -5,10 +5,19 @@ public struct VersionCapture: Sendable {
     struct Entry: Codable, Equatable, Sendable {
         let key: FaceKey
         let path: String
-        let attributes: SharedFontStamp.Attributes
+        let inode: UInt64
+        let size: Int64
+        let modified: Int64
+
+        // Without the volume’s device number: macOS gives a volume a new one after a restart or a reconnect.
+        init(key: FaceKey, path: String, attributes: SharedFontStamp.Attributes) {
+            (self.key, self.path) = (key, path)
+            (inode, size, modified) = (attributes.inode, attributes.size, attributes.modified)
+        }
 
         func matches(_ current: SharedFontStamp.Attributes?) -> Bool {
-            current.map(attributes.sameFile) ?? false
+            guard let current else { return false }
+            return inode == current.inode && size == current.size && modified / 100 == current.modified / 100
         }
     }
 
@@ -102,7 +111,6 @@ extension ActivationEngine {
                   let file = attributes(path), seen.insert(key).inserted else { continue }
             if let office = records.office[path],
                office.sourceInode.map({ $0 != file.inode }) == true ||
-               office.sourceVolume.map({ $0 != file.volume }) == true ||
                office.sourceModified.map({ $0 != file.modified }) == true {
                 result.ambiguous.insert(key)
                 continue
