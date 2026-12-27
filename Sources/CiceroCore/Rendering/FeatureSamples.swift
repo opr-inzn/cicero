@@ -106,36 +106,46 @@ public enum FeatureSamples {
         }
         var others: [String]?
         var samples: [String: FeatureSample] = [:]
+        func offSettings(for choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> [[FeatureSetting]] {
+            ([control.choices[0]] + control.choices.dropFirst().filter { $0.id != choice.id }).map { control.choosing($0, in: []) }
+        }
+        func sample(from candidates: [Candidate], on: [FeatureSetting], offs: [[FeatureSetting]], spacing: Bool, mustLookDifferent: Bool = false) -> FeatureSample? {
+            for off in offs where off != on {
+                for (index, candidate) in candidates.enumerated() {
+                    if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
+                    guard let before = drawing(candidate.text, off), let after = drawing(candidate.text, on),
+                          !after.glyphs.contains(where: isMissing) else { continue }
+                    if let focus = candidate.focus {
+                        let was = before.part(in: focus), now = after.part(in: focus)
+                        let edges = [focus.lowerBound] + (focus.upperBound < candidate.text.utf16.count ? [focus.upperBound] : [])
+                        guard !was.isEmpty, !now.isEmpty, was != now,
+                              edges.allSatisfy({ before.indices.contains($0) && after.indices.contains($0) }) else { continue }
+                    } else if spacing ? before == after : before.shape == after.shape {
+                        continue
+                    }
+                    if mustLookDifferent {
+                        guard let offFont = font(off), let onFont = font(on),
+                              visibleChange(of: candidate.text, from: offFont, to: onFont) >= leastVisibleChange else { continue }
+                    }
+                    return FeatureSample(text: candidate.text, off: off, on: on, focus: candidate.focus)
+                }
+            }
+            return nil
+        }
         for (control, choice) in shown.map({ ($0.control, $0.choice) }) {
             guard !Task.isCancelled else { return nil }
             if isSkipped(choice, in: control) { continue }
             featured.removeAll(keepingCapacity: true)
-            let on = control.choosing(choice, in: [])
-            let offs = ([control.choices[0]] + control.choices.dropFirst().filter { $0.id != choice.id }).map { control.choosing($0, in: []) }
             let first = preferred(for: choice)
             let texts = candidates(named: control.isSwitch ? control.name : choice.name).filter { !first.contains($0) }
+            let on = control.choosing(choice, in: [])
+            let offs = offSettings(for: choice, in: control)
             guard font(on) != nil else { return nil }
             func search(_ texts: [String], spacing: Bool) -> FeatureSample? {
                 search(texts.map { Candidate(text: $0, focus: nil) }, spacing: spacing)
             }
             func search(_ candidates: [Candidate], spacing: Bool) -> FeatureSample? {
-                for off in offs where off != on {
-                    for (index, candidate) in candidates.enumerated() {
-                        if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
-                        guard let before = drawing(candidate.text, off), let after = drawing(candidate.text, on),
-                              !after.glyphs.contains(where: isMissing) else { continue }
-                        if let focus = candidate.focus {
-                            let was = before.part(in: focus), now = after.part(in: focus)
-                            let edges = [focus.lowerBound] + (focus.upperBound < candidate.text.utf16.count ? [focus.upperBound] : [])
-                            guard !was.isEmpty, !now.isEmpty, was != now,
-                                  edges.allSatisfy({ before.indices.contains($0) && after.indices.contains($0) }) else { continue }
-                        } else if spacing ? before == after : before.shape == after.shape {
-                            continue
-                        }
-                        return FeatureSample(text: candidate.text, off: off, on: on, focus: candidate.focus)
-                    }
-                }
-                return nil
+                sample(from: candidates, on: on, offs: offs, spacing: spacing)
             }
             if let sample = search(first, spacing: true) ?? search(texts, spacing: false) ?? search(texts, spacing: true) {
                 samples[key(control, choice)] = sample
@@ -152,9 +162,19 @@ public enum FeatureSamples {
             if others == nil { others = characters(of: base, besides: Set(ordered + sequences)) }
             samples[key(control, choice)] = search(others ?? [], spacing: false) ?? search(others ?? [], spacing: true)
         }
+        budget = moreShapingBudget
+        for item in shown where samples[key(item.control, item.choice)] == nil && !isSkipped(item.choice, in: item.control) {
+            guard !Task.isCancelled else { return nil }
+            let texts = moreTexts(for: item.choice, in: item.control).filter { hasGlyphs(for: $0, in: base) }.map { Candidate(text: $0, focus: nil) }
+            if texts.isEmpty { continue }
+            featured.removeAll(keepingCapacity: true)
+            let on = item.control.choosing(item.choice, in: [])
+            let offs = offSettings(for: item.choice, in: item.control)
+            samples[key(item.control, item.choice)] = sample(from: texts, on: on, offs: offs, spacing: false, mustLookDifferent: true)
+                ?? sample(from: texts, on: on, offs: offs, spacing: true, mustLookDifferent: true)
+        }
         guard !Task.isCancelled else { return nil }
-        var units = Array("x".utf16), glyphs = [CGGlyph](repeating: 0, count: units.count)
-        if CTFontGetGlyphsForCharacters(base, &units, &glyphs, units.count) {
+        if hasGlyphs(for: "x", in: base) {
             for item in shown where isRaisedOrLowered(item.choice) { samples[key(item.control, item.choice)]?.lead = "x" }
         }
         return FontLoader.shared.generation(of: face.path) == generation ? samples : nil
@@ -204,8 +224,67 @@ public enum FeatureSamples {
         return (named + ordered + sequences).filter { seen.insert($0).inserted }
     }
 
+    private static let fractions = ["1⁄2"]
+    private static let latinPairs = ["or", "ea", "km"]
+    private static let hebrewPairs = ["יו"]
+    private static let armenianPairs = ["մն"]
+    private static let arabicPairs = ["لا", "بب", "بم", "تح", "بر", "بج"]
+    private static let markedLetters = ["אָ", "אֽ"]
+    private static let conjuncts = ["क्त", "द्ध", "কো", "ਕ੍ਯ", "રુ", "ର୍କ", "ତ୍ତ", "கி", "ணா", "కి", "ಕಿ", "ಕೀ", "ರ್ಕ", "ക്ക"]
+
+    private static func moreTexts(for choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> [String] {
+        switch (choice.setting ?? control.choices[0].setting)?.feature {
+        case .type(Int(kFractionsType)), .tag("afrc"): fractions
+        case .type(Int(kLigaturesType)), .tag("hlig"): latinPairs + hebrewPairs + armenianPairs + arabicPairs + conjuncts
+        case .type(Int(kCursiveConnectionType)): arabicPairs + conjuncts
+        case .type(Int(kSmartSwashType)): latinPairs + conjuncts
+        case .type(Int(kDiacriticsType)): markedLetters + conjuncts
+        case .type(Int(kStylisticAlternativesType)): arabicPairs + conjuncts
+        // Apple's Indic fonts reuse these types for their own features, like Oriya MN's Two-part Conjuncts under Number Spacing.
+        case .type(Int(kLetterCaseType)), .type(Int(kNumberSpacingType)), .type(Int(kVerticalPositionType)): choice.tag == nil ? conjuncts : []
+        default: []
+        }
+    }
+
+    private static func hasGlyphs(for text: String, in font: CTFont) -> Bool {
+        let units = Array(text.utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: units.count)
+        return CTFontGetGlyphsForCharacters(font, units, &glyphs, units.count)
+    }
+
+    static func visibleChange(of text: String, from off: CTFont, to on: CTFont) -> Double {
+        let lines = [off, on].map {
+            CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: $0]) as CFAttributedString)
+        }
+        let inks = lines.map { CTLineGetBoundsWithOptions($0, .useGlyphPathBounds) }
+        let bottom = min(inks[0].minY, inks[1].minY)
+        let width = Int((max(inks[0].width, inks[1].width) * pixelsPerPoint).rounded(.up)) + 2
+        let height = Int(((max(inks[0].maxY, inks[1].maxY) - bottom) * pixelsPerPoint).rounded(.up)) + 2
+        guard inks.allSatisfy({ !$0.isEmpty }), width * height < 1_000_000 else { return 0 }
+        let drawn = zip(lines, inks).map { line, ink in
+            var pixels = [UInt8](repeating: 0, count: width * height)
+            pixels.withUnsafeMutableBytes { bytes in
+                guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+                                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return }
+                context.scaleBy(x: pixelsPerPoint, y: pixelsPerPoint)
+                context.textPosition = CGPoint(x: 1 / pixelsPerPoint - ink.minX, y: 1 / pixelsPerPoint - bottom)
+                CTLineDraw(line, context)
+            }
+            return pixels
+        }
+        var inked = 0, changed = 0
+        for (a, b) in zip(drawn[0], drawn[1]) {
+            if max(a, b) > 127 { inked += 1 }
+            if abs(Int(a) - Int(b)) > 127 { changed += 1 }
+        }
+        return inked == 0 ? 0 : Double(changed) / Double(inked)
+    }
+
+    private static let pixelsPerPoint: CGFloat = 4
+    private static let leastVisibleChange = 0.05
     private static let otherLimit = 4000
     private static let shapingBudget = 30000
+    private static let moreShapingBudget = 1000
     private static let missingNames: Set<String> = [".notdef", "notdef", "uniFFFD"]
     private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "curs", "kern", "rand"]
     private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .nonspacingMark,
