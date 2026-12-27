@@ -44,7 +44,7 @@ final class AppModel {
             engine.installsIntoFontLibrary = false
         }
         if syncOn { engine.versionChoices = decisions.choices }
-        engine.onlineOnlyFamilies = library.onlineOnlyFamilies
+        engine.configureVersions(library)
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
         return engine

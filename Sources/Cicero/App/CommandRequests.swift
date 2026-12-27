@@ -185,14 +185,13 @@ final class AppRequestWriter: Writer {
         await model.engine.lastActiveVersions(of: faces)
     }
 
-    func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
+    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
-                let versions = await model.engine.lastActiveVersions(of: faces)
-                let paths = versions.map(\.face.path), folder = model.locations.userFonts
-                let office = untilQuit ? [:] : model.data.records.office
-                let online = await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value
+                let chooses = model.engine.choosesVersions(of: faces)
+                let versions = chooses ? await model.engine.lastActiveVersions(of: faces) : faces
+                let online = await Reachability.onlineOnly(among: versions, except: checked, copies: untilQuit ? [:] : model.data.records.office, in: model.locations.userFonts)
                 guard online.isEmpty else {
                     model.releaseUndo(operation)
                     var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
@@ -200,7 +199,7 @@ final class AppRequestWriter: Writer {
                     continuation.resume(returning: (result, 0))
                     return
                 }
-                model.expect(only: faces + versions, in: operation)
+                if chooses { model.expect(only: faces + versions, in: operation) }
                 let records = model.data.records
                 var result = untilQuit
                     ? await model.engine.activateTemporarily(versions, records: records, exact: true)

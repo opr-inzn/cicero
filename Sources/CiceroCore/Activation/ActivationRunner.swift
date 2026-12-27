@@ -278,7 +278,7 @@ public enum ActivationRunner {
         }
         if latest.records != current().records, !(await save(latest)) { return failure() }
         result.records = latest.records
-        if !knownTargets { await engine.lastActive?.forgetFiles(Set(result.confirmedOn.map { latest.records.office[$0]?.path ?? $0 })) }
+        if !knownTargets, engine.lastActive?.isEmpty == false { await engine.lastActive?.forgetFiles(Set(result.confirmedOn.map { latest.records.office[$0]?.path ?? $0 })) }
         return ActivationOutcome(result: result, saved: true, cleaned: cleaned,
                                  activatedByImport: inactive.intersection(result.confirmedOn).count)
     }
@@ -380,11 +380,10 @@ extension ActivationRunner {
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
-        let confirmed = done.union(separate.map(\.face.path)).subtracting(result.failed)
-        if let capture {
-            await engine.rememberVersions(capture, confirmed: confirmed)
-        } else {
-            await engine.forgetVersions(plan.versions, confirmed: confirmed)
+        if capture?.isEmpty == false || on && engine.lastActive?.isEmpty == false {
+            let confirmed = done.union(separate.map(\.face.path)).subtracting(result.failed)
+            if let capture { await engine.rememberVersions(capture, confirmed: confirmed) }
+            else { await engine.forgetVersions(plan.versions, confirmed: confirmed) }
         }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(named ?? faces) {
@@ -474,6 +473,7 @@ extension ActivationRunner {
         }
         let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup), knownTargets: true)
         let result = outcome.result
+        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: result.confirmedOn) }
         var failed = result.failed.subtracting(result.skipped)
         var on = result.confirmedOn
         if outcome.saved, !sessions.isEmpty || !untilQuit.isEmpty {
@@ -517,7 +517,6 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)), message: store.readOnlyMessage)
             }
         } else if !outcome.saved { failed.formUnion(untilQuit); failed.formUnion(sessions.keys) }
-        if outcome.saved { await engine.forgetVersions(switches.compactMap(\.target), confirmed: result.confirmedOn) }
         let message = outcome.saved && !failed.isEmpty && result.message.isEmpty ? ActivationEngine.message("Switched", "switch", succeeded: on.count, failed: failed.count) : result.message
         return ActivationResult(records: current().records, succeeded: on.count, failed: failed.sorted(), message: message)
     }

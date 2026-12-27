@@ -559,7 +559,9 @@ public struct ActivationEngine: Sendable {
     let lastActive: LastActiveVersions?
     public var allowedVersionPaths: Set<String>?
     public var versionChoices = [String: String]()
-    public var onlineOnlyFamilies = [String: [String]]()
+    var onlineOnlyFamilies = [String: [String]]()
+    var libraryStamps = [String: SharedFontStamp]()
+    let readStamps = VersionStamps()
 
     public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar(), versionDefaults: UserDefaults? = nil) {
         trash = { try Trash.move($0, support: locations.support) }

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct VersionCapture: Sendable {
     struct Entry: Codable, Equatable, Sendable {
@@ -13,6 +14,20 @@ public struct VersionCapture: Sendable {
 
     var entries = [Entry]()
     var ambiguous = Set<FaceKey>()
+    var isEmpty: Bool { entries.isEmpty && ambiguous.isEmpty }
+}
+
+final class VersionStamps: Sendable {
+    private let read = Mutex([String: SharedFontStamp]())
+
+    func digest(_ path: String, known: SharedFontStamp?) -> String? {
+        let stamps = [known, read.withLock { $0[path] }].compactMap(\.self)
+        guard let current = SharedFontStamp.Attributes(path) else { return nil }
+        if let stamp = stamps.first(where: { $0.attributes == current }) { return stamp.digest.base64EncodedString() }
+        guard let stamp = SharedFontStamp(path) else { return nil }
+        read.withLock { $0[path] = stamp }
+        return stamp.digest.base64EncodedString()
+    }
 }
 
 struct LastActiveVersions: @unchecked Sendable {
@@ -104,7 +119,7 @@ extension ActivationEngine {
     }
 
     @concurrent public func rememberVersions(_ before: VersionCapture, confirmed: Set<String>) async {
-        guard let lastActive, !before.entries.isEmpty || !before.ambiguous.isEmpty else { return }
+        guard let lastActive, !before.isEmpty else { return }
         let additions = before.entries.filter { confirmed.contains($0.path) && !before.ambiguous.contains($0.key) }
         let replaced = before.ambiguous.union(additions.map(\.key))
         lastActive.update { saved in
@@ -117,8 +132,15 @@ extension ActivationEngine {
         lastActive?.forget(faces, done: confirmed)
     }
 
+    public mutating func configureVersions(_ library: Library) {
+        onlineOnlyFamilies = library.onlineOnlyFamilies
+        libraryStamps = library.sharedStamps
+    }
+
+    public var remembersVersions: Bool { !versionChoices.isEmpty || lastActive?.isEmpty == false }
+
     public func choosesVersions(of faces: [LibraryFace]) -> Bool {
-        (!versionChoices.isEmpty || lastActive?.isEmpty == false) && faces.contains { !$0.copies.isEmpty }
+        remembersVersions && faces.contains { !$0.copies.isEmpty }
     }
 
     @concurrent public func lastActiveVersions(of faces: [LibraryFace]) async -> [LibraryFace] {
@@ -129,13 +151,6 @@ extension ActivationEngine {
         guard choosesVersions(of: faces) else { return faces }
         let saved = Dictionary((lastActive?.entries ?? []).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
         var invalid = [FaceKey: VersionCapture.Entry]()
-        var digests = [String: String]()
-        func digest(_ path: String) -> String {
-            if let known = digests[path] { return known }
-            let read = SharedVersions.Item.digest(path) ?? ""
-            digests[path] = read
-            return read
-        }
         func remembered(_ face: LibraryFace) -> LibraryFace? {
             let key = FaceKey(face.face)
             guard let entry = saved[key], allowedVersionPaths?.contains(entry.path) != false,
@@ -145,19 +160,25 @@ extension ActivationEngine {
             if !entry.matches(SharedFontStamp.Attributes(entry.path, online: true)) { invalid[key] = entry }
             return nil
         }
-        let result = faces.map { face in
-            guard !face.state.isActive, !face.copies.isEmpty else { return face }
+        var result = faces, answers = [Int: (answer: [String], paths: [String])]()
+        for (index, face) in faces.enumerated() where !face.state.isActive && !face.copies.isEmpty {
             let version = remembered(face) ?? face
+            result[index] = version
             guard isInFontLibrary(version.face.path),
-                  let answer = versionChoices[SharedActivation.key(face.face)]?.components(separatedBy: ","), answer[0] != "both" else { return version }
-            let seen = Set(answer.dropFirst())
-            guard ([face.face.path] + face.otherCopies).filter(isInFontLibrary).allSatisfy({ seen.contains(digest($0)) }) else { return version }
+                  let answer = versionChoices[SharedActivation.key(face.face)]?.components(separatedBy: ","), answer[0] != "both" else { continue }
+            answers[index] = (answer, ([face.face.path] + face.otherCopies).filter(isInFontLibrary))
+        }
+        let paths = Array(Set(answers.values.flatMap(\.paths)))
+        let digests = Dictionary(uniqueKeysWithValues: paths.concurrentMap { ($0, readStamps.digest($0, known: libraryStamps[$0])) })
+        for (index, (answer, paths)) in answers {
+            let face = faces[index], seen = Set(answer.dropFirst())
+            guard paths.allSatisfy({ digests[$0]?.map(seen.contains) == true }) else { continue }
             let shared = face.copy { copy in
                 let path = copy.face.path
                 return allowedVersionPaths?.contains(path) != false && copy.libraryFace.canActivate && !copy.state.isActive
-                    && isInFontLibrary(path) && digest(path) == answer[0]
+                    && isInFontLibrary(path) && digests[path] == answer[0]
             }
-            return shared.flatMap { $0.canActivate ? $0 : nil } ?? version
+            if let shared, shared.canActivate { result[index] = shared }
         }
         if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
         return result

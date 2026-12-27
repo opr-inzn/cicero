@@ -77,7 +77,7 @@ public protocol Writer: AnyObject {
     var data: UserData { get }
     func update(_ change: (inout UserData) -> Void)
     func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace]
-    func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult
+    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult
     @discardableResult func rescan(shown: ShownFonts) async -> Library?
     func download(_ paths: [String]) async throws -> [String]
@@ -388,10 +388,13 @@ public enum WriteRunner {
             found = try targets.find(in: context, allowingOnlineOnly: false)
         }
         let wanted = found.faces.filter(canTurnOn)
-        let copies = untilQuit ? [:] : writer.data.records.office
+        var checked = Set<String>()
         func online() async -> (paths: [String], bytes: Int64) {
+            let copies = untilQuit ? [:] : writer.data.records.office
             let paths = await writer.versionsToTurnOn(wanted).map(\.face.path)
-            return await Task.detached { Reachability.onlineOnly(among: paths, copies: copies, in: folder) }.value
+            let (cloud, read) = await Task.detached { (Reachability.onlineOnly(among: paths, copies: copies, in: folder), Set(paths)) }.value
+            checked = read
+            return cloud
         }
         let cloud = await online()
         let many = ActivationQuestions.many(for: wanted, temporarily: untilQuit, data: writer.data)
@@ -406,13 +409,13 @@ public enum WriteRunner {
         try await download(cloud.paths, writer: writer)
         if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
         let records = writer.data.records
-        var result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit)
+        var result = wanted.isEmpty ? nil : try await writer.activate(wanted, untilQuit: untilQuit, checked: checked)
         if result?.onlineOnly.isEmpty == false {
             let cloud = await online()
             guard request.confirmed || cloud.paths.isEmpty else { throw onlineOnlyQuestion(cloud) }
             try await download(cloud.paths, writer: writer)
             if Task.isCancelled { throw CommandError(.failed, "The command stopped, so nothing changed.") }
-            result = try await writer.activate(wanted, untilQuit: untilQuit)
+            result = try await writer.activate(wanted, untilQuit: untilQuit, checked: checked)
             guard result?.onlineOnly.isEmpty != false else {
                 throw CommandError(.failed, "Couldn’t download the font files, so nothing changed. Check your connection and try again.")
             }

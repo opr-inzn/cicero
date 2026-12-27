@@ -101,10 +101,10 @@ extension AppModel {
         var unlisted = onlineOnlyStylePaths(of: families, in: places)
         guard !unlisted.isEmpty else { return work(families) }
         var listed = families.flatMap(\.faces).filter { !$0.isMissingFile }.map(\.face.path)
-        if turningOn, replaced == nil {
+        if turningOn, replaced == nil, engine.remembersVersions {
             let faces = families.flatMap(\.faces)
             return choosingVersions(of: faces, in: places) { [self] versions in
-                afterDownloadingOnlineStyles(of: families, in: places, to: reason, usingCopies: usingCopies, turningOn: true, replaced: replacedPaths(faces, by: versions), then: work)
+                afterDownloadingOnlineStyles(of: families, in: places, to: reason, usingCopies: usingCopies, turningOn: true, replaced: versions.map { replacedPaths(faces, by: $0) } ?? [], then: work)
             }
         }
         if let replaced {
@@ -215,21 +215,21 @@ extension AppModel {
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         let returning = UUID()
         facesReturning[returning] = faces
-        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] versions in
-            afterDownloading(versions.map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
-                let (faces, versions) = keptVersions(faces, as: versions, since: folders)
+        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] chosen in
+            let checked = chosen.map { Set($0.map(\.face.path)) }
+            afterDownloading((chosen ?? faces).map(\.face.path), to: .turnOn, copies: data.records.office, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+                let (faces, versions) = keptVersions(faces, as: chosen ?? faces, since: folders)
                 guard !faces.isEmpty else {
                     facesReturning[returning] = nil
                     return
                 }
                 facesReturning[returning] = versions
-                let operation = expect(faces, at: .on)
-                expect(only: faces + versions, in: operation)
+                let operation = expect(chosen == nil ? faces : faces + versions, at: .on)
                 let queued = enqueue { model in
                     defer { model.facesReturning[returning] = nil }
-                    let (faces, versions, online) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, copies: true)
+                    let (faces, versions, online, changed) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, checked: checked, copies: true)
                     model.facesReturning[returning] = versions
-                    model.expect(only: faces + versions, in: operation)
+                    if changed { model.expect(only: faces + versions, in: operation) }
                     guard !faces.isEmpty else {
                         model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
                         return
@@ -240,7 +240,7 @@ extension AppModel {
                         return model.performActivation(faces, note: note, automatic: automatic, reserved: intent, added: added, exact: exact, places: places, since: folders)
                     }
                     let records = model.data.records
-                    var result = await model.runWantedActivation(versions, intent: intent?.including(versions), exact: true)
+                    var result = await model.runWantedActivation(versions, intent: changed ? intent?.including(versions) : intent, exact: true)
                     let shown = model.leaveOutGoingOff(versions, from: &result, records: records)
                     if let note, result.failed.isEmpty, !result.message.isEmpty {
                         result.message += ". " + note
@@ -257,8 +257,8 @@ extension AppModel {
         }
     }
 
-    private func choosingVersions(of faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, since folders: [WatchedFolder]? = nil, then work: @escaping ([LibraryFace]) -> Void) {
-        guard !exact, engine.choosesVersions(of: faces) else { return work(faces) }
+    private func choosingVersions(of faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, since folders: [WatchedFolder]? = nil, then work: @escaping ([LibraryFace]?) -> Void) {
+        guard !exact, engine.choosesVersions(of: faces) else { return work(nil) }
         let engine = activationEngine(for: faces, in: places, since: folders ?? data.folders)
         Task { work(await engine.lastActiveVersions(of: faces)) }
     }
@@ -272,19 +272,26 @@ extension AppModel {
         return (pairs.map(\.0), pairs.map(\.1))
     }
 
-    private func versionsToTurnOn(_ faces: [LibraryFace], exact: Bool, in places: Set<SidebarItem>, since folders: [WatchedFolder],
-                                  copies: Bool) async -> (faces: [LibraryFace], versions: [LibraryFace], online: [String]) {
-        let chosen = exact ? faces : await activationEngine(for: faces, in: places, since: folders).lastActiveVersions(of: faces)
-        let paths = Set((faces + chosen).map(\.face.path)), folder = locations.userFonts
-        let office = copies ? data.records.office : [:]
-        let found = Set(await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value)
-        let (faces, versions) = keptVersions(faces, as: chosen, since: folders)
-        return (faces, versions, versions.map(\.face.path).filter(found.contains))
+    private func versionsToTurnOn(_ faces: [LibraryFace], exact: Bool, in places: Set<SidebarItem>, since folders: [WatchedFolder], checked: Set<String>?,
+                                  copies: Bool) async -> (faces: [LibraryFace], versions: [LibraryFace], online: [String], changed: Bool) {
+        var chosen = faces, found = Set<String>()
+        let chooses = checked != nil || !exact && engine.choosesVersions(of: faces)
+        if chooses {
+            chosen = await activationEngine(for: faces, in: places, since: folders).lastActiveVersions(of: faces)
+            let paths = Set((faces + chosen).map(\.face.path)).subtracting(checked ?? Set(faces.map(\.face.path)))
+            if !paths.isEmpty {
+                let office = copies ? data.records.office : [:], folder = locations.userFonts
+                found = Set(await Task.detached { Reachability.onlineOnly(among: paths, copies: office, in: folder).paths }.value)
+            }
+        }
+        let (kept, versions) = keptVersions(faces, as: chosen, since: folders)
+        let changed = kept.count != faces.count || checked != nil || chooses && zip(kept, versions).contains { $0.id != $1.id }
+        return (kept, versions, found.isEmpty ? [] : versions.map(\.face.path).filter(found.contains), changed)
     }
 
     private func finishUndownloaded(_ online: [String], of versions: [LibraryFace], operation: Int) {
         let failed = Set(online).count, count = Set(versions.map(\.face.path)).count
-        let message = failed == 1 ? String(localized: "Couldn’t download the font file. Check your connection and try again")
+        let message = count == 1 ? String(localized: "Couldn’t download the font file. Check your connection and try again")
             : String(localized: "Couldn’t download \(failed.plain) of \(count.plain) files. Check your connection and try again")
         finish(ActivationResult(records: data.records, succeeded: 0, failed: online, message: message), operation: operation)
     }
@@ -370,15 +377,15 @@ extension AppModel {
 
     private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, exact: Bool = true, places: Set<SidebarItem> = [], since earlier: [WatchedFolder]? = nil) {
         let root = data.fontLibrary?.path, folders = earlier ?? data.folders
-        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] versions in
-            afterDownloading(versions.map(\.face.path), to: .turnOn) { [self] in
-                let (faces, versions) = keptVersions(faces, as: versions, since: folders)
+        choosingVersions(of: faces, exact: exact, in: places, since: folders) { [self] chosen in
+            let checked = chosen.map { Set($0.map(\.face.path)) }
+            afterDownloading((chosen ?? faces).map(\.face.path), to: .turnOn) { [self] in
+                let (faces, versions) = keptVersions(faces, as: chosen ?? faces, since: folders)
                 guard !faces.isEmpty else { return }
-                let operation = expect(faces, at: .on)
-                expect(only: faces + versions, in: operation)
+                let operation = expect(chosen == nil ? faces : faces + versions, at: .on)
                 enqueue { model in
-                    let (faces, versions, online) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, copies: false)
-                    model.expect(only: faces + versions, in: operation)
+                    let (faces, versions, online, changed) = await model.versionsToTurnOn(faces, exact: exact, in: places, since: folders, checked: checked, copies: false)
+                    if changed { model.expect(only: faces + versions, in: operation) }
                     guard !model.awaitingPrivateLibrary, root == model.data.fontLibrary?.path else {
                         model.finish(model.removalInProgress(faces), operation: operation)
                         return
@@ -592,9 +599,12 @@ extension AppModel {
 
     func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> ((Int) -> Void)? {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
-        let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }.map { face in
-            guard let path = result.switched[face.id] else { return face }
-            return face.copy(where: { $0.face.path == path }) ?? face
+        var changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
+        if !result.switched.isEmpty {
+            changed = changed.map { face in
+                guard let path = result.switched[face.id] else { return face }
+                return face.copy(where: { $0.face.path == path }) ?? face
+            }
         }
         guard !changed.isEmpty else { return nil }
         let root = data.fontLibrary?.path
@@ -717,6 +727,7 @@ extension AppModel {
                 }
                 if !appOn.isEmpty {
                     let res = await model.engine.activate(appOn, method: .inPlace, records: model.data.records)
+                    await model.engine.forgetVersions(appOn, confirmed: Set(appOn.map(\.face.path)).subtracting(res.failed))
                     model.data.records = res.records
                     take(res)
                 }
@@ -2545,7 +2556,7 @@ extension AppModel {
                 fetchingStyles.subtract(tags)
             }
             var paths = unlisted.union(listed)
-            if reason == .turnOn {
+            if reason == .turnOn, engine.remembersVersions {
                 let faces = faces(in: items, turningOn: true)
                 if engine.choosesVersions(of: faces) {
                     let replaced = replacedPaths(faces, by: await activationEngine(for: faces, in: Set(items), since: data.folders).lastActiveVersions(of: faces))
