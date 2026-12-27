@@ -172,7 +172,7 @@ public enum Reachability {
     }
 
     private struct Mount: Sendable {
-        let point: String, lowercased: String, depth: Int, isLocal: Bool
+        let point: String, lowercased: String, depth: Int, isLocal: Bool, isNetwork: Bool
     }
 
     private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
@@ -190,6 +190,8 @@ public enum Reachability {
         }
         return closest?.mount
     }
+
+    public static var hasNetworkVolume: Bool { mounts().contains(where: \.isNetwork) }
 
     static func mountPoint(of path: String) -> String { closest(mounts(above: path))?.point ?? "/" }
 
@@ -234,8 +236,10 @@ public enum Reachability {
         let mounts = entries.prefix(Int(listed)).map { entry in
             var entry = entry
             let point = withUnsafeBytes(of: &entry.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            let kind = withUnsafeBytes(of: &entry.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+            let isLocal = entry.f_flags & UInt32(MNT_LOCAL) != 0
             let folder = point.hasSuffix("/") ? point : point + "/"
-            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: entry.f_flags & UInt32(MNT_LOCAL) != 0)
+            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: isLocal, isNetwork: !isLocal && kind != "autofs")
         }
         mountList.withLock { $0 = (now, mounts) }
         return mounts
