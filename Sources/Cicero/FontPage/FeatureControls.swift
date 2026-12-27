@@ -343,7 +343,7 @@ struct SamplePair: View, Equatable {
     nonisolated static let rowBaseline: CGFloat = 13.5
     nonisolated static let height: CGFloat = 22
     nonisolated static let baseline: CGFloat = 16
-    nonisolated private static let size: CGFloat = 15
+    nonisolated private static let size: CGFloat = FeatureSamples.previewSize
     nonisolated private static let widest: CGFloat = 40
 
     var body: some View {
