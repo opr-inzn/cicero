@@ -135,7 +135,10 @@ extension AppModel {
 
     func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, keepingOn: Bool = false, added: AddedLocations? = nil) {
         let folders = keepingOn ? data.folders : []
-        afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
+        let returning = UUID()
+        if keepingOn { facesReturning[returning] = faces }
+        afterDownloading(faces.map(\.face.path), to: .turnOn, otherwise: { [self] in facesReturning[returning] = nil }) { [self] in
+            facesReturning[returning] = nil
             let faces = keepingOn ? stillKept(faces, since: folders, records: data.records) : faces
             guard !faces.isEmpty else { return }
             let operation = expect(faces, at: .on)
