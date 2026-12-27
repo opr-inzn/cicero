@@ -547,6 +547,9 @@ struct FontList: View {
                             FamilyGroupTitle(group: group)
                                 .padding(.horizontal, FontListRow.inset)
                                 .frame(width: availableWidth, height: rowHeight, alignment: .leading)
+                                .overlay(alignment: .top) {
+                                    if row.position > 0 { Divider().padding(.horizontal, FontListRow.inset) }
+                                }
                                 .modifier(StaysInView(scroll: horizontalScroll))
                         }
                         FontListRow(row: row, columns: columns, widths: widths, fillsWidth: true, isStriped: !visualRow.isMultiple(of: 2),
