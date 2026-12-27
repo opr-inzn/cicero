@@ -99,7 +99,7 @@ public enum FontExplorerImport {
             ([""] + logs).map { suffix in
                 var info = stat()
                 guard stat(database.path + suffix, &info) == 0 else { return nil }
-                return [Int(info.st_ino), Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
+                return [Int(truncatingIfNeeded: info.st_ino), Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec]
             }
         }
         for attempt in 1...3 {
