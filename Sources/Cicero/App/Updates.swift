@@ -25,11 +25,7 @@ final class Updates {
         var isNightly: Bool { Channels.isNightly(version) }
     }
 
-    #if CICERO_TRIAL
-    let isAvailable = false
-    #else
     let isAvailable = Bundle.main.bundleURL.pathExtension == "app"
-    #endif
     private(set) var canCheckForUpdates = false
     private(set) var sessionInProgress = false
     private(set) var sessionIsLong = false
@@ -122,7 +118,7 @@ final class Updates {
         }
         track = Channels.getsNightlies ? .nightly : .stable
         channels.owner = self
-        #if CICERO_DEV && !CICERO_TRIAL
+        #if CICERO_DEV
         if let preview = ProcessInfo.processInfo.environment["CICERO_PREVIEW_UPDATE"], !preview.isEmpty {
             readyVersion = preview
             readyNotes = ReleaseNotes.bundled?.first?.notes
