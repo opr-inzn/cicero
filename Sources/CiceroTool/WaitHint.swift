@@ -21,7 +21,7 @@ enum WaitHint {
             left = left.map { $0 - 1 }
             guard left == 0 else { return false }
             if Reachability.hasNetworkVolume, tcgetpgrp(STDERR_FILENO) == getpgrp() {
-                let line = "Still waiting. If a network drive isn’t answering, press Control-C to stop.\n"
+                let line = "Still running. If a network drive isn’t answering, reconnect it or close this tab or window.\n"
                 _ = write(STDERR_FILENO, line, line.utf8.count)
             }
             return true
