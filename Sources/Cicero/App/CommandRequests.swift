@@ -204,8 +204,8 @@ final class AppRequestWriter: Writer {
                 if chooses || kept.count < faces.count { model.expect(only: kept + used, in: operation) }
                 let records = model.data.records
                 var result = used.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
-                    ? await model.engine.activateTemporarily(used, records: records, exact: true)
-                    : await model.runWantedActivation(used, intent: model.activeIntent, exact: true)
+                    ? await model.engine.activateTemporarily(used, records: records)
+                    : await model.runWantedActivation(used, intent: model.activeIntent)
                 let undo = model.undo(restoring: used, result: result, records: records, syncActive: !untilQuit)
                 if kept.count < faces.count {
                     let keptIDs = Set(kept.map(\.id))

@@ -792,7 +792,7 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func activateTemporarily(_ faces: [LibraryFace], records: ActivationRecords, exact: Bool = false) async -> ActivationResult {
+    public func activateTemporarily(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
         var records = records
         followRenamedOrigins(of: faces, records: &records)
         var failed: [String] = []
@@ -800,7 +800,7 @@ public struct ActivationEngine: Sendable {
         var done = Set<String>()
         var toRegister: [String] = []
         let session = Self.currentSession()
-        let versions = versionsToTurnOn(exact ? faces : preferredVersions(faces), records: records)
+        let versions = versionsToTurnOn(faces, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
         guard await cancelTurningOff(targets.map(\.face.path)) else {
@@ -851,10 +851,9 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords, exact: Bool = false) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
         followRenamedOrigins(of: faces, records: &records)
-        let preferred = exact ? faces : preferredVersions(faces)
-        let versions = versionsToTurnOn(preferred.map { installedCopy(of: $0, records: records) }, records: records)
+        let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
     }
 

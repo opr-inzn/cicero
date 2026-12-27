@@ -170,12 +170,13 @@ final class ClosedAppWriter: Writer {
     private(set) var data: UserData
     private(set) var activated = false
     private(set) var saveFailed = false
-    private let library: Library
+    private let baseEngine: ActivationEngine
     private lazy var versionChoices = SyncStore.versionChoices(for: data, support: environment.locations.support)
-    private lazy var baseEngine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
 
     init(environment: ToolEnvironment, data: UserData, library: Library = .empty) {
-        self.library = library
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
+        engine.configureVersions(library)
+        baseEngine = engine
         self.environment = environment
         self.data = data
         store = UserDataStore(locations: environment.locations)
@@ -206,7 +207,6 @@ final class ClosedAppWriter: Writer {
     private var engine: ActivationEngine {
         var engine = baseEngine
         engine.configureLibrary(data)
-        engine.configureVersions(library)
         return engine
     }
 
@@ -246,7 +246,7 @@ final class ClosedAppWriter: Writer {
             if !saved { self.saveFailed = true }
             return saved
         } : nil
-        let result = await ActivationRunner.change(faces, on: on, exact: true, intent: intent, store: store, engine: engine, current: { self.data },
+        let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })
         guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
         activated = true

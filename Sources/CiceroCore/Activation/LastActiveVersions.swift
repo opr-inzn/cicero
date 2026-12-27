@@ -59,14 +59,8 @@ struct LastActiveVersions: @unchecked Sendable {
         }
     }
 
-    func forget(_ versions: [LibraryFace], done: Set<String>) {
-        guard !done.isEmpty, !isEmpty else { return }
-        let keys = Set(versions.compactMap { done.contains($0.face.path) ? FaceKey($0.face) : nil })
-        update { $0.removeAll { keys.contains($0.key) } }
-    }
-
     @concurrent func forgetFiles(_ paths: Set<String>) async {
-        guard !paths.isEmpty, !isEmpty else { return }
+        guard !paths.isEmpty else { return }
         let paths = Array(paths)
         var keys = Set<FaceKey>(), saved = Set(entries.map(\.key))
         for start in stride(from: 0, to: paths.count, by: 64) where !saved.isEmpty {
@@ -129,7 +123,9 @@ extension ActivationEngine {
     }
 
     @concurrent public func forgetVersions(_ faces: [LibraryFace], confirmed: Set<String>) async {
-        lastActive?.forget(faces, done: confirmed)
+        guard let lastActive, !confirmed.isEmpty, !lastActive.isEmpty else { return }
+        let keys = Set(faces.compactMap { confirmed.contains($0.face.path) ? FaceKey($0.face) : nil })
+        lastActive.update { $0.removeAll { keys.contains($0.key) } }
     }
 
     public mutating func configureVersions(_ library: Library) {

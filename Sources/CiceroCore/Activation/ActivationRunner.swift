@@ -346,11 +346,11 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, exact: Bool = false, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
         let capture = on ? nil : await engine.captureVersions(faces, records: before)
-        let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier, exact: exact || earlier != nil)
+        let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
         let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent, knownTargets: true)
         let settled = outcome.result
         let done = on ? settled.confirmedOn : settled.confirmedOff
@@ -386,7 +386,7 @@ extension ActivationRunner {
             else { await engine.forgetVersions(plan.versions, confirmed: confirmed) }
         }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
-            if let names = FontNames.describe(named ?? faces) {
+            if let names = FontNames.describe(faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
             } else {
                 result.message = on ? String(localized: "Activated") : String(localized: "Deactivated")
@@ -412,10 +412,10 @@ extension ActivationEngine {
     }
 
     @concurrent
-    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?, exact: Bool) async
+    fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?) async
         -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String], versions: [LibraryFace]) {
         var resolved = records
-        let plan = on ? resolveActivationTargets(faces, records: &resolved, exact: exact) : (targets: faces, versions: faces, switched: [:])
+        let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
         var wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
         if on, let earlier {
