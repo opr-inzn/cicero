@@ -94,6 +94,7 @@ final class AppModel {
     @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var filesGoingOff: [Int: Set<String>] = [:]
     @ObservationIgnored var facesLeaving: [Int: [LibraryFace]] = [:]
+    @ObservationIgnored var facesReturning: [UUID: [LibraryFace]] = [:]
     @ObservationIgnored var readingKnown: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
     var downloadingPaths: [UUID: Set<String>] = [:]
