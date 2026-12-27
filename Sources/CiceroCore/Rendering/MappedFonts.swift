@@ -45,7 +45,7 @@ public enum MappedFonts {
             let drive = Reachability.drive(of: path)
             if !drive.isEmpty { links[path] = drive }
         }
-        state.withLock { ($0.folders, $0.links) = (folders, links) }
+        state.withLock { ($0.folders, $0.links) = ($0.folders.merging(folders) { $1 }, links) }
     }
 
     public static func readUnlessLeaving<Value>(_ path: String, _ read: () -> Value) -> Value? {

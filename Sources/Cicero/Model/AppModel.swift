@@ -928,6 +928,7 @@ final class AppModel {
             await self?.waitForSharing()
             if await self?.awaitingPrivateLibrary == true { input.folders.removeAll { $0.id == WatchedFolder.fontLibraryID } }
             input.syncing = await self?.libraryShared == true
+            await MappedFonts.learn(input.folders.map { $0.path + "/" })
             do {
                 let scanned = switch scope {
                 case .everything: try await scanner.scan(input, progress: report, showingParts: show)
