@@ -720,7 +720,7 @@ private struct SidebarRowMenu: View {
             return model.isRulesPanelShown && model.openFamilyID == nil && rows.count == 1 && !model.selectedItems.contains(row.item) && model.data.smartRule(for: row.item, isExcluded: false) != nil
         case .activation:
             switch row.item {
-            case .temporary: return rows.count == 1
+            case .temporary: return rows.count == 1 && model.library.hasFacesOnUntilQuit
             case .folder, .subfolder: return !ownLocations(rows).isEmpty || isAdobeFontsLocation(rows)
             case .set, .smartSet: return true
             default: return false

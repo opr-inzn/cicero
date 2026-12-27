@@ -80,6 +80,7 @@ struct VisibleKey: Equatable {
     var document: DocumentList?
     var externalSimilar: DocumentList?
     var measurementRevision: Int
+    var previousTemporary: Int?
 }
 
 struct SuggestedPlacesKey: Equatable {
@@ -228,7 +229,8 @@ extension AppModel {
 
     private func inLibraryOrder(_ ids: Set<String>) -> [Family] {
         let library = shownLibrary, places = shownPlaces
-        let only = places.isEmpty ? nil : onlyIn(places)
+        let only = showsPreviousTemporary ? Dictionary(uniqueKeysWithValues: previousTemporary.map { ($0.id, $0) })
+            : places.isEmpty ? nil : onlyIn(places)
         return ids.compactMap { library.position(of: $0) }.sorted().map { index in
             let family = library.families[index]
             return only?[family.id] ?? family
@@ -501,7 +503,8 @@ extension AppModel {
             locationRevision: selectedItems.contains { $0.location != nil } ? locationRevision : 0,
             coverageRevision: (searching ? listDependsOnCoverage : selectionDependsOnCoverage) ? coverageRevision : 0, guessRevision: guessRevision,
             similar: similarFamilyID, similarStyle: similarStyleID, document: documentList, externalSimilar: externalSimilar,
-            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision
+            measurementRevision: similarFamilyID == nil ? 0 : measurementRevision,
+            previousTemporary: showsPreviousTemporary ? temporaryHistoryRevision : nil
         )
     }
 
@@ -605,6 +608,8 @@ extension AppModel {
             } else {
                 base = []
             }
+        } else if showsPreviousTemporary {
+            base = previousTemporary
         } else if (selectedItems.isEmpty || selectedItems == [.all]), data.showSystemFonts, data.showCreativeCloudFonts {
             base = shownLibrary.families
         } else {
@@ -632,7 +637,7 @@ extension AppModel {
         return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
     }
 
-    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] }
+    var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] || showsPreviousTemporary }
     var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }
 
     func searchSuggestions(for query: SearchQuery) -> [Family] {

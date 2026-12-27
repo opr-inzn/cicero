@@ -71,7 +71,7 @@ extension AppModel {
     }
 
     func onlineOnlyStylePaths(of families: [Family], in places: Set<SidebarItem>? = nil) -> Set<String> {
-        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty else { return [] }
+        guard !families.isEmpty, !library.onlineOnlyFamilies.isEmpty, !showsPreviousTemporary || openFamilyID != nil else { return [] }
         var paths = Set(families.flatMap { library.onlineOnlyFamilies[$0.id] ?? [] })
         guard !paths.isEmpty else { return [] }
         let places = places ?? shownPlaces
@@ -592,6 +592,8 @@ extension AppModel {
                     model.finish(model.removalInProgress(earlier), operations: operations)
                     return
                 }
+                model.isRestoringTemporary = true
+                defer { model.isRestoringTemporary = false }
                 var failed: [String] = []
                 var failure: String?
                 var kept: String?
@@ -2704,7 +2706,7 @@ extension AppModel {
             SidebarRow(key: "library.all", title: String(localized: "All Fonts"), icon: "books.vertical", item: .all),
             SidebarRow(key: "library.active", title: String(localized: "Active"), icon: "checkmark.seal", item: .active),
             SidebarRow(key: "library.inactive", title: String(localized: "Inactive"), icon: "xmark.seal", item: .inactive),
-            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary)
+            library.hasFacesOnUntilQuit || selectedItems.contains(.temporary) || !previousTemporary.isEmpty
                 ? SidebarRow(key: "library.temporary", title: String(localized: "Temporary"), icon: "clock", item: .temporary) : nil,
             SidebarRow(key: "library.recent", title: String(localized: "Recents"), icon: "tray.and.arrow.down", item: .recent),
             data.showSystemFonts ? SidebarRow(key: "library.system", title: String(localized: "System Fonts"), icon: "apple.logo", item: .system) : nil,

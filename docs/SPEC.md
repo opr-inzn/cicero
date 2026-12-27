@@ -33,13 +33,21 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
   groups stay open or closed as outside it, and open and close the same way (one state for both). Switching
   isn't animated: hundreds of rows animating in and out ran into each other.
 - Fixed rows: All Fonts (books.vertical), Active (checkmark.seal), Inactive (xmark.seal), Temporary (clock, only
-  while a font is on until Cicero quits or while it's selected), Recents (tray.and.arrow.down; not a clock, which is
+  while it has fonts or is selected), Recents (tray.and.arrow.down; not a clock, which is
   Temporary's), System Fonts (apple.logo, only while system fonts are shown), Conflicts (exclamationmark.triangle; no count beside it). A saved order of these rows from before Temporary or Recents puts them last.
 - Temporary (`SidebarItem.temporary`): the families with a style on until Cicero quits (Activate Temporarily, the
-  Temporary tag), not app folders' fonts. It appears as soon as one is on, and goes when none is, unless it's
-  selected: turning the last one off there leaves it, empty (“No Temporary Fonts”, “Fonts you activate temporarily appear
-  here until Cicero quits.”), until another row is chosen. Its menu: Activate Permanently and Deactivate, for only the
+  Temporary tag), not app folders' fonts. It shows while one is on, was on in the last 7 days, or while it's selected.
+  A bar over the list switches between Active and Previous (`AppModel.temporaryView`); choosing the row opens Active
+  while a font is on until Cicero quits, else Previous if it has fonts. Active, empty: “No Temporary Fonts”, “Fonts you
+  activate temporarily appear here until Cicero quits.” Its menu, while one is on: Activate Permanently and Deactivate, for only the
   styles on until Cicero quits (`faces(in:)`), so the families’ other styles stay as they are; no Export Fonts.
+- Previous (`AppModel.previousTemporary`): only the styles that were on until Cicero quits and are off in every copy now,
+  the latest activated first, for 7 days after they went off (`TemporaryHistory.keptDays`). By file path, so a file
+  moved or renamed since isn't found, and a collection's styles come together. Activate Last Session turns on, until
+  Cicero quits, those still on when Cicero last quit or crashed with some on, not ones turned off or made permanent
+  before. Recorded from each change of `ActivationRecords.temporary` (`AppModel.noteTemporary`), whoever made it: the
+  app, the CLI or an agent. Undo puts the former entry back. Saved on this Mac only in temporary-history.json beside
+  user-data.json, which older versions don't read; not in backups or sync. Empty: “No Previous Fonts”.
 - Recents (`SidebarItem.recent`): the families with a style that arrived in the last 7 days
   (`FamilyFilters.recentDays`), by `Family.lastAdded`: the latest Date Added of its styles (Finder’s, else the file’s creation
   date; see Library), leaving out styles that come with macOS or an app, whose files are as new as the last update of

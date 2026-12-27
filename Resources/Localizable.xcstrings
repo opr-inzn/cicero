@@ -22768,6 +22768,62 @@
           }
         }
       }
+    },
+    "temporary.previous": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früher"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous"
+          }
+        }
+      }
+    },
+    "No Previous Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine früheren Schriften"
+          }
+        }
+      }
+    },
+    "Temporary fonts appear here for a week after they turn off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorübergehend aktivierte Schriften erscheinen hier eine Woche lang, nachdem sie deaktiviert wurden."
+          }
+        }
+      }
+    },
+    "Activate Last Session": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte Sitzung aktivieren"
+          }
+        }
+      }
+    },
+    "Turn on the fonts that were on when Cicero last quit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aktivieren, die beim letzten Beenden von Cicero aktiv waren"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

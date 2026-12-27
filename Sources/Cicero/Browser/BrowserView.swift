@@ -75,6 +75,8 @@ struct BrowserView: View {
                     ListBar(symbol: "doc.text.magnifyingglass", message: String(localized: "Fonts used in “\(list.name)” that are in your library.")) {
                         model.endDocumentList()
                     }
+                } else if model.selectedItems == [.temporary] {
+                    TemporaryBar()
                 }
                 RulesPanelBar()
             }
@@ -480,6 +482,36 @@ private struct RulesPanelViewReader: NSViewRepresentable {
     }
 }
 
+private struct TemporaryBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Picker("Temporary", selection: $model.temporaryView) {
+                    Text("Active").tag(TemporaryView.active)
+                    Text(String(localized: "temporary.previous", defaultValue: "Previous")).tag(TemporaryView.previous)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                if model.temporaryView == .previous, !model.lastSessionFaces.isEmpty {
+                    Button("Activate Last Session") { model.activateLastSession() }
+                        .help("Turn on the fonts that were on when Cicero last quit")
+                }
+            }
+            .controlSize(.small)
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            Divider()
+        }
+        .background(.bar)
+    }
+}
+
 private struct ListBar: View {
     let symbol: String
     let message: String
@@ -632,6 +664,9 @@ private struct EmptyBrowser: View {
         case .active:
             EmptyState("Nothing Active", systemImage: "xmark.seal",
                        description: Text("Activate a font to see it here."))
+        case .temporary where model.showsPreviousTemporary:
+            EmptyState("No Previous Fonts", systemImage: "clock",
+                       description: Text("Temporary fonts appear here for a week after they turn off."))
         case .temporary:
             EmptyState("No Temporary Fonts", systemImage: "clock",
                        description: Text("Fonts you activate temporarily appear here until Cicero quits."))

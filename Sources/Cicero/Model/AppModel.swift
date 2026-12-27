@@ -239,6 +239,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             if !publishingActivation { store.save(data) }
+            noteTemporary(since: oldValue.records)
             if data.fontLibrary?.path != oldValue.fontLibrary?.path { watchSync() }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
@@ -277,6 +278,23 @@ final class AppModel {
     @ObservationIgnored private var revertingData = false
     @ObservationIgnored private var applyingImportData = false
     @ObservationIgnored private var publishingActivation = false
+    @ObservationIgnored let temporaryHistoryFile: TemporaryHistoryFile
+    var temporaryHistory: TemporaryHistory {
+        didSet { if temporaryHistory != oldValue { temporaryHistoryRevision &+= 1 } }
+    }
+    private(set) var temporaryHistoryRevision = 0
+    var temporaryView = TemporaryView.active {
+        didSet {
+            guard temporaryView != oldValue else { return }
+            keepsOwnOrder = true
+            selectedIDs = []
+            selectedStyles = []
+            scrollsToTop += 1
+        }
+    }
+    @ObservationIgnored var previousTemporaryCache: (key: [Int], families: [Family])?
+    @ObservationIgnored var isRestoringTemporary = false
+    @ObservationIgnored private(set) var isQuitting = false
 
     func publishActivation(_ updated: UserData) {
         publishingActivation = true
@@ -330,6 +348,7 @@ final class AppModel {
             if selectedItems != oldValue {
                 keepsOwnOrder = true
                 if !selectedStyles.isEmpty { selectedStyles = [] }
+                if selectedItems == [.temporary] { openTemporaryView() }
             }
         }
     }
@@ -571,6 +590,8 @@ final class AppModel {
         let locations = Locations.standard
         scanner = LibraryScanner(locations: locations)
         store = UserDataStore(locations: locations)
+        temporaryHistoryFile = TemporaryHistoryFile(support: locations.support)
+        temporaryHistory = temporaryHistoryFile.load()
         appLock = LaunchWait.lock(support: locations.support)
         launchEngine = ActivationEngine(locations: locations)
         languages = LanguageCatalog(contentsOf: Bundle.main.url(forResource: "Languages", withExtension: "json"))
@@ -592,6 +613,7 @@ final class AppModel {
         if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
         let hasSync = defaults.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support)
         data = store.load(startFreshIfDamaged: !hasSync)
+        if !store.isReadOnly, !temporaryHistory.entries.isEmpty { temporaryHistoryFile.save(temporaryHistory) }
         let whole = store.hasSavedData
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if guessesClassifications { classificationGuesses = guesser.guesses }
@@ -812,7 +834,9 @@ final class AppModel {
         #endif
         if !store.isReadOnly {
             if let departure = data.departure { engine.endDepartingFonts(departure) }
+            isQuitting = true
             data.records = engine.endUntilQuit(data.records)
+            temporaryHistoryFile.flush()
             engine.clearTemporaryCopies(data)
         }
         #if CICERO_MEASURE
@@ -1120,6 +1144,7 @@ final class AppModel {
             data = updated
             applyingImportData = false
             store.save(data)
+            noteTemporary(since: oldValue.records)
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             if data.records != oldValue.records { store.flushAsync() }
