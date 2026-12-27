@@ -200,7 +200,7 @@ final class ClosedAppWriter: Writer {
     }
 
     private var engine: ActivationEngine {
-        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
         engine.configureLibrary(data)
         return engine
     }
@@ -217,14 +217,18 @@ final class ClosedAppWriter: Writer {
         try await change(faces, on: false)
     }
 
-    private func change(_ faces: [LibraryFace], on: Bool) async throws -> ActivationResult {
+    private func change(_ faces: [LibraryFace], on: Bool, exact: Bool = false) async throws -> ActivationResult {
         let support = environment.locations.support
         let intent = SyncStore.isOn(support: support, data: data) ? ActiveIntent(data: data, support: support) { edits, date, stamp in
             let saved = SyncStore.publishActive(edits, at: date, stamp: stamp, data: self.data, support: support)
             if !saved { self.saveFailed = true }
             return saved
         } : nil
-        let result = await ActivationRunner.change(faces, on: on, intent: intent, store: store, engine: engine, current: { self.data },
+        var engine = engine
+        if on, !exact, intent != nil, faces.contains(where: { !$0.copies.isEmpty }) {
+            engine.versionChoices = SyncStore.versionChoices(for: data, support: support)
+        }
+        let result = await ActivationRunner.change(faces, on: on, exact: exact, intent: intent, store: store, engine: engine, current: { self.data },
                                                    publish: { self.data = $0 })
         guard !store.isReadOnly else { throw CommandError(.failed, store.readOnlyMessage) }
         activated = true
@@ -266,7 +270,7 @@ final class ClosedAppWriter: Writer {
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
         guard !faces.isEmpty else { return [] }
-        let result = try await activate(faces, untilQuit: false)
+        let result = try await change(faces, on: true, exact: true)
         return result.failed.map { failure($0, "macOS didn’t turn it on.") }
     }
 

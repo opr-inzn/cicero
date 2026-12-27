@@ -189,6 +189,9 @@ final class AppRequestWriter: Writer {
                 let result = untilQuit
                     ? await model.engine.activateTemporarily(faces, records: records)
                     : await model.runWantedActivation(faces, intent: model.activeIntent)
+                model.expectOn(faces.compactMap { face in
+                    result.switched[face.id].flatMap { path in face.copy(where: { $0.face.path == path }) }
+                }, in: operation)
                 let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
                 continuation.resume(returning: (result, scan))
             }

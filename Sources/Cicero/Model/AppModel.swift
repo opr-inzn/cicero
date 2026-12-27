@@ -43,6 +43,7 @@ final class AppModel {
             engine.fontLibrary = nil
             engine.installsIntoFontLibrary = false
         }
+        if syncOn { engine.versionChoices = decisions.choices }
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
         return engine
@@ -617,7 +618,7 @@ final class AppModel {
                     model.rescanQuietly()
                 }
             }
-        })
+        }, versionDefaults: .standard)
         begin()
         if appLock != nil {
             commandRequests = CommandRequests(model: self)
@@ -1982,6 +1983,12 @@ final class AppModel {
         ))
         mergeExpectations()
         return operationCount
+    }
+
+    func expectOn(_ versions: [LibraryFace], in operation: Int) {
+        guard let index = expectations.firstIndex(where: { $0.operation == operation }) else { return }
+        for version in versions { expectations[index].faces[version.id] = .on }
+        mergeExpectations()
     }
 
     func settle(_ operation: Int, after id: Int) {

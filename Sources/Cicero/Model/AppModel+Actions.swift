@@ -58,7 +58,7 @@ extension AppModel {
         }
         let intent = activeIntent
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn, usingCopies: true) { [self] families in
-            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, source: source, intent: intent)
+            activate(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, places: places, source: source, intent: intent)
         }
     }
 
@@ -126,21 +126,22 @@ extension AppModel {
         }
     }
 
-    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, source: String? = nil, intent: ActiveIntent? = nil) {
+    func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil, source: String? = nil, intent: ActiveIntent? = nil) {
+        let places = places ?? (inShownLocation ? shownPlaces : [])
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivate)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
-        let source = inShownLocation ? source ?? locationName(of: shownPlaces) : ""
+        let source = inShownLocation ? source ?? locationName(of: places) : ""
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: false) {
-            if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: true, source: source) }
+            if inShownLocation || !places.isEmpty {
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activate(targets, confirmed: true, inShownLocation: inShownLocation, places: places, source: source) }
             }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
         if inShownLocation, let plan = CopyChooser.locationSwitchPlan(for: targets, records: data.records, library: library) {
             return handleLocationSwitch(plan, source: source)
         }
-        performActivation(targets, reserved: intent)
+        performActivation(targets, reserved: intent, exact: false, places: places)
     }
 
     func prepareActivation() async -> Bool {
@@ -152,10 +153,10 @@ extension AppModel {
         return true
     }
 
-    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, summarizing: Bool = false) async -> ActivationOutcome? {
+    func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, summarizing: Bool = false, knownTargets: Bool = false) async -> ActivationOutcome? {
         guard !awaitingPrivateLibrary else { return nil }
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
-                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport)
+                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport, knownTargets: knownTargets)
         guard outcome.saved || summarizing else {
             showToast(outcome.result.message)
             return nil
@@ -163,9 +164,9 @@ extension AppModel {
         return outcome
     }
 
-    func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil) async -> ActivationResult {
+    func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?, named: [LibraryFace]? = nil, note: String? = nil, exact: Bool = false) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
-        var result = await ActivationRunner.change(faces, on: true, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        var result = await ActivationRunner.change(faces, on: true, exact: exact, named: named, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
         if result.failed.isEmpty {
             if let note { result.message += ". " + note }
         }
@@ -199,7 +200,7 @@ extension AppModel {
         }, current: { self.data }, publish: publishActivation)
     }
 
-    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil) {
+    func performActivation(_ faces: [LibraryFace], named: [LibraryFace]? = nil, note: String? = nil, automatic: Bool = false, reserved: ActiveIntent? = nil, added: AddedLocations? = nil, exact: Bool = true, places: Set<SidebarItem> = []) {
         let folders = data.folders
         let intent = automatic ? nil : (reserved ?? activeIntent)?.including(faces)
         let returning = UUID()
@@ -214,14 +215,17 @@ extension AppModel {
             let operation = expect(faces, at: .on)
             let queued = enqueue { model in
                 defer { model.facesReturning[returning] = nil }
-                let records = model.data.records
                 let faces = model.stillKept(faces, since: folders)
                 guard !faces.isEmpty else {
-                    model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
+                    model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
                 }
-                var result = await model.runWantedActivation(faces, intent: intent, named: named)
-                let shown = model.leaveOutGoingOff(faces, from: &result, records: records)
+                let versions = exact ? faces : await model.lastActiveVersions(of: faces, in: places, since: folders)
+                model.facesReturning[returning] = versions
+                model.expectOn(versions, in: operation)
+                let records = model.data.records
+                var result = await model.runWantedActivation(versions, intent: intent?.including(versions), named: named, exact: true)
+                let shown = model.leaveOutGoingOff(versions, from: &result, records: records)
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
@@ -279,17 +283,18 @@ extension AppModel {
             return
         }
         afterDownloadingOnlineStyles(of: families, in: places, to: .turnOn) { [self] families in
-            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation)
+            activateTemporarily(families.flatMap(\.faces), confirmed: confirmed, inShownLocation: inLocation, places: places)
         }
     }
 
-    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false) {
+    func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil) {
+        let places = places ?? (inShownLocation ? shownPlaces : [])
         guard !refusesWhileReading(faces) else { return }
         let targets = faces.filter(\.canActivateTemporarily)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
-            if inShownLocation {
-                afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: true) }
+            if inShownLocation || !places.isEmpty {
+                afterManyConfirmed[prompt.id] = { [weak self] in self?.activateTemporarily(targets, confirmed: true, inShownLocation: inShownLocation, places: places) }
             }
             return ask(overActivationSheets: true) { $0.manyActivationPrompt = prompt }
         }
@@ -304,14 +309,14 @@ extension AppModel {
             if !blocked.isEmpty {
                 let note = activeCopyMessage(for: blocked.map(\.face), copies: blocked.flatMap(\.copies))
                 guard !free.isEmpty else { return showToast(note) }
-                return performTemporaryActivation(free, note: note)
+                return performTemporaryActivation(free, note: note, exact: false, places: places)
             }
         }
-        performTemporaryActivation(targets)
+        performTemporaryActivation(targets, exact: false, places: places)
     }
 
-    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil) {
-        let root = data.fontLibrary?.path
+    private func performTemporaryActivation(_ faces: [LibraryFace], note: String? = nil, exact: Bool = true, places: Set<SidebarItem> = []) {
+        let root = data.fontLibrary?.path, folders = data.folders
         afterDownloading(faces.map(\.face.path), to: .turnOn) { [self] in
             let operation = expect(faces, at: .on)
             enqueue { model in
@@ -320,7 +325,7 @@ extension AppModel {
                     return
                 }
                 let records = model.data.records
-                var result = await model.engine.activateTemporarily(faces, records: records)
+                var result = await model.activationEngine(for: faces, in: places, since: folders).activateTemporarily(faces, records: records, exact: exact)
                 if let note, result.failed.isEmpty, !result.message.isEmpty {
                     result.message += ". " + note
                 }
@@ -518,7 +523,10 @@ extension AppModel {
 
     func undo(restoring faces: [LibraryFace], result: ActivationResult, records: ActivationRecords, syncActive: Bool = false) -> ((Int) -> Void)? {
         let failedFiles = FailedFiles(result, faces: faces, records: records)
-        let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }
+        let changed = faces.filter { failedFiles.paths(of: $0).isEmpty }.map { face in
+            guard let path = result.switched[face.id] else { return face }
+            return face.copy(where: { $0.face.path == path }) ?? face
+        }
         guard !changed.isEmpty else { return nil }
         let root = data.fontLibrary?.path
         return { [weak self] scan in
@@ -616,7 +624,10 @@ extension AppModel {
                         let key = face.face.familyName + "\u{0}" + face.face.postScriptName
                         wishes[face.face.path]?.after.append(contentsOf: onByStyle[key] ?? [])
                     }
-                    if let outcome = await model.applyWanted(wishes, intent: intent) {
+                    let beforeOff = await model.engine.captureVersions(wantedOff, records: model.data.records)
+                    if let outcome = await model.applyWanted(wishes, intent: intent, knownTargets: true) {
+                        await model.engine.rememberVersions(beforeOff, confirmed: outcome.result.confirmedOff)
+                        await model.engine.forgetVersions(wantedOn, confirmed: outcome.result.confirmedOn)
                         failed += outcome.result.failed.sorted()
                         if !outcome.result.message.isEmpty, failure == nil { failure = outcome.result.message }
                     } else {
@@ -644,7 +655,7 @@ extension AppModel {
                     face.state.isActive ? LibraryFace(face: face.face, state: face.app.map(FaceState.appOnly) ?? .inactive, copies: face.copies, app: face.app) : face
                 }
                 if !temporary.isEmpty {
-                    let res = await model.engine.activateTemporarily(temporary, records: model.data.records)
+                    let res = await model.engine.activateTemporarily(temporary, records: model.data.records, exact: true)
                     model.data.records = res.records
                     take(res)
                 }
@@ -1355,7 +1366,7 @@ extension AppModel {
                 }
                 let forNow = faces.filter { before.onForNow.contains($0.face.path) && $0.canActivateTemporarily }
                 if !forNow.isEmpty {
-                    let result = await model.engine.activateTemporarily(forNow, records: model.data.records)
+                    let result = await model.engine.activateTemporarily(forNow, records: model.data.records, exact: true)
                     model.data.records = result.records
                     if !result.failed.isEmpty { note = [note, result.message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
                 }
@@ -1661,7 +1672,7 @@ extension AppModel {
                     on = kept(on, model)
                 }
                 var result = on.isEmpty ? ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
-                    : await ActivationRunner.change(on, on: true, restoring: records, store: model.store, engine: model.engine, current: { model.data }, publish: model.publishActivation)
+                    : await ActivationRunner.change(on, on: true, exact: true, restoring: records, store: model.store, engine: model.engine, current: { model.data }, publish: model.publishActivation)
                 _ = model.leaveOutGoingOff(on, from: &result, records: model.data.records)
                 if isUndone(model) { result.message = "" }
                 var undo: ((Int) -> Void)?
@@ -2247,6 +2258,30 @@ extension AppModel {
         }
     }
 
+    private func activationEngine(for faces: [LibraryFace], in places: Set<SidebarItem>, since folders: [WatchedFolder]) -> ActivationEngine {
+        var engine = engine
+        let inLocations = !places.isEmpty && places.allSatisfy { $0.location != nil }
+        let gone = folders.contains { !data.folders.contains($0) }
+        guard inLocations || gone else { return engine }
+        let matches = inLocations ? copyMatcher(for: places) : nil
+        var allowed = Set<String>()
+        for face in faces where !face.copies.isEmpty {
+            allowed.insert(face.face.path)
+            var copies = face.copies
+            if inLocations { copies.removeAll { matches?($0) != true } }
+            if gone { copies = stillKept(copies.map(\.libraryFace), since: folders).map { FaceCopy($0) } }
+            allowed.formUnion(copies.map(\.face.path))
+        }
+        engine.allowedVersionPaths = allowed
+        return engine
+    }
+
+    private func lastActiveVersions(of faces: [LibraryFace], in places: Set<SidebarItem>, since folders: [WatchedFolder]) async -> [LibraryFace] {
+        let versions = await activationEngine(for: faces, in: places, since: folders).lastActiveVersions(of: faces)
+        let kept = Set(stillKept(versions, since: folders).map(\.id))
+        return zip(faces, versions).map { face, version in kept.contains(version.id) ? version : face }
+    }
+
     func activateFonts(in rows: [SidebarRow], confirmed: Bool = false, known: Set<String>? = nil) {
         let names = rows.map { String(localized: "“\($0.title)”") }.listed(), items = rows.map(\.item)
         guard !refusesWhileReading() else { return }
@@ -2259,7 +2294,7 @@ extension AppModel {
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(self.faces(in: items).isEmpty ? String(localized: "There are no fonts in \(names)") : String(localized: "Already active")) }
-            activate(faces, confirmed: confirmed)
+            activate(faces, confirmed: confirmed, places: Set(items))
         }
     }
 
@@ -2274,7 +2309,7 @@ extension AppModel {
         afterDownloadingMembers(of: items, known: known) { [self] in
             let faces = faces(in: items, turningOn: true)
             guard !faces.isEmpty else { return showToast(String(localized: "Nothing to activate")) }
-            activateTemporarily(faces, confirmed: confirmed)
+            activateTemporarily(faces, confirmed: confirmed, places: Set(items))
         }
     }
 

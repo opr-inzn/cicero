@@ -556,8 +556,13 @@ public struct ActivationEngine: Sendable {
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
-    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
+    let lastActive: LastActiveVersions?
+    public var allowedVersionPaths: Set<String>?
+    public var versionChoices = [String: String]()
+
+    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar(), versionDefaults: UserDefaults? = nil) {
         trash = { try Trash.move($0, support: locations.support) }
+        lastActive = versionDefaults.map { LastActiveVersions(defaults: $0) }
         self.locations = locations
         self.registrar = registrar
     }
@@ -784,7 +789,7 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func activateTemporarily(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
+    public func activateTemporarily(_ faces: [LibraryFace], records: ActivationRecords, exact: Bool = false) async -> ActivationResult {
         var records = records
         followRenamedOrigins(of: faces, records: &records)
         var failed: [String] = []
@@ -792,7 +797,7 @@ public struct ActivationEngine: Sendable {
         var done = Set<String>()
         var toRegister: [String] = []
         let session = Self.currentSession()
-        let versions = versionsToTurnOn(faces, records: records)
+        let versions = versionsToTurnOn(exact ? faces : preferredVersions(faces), records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
         guard await cancelTurningOff(targets.map(\.face.path)) else {
@@ -835,6 +840,7 @@ public struct ActivationEngine: Sendable {
                                    undone: Self.names(of: versions, in: Set(failed)))
         }
         var result = ActivationResult(records: records, succeeded: succeeded, failed: failed, message: message)
+        lastActive?.forget(versions, done: done)
         result.switched = Self.switches(chosen)
         return result
     }
@@ -843,9 +849,10 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords, exact: Bool = false) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
         followRenamedOrigins(of: faces, records: &records)
-        let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
+        let preferred = exact ? faces : preferredVersions(faces)
+        let versions = versionsToTurnOn(preferred.map { installedCopy(of: $0, records: records) }, records: records)
         return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
     }
 
