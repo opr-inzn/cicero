@@ -537,6 +537,9 @@ extension ActivationEngine {
             if let path = moved.placed[aside] { renamed[file.interim] = path } else { back[aside] = file.interim }
         }
         if !back.isEmpty { _ = await moveIntoFontsFolderOff(back, exactly: true) }
+        lastActive?.update { saved in
+            for index in saved.indices { saved[index].path = renamed[saved[index].path] ?? saved[index].path }
+        }
         return (renamed, never.union(renamed.keys))
     }
 
