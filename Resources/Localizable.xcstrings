@@ -7217,6 +7217,16 @@
         }
       }
     },
+    "Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopierte, bewegte und importierte Schriften werden in Ciceros eigenem Ordner abgelegt. Ist diese Option deaktiviert, kommen sie in Ihren Schriften-Ordner."
+          }
+        }
+      }
+    },
     "Copied. In Claude Desktop, paste it in Settings → Developer → Edit Config.": {
       "localizations": {
         "de": {
@@ -21459,6 +21469,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Import aus FontExplorer X hat Cicero dessen Font Library als Speicherort „%@“ hinzugefügt. Beim Import werden Schriften jetzt in Cicero kopiert, damit sie weiter funktionieren, wenn FontExplorer X seine Dateien bewegt oder löscht."
+          }
+        }
+      }
+    },
+    "While sync is on, new fonts are installed into the shared library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange die Synchronisierung aktiviert ist, werden neue Schriften in der geteilten Bibliothek installiert."
           }
         }
       }
