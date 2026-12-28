@@ -994,6 +994,11 @@ public final class LibraryScanner: Sendable {
         state.withLock { $0.changedSinceTaken.subtract(paths) }
     }
 
+    @concurrent public func forgetGone(_ paths: [String]) async {
+        let gone = paths.filter(ActivationEngine.isAbsent)
+        state.withLock { state in for path in gone { state.off[path] = nil } }
+    }
+
     @concurrent public func takeMoved(_ paths: [String]) async -> [String: String] {
         let moved = state.withLock { state in
             paths.compactMap { path in
