@@ -23,8 +23,7 @@ extension AppModel {
             model.data.folders[index].inOffice = on
             let engine = model.engine, own = { (path: String) in path.hasPrefix(folder.path + "/") }
             guard on else { return (engine.copiesToEnd(in: model.library, records: model.data.records), [], []) }
-            let found = await engine.officeCandidates(in: model.library, records: model.data.records)
-            return (found.paths.filter(own), found.mixed.filter(own), found.full.filter(own))
+            return await engine.officeCandidates(in: model.library, records: model.data.records, among: model.data.records.inPlace.filter(own))
         }
     }
 
@@ -73,14 +72,18 @@ extension AppModel {
         if data.records != before { rescanQuietly() }
     }
 
-    func endOffice(for next: UserData) async {
+    func endOffice(for next: inout UserData) async {
         var later = engine
         later.configureLibrary(next)
         let ended = Set(data.records.office.keys.filter { engine.officeChoice($0) != nil && later.officeChoice($0) != true })
         guard !ended.isEmpty else { return }
         _ = await ActivationRunner.makeAvailable(ended, removing: true, store: store, engine: engine, library: { self.library }, current: { self.data },
                                                  publish: publishActivation, cancelled: { false }, progress: { _ in })
-        await dropCopies(ended.filter { path in data.records.office[path] != nil && !next.folders.contains { path.hasPrefix($0.path + "/") } })
+        for path in ended where data.records.office[path] != nil && !later.isInFontLibrary(path) {
+            guard let place = later.officeFolder(path)?.path ?? engine.officeFolder(path)?.path else { continue }
+            if !next.folders.contains(where: { $0.path == place }) { next.folders.append(WatchedFolder(path: place)) }
+            for index in next.folders.indices where next.folders[index].path == place { next.folders[index].inOffice = false }
+        }
     }
 
     private func endOfficeChoices() {
@@ -102,13 +105,23 @@ extension AppModel {
             guard let (paths, mixed, full) = await find(model) else {
                 return model.showToast(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             }
-            let report: (Int) -> Void = { model.officeWork?.progress = WorkProgress(done: $0, total: paths.count) }
-            report(0)
-            let outcome = await ActivationRunner.makeAvailable(paths, removing: work.removing, store: model.store, engine: model.engine,
-                library: { model.library }, current: { model.data }, publish: model.publishActivation,
-                cancelled: { model.officeCancelled }, progress: report)
-            if work.removing { model.officeFailed.formUnion(outcome.failed) }
-            if model.officeCancelled, let index = model.data.folders.firstIndex(where: { $0.id == work.folder }) { model.data.folders[index].inOffice = false }
+            @MainActor func change(_ paths: Set<String>, removing: Bool) async -> (failed: Set<String>, mixed: Set<String>, full: Set<String>, saved: Bool) {
+                let report: (Int) -> Void = { model.officeWork?.progress = WorkProgress(done: $0, total: paths.count) }
+                report(0)
+                let outcome = await ActivationRunner.makeAvailable(paths, removing: removing, store: model.store, engine: model.engine,
+                    library: { model.library }, current: { model.data }, publish: model.publishActivation,
+                    cancelled: { model.officeCancelled }, progress: report)
+                if removing { model.officeFailed.formUnion(paths.filter { model.data.records.office[$0] != nil }) }
+                return outcome
+            }
+            let outcome = await change(paths, removing: work.removing)
+            if model.officeCancelled, let index = model.data.folders.firstIndex(where: { $0.id == work.folder }) {
+                model.data.folders[index].inOffice = false
+                model.officeCancelled = false
+                model.officeWork = OfficeWork(folder: work.folder, removing: true)
+                _ = await change(model.engine.copiesToEnd(in: model.library, records: model.data.records), removing: true)
+                return
+            }
             var messages = [String]()
             if !outcome.saved {
                 messages.append(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))

@@ -466,11 +466,6 @@ extension UserData {
         }
     }
 
-    public mutating func endOfficeChoices(since old: UserData) {
-        let chosen = Set(old.folders.filter { $0.inOffice != nil }.map(\.path))
-        for index in folders.indices where folders[index].inOffice == nil && chosen.contains(folders[index].path) { folders[index].inOffice = false }
-    }
-
     // MARK: After an activation
 
     public mutating func forgetPlacedFiles(_ copies: [String: String], retaining failed: Set<String>) {

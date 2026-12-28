@@ -245,9 +245,11 @@ extension ActivationEngine {
             && OfficeCopy.volumeUUID(for: folder.path) != nil
     }
 
-    public func officeChoice(_ path: String) -> Bool? {
-        isInFontLibrary(path) ? nil : identityFolders.filter { path.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }?.inOffice
+    public func officeFolder(_ path: String) -> WatchedFolder? {
+        isInFontLibrary(path) ? nil : identityFolders.filter { path.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
     }
+
+    public func officeChoice(_ path: String) -> Bool? { officeFolder(path)?.inOffice }
 
     public func copiesToEnd(in library: Library, records: ActivationRecords) -> Set<String> {
         guard identityFolders.contains(where: { $0.inOffice == false }) else { return [] }

@@ -250,9 +250,8 @@ extension AppModel {
                 }
             case .replace:
                 var data = restored
-                await model.endOffice(for: data)
+                await model.endOffice(for: &data)
                 data.records = model.data.records
-                data.endOfficeChoices(since: model.data)
                 data.updateLicenseTags()
                 data.keepFormerFontLibraryAsLocation(hasFonts: model.fontLibraryHasFonts)
                 model.data = data
