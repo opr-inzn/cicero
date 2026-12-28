@@ -235,7 +235,7 @@ struct SyncSettings: View {
     }
 
     private var found: [String]? {
-        guard setup.loaded, !flow.on, setup.selected?.unavailable != true else { return nil }
+        guard setup.loaded, !flow.on, setup.manual == nil, setup.selected?.id == setup.rows.first?.id, setup.selected?.unavailable != true else { return nil }
         return setup.selected.map { [name($0), path($0)] } ?? ["", ""]
     }
 
