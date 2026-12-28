@@ -4,7 +4,7 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
-- **Choose where new fonts go:** in **Preferences → General**, set **Install new fonts in** to **Cicero’s Library** or **Fonts Folder**. Updating keeps your choice and leaves your fonts as they are. Sync always uses the Library, and active Library fonts now work in Microsoft Office too.
+- **Cicero’s Library works with Office:** active fonts in Cicero’s Library now work in Microsoft Office too. New setups install fonts into the Library. Updating keeps your choice and leaves your fonts as they are.
 - **Use your own fonts in Office:** turn on “Use in Office” for a location in **Preferences → Locations**, and its active fonts work in Microsoft Office too. The switch shows up when Office is installed.
 - **Sync across Macs:** in **Preferences → Sync**, choose a folder in a cloud service such as iCloud Drive or Dropbox, or on a network drive. Your Macs then share the same fonts, folders, tags, ratings and notes. Turn a font on or off on one Mac and the others follow, unless you switch that off in **Preferences → Sync**. Moving a shared font to the Trash removes it on all your Macs. Sync is off until you turn it on.
 - **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it while the rules show and choose **Add “…” to Search** or **Remove “…” from Search**.
