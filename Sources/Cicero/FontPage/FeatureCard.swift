@@ -592,7 +592,7 @@ private struct FeatureGlyphsTab: View {
                 .textFieldStyle(.roundedBorder)
                 .controlSize(.small)
             if pairs.isEmpty {
-                Text("No Matches").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("No Matching Glyphs").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {

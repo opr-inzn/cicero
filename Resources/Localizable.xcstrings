@@ -22874,6 +22874,176 @@
           }
         }
       }
+    },
+    "1 substitution": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Ersetzung"
+          }
+        }
+      }
+    },
+    "%@ substitutions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Ersetzungen"
+          }
+        }
+      }
+    },
+    "Character, Unicode or glyph name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeichen, Unicode oder Glyphenname"
+          }
+        }
+      }
+    },
+    "Copy the feature code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code der Funktion kopieren"
+          }
+        }
+      }
+    },
+    "Current": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuell"
+          }
+        }
+      }
+    },
+    "Draw both on top of each other": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide übereinander darstellen"
+          }
+        }
+      }
+    },
+    "Feature code copied to clipboard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code der Funktion in die Zwischenablage kopiert"
+          }
+        }
+      }
+    },
+    "Keep this window open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Fenster geöffnet halten"
+          }
+        }
+      }
+    },
+    "Let this window close by itself": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Fenster automatisch schließen lassen"
+          }
+        }
+      }
+    },
+    "No change in this text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Änderung in diesem Text"
+          }
+        }
+      }
+    },
+    "Pin": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anheften"
+          }
+        }
+      }
+    },
+    "Unpin": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lösen"
+          }
+        }
+      }
+    },
+    "Rebuilt from the font’s compiled rules": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus den kompilierten Regeln der Schrift rekonstruiert"
+          }
+        }
+      }
+    },
+    "Sample Text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mustertext"
+          }
+        }
+      }
+    },
+    "Show it larger in Preview": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größer in der Vorschau anzeigen"
+          }
+        }
+      }
+    },
+    "Show the feature’s own sample again": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigenes Muster der Funktion wieder anzeigen"
+          }
+        }
+      }
+    },
+    "Try the feature on the text of the font page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funktion mit dem Text der Schriftseite testen"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
