@@ -192,6 +192,14 @@ Many fonts have optional features, like small caps, old-style figures or stylist
 2. Click **Features** in the bar above the text. For a font without features, the button isn’t shown.
 3. Turn features on or off with their checkboxes, or choose one in a menu.
 
+To see what a feature does, hold the pointer over its checkbox. A window next to the list shows the feature off and on, with the one in use marked **Current**:
+
+- **Preview:** letters or figures the feature changes. **Overlay** draws both on top of each other, off in blue and on in red. **Sample Text** tries the feature on the text of the font page.
+- **Glyphs:** every glyph the feature replaces and what replaces it. To find one, type a character, a code like U+00E9 or part of a glyph name. Click one to see it large in **Preview**.
+- **Rules:** the feature as code, in the format font editors use, rebuilt from the rules in the font. **Copy** puts it on the clipboard.
+
+The window closes when you move the pointer away. To keep it open, click the pin, choose **Glyphs** or **Rules**, or drag the window somewhere else. Features of old Apple fonts have only the preview.
+
 To close the features, click **Features** again, press Esc or click somewhere else.
 
 The features are in groups, in this order:

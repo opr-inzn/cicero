@@ -2,7 +2,7 @@ import AppKit
 import CiceroCore
 import SwiftUI
 
-private struct FeatureChoices {
+struct FeatureChoices {
     let model: AppModel
     let family: Family
     let face: FontFace
@@ -122,6 +122,8 @@ private struct FeatureList: View {
     let face: FontFace
     let groups: [FontFeatureGroup]
     let maxHeight: CGFloat
+    let card: FeatureCard
+    let panel: PopoverPanel
 
     var body: some View {
         let choices = FeatureChoices(model: model, family: family, face: face)
@@ -152,6 +154,7 @@ private struct FeatureList: View {
         .modifier(QuietScrollIndicators())
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { card.panelClosed() }
     }
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
@@ -207,6 +210,7 @@ private struct FeatureList: View {
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
+                    .modifier(row(control, choice))
                 }
             }
             if !pickers.isEmpty {
@@ -253,6 +257,11 @@ private struct FeatureList: View {
             label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
         }
         .toggleStyle(.checkbox)
+        .modifier(row(control, control.choices[1]))
+    }
+
+    private func row(_ control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice) -> FeatureRow {
+        FeatureRow(subject: .init(family: family, face: face, control: control, choice: choice), card: card, panel: panel)
     }
 
     private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {
@@ -293,6 +302,27 @@ private struct FeatureList: View {
             if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
         .frame(height: SamplePair.rowHeight)
+    }
+}
+
+private struct FeatureRow: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let subject: FeatureCard.Subject
+    let card: FeatureCard
+    let panel: PopoverPanel
+
+    func body(content: Content) -> some View {
+        let isShown = card.subject?.id == subject.id
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(isShown ? AnyShapeStyle(card.isPinned ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(0.7))) : AnyShapeStyle(.clear),
+                        in: .rect(cornerRadius: 6))
+            .contentShape(.rect)
+            .onHover { if $0 { card.enter(subject, model: model, panel: panel) } else { card.leave(subject.id) } }
+            .padding(.horizontal, -6)
+            .padding(.vertical, -3)
     }
 }
 
@@ -600,6 +630,7 @@ struct FeaturesButton: View {
     @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
     @State private var openingChanges = 0
+    @State private var card = FeatureCard()
 
     var body: some View {
         Button {
@@ -620,13 +651,16 @@ struct FeaturesButton: View {
             cancelOpening()
             FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
             panel.update(Self.panelID, content)
+            card.update(face: face, family: family, groups: groups)
         }
         .onChange(of: family.id) {
             cancelOpening()
+            card.close()
             panel.close(Self.panelID)
         }
         .onDisappear {
             cancelOpening()
+            card.close()
             panel.close(Self.panelID)
         }
     }
@@ -661,7 +695,7 @@ struct FeaturesButton: View {
     }
 
     private var content: AnyView {
-        AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460)
+        AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460, card: card, panel: panel)
             .frame(width: 340)
             .environment(model))
     }
@@ -693,6 +727,10 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private(set) var changes = 0
 
     private var isShown: Bool { popover?.isShown == true }
+
+    var window: NSWindow? { isShown ? host?.view.window : nil }
+
+    var anchorWindow: NSWindow? { anchor?.window }
 
     private var anchor: NSView? { shownID.flatMap { anchors.object(forKey: $0 as NSString) } }
 
@@ -778,7 +816,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
             MainActor.assumeIsolated { self?.isInMenu = false }
         })
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-            guard let self, self.isShown, !self.isInMenu else { return event }
+            guard let self, self.isShown, !self.isInMenu, !(event.window is FeatureCardWindow) else { return event }
             let own = event.window != nil && event.window === self.host?.view.window
             switch event.type {
             case .keyDown:

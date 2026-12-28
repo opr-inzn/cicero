@@ -311,7 +311,7 @@ public enum FeatureSamples {
                                                                 .spacingMark, .enclosingMark, .spaceSeparator, .lineSeparator,
                                                                 .paragraphSeparator]
 
-    private static func isUsable(_ scalar: Unicode.Scalar) -> Bool {
+    static func isUsable(_ scalar: Unicode.Scalar) -> Bool {
         !skipped.contains(scalar.properties.generalCategory)
             && !scalar.properties.isDefaultIgnorableCodePoint
             && !scalar.properties.isEmojiPresentation
@@ -342,7 +342,7 @@ public enum FeatureSamples {
         let focus: Range<Int>?
     }
 
-    private struct Drawing: Equatable {
+    struct Drawing: Equatable {
         var glyphs: [CGGlyph] = []
         var places: [Int] = []
         var heights: [Int] = []
@@ -359,7 +359,7 @@ public enum FeatureSamples {
         }
     }
 
-    private static func drawing(_ text: String, in font: CTFont, named name: String) -> Drawing? {
+    static func drawing(_ text: String, in font: CTFont, named name: String) -> Drawing? {
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font]) as CFAttributedString)
         var drawing = Drawing()
         var xs: [CGFloat] = []
