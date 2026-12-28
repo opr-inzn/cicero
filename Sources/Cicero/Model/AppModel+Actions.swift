@@ -182,7 +182,8 @@ extension AppModel {
     func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
         let result = await ActivationRunner.change(faces, on: true, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
-        await scanner.forgetGone(faces.filter { result.failed.contains($0.face.path) && expectedFacePositions[$0.id] != .off }.map(\.face.path))
+        let failed = Set(result.failed)
+        await scanner.forgetGone(faces.filter { failed.contains($0.face.path) && expectedFacePositions[$0.id] != .off }.map(\.face.path))
         return result
     }
 
