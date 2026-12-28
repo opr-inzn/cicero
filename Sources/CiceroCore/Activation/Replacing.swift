@@ -9,6 +9,9 @@ extension ActivationEngine {
               replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
+        guard await cancelTurningOff(olds + (moving ? replacements.map(\.added) : [])) else {
+            return ActivationResult(records: records, succeeded: 0, failed: olds, message: UserData.unreadableMessage)
+        }
         let linkedCopies = linkedCopies(among: replacements, records: records)
         let session = olds.filter { records.temporary[$0] != nil }
         if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }

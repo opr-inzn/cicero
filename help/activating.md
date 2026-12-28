@@ -199,7 +199,7 @@ Apps let go of a font as soon as it’s off. Another copy of the same font, in y
 Cicero keeps fonts it moves out of an app’s font folder in `~/Cicero/Inactive`. Older versions used `~/Library/Application Support/Cicero/Inactive` or `Deactivated` in the same place. Opening Cicero leaves those files where they are.
 
 - Turn an app’s font on again and its file goes back to the app’s folder.
-- Earlier versions also moved fonts here from your Fonts folder. Turn one on again and it moves to the folder chosen under **Install new fonts in** in **Preferences → General**. With sync on, it goes into [Cicero’s Library](#ciceros-library).
+- Earlier versions also moved fonts here from your Fonts folder. Turn one on again and it moves into [Cicero’s Library](#ciceros-library) if the Library is already set up and new fonts go there. Otherwise it moves back into your Fonts folder.
 - Inactive fonts appear under **Inactive** in the sidebar. The folder itself isn’t in the sidebar.
 - To see a font’s file, right-click the font and choose **Reveal in Finder**.
 

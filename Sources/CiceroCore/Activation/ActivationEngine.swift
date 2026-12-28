@@ -562,6 +562,8 @@ public struct ActivationEngine: Sendable {
         set { forcedOffice = newValue }
     }
     public var installsIntoFontLibrary = false
+    let importWatch = ImportWatch()
+    var importHashHook: (@Sendable () -> Void)?
     public var importsIntoLibrary = true
     var usesLibraryForImports: Bool { installsIntoFontLibrary && importsIntoLibrary }
     public var appFontFolders: [URL] = []
@@ -728,7 +730,8 @@ public struct ActivationEngine: Sendable {
                 failed.append(path)
             }
         }
-        let completed = moving ? removeOriginals(of: copies) : copies
+        let canMove = moving ? await cancelTurningOff(copies.map(\.source)) : true
+        let completed = moving ? (canMove ? removeOriginals(of: copies) : []) : copies
         if completed.count != copies.count {
             let removed = Set(completed.map(\.source))
             failed += copies.map(\.source).filter { !removed.contains($0) }
@@ -1132,6 +1135,9 @@ public struct ActivationEngine: Sendable {
         }
         var failed: [String] = []
         var succeeded = 0
+        guard await cancelTurningOff(plan.paths) else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: UserData.unreadableMessage)
+        }
         // Not one that's off in the Fonts folder: one that stays would go on again.
         let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
         if !persistent.isEmpty {
@@ -1234,6 +1240,7 @@ public struct ActivationEngine: Sendable {
         var back: [String] = []
         var problems: [String: PutBackProblem] = [:]
         var offInFontsFolder: [String: String] = [:]
+        guard await cancelTurningOff(trashed.keys) else { return ([], trashed.mapValues { _ in .failed }) }
         for (path, location) in trashed.sorted(by: { $0.key < $1.key }) {
             guard Self.exists(location) else { problems[path] = .notInTrash; continue }
             guard Self.diskIsThere(path) else { problems[path] = .failed; continue }

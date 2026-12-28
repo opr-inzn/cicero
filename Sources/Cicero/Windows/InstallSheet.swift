@@ -22,7 +22,7 @@ struct InstallSheet: View {
                         option(String(localized: "Move Into “\(location.name)”"), icon: "folder",
                                detail: Self.moveDetail(into: location, one: one)) { choose(.move) }
                     }
-                } else if model.importsIntoLibrary {
+                } else if prompt.destination.intoLibrary {
                     option(String(localized: "Copy Into Cicero’s Library"), icon: "doc.on.doc",
                            detail: one ? String(localized: "Copies the file into Cicero’s Library and activates it. The original stays where it is.")
                                : String(localized: "Copies the files into Cicero’s Library and activates them. Originals stay where they are.")) { choose(.copy) }

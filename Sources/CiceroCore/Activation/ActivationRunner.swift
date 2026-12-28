@@ -316,12 +316,12 @@ extension ActivationEngine {
             switch action {
             case let .installed(path, origin):
                 guard canRemove(path), result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
-                      !registrar.isActive(Self.url(path)), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
+                      !registrar.isActive(Self.url(path)), await cancelTurningOff([path]), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
             case let .failedInstall(path, source):
                 guard result.failed.contains(path), !registrar.isActive(Self.url(path)),
                       Self.removeVerifiedDuplicate(path, keeping: source) else { continue }
             case let .move(source, destination):
-                guard canRemove(source), result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
+                guard canRemove(source), result.confirmedOn.contains(destination), await cancelTurningOff([source]), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .leftover(path, origin, destination):
                 guard canRemove(path), result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
                       Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)) else { continue }
@@ -335,7 +335,7 @@ extension ActivationEngine {
                           Self.matchesUnsettledSource(destination, entry: to),
                           registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent) else { continue }
                 }
-                guard Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
+                guard await cancelTurningOff([path]), Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
             }
             done.insert(action)
         }

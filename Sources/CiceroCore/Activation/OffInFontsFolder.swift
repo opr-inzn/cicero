@@ -6,7 +6,11 @@ extension ActivationEngine {
 
     @discardableResult
     func cancelTurningOff(_ paths: some Sequence<String>, untilQuit: Bool = false) async -> Bool {
-        dropTurningOffNotes(paths, untilQuit: untilQuit)
+        let targets = Set(paths.filter(isInsideFontsFolder))
+        importWatch.files.withLock { files in
+            for path in targets { files[path] = nil }
+        }
+        return dropTurningOffNotes(targets, untilQuit: untilQuit)
     }
 
     func dropNotesOfOff(_ paths: some Sequence<String>) {
@@ -23,7 +27,10 @@ extension ActivationEngine {
         var ok = true
         for list in turningOffLists {
             if keepingImports && list.lastPathComponent.hasPrefix("turning-off-import-") { continue }
-            guard let data = try? Data(contentsOf: list) else { ok = false; continue }
+            guard let data = try? Data(contentsOf: list) else {
+                if !Self.isAbsent(list.path) { ok = false }
+                continue
+            }
             let remaining: Data?
             if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
                 // A note that a file must end up off holds until it's turned on for good.
@@ -33,7 +40,9 @@ extension ActivationEngine {
             } else { continue }
             if let remaining {
                 if !UserDataStore.writeAtomically(remaining, to: list, in: locations.support, syncDirectory: true) { ok = false }
-            } else if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
+            } else if (try? fm.removeItem(at: list)) == nil {
+                if !Self.isAbsent(list.path) { ok = false }
+            } else if !UserDataStore.syncDirectory(locations.support) { ok = false }
         }
         return ok
     }
@@ -145,11 +154,12 @@ extension ActivationEngine {
         var placed: [String: String] = [:]
         var failed: [String] = []
         let all = moves.sorted { $0.key < $1.key }
-        let list = newTurningOffList(importID: importID)
+        let recoveryList = newTurningOffList()
         var unsettledAll: [TurningOffEntry] = []
         var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
             if cancellable && Task.isCancelled { break }
+            let list = importID == nil ? recoveryList : newTurningOffList(importID: importID)
             var planned: [(from: String, to: URL, entry: TurningOffEntry?)] = []
             var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
@@ -207,6 +217,9 @@ extension ActivationEngine {
             for (from, to, entry) in moved {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
+                    if let importID, let entry {
+                        importWatch.files.withLock { $0[to] = ImportWatch.File(id: importID, entry: entry) }
+                    }
                     continue
                 }
                 try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
@@ -529,7 +542,7 @@ extension ActivationEngine {
                 progress(end, total)
                 if ContinuousClock.now - lastProgress >= .seconds(10) {
                     if let recheck { await recheck() }
-                    else { await checkImportedFonts(importID, records: ActivationRecords()) }
+                    else { await disableImportedFonts(missingImportedFonts(), records: ActivationRecords()) }
                     lastProgress = .now
                 }
             }
@@ -734,21 +747,83 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func checkImportedFonts(_ id: UUID, records: ActivationRecords, final: Bool = false) async {
-        await finishTurningOff(records, lists: importLists(id), keep: !final)
+    public func finishImport(_ id: UUID, confirmedOff: Set<String>) async {
+        let until = ContinuousClock.now + .seconds(180)
+        importWatch.files.withLock { files in
+            for path in Array(files.keys) where files[path]?.id == id {
+                if confirmedOff.contains(path) { files[path]?.until = until }
+                else { files[path] = nil }
+            }
+        }
+        for list in importLists(id) {
+            guard let entries = turningOffEntries(in: list) else { continue }
+            let remaining = entries.filter { !confirmedOff.contains($0.path) && $0.diskMatch() == .matches }
+            if remaining.isEmpty { removeImportList(list) }
+            else if remaining.count != entries.count { try? noteTurningOff(remaining, in: list) }
+        }
+    }
+
+    private func removeImportList(_ list: URL) {
+        if unlink(list.path) == 0 { _ = UserDataStore.syncDirectory(locations.support) }
+    }
+
+    public var watchingImportedFonts: Bool { importWatch.files.withLock { !$0.isEmpty } }
+
+    public func stopImportWatch() {
+        importWatch.files.withLock { $0.removeAll() }
+    }
+
+    @concurrent
+    public func missingImportedFonts() async -> [String] {
+        let now = ContinuousClock.now
+        let paths = importWatch.files.withLock { files in
+            files = files.filter { $0.value.until.map { $0 > now } ?? true }
+            return Array(files.keys)
+        }
+        guard !paths.isEmpty else { return [] }
+        let off = registrar.offFontPaths()
+        // An empty list means macOS couldn’t tell us which fonts are off.
+        guard !off.isEmpty else { return [] }
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        return Array(paths.lazy.filter { !isListedOff($0, in: off, prefix: prefix, aliases: aliases) }.prefix(500))
+    }
+
+    @concurrent
+    public func disableImportedFonts(_ paths: [String], records: ActivationRecords) async {
+        var active: [String] = [], missing: [String] = []
+        for path in paths {
+            guard !records.wantsImportedFontOn(path), let file = importWatch.files.withLock({ $0[path] }),
+                  file.until.map({ $0 > .now }) ?? true else { continue }
+            let entry = file.entry
+            guard let attributes = SharedFontStamp.Attributes(path), attributes.inode == entry.inode,
+                  attributes.volume == entry.volume else { continue }
+            importHashHook?()
+            guard entry.diskMatch() == .matches else { continue }
+            if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
+            else { missing.append(path) }
+        }
+        let failed = missing.isEmpty ? Set<String>() : await registerAndConfirm(missing, scope: .persistent)
+        let ready = importWatch.files.withLock { files in
+            let ready = (active + missing).filter { files[$0] != nil && !failed.contains($0) }
+            for path in paths {
+                files[path]?.tries += 1
+                if files[path]?.tries == 3 { files[path] = nil }
+            }
+            return ready
+        }
+        if !ready.isEmpty { _ = await registrar.setEnabled(ready.map(Self.url), false) }
     }
 
     public func finishTurningOff(_ records: ActivationRecords = ActivationRecords()) async {
-        await finishTurningOff(records, lists: turningOffLists, keep: false)
-    }
-
-    private func finishTurningOff(_ records: ActivationRecords, lists: [URL], keep: Bool) async {
+        let lists = turningOffLists
         let fm = FileManager.default, session = Self.currentSession()
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         guard !lists.isEmpty else { return }
         let offBefore = registrar.offFontPaths()
         for list in lists {
             let imported = list.lastPathComponent.hasPrefix("turning-off-import-")
+            defer { if imported { removeImportList(list) } }
             if let entries = turningOffEntries(in: list) {
                 var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
                 var inUse: [TurningOffEntry] = []
@@ -777,7 +852,7 @@ extension ActivationEngine {
                 }
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
-                if keep { continue }
+                if imported { continue }
                 let offAfter = toDisable.isEmpty && regFailed.isEmpty ? offBefore : registrar.offFontPaths()
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
@@ -1141,6 +1216,16 @@ extension ActivationEngine {
     }
 }
 
+final class ImportWatch: Sendable {
+    struct File: Sendable {
+        let id: UUID
+        let entry: ActivationEngine.TurningOffEntry
+        var until: ContinuousClock.Instant?
+        var tries = 0
+    }
+
+    let files = Mutex<[String: File]>([:])
+}
 
 private extension ActivationRecords {
     func wantsImportedFontOn(_ path: String) -> Bool {

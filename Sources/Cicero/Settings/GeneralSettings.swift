@@ -52,8 +52,7 @@ struct GeneralSettings: View {
                                     selection: $model.data.importsIntoLibrary)
                     }
                     .formRowCentered()
-                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.job != nil || model.currentFileStage != nil
-                              || model.installPrompt != nil || model.importing != nil || model.earlierImportPrompt != nil)
+                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
                 }
                 if officeInstalled || model.officeProgress != nil { OfficeAvailabilityRow(candidates: candidates) }
@@ -307,7 +306,7 @@ struct LibrarySettingsRow: View {
             Button(String(localized: "Change")) {
                 model.afterExchange { if !model.syncOn { await model.changeFontLibrary() } }
             }
-            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable)
+            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable || model.installationBusy)
         } label: {
             Text(String(localized: "Cicero’s Library"))
             Text(SyncPlace.displayPath(model.data.fontLibraryPath))

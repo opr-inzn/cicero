@@ -997,30 +997,38 @@ extension AppModel {
         var first: String?
     }
 
-    func recheckImport(_ id: UUID, final: Bool = false) async {
+    func recheckImport() async {
+        guard !store.isReadOnly else { engine.stopImportWatch(); return }
+        let missing = await engine.missingImportedFonts()
+        guard !missing.isEmpty, !store.isReadOnly else { return }
         await enqueued { model in
-            await model.engine.checkImportedFonts(id, records: model.data.records, final: final)
+            guard !model.store.isReadOnly else { return }
+            await model.engine.disableImportedFonts(missing, records: model.data.records)
         }
     }
 
-    func watchImport(_ start: ImportStart, settle: Bool) {
-        guard !start.engine.importsIntoLibrary else { return }
-        let id = start.id
-        enqueue { model in
-            if settle {
-                let paths = await model.engine.importedOffPaths(id, records: model.data.records)
-                if !paths.isEmpty { _ = await model.applyWanted(UnsettledEntry.capture(paths, wantOn: false)) }
+    func finishImport(_ start: ImportStart, outcome: ActivationOutcome?) async -> Bool {
+        guard !start.engine.importsIntoLibrary else { return true }
+        guard let outcome, outcome.saved else { return false }
+        await start.engine.finishImport(start.id, confirmedOff: outcome.result.confirmedOff)
+        if importWatchTask == nil, engine.watchingImportedFonts {
+            importWatchTask = Task { [weak self] in
+                while let model = self {
+                    await model.recheckImport()
+                    if !model.engine.watchingImportedFonts { model.importWatchTask = nil; break }
+                    try? await Task.sleep(for: .seconds(10))
+                }
             }
-            await model.engine.checkImportedFonts(id, records: model.data.records)
         }
-        Task { [weak self] in
-            let end = ContinuousClock.now + .seconds(180)
-            while self != nil {
-                try? await Task.sleep(for: .seconds(10))
-                let final = ContinuousClock.now >= end
-                await self?.recheckImport(id, final: final)
-                if final { break }
-            }
+        return true
+    }
+
+    func finishInterruptedImport(_ start: ImportStart) {
+        guard !start.engine.importsIntoLibrary else { return }
+        enqueue { model in
+            let paths = await model.engine.importedOffPaths(start.id, records: model.data.records)
+            let outcome = await model.applyWanted(UnsettledEntry.capture(paths, wantOn: false))
+            _ = await model.finishImport(start, outcome: outcome)
         }
     }
 

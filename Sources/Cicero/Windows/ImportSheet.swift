@@ -316,12 +316,13 @@ struct ImportSheet: View {
 
     private func start() {
         let choices = choices
+        let destination = model.installDestination
         let precomputed = copySummary?.reusablePlan
         let progress = Progress()
         self.progress = progress
         let throttle = OSAllocatedUnfairLock(initialState: (time: 0.0, copying: false))
         task = Task {
-            let result = await model.performImport(prompt, choices: choices, precomputedPlan: precomputed) { stage in
+            let result = await model.performImport(prompt, choices: choices, destination: destination, precomputedPlan: precomputed) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
                 let shouldSend: Bool = switch stage {
                 case .copying(let done, let total):

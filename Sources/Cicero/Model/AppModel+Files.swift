@@ -360,9 +360,9 @@ extension AppModel {
                     .union(found.filter { $0.choice(for: handling) == .replace && $0.canReplace }.flatMap(\.replacements).map(\.added))
                 let offAdded = lookup.movableFiles(among: paths).filter { !self.library.activePaths.contains($0) }
                 let asked = paths.filter { !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }
-                let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
+                let prompt = InstallPrompt(destination: destination, files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                     guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
-                    model.addCheckingDuplicates(paths, method: method, into: location, then: then)
+                    model.addCheckingDuplicates(paths, method: method, into: location, destination: destination, then: then)
                 }
                 return offerInstall(prompt)
             }
@@ -433,10 +433,10 @@ extension AppModel {
         let offAdded = lookup.movableFiles(among: paths).filter { !library.activePaths.contains($0) }
         if method == nil, data.installMethod == .ask,
            case let asked = paths.filter({ !left.contains($0) && (!lookup.isListed($0) || offAdded.contains($0)) }), !asked.isEmpty {
-            let prompt = InstallPrompt(files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
+            let prompt = InstallPrompt(destination: destination, files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                 guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination)
             }
             return offerInstall(prompt)
         }
@@ -558,7 +558,8 @@ extension AppModel {
     private func offerInstall(_ prompt: InstallPrompt) {
         ask(overActivationSheets: true) { model in
             guard let shown = model.installPrompt else { return model.installPrompt = prompt }
-            model.installPrompt = InstallPrompt(files: shown.files + prompt.files.filter { !shown.files.contains($0) },
+            guard shown.destination == prompt.destination else { return model.sharingChanged() }
+            model.installPrompt = InstallPrompt(destination: shown.destination, files: shown.files + prompt.files.filter { !shown.files.contains($0) },
                                                 offersMove: shown.offersMove || prompt.offersMove,
                                                 location: shown.location == prompt.location ? shown.location : nil) { model, method in
                 shown.add(model, method)

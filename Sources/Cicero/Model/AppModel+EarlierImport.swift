@@ -108,11 +108,11 @@ extension AppModel {
         guard importsIntoLibrary == prompt.intoLibrary else { sharingChanged(); return nil }
         guard let start = await prepareLibraryForImport(files, bulk: true) else { return nil }
         let installed = await start.engine.installOff(files, plan: start.plan, first: start.first, importID: start.id,
-                                                       recheck: { await self.recheckImport(start.id) }) { done, total in
+                                                       recheck: { await self.recheckImport() }) { done, total in
             stage(.copying(done: done, total: total))
         }
         var settled = false
-        defer { watchImport(start, settle: !settled) }
+        defer { if !settled { finishInterruptedImport(start) } }
         if syncOn { await noteOrigins(Set(installed.new)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
@@ -159,7 +159,7 @@ extension AppModel {
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed,
                                                          installedOff: off)
             let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
-            settled = outcome?.saved == true
+            settled = await model.finishImport(start, outcome: outcome)
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
             var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {
