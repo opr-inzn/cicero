@@ -170,6 +170,7 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
+    var officeFolder: UUID?
     enum FileStage {
         case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }

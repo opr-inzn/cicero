@@ -565,6 +565,7 @@ public struct ActivationEngine: Sendable {
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
     public var renameBackWait: Duration = .seconds(120)
+    var officeReserve: Int64 = 5_000_000_000
     enum FirstImportPoint: CaseIterable, Sendable { case staged, saved, published }
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?

@@ -56,6 +56,7 @@ struct FoldersSettings: View {
 private struct FolderRow: View {
     let folder: WatchedFolder
     let model: AppModel
+    @State private var takesOffice = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -71,8 +72,19 @@ private struct FolderRow: View {
                 status
             }
             Spacer()
+            if takesOffice || folder.inOffice == true {
+                Toggle("Use in Office", isOn: Binding(get: { folder.inOffice == true }, set: { model.setOffice($0, in: folder) }))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .disabled(model.job != nil || model.syncBusy || !model.officeAvailable
+                        || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil)
+            }
         }
         .tag(folder.id)
+        .task(id: folder.path) {
+            let engine = model.engine
+            takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
+        }
     }
 
     @ViewBuilder
@@ -92,7 +104,19 @@ private struct FolderRow: View {
                     .help("Open Privacy & Security → Files & Folders in System Settings to grant Cicero access")
             }
         case nil:
-            if let progress = model.downloadProgress(in: DownloadScope(folder: folder.id)) {
+            if model.officeFolder == folder.id, let progress = model.officeProgress, progress.total > 0 {
+                HStack(spacing: 6) {
+                    Text("\(progress.done.plain) of \(progress.total.plain)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if folder.inOffice == true {
+                        Button("Cancel") { model.officeCancelled = true }
+                            .buttonStyle(.link)
+                            .font(.caption)
+                            .disabled(model.officeCancelled)
+                    }
+                }
+            } else if let progress = model.downloadProgress(in: DownloadScope(folder: folder.id)) {
                 Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                     .font(.caption)
                     .foregroundStyle(.secondary)

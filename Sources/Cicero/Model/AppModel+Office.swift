@@ -15,17 +15,45 @@ extension AppModel {
         return wishes
     }
 
+    func setOffice(_ on: Bool, in folder: WatchedFolder) {
+        guard officeAvailable, !syncBusy, let index = data.folders.firstIndex(where: { $0.id == folder.id }), startJob(.movingFonts) else { return }
+        data.folders[index].inOffice = on
+        officeFolder = folder.id
+        updateOffice(removing: !on) { model in
+            let engine = model.engine
+            guard on else { return (engine.copiesToEnd(in: model.library, records: model.data.records), []) }
+            let own = { (path: String) in path.hasPrefix(folder.path + "/") }
+            let found = await engine.officeCandidates(in: model.library, records: model.data.records)
+            return (found.paths.filter(own), found.mixed.filter(own))
+        }
+    }
+
     func makeAvailable(_ paths: Set<String>, mixed: Set<String>) {
         guard officeAvailable, !syncBusy, !paths.isEmpty, startJob(.movingFonts) else { return }
+        updateOffice { _ in (paths, mixed) }
+    }
+
+    func endOfficeChoices() {
+        let engine = engine, copied = data.records.office.keys.filter { engine.officeChoice($0) == false }
+        for index in data.folders.indices where data.folders[index].inOffice == false && !copied.contains(where: { $0.hasPrefix(data.folders[index].path + "/") }) {
+            data.folders[index].inOffice = nil
+        }
+    }
+
+    private func updateOffice(removing: Bool = false, _ find: @escaping (AppModel) async -> (paths: Set<String>, mixed: Set<String>)) {
         officeCancelled = false
-        officeProgress = WorkProgress(done: 0, total: paths.count)
+        officeProgress = WorkProgress(done: 0, total: 0)
         enqueue { model in
             defer {
                 model.officeProgress = nil
+                model.officeFolder = nil
+                model.endOfficeChoices()
                 model.endJob(.movingFonts)
                 model.rescanQuietly()
             }
-            let outcome = await ActivationRunner.makeAvailable(paths, store: model.store, engine: model.engine,
+            let (paths, mixed) = await find(model)
+            model.officeProgress = WorkProgress(done: 0, total: paths.count)
+            let outcome = await ActivationRunner.makeAvailable(paths, removing: removing, store: model.store, engine: model.engine,
                 library: { model.library }, current: { model.data }, publish: model.publishActivation,
                 cancelled: { model.officeCancelled }, progress: { model.officeProgress = WorkProgress(done: $0, total: paths.count) })
             var messages = [String]()

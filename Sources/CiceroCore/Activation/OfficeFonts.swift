@@ -240,11 +240,39 @@ extension ActivationEngine {
         return repairs
     }
 
+    @concurrent public func takesOffice(_ folder: WatchedFolder) async -> Bool {
+        WatchedFolder.detectAppName(forPath: folder.path) == nil && !isInsideFontsFolder(folder.path + "/") && Reachability.isOnLocalDisk(folder.path)
+    }
+
+    public func officeChoice(_ path: String) -> Bool? {
+        isInFontLibrary(path) ? nil : identityFolders.filter { path.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }?.inOffice
+    }
+
+    public func copiesToEnd(in library: Library, records: ActivationRecords) -> Set<String> {
+        guard identityFolders.contains(where: { $0.inOffice == false }) else { return [] }
+        return Set(records.office.keys.filter { officeChoice($0) == false }).subtracting(library.unavailableOfficeSources).subtracting(library.missingOfficeSources)
+    }
+
+    private func officeFile(_ path: String) -> SharedFontStamp.Attributes? {
+        // Without its volume’s ID a copy could never be told from the last file of a font and deleted.
+        guard officeChoice(path) == true, WatchedFolder.detectAppName(forPath: path) == nil, !isInsideFontsFolder(path),
+              Reachability.isOnLocalDisk(path), OfficeCopy.volumeUUID(for: path) != nil else { return nil }
+        return SharedFontStamp.Attributes(path)
+    }
+
+    @concurrent func officeSources(among paths: Set<String>) async -> Set<String> {
+        let sizes = Dictionary(uniqueKeysWithValues: paths.compactMap { path in officeFile(path).map { (path, $0) } })
+        let disk = Self.disk(of: locations.userFonts.path).map { Int64($0) }
+        let needed = sizes.values.filter { $0.volume != disk }.reduce(0) { $0 + $1.size }
+        let fits = needed == 0 || SharedDownload.freeSpace(locations.userFonts) - needed > officeReserve
+        return paths.filter(isInFontLibrary).union(sizes.filter { fits || $0.value.volume == disk }.keys)
+    }
+
     @concurrent public func officeCandidates(in library: Library, records: ActivationRecords,
                                              among paths: Set<String>? = nil) async -> (paths: Set<String>, mixed: Set<String>) {
-        guard library.unavailableFolders[WatchedFolder.fontLibraryID] == nil else { return ([], []) }
+        let hasLibrary = library.unavailableFolders[WatchedFolder.fontLibraryID] == nil
         let candidates = (paths ?? records.inPlace).filter { path in
-            isInFontLibrary(path) && records.canMakeAvailable(path) && library.activePaths.contains(path)
+            records.canMakeAvailable(path) && library.activePaths.contains(path) && (isInFontLibrary(path) ? hasLibrary : officeFile(path) != nil)
                 && !library.offlinePaths.contains(path) && !library.unavailableOfficeSources.contains(path)
                 && !library.missingOfficeSources.contains(path) && WatchedFolder.detectAppName(forPath: path) == nil
                 && !Reachability.isOnlineOnly(path) && FileManager.default.isReadableFile(atPath: path)
@@ -516,7 +544,7 @@ extension ActivationEngine {
         }
 
         var disableExisting: [(source: String, copy: OfficeCopy)] = [], enableExisting: [(source: String, copy: OfficeCopy, originalActive: Bool)] = []
-        var toRemove: [RemovedOfficeItem] = [], unregisterOriginals: [String] = [], registerOriginals: [String] = []
+        var lost = Set<String>(), toRemove: [RemovedOfficeItem] = [], unregisterOriginals: [String] = [], registerOriginals: [String] = []
         var wantPlace: [(info: InspectedOfficeSource, replacedCopy: OfficeCopy?)] = [], bySource: [String: InspectedOfficeSource] = [:]
         bySource.reserveCapacity(inspected.count)
 
@@ -533,6 +561,7 @@ extension ActivationEngine {
                 guard destination.standardizedFileURL.deletingLastPathComponent().path == userFonts.standardizedFileURL.path else { fail(info.source); continue }
                 if !info.ownsCopy {
                     claimed.remove(copy.path.lowercased()); result.office[info.source] = nil
+                    if !isWanted { lost.insert(info.source) }
                     if isWanted { wantPlace.append((info, nil)) }
                     else if active, info.stamp != nil, !info.originalActive { registerOriginals.append(info.source) }
                     continue
@@ -590,6 +619,9 @@ extension ActivationEngine {
             progress(processed, total)
         }
 
+        for (source, copies) in untrackedOfficeCopies(for: lost, records: result).temp {
+            toRemove += copies.map { RemovedOfficeItem(source: source, copy: $0, wasOn: false, replacing: false) }
+        }
         if !toRemove.isEmpty, !Task.isCancelled {
             // Register the library original before removing its Office copy so open apps never fall back to a substitute font.
             let origToRegister = toRemove.compactMap { item -> String? in
