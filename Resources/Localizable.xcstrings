@@ -9877,6 +9877,16 @@
         }
       }
     },
+    "Earlier in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früher im Jahr %@"
+          }
+        }
+      }
+    },
     "East Asian Forms": {
       "localizations": {
         "de": {
@@ -10667,16 +10677,6 @@
         }
       }
     },
-    "Fonts added to your Mac appear here for a week.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften, die auf Ihrem Mac hinzugefügt wurden, erscheinen hier eine Woche lang."
-          }
-        }
-      }
-    },
     "Fonts folder": {
       "localizations": {
         "de": {
@@ -10819,6 +10819,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In „%@“ verwendete Schriften aus Ihrer Bibliothek."
+          }
+        }
+      }
+    },
+    "Fonts you add to your Mac appear here, the latest first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften, die Sie auf Ihrem Mac hinzufügen, erscheinen hier, die neuesten zuerst."
           }
         }
       }
@@ -12357,6 +12367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprachen"
+          }
+        }
+      }
+    },
+    "Last 30 Days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 30 Tage"
           }
         }
       }

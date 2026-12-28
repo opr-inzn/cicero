@@ -83,6 +83,20 @@ struct VisibleKey: Equatable {
     var temporary: [Int]?
 }
 
+struct RecentArrivals {
+    struct Key: Equatable {
+        var fingerprint: Int
+        var system: Bool
+        var creativeCloud: Bool
+        var today: Date
+    }
+
+    let key: Key
+    let families: [Family]
+    let titles: [String: String]
+    let moves: Int
+}
+
 struct SuggestedPlacesKey: Equatable {
     var fingerprint: Int
     var dataRevision: Int
@@ -588,7 +602,7 @@ extension AppModel {
     private var selectionDependsOnData: Bool {
         selectedItems.contains { item in
             switch item {
-            case .all, .active, .inactive, .system, .folder, .subfolder: false
+            case .all, .active, .inactive, .system, .recent, .folder, .subfolder: false
             default: true
             }
         }
@@ -597,7 +611,7 @@ extension AppModel {
     private var selectionDependsOnTime: Bool {
         selectedItems.contains { item in
             switch item {
-            case .recent, .smartSet: true
+            case .smartSet: true
             default: false
             }
         }
@@ -618,6 +632,8 @@ extension AppModel {
             }
         } else if showsTemporary {
             base = temporaryLists.all
+        } else if selectedItems == [.recent] {
+            base = recentArrivals.families
         } else if (selectedItems.isEmpty || selectedItems == [.all]), data.showSystemFonts, data.showCreativeCloudFonts {
             base = shownLibrary.families
         } else {
@@ -642,8 +658,29 @@ extension AppModel {
             let only = onlyIn(places)
             return listed.map { only[$0.id] ?? $0 }
         }
-        return selectedItems == [.recent] ? Family.latestFirst(listed) : listed
+        return listed
     }
+
+    var showsRecentDates: Bool {
+        selectedItems == [.recent] && documentList == nil && similarFamilyID == nil && externalSimilar == nil && shownSort == nil
+    }
+
+    var recentArrivals: RecentArrivals {
+        let library = shownLibrary, former = recentArrivalsCache
+        let key = RecentArrivals.Key(fingerprint: library.fingerprint, system: listsSystemFonts, creativeCloud: listsCreativeCloudFonts, today: today)
+        if let former, former.key == key { return former }
+        let found = Family.arrivals(library.families.filter {
+            $0.lastAdded != nil && (key.system || $0.state != .system) && (key.creativeCloud || !$0.isAdobeFonts)
+        })
+        let title = FamilyGroup.recentTitle(today: today)
+        let titles = Dictionary(found.map { ($0.family.id, title($0.date)) }, uniquingKeysWith: { first, _ in first })
+        let moved = former?.titles.contains { id, old in titles[id].map { $0 != old } ?? false } ?? false
+        let arrivals = RecentArrivals(key: key, families: found.map(\.family), titles: titles, moves: (former?.moves ?? 0) + (moved ? 1 : 0))
+        recentArrivalsCache = arrivals
+        return arrivals
+    }
+
+    var recentGroups: [FamilyGroup] { FamilyGroup.recent(visibleFamilies, titles: recentArrivals.titles) }
 
     var hasOwnOrder: Bool { similarFamilyID != nil || externalSimilar != nil || selectedItems == [.recent] || showsTemporary }
     var listsInLibraryOrder: Bool { !hasOwnOrder && documentList == nil }

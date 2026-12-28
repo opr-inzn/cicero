@@ -748,14 +748,16 @@ public struct Family: Identifiable, Hashable, Sendable {
         faces.lazy.filter { $0.state.source != .macOS && $0.state.source != .app }.compactMap(\.dateAdded).max()
     }
 
-    public static func latestFirst(_ families: [Family]) -> [Family] {
+    public static func arrivals(_ families: [Family]) -> [(family: Family, date: Date)] {
         let times = families.map { $0.lastAdded ?? .distantPast }
         let arrival = times.indices.sorted { times[$0] < times[$1] }
         var batch = Array(repeating: 0, count: times.count)
         for (previous, index) in zip(arrival, arrival.dropFirst()) {
             batch[index] = batch[previous] + (times[index].timeIntervalSince(times[previous]) < 600 ? 0 : 1)
         }
-        return families.indices.sorted { batch[$0] != batch[$1] ? batch[$0] > batch[$1] : $0 < $1 }.map { families[$0] }
+        let latest = Dictionary(zip(batch, times), uniquingKeysWith: max)
+        return families.indices.sorted { batch[$0] != batch[$1] ? batch[$0] > batch[$1] : $0 < $1 }
+            .map { (families[$0], latest[batch[$0]] ?? times[$0]) }
     }
     public var embedding: Embedding? { faces.lazy.compactMap(\.face.embedding).max { $0.rank < $1.rank } }
     public var features: OpenTypeFeatures { faces.reduce([]) { $0.union($1.face.features) } }
