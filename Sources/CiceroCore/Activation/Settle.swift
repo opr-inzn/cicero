@@ -360,9 +360,11 @@ extension ActivationEngine {
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
+            let wereListedOff = listedOff(needEnable)
             let stillOff = needEnable.isEmpty ? [] : await registrar.setEnabled(needEnable.map(Self.url), true)
             // macOS kept the session registration of a file that was on until quit and then turned off. Back since the file is on, it hides that the file is on for good.
-            let leftover = needEnable.filter { records.temporary[$0] == nil && !stillOff.contains($0) && registrar.isActive(Self.url($0), scope: .session) }
+            let resurfaced = wereListedOff.filter { records.temporary[$0] == nil && !stillOff.contains($0) && registrar.isActive(Self.url($0), scope: .session) }
+            let leftover = resurfaced.subtracting(listedOff(resurfaced.sorted()))
             if !leftover.isEmpty { _ = await registrar.unregister(leftover.map(Self.url), scope: .session) }
             let sessions = paths.filter { records.temporary[$0] != nil }
             if !sessions.isEmpty {
