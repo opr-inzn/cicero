@@ -39,8 +39,6 @@ public struct FamilyFilters {
     public var coverage: CoverageAnswers
     public var now: Date
 
-    public static let recentDays = 7
-
     public init(library: Library, data: UserData, classificationGuess: @escaping @Sendable (Family) -> Classification?,
                 coverage: CoverageAnswers, now: Date = .now) {
         self.library = library
@@ -106,9 +104,7 @@ public struct FamilyFilters {
         case .inactive: return { family in family.faces.contains { $0.state == .inactive } }
         case .system: return { $0.state == .system }
         case .temporary: return { $0.faces.contains(where: \.isOnUntilQuit) }
-        case .recent:
-            let cutoff = now.addingTimeInterval(-Double(Self.recentDays) * 86_400)
-            return { $0.lastAdded.map { $0 > cutoff } ?? false }
+        case .recent: return { $0.lastAdded != nil }
         case .problems: return { _ in false }
         case .folder(let id): return { $0.folderIDs.contains(id) }
         case .subfolder(let id, let relativePath):

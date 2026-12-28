@@ -55,15 +55,12 @@ nonisolated struct PageContent: Sendable {
                     case .alternate(let alternate):
                         shown.insert(alternate.glyph)
                         if alternate.allFeatures.contains(where: Self.isChoice) { choices += 1 }
-                    case .glyph(let glyph):
-                        shown.insert(glyph)
                     }
                 }
             }
         }
-        let others = !isOwnFont ? [] : (0 ..< CTFontGetGlyphCount(font)).compactMap { CGGlyph(exactly: $0) }.filter { !shown.contains($0) }
-        self.glyphs = others.isEmpty ? sections : sections + [GlyphSection(group: .otherGlyphs, scalars: [], others: others)]
-        glyphCount = shown.count + others.count
+        self.glyphs = sections
+        glyphCount = isOwnFont ? CTFontGetGlyphCount(font) : shown.count
         alternateCount = choices
     }
 

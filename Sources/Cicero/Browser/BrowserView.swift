@@ -637,7 +637,7 @@ private struct EmptyBrowser: View {
                        description: Text("Fonts you activate temporarily appear here, and for a week after they turn off."))
         case .recent:
             EmptyState("No Recent Fonts", systemImage: "tray.and.arrow.down",
-                       description: Text("Fonts added to your Mac appear here for a week."))
+                       description: Text("Fonts you add to your Mac appear here, the latest first."))
         case .set:
             EmptyState("Empty Folder", systemImage: "folder",
                        description: Text("Drag fonts onto the folder in the sidebar,\nor right-click a font and choose Add to Folder."))

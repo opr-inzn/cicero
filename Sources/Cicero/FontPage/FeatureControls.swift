@@ -2,7 +2,7 @@ import AppKit
 import CiceroCore
 import SwiftUI
 
-private struct FeatureChoices {
+struct FeatureChoices {
     let model: AppModel
     let family: Family
     let face: FontFace
@@ -95,6 +95,10 @@ private struct FeatureChoices {
         if on { change(to: choosingOverSearch(control.choices[1], in: control, over: search)) } else { toDefault(control) }
     }
 
+    func turnOff(_ control: FontFeatureGroup.Control) {
+        if !control.isSwitch, control.choices[0].setting != nil { choose(control.choices[0], in: control) } else { toDefault(control) }
+    }
+
     func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }
 
     func choose(id: String, in control: FontFeatureGroup.Control) {
@@ -122,6 +126,8 @@ private struct FeatureList: View {
     let face: FontFace
     let groups: [FontFeatureGroup]
     let maxHeight: CGFloat
+    let card: FeatureCard
+    let panel: PopoverPanel
 
     var body: some View {
         let choices = FeatureChoices(model: model, family: family, face: face)
@@ -152,6 +158,7 @@ private struct FeatureList: View {
         .modifier(QuietScrollIndicators())
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { card.panelClosed() }
     }
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
@@ -167,11 +174,11 @@ private struct FeatureList: View {
         let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
         let isFigures = group.kind == .figures
         let figurePairs = isFigures ? blocks.filter(\.isFigurePair) : []
-        let shown = blocks.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
-            + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
-        let extra = isFigures ? Array(found.figures.values) : []
-        let columns = SamplePair.columns(for: shown.compactMap { samples[$0] } + extra)
-        let column = isFigures ? columns?.afterOnly : columns
+        func pairs(_ controls: [FontFeatureGroup.Control]) -> [SamplePair.Images] {
+            controls.flatMap { control in control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] } }
+        }
+        let figureColumn = SamplePair.columns(for: pairs(figurePairs) + (isFigures ? Array(found.figures.values) : []))?.afterOnly
+        let column = SamplePair.columns(for: pairs(blocks.filter { !figurePairs.map(\.id).contains($0.id) } + group.controls.filter(\.isSwitch)))
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(blocks) { control in
                 let otherFigure = figurePairs.count == 2 && control.isFigurePair
@@ -182,31 +189,25 @@ private struct FeatureList: View {
                     let defaultSample = otherFigure.flatMap { figureSample(for: control.choices[0], in: control, other: $0, choices: choices, found: found) }
                         ?? Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] })
                     Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.select(control.choices[0], in: control) } }) {
-                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: column)
+                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: figureColumn)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(control.choices[0], in: control))
                 }
                 ForEach(control.choices.dropFirst().sorted { $0.id == control.defaultChoice && $1.id != control.defaultChoice }) { choice in
                     let isDefault = choice.id == control.defaultChoice
-                    let hasOff = control.choices[0].setting != nil
                     let sample = otherFigure.flatMap { figureSample(for: choice, in: control, other: $0, choices: choices, found: found) }
                         ?? samples[FeatureSamples.key(control, choice)]
                     Toggle(isOn: Binding {
                         choices.shown(control) == choice.id
                     } set: {
-                        if $0 {
-                            choices.select(choice, in: control)
-                        } else if hasOff {
-                            choices.choose(control.choices[0], in: control)
-                        } else {
-                            choices.toDefault(control)
-                        }
+                        if $0 { choices.select(choice, in: control) } else { choices.turnOff(control) }
                     }) {
-                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
+                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: control.isFigurePair ? figureColumn : column, isDefault: isDefault)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
+                    .modifier(row(control, choice))
                 }
             }
             if !pickers.isEmpty {
@@ -253,6 +254,11 @@ private struct FeatureList: View {
             label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
         }
         .toggleStyle(.checkbox)
+        .modifier(row(control, control.choices[1]))
+    }
+
+    private func row(_ control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice) -> FeatureRow {
+        FeatureRow(subject: .init(family: family, face: face, control: control, choice: choice), card: card, panel: panel)
     }
 
     private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {
@@ -293,6 +299,27 @@ private struct FeatureList: View {
             if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
         .frame(height: SamplePair.rowHeight)
+    }
+}
+
+private struct FeatureRow: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let subject: FeatureCard.Subject
+    let card: FeatureCard
+    let panel: PopoverPanel
+
+    func body(content: Content) -> some View {
+        let isShown = card.subject?.id == subject.id
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(isShown ? AnyShapeStyle(card.isPinned ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(0.7))) : AnyShapeStyle(.clear),
+                        in: .rect(cornerRadius: 6))
+            .contentShape(.rect)
+            .onHover { if $0 { card.enter(subject, model: model, panel: panel) } else { card.leave(subject.id) } }
+            .padding(.horizontal, -6)
+            .padding(.vertical, -3)
     }
 }
 
@@ -600,6 +627,7 @@ struct FeaturesButton: View {
     @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
     @State private var openingChanges = 0
+    @State private var card = FeatureCard()
 
     var body: some View {
         Button {
@@ -620,13 +648,16 @@ struct FeaturesButton: View {
             cancelOpening()
             FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
             panel.update(Self.panelID, content)
+            card.update(face: face, family: family, groups: groups)
         }
         .onChange(of: family.id) {
             cancelOpening()
+            card.close()
             panel.close(Self.panelID)
         }
         .onDisappear {
             cancelOpening()
+            card.close()
             panel.close(Self.panelID)
         }
     }
@@ -661,7 +692,7 @@ struct FeaturesButton: View {
     }
 
     private var content: AnyView {
-        AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460)
+        AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460, card: card, panel: panel)
             .frame(width: 340)
             .environment(model))
     }
@@ -693,6 +724,10 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private(set) var changes = 0
 
     private var isShown: Bool { popover?.isShown == true }
+
+    var window: NSWindow? { isShown ? host?.view.window : nil }
+
+    var anchorWindow: NSWindow? { anchor?.window }
 
     private var anchor: NSView? { shownID.flatMap { anchors.object(forKey: $0 as NSString) } }
 
@@ -778,7 +813,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
             MainActor.assumeIsolated { self?.isInMenu = false }
         })
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]) { [weak self] event in
-            guard let self, self.isShown, !self.isInMenu else { return event }
+            guard let self, self.isShown, !self.isInMenu, !(event.window is FeatureCardWindow) else { return event }
             let own = event.window != nil && event.window === self.host?.view.window
             switch event.type {
             case .keyDown:
