@@ -453,6 +453,7 @@ extension UserData {
         let outerID = folders[outerIndex].id
         let innerPrefix = inner.id.uuidString + "/"
         let innerExact = inner.id.uuidString
+        if inner.inOffice == true || folders[outerIndex].inOffice == nil { folders[outerIndex].inOffice = inner.inOffice }
         for setIndex in smartSets.indices {
             smartSets[setIndex].updateRules { rule in
                 guard rule.field == .folder else { return }
@@ -463,6 +464,11 @@ extension UserData {
                 }
             }
         }
+    }
+
+    public mutating func endOfficeChoices(since old: UserData) {
+        let chosen = Set(old.folders.filter { $0.inOffice != nil }.map(\.path))
+        for index in folders.indices where folders[index].inOffice == nil && chosen.contains(folders[index].path) { folders[index].inOffice = false }
     }
 
     // MARK: After an activation
