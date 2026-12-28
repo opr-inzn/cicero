@@ -127,7 +127,10 @@ final class AppRequestWriter: Writer {
     func moveFolder(_ item: SidebarItem, to parent: UUID?) { model.moveFolderItems([item], to: parent) }
 
     func addLocation(_ url: URL) async throws -> [JSON] {
-        model.addFolders([url])
+        let inOffice = await model.officePaths(among: [url])
+        guard !Task.isCancelled else { throw CommandError(.failed, "The command stopped, so nothing changed.") }
+        guard model.job != .restoring else { throw CommandError(.busy, "Cicero is restoring a backup. Nothing changed. Try again when it’s done.") }
+        model.addFolders([url], inOffice: inOffice)
         await waitForScan(model.scanCount)
         return []
     }

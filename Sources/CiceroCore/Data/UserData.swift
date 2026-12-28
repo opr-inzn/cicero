@@ -68,7 +68,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var customCharacterSets: [CustomCharacterSet] = []
     public var sidebar = SidebarPreferences()
     public var installMethod: InstallMethod = .copy
-    public var importsIntoLibrary = true
+    public var importsIntoLibrary = false
     public var installsIntoFontLibrary = false
     public var fontLibraryPath = ""
     public var duplicateHandling: DuplicateHandling = .ask

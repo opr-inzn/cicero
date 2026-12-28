@@ -6167,6 +6167,16 @@
         }
       }
     },
+    "Cicero keeps a copy of active fonts and updates it while Cicero is open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero legt eine Kopie aktiver Schriften an und aktualisiert sie, solange Cicero geöffnet ist"
+          }
+        }
+      }
+    },
     "Cicero Problem Report": {
       "localizations": {
         "de": {
@@ -7213,16 +7223,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ciceros Bibliothek nach %@ kopiert"
-          }
-        }
-      }
-    },
-    "Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopierte, bewegte und importierte Schriften werden in Ciceros eigenem Ordner abgelegt. Ist diese Option deaktiviert, kommen sie in Ihren Schriften-Ordner."
           }
         }
       }
@@ -11473,6 +11473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie soll Cicero diese Schriftdatei installieren?"
+          }
+        }
+      }
+    },
+    "Imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importierte Schriften werden in Ciceros eigenem Ordner abgelegt. Ist diese Option deaktiviert, kommen sie in Ihren Schriften-Ordner."
           }
         }
       }
@@ -16659,12 +16669,12 @@
         }
       }
     },
-    "Use in Office": {
+    "Use active fonts in Microsoft Office": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Office verwenden"
+            "value": "Aktive Schriften in Microsoft Office verwenden"
           }
         }
       }

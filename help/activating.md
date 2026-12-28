@@ -45,12 +45,12 @@ When you add font files, you can also leave them where they are. Fonts in your [
 | --- | --- | --- |
 | What happens | Cicero copies the files into the folder you chose. Originals stay where they are. | Cicero tells macOS to use the files from where they are. Nothing is copied. |
 | Good for | Fonts you always need, or fonts on a disk you unplug | Large libraries you keep in one place |
-| Watch out | Takes disk space | The fonts stop working if their files move or their disk is unplugged, and Microsoft Office can use them only with [Use in Office](#fonts-in-microsoft-office) |
+| Watch out | Takes disk space | The fonts stop working if their files move or their disk is unplugged, and Microsoft Office can use them only while [that’s on for their location](#fonts-in-microsoft-office) |
 
 Choose which one in **Preferences → General**, next to **When you add font files**:
 
 - **Ask Each Time** lets you choose whether to copy the files, move them or leave them where they are. Check **Remember this choice** to stop being asked.
-- **Copy to Cicero’s Library** or **Copy to ~/Library/Fonts** is the initial setting. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
+- **Copy to ~/Library/Fonts** is the initial setting, or **Copy to Cicero’s Library** when new fonts go there. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
 - **Move to Cicero’s Library** or **Move to ~/Library/Fonts** moves the files and turns them on. Their old folder stays, even when it’s empty. When you add files to a location, they move into that folder instead.
 - **Leave Files in Place** lists the files under [Added Fonts](organizing.md#added-fonts) without turning them on. Turn them on when you need them.
 
@@ -69,12 +69,12 @@ If you already had Library fonts turned on before the update, they stay on as be
 
 The button appears only when Office is installed and there are fonts Cicero can copy. Download online-only files first. Cicero skips collections with some styles turned off, since copying the file would turn them all on. Temporary fonts and fonts in an app’s folders don’t get Office copies. If a copy fails, the font stays on and you can try again.
 
-Fonts in your own folders get copies too, for each [location](organizing.md#locations) you choose: turn on **Use in Office** next to it in **Preferences → Locations**. Its fonts that are on get copies right away, others when you turn them on. Your files stay where they are.
+Fonts in your own folders get copies too. **Preferences → Locations** has a switch for each [location](organizing.md#locations) under **Use active fonts in Microsoft Office**, when a Microsoft Office app is installed. It’s on for locations you add from now on, and off for the ones you had before the update and for a folder around one of them. Turn it on, and the location’s fonts that are on get copies right away, others when you turn them on. Your files stay where they are.
 
-- When you save a font there, Cicero renews its copy. That works only while Cicero is open, and until then every app uses the old version. So leave **Use in Office** off for a folder where you draw fonts.
+- When you save a font there, Cicero renews its copy. That works only while Cicero is open, and until then every app uses the old version. So turn the switch off for a folder where you draw fonts.
 - Unplug a drive and its fonts stay on. One you turn off meanwhile can go on again only once the drive is back.
 - Rename or move a font within your locations and it stays on. Delete its file and the font goes off a moment later. Its copy moves to **Recovered Fonts**.
-- **Cancel** while Cicero makes the copies turns **Use in Office** off again. Turn it off and the fonts stay on, without copies. If their drive isn’t connected, the copies go once it is.
+- **Cancel** while Cicero makes the copies turns the switch off again. Turn it off and the fonts stay on, without copies. If their drive isn’t connected, the copies go once it is.
 - Copies of fonts on another disk take space on this Mac. Cicero makes none that would leave less than 5 GB free.
 - Folders on a server don’t have the switch. Copy or move those fonts to [Cicero’s Library](#ciceros-library) to use them in Office.
 
@@ -84,7 +84,7 @@ Other apps, like Pages and Adobe’s, use fonts from anywhere.
 
 ## Cicero’s Library
 
-On a new setup, imports go into Cicero’s Library, initially `~/Cicero/Library`. With sync on, imports always go there. Turn sync off and your previous choice applies again. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
+Cicero’s Library is a folder of its own for your fonts, initially `~/Cicero/Library`. Turn on **Install fonts into Cicero’s Library** in **Preferences → General** to use it. With sync on, imports always go there. Turn sync off and your previous choice applies again. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
 
 - **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase follow **Install fonts into Cicero’s Library** too.
 - **Turning a font off** leaves its file in the Library, ready to turn on again. **Move to Trash** removes the file and its family folder if the folder is then empty.
