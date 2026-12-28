@@ -52,6 +52,11 @@ struct SharedFontStamp: Hashable, Sendable {
     var size: Int64 { attributes.size }
     var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } }
 
+    func copyName(of source: URL) -> String {
+        let name = String(source.deletingPathExtension().lastPathComponent.prefix(60)) + " " + digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return source.pathExtension.isEmpty ? name : name + "." + source.pathExtension
+    }
+
     init(attributes: Attributes, digest: Data) {
         self.attributes = attributes
         self.digest = digest

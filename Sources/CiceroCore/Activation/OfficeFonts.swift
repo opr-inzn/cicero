@@ -662,7 +662,9 @@ extension ActivationEngine {
                 }
                 continue
             }
-            let destination = Self.uniqueURL(for: original.lastPathComponent, in: locations.userFonts, taken: claimed)
+            // Apps that are open keep showing what they once read under a file name, so a renewed copy never gets an earlier one's.
+            let name = replacedCopy == nil ? original.lastPathComponent : stamp.copyName(of: original)
+            let destination = Self.uniqueURL(for: name, in: locations.userFonts, taken: claimed)
             claimed.insert(destination.path.lowercased())
             toStage.append((info, stamp, destination, replacedCopy))
         }
