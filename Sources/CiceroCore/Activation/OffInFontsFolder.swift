@@ -227,6 +227,7 @@ extension ActivationEngine {
                 failed.append(from)
             }
             if importID != nil { continue }
+            (registrar as? ImportWaiting)?.confirmed(on: on, off: Set(paths).subtracting(on))
             if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
             else { try? noteTurningOff(unsettledAll, in: list) }
         }
