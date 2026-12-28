@@ -65,6 +65,11 @@ extension AppModel {
     // Many apps save by moving the old file aside before the new one is there, so a rename counts only once it has lasted.
     static let renameWait = Duration.seconds(3)
 
+    func finishRenamesToQuit() {
+        let paths = Set(renames.values.map(\.path))
+        if data.activatesLocationFonts, !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
+    }
+
     func finishRenames(only shown: Set<String>? = nil) async {
         let due = renames.filter { shown?.contains($0.value.path) ?? $0.value.since.map { $0 + Self.renameWait <= .now } == true }.mapValues(\.path)
         guard !due.isEmpty else { return }
