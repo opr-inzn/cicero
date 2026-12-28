@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 8
+    public static let currentVersion = 7
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
     public static var lockUnavailableMessage: String { String(localized: "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.") }
@@ -18,8 +18,7 @@ public struct UserData: Codable, Equatable, Sendable {
 
     // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if importsIntoLibrary != installsIntoFontLibrary { return 8 }
-        if folders.contains(where: { $0.inOffice != nil }) { return 7 }
+        if importsIntoLibrary != installsIntoFontLibrary || folders.contains(where: { $0.inOffice != nil }) { return 7 }
         if needsLibraryBackup { return 6 }
         if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
