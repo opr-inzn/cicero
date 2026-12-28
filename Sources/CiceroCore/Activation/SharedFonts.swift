@@ -52,6 +52,11 @@ struct SharedFontStamp: Hashable, Sendable {
     var size: Int64 { attributes.size }
     var cacheKey: Int64 { digest.withUnsafeBytes { $0.loadUnaligned(as: Int64.self) } }
 
+    func copyName(of source: URL) -> String {
+        let name = String(source.deletingPathExtension().lastPathComponent.prefix(60)) + " " + digest.prefix(4).map { String(format: "%02x", $0) }.joined()
+        return source.pathExtension.isEmpty ? name : name + "." + source.pathExtension
+    }
+
     init(attributes: Attributes, digest: Data) {
         self.attributes = attributes
         self.digest = digest
@@ -154,6 +159,10 @@ extension SharedFontStamp {
 }
 
 extension Library {
+    @concurrent public func damagedOfficeSources(among paths: Set<String>) async -> Set<String> {
+        Set(Array(paths.intersection(changedOfficeSources)).concurrentFilter { FontFileReader.faces(atPath: $0).isEmpty })
+    }
+
     public func copiesToRefresh(records: ActivationRecords, returned: Set<String>) -> Set<String> {
         changedPaths.union(returned).filter {
             records.office[$0] != nil && records.inPlace.contains($0) && activePaths.contains($0)

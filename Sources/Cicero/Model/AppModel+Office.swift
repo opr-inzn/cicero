@@ -43,6 +43,21 @@ extension AppModel {
         }
     }
 
+    // macOS can turn a renewed copy off again a moment after its old one went.
+    func checkRenewedCopies(since old: ActivationRecords) {
+        let renewed = data.records.office.filter { path, copy in old.office[path].map { $0.path != copy.path } == true }
+        guard !renewed.isEmpty else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.enqueue { model in
+                guard !model.sync.removing else { return }
+                let records = model.data.records
+                let current = renewed.filter { records.inPlace.contains($0.key) && records.unsettled[$0.key] == nil && records.office[$0.key]?.path == $0.value.path }
+                await model.engine.turnOnCopies(current.map(\.value))
+            }
+        }
+    }
+
     func reconcileOffice(only paths: Set<String>) async -> Set<String> {
         guard officeAvailable else { return paths }
         let candidates = paths.intersection(data.records.office.keys)

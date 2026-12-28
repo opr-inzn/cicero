@@ -19,10 +19,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     let digest: Data
     private let mark: String?
     let made: Bool?
-    public let sourceInode: UInt64?
-    public let sourceVolume: Int64?
+    public private(set) var sourceInode: UInt64?
+    public private(set) var sourceVolume: Int64?
     public let sourceVolumeUUID: String?
-    public let sourceModified: Int64?
+    public private(set) var sourceModified: Int64?
     public let sourceDigest: Data?
     private static let attribute = "com.maximilianinzinger.Cicero.copy"
 
@@ -42,6 +42,17 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         self.sourceVolumeUUID = sourceVolumeUUID
         self.sourceModified = sourceModified
         self.sourceDigest = sourceDigest
+    }
+
+    func isOlder(than source: stat) -> Bool {
+        let modified = Int64(source.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(source.st_mtimespec.tv_nsec)
+        return sourceModified.map { $0 / 100 } != modified / 100 || size != Int64(source.st_size)
+    }
+
+    func matching(_ source: SharedFontStamp.Attributes) -> Self {
+        var copy = self
+        (copy.sourceInode, copy.sourceVolume, copy.sourceModified) = (source.inode, source.volume, source.modified)
+        return copy
     }
 
     static func volumeUUID(for path: String) -> String? {
@@ -242,6 +253,11 @@ extension ActivationEngine {
         // Copying a collection would turn on its disabled faces as well.
         let mixed = listedOff(candidates.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.sorted())
         return (candidates.subtracting(mixed), mixed)
+    }
+
+    @concurrent public func turnOnCopies(_ copies: [OfficeCopy]) async {
+        let off = copies.filter { !isOn($0.path) && $0.owns($0.path, in: locations.userFonts) }
+        _ = await registerAndConfirm(off.map(\.path), scope: .persistent)
     }
 
     func discardStagingCopy(_ path: String, keeping source: String) {
@@ -522,6 +538,7 @@ extension ActivationEngine {
                     continue
                 }
                 if info.stamp == nil || (isWanted && info.stamp?.digest == copy.digest) {
+                    if let stamp = info.stamp { result.office[info.source] = copy.matching(stamp.attributes) }
                     if info.copyActive != active {
                         if active { enableExisting.append((info.source, copy, info.originalActive)) } else { disableExisting.append((info.source, copy)) }
                     } else {
@@ -650,7 +667,9 @@ extension ActivationEngine {
                 }
                 continue
             }
-            let destination = Self.uniqueURL(for: original.lastPathComponent, in: locations.userFonts, taken: claimed)
+            // Apps that are open keep showing what they once read under a file name, so a renewed copy never gets an earlier one's.
+            let name = replacedCopy == nil ? original.lastPathComponent : stamp.copyName(of: original)
+            let destination = Self.uniqueURL(for: name, in: locations.userFonts, taken: claimed)
             claimed.insert(destination.path.lowercased())
             toStage.append((info, stamp, destination, replacedCopy))
         }
