@@ -6,12 +6,14 @@ struct SyncSettings: View {
     @AppStorage("sync.dismissed") private var dismissed = ""
     @AppStorage("sync.lastFolderName") private var lastName = ""
     @AppStorage("sync.lastFolder") private var lastFolder = ""
+    @AppStorage("sync.lastLibraryDetail") private var lastDetail: String?
 
     @State private var discovered: [String]?
     @State private var sharingDetails = false
     @State private var checkedFonts = false
     @State private var showProgress = false
     @State private var finishedOpening = false
+    @State private var isNew = true
 
     private struct Count: Equatable {
         let fingerprint: Int
@@ -130,7 +132,12 @@ struct SyncSettings: View {
             setup.prepare(root: model.data.fontLibraryPath, on: flow.on)
         }
         .onChange(of: found, initial: true) {
-            if let found { (lastName, lastFolder) = (found[0], found[1]) }
+            if let found { (lastName, lastFolder, lastDetail) = (found.name, found.path, found.detail) }
+        }
+        .task(id: setup.loaded) {
+            guard isNew, setup.loaded else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            isNew = false
         }
         .onDisappear { setup.forgetSlow() }
         .onChange(of: alternatives.filter { !$0.macs.isEmpty }.map(\.id)) { _, ids in
@@ -165,51 +172,50 @@ struct SyncSettings: View {
         if !model.syncReady && !model.officeAvailable {
             Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
         } else {
+            let blocked = waiting || setup.searching || !setup.loaded
+            let detail = libraryDetail
+            let hasLibrary = detail != nil
             Section {
                 LabeledContent {
                     SyncSwitch(isOn: false) {
                         if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
-                    .disabled(waiting || setup.searching || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
+                    .modifier(QuietlyDisabled(isDisabled: blocked || setup.selected?.unavailable != false || !hasLibrary && !setup.counted, isNew: isNew))
                 } label: {
                     Text("Sync across Macs")
-                    if let row = setup.selected, row.library {
-                        let found = row.detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(row.detail).")
+                    if let detail {
+                        let found = detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(detail).")
                         Text(found + " " + String(localized: "Nothing on this Mac gets lost, and no font turns on or off."))
-                    } else {
-                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Turn a font on or off on one Mac and the others follow.")
                     }
                     if let message = setup.message { Text(message).foregroundStyle(.orange) }
                     if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }
                 }
                 LabeledContent {
-                    if setup.loaded {
-                        let rows = setup.rows
-                        let paths = rows.map(\.id)
-                        let accounts = self.accounts
-                        let items = rows.map { row in
-                            PullDownButton.Item(title: accounts && row.library ? SyncPlace.displayPath(row.id) : accounts ? row.place.name : title(row),
-                                                subtitle: row.subtitle(among: paths), checked: row.id == setup.selected?.id)
-                        }
-                        let another = String(localized: "Another Folder")
-                        HStack {
-                            if setup.stillLooking { ProgressView().controlSize(.small) }
-                            PullDownButton(title: setup.selected.map(name) ?? another, items: items + [.divider, .init(title: another)]) { index in
+                    let rows = setup.rows
+                    let paths = rows.map(\.id)
+                    let accounts = self.accounts
+                    let items = rows.map { row in
+                        PullDownButton.Item(title: accounts && row.library ? SyncPlace.displayPath(row.id) : accounts ? row.place.name : title(row),
+                                            subtitle: row.subtitle(among: paths), checked: row.id == setup.selected?.id)
+                    }
+                    let another = String(localized: "Another Folder")
+                    let title = setup.selected.map(name) ?? (setup.loaded ? another : lastName)
+                    HStack {
+                        if setup.stillLooking || title.isEmpty { ProgressView().controlSize(.small) }
+                        if !title.isEmpty {
+                            PullDownButton(title: title, items: items + [.divider, .init(title: another)]) { index in
                                 model.afterExchange {
                                     guard rows.indices.contains(index) else { return setup.choose() }
                                     if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
                                 }
                             }
-                            .disabled(setup.searching)
+                            .modifier(QuietlyDisabled(isDisabled: blocked, isNew: isNew))
                         }
-                    } else if setup.selected == nil, !lastName.isEmpty {
-                        PullDownButton(title: lastName, items: []) { _ in }.disabled(true)
-                    } else { ProgressView().controlSize(.small) }
+                    }
                 } label: {
                     Text("Cicero’s Library")
-                    if let row = setup.selected {
-                        Text(path(row))
-                    } else if !setup.loaded { Text(verbatim: lastFolder.isEmpty ? " " : lastFolder) }
+                    let path = setup.selected.map(path) ?? (setup.loaded ? "" : lastFolder)
+                    if !path.isEmpty || !setup.loaded { Text(verbatim: path.isEmpty ? " " : path) }
                     ForEach(settled ? [] : Array(Set(setup.notReady)).sorted(), id: \.self) { name in
                         Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
                     }
@@ -220,12 +226,11 @@ struct SyncSettings: View {
                     }
                 }
             } footer: {
-                if !setup.rows.contains(where: \.library) {
+                if !setup.rows.contains(where: \.library), !hasLibrary {
                     Text("Already syncing on another Mac? Its library will appear here.")
                         .formFooter()
                 }
             }
-            .disabled(waiting)
             if let problem { issue(problem) }
         }
     }
@@ -234,9 +239,22 @@ struct SyncSettings: View {
         setup.rows.contains(where: \.library) && setup.selected?.unavailable != true
     }
 
-    private var found: [String]? {
+    private var libraryDetail: String? {
+        guard let row = setup.selected else { return setup.loaded ? nil : lastDetail }
+        guard row.library else { return nil }
+        if row.info == nil, path(row) == lastFolder, let lastDetail { return lastDetail }
+        return row.detail
+    }
+
+    private struct Folder: Equatable {
+        let name: String
+        let path: String
+        let detail: String?
+    }
+
+    private var found: Folder? {
         guard setup.loaded, !flow.on, setup.manual == nil, setup.selected?.id == setup.rows.first?.id, setup.selected?.unavailable != true else { return nil }
-        return setup.selected.map { [name($0), path($0)] } ?? ["", ""]
+        return Folder(name: setup.selected.map(name) ?? "", path: setup.selected.map(path) ?? "", detail: libraryDetail)
     }
 
     private var accounts: Bool {
@@ -571,6 +589,15 @@ struct SyncSettings: View {
         }
     }
 
+}
+
+private struct QuietlyDisabled: ViewModifier {
+    let isDisabled: Bool
+    let isNew: Bool
+
+    func body(content: Content) -> some View {
+        content.disabled(isDisabled && !isNew).allowsHitTesting(!isDisabled)
+    }
 }
 
 private struct SyncSwitch: View {
