@@ -66,6 +66,10 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
     }
 
+    func stillWaiting(_ paths: Set<String>) -> Set<String> {
+        waiting.withLock { paths.intersection($0.keys) }
+    }
+
     private func lateHandler(_ gate: DispatchGroup) -> (@Sendable (Set<String>) -> Void)? {
         guard let onLateCompletion else { return nil }
         return { paths in
@@ -565,8 +569,17 @@ public struct ActivationEngine: Sendable {
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
-    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
+    let lastActive: LastActiveVersions?
+    public var remembersOff = true
+    public var allowedVersionPaths: Set<String>?
+    public var versionChoices = [String: String]()
+    var onlineOnlyFamilies = [String: [String]]()
+    var libraryStamps = [String: SharedFontStamp]()
+    let readStamps = VersionStamps()
+
+    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar(), versionDefaults: UserDefaults? = nil) {
         trash = { try Trash.move($0, support: locations.support) }
+        lastActive = versionDefaults.map { LastActiveVersions(defaults: $0) }
         self.locations = locations
         self.registrar = registrar
     }
@@ -918,6 +931,7 @@ public struct ActivationEngine: Sendable {
                     succeeded += 1
                 }
             }
+            dropNotesOfOff(Set(inFontsFolder).subtracting(stillOn))
         }
         if !persistent.isEmpty {
             let originals = persistent.filter { records.office[$0] == nil || registrar.isActive(Self.url($0)) }
@@ -1317,13 +1331,15 @@ public struct ActivationEngine: Sendable {
         let fonts = paths.filter(isInsideFontsFolder)
         let verified = fonts.filter { records?.temporary[$0]?.disabledDuringSession == true }
         // Unregistering erases the disabled entry. If it already disappeared during a verified session, disabling would undo a later activation in Font Book.
-        let enabled = Set(verified).subtracting(listedOff(verified))
+        let unlisted = Set(verified).subtracting(listedOff(verified))
+        let enabled = unlisted.subtracting(notedToEndOff(unlisted))
         return (fonts.filter { !enabled.contains($0) }, paths.filter { !isInsideFontsFolder($0) || enabled.contains($0) })
     }
 
     func endSessionRegistrations(_ paths: [String], records: ActivationRecords? = nil) async -> Set<String> {
         let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         var stillOn = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), false)
+        dropNotesOfOff(Set(inFontsFolders).subtracting(stillOn))
         if !elsewhere.isEmpty { stillOn.formUnion(await registrar.unregister(elsewhere.map(Self.url), scope: .session)) }
         return stillOn
     }
@@ -1349,7 +1365,10 @@ public struct ActivationEngine: Sendable {
         let paths = records.temporary.filter { $0.value.scope == .untilQuit }.map(\.key)
         guard !paths.isEmpty else { return records }
         let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
-        if !inFontsFolders.isEmpty { registrar.disableNow(inFontsFolders.map(Self.url)) }
+        if !inFontsFolders.isEmpty {
+            registrar.disableNow(inFontsFolders.map(Self.url))
+            dropNotesOfOff(inFontsFolders)
+        }
         if !elsewhere.isEmpty { registrar.unregisterNow(elsewhere.map(Self.url), scope: .session) }
         for path in paths where !registrar.isActive(Self.url(path), scope: .session) { records.temporary[path] = nil }
         return records

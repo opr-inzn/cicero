@@ -115,7 +115,7 @@ extension AppModel {
 
     func activateLastSession() {
         temporaryHistory.prune()
-        activateTemporarily(lastSessionFamilies.flatMap(\.self))
+        activateTemporarily(lastSessionFamilies.flatMap(\.self), places: [.temporary])
     }
 
     func lastActive(of faces: [LibraryFace]) -> LastActive? {
@@ -151,6 +151,21 @@ extension AppModel {
     func moveTemporaryHistory(from old: String?, to new: String) {
         guard let old, old != new else { return }
         setTemporaryHistory { $0.move(from: old, to: new) }
+    }
+
+    func finishReplacing(_ files: Set<String>, records: ActivationRecords, placed: [String: String]) {
+        let former = Dictionary(data.records.temporary.map { (placed[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        var history = temporaryHistory
+        history.move(placed: placed, replacing: files)
+        history.note(from: former, to: records.temporary)
+        var changed = data, seen = Set<String>()
+        changed.records = records
+        changed.fontFiles = changed.fontFiles.compactMap { path in
+            guard let new = placed[path] else { return path }
+            return engine.isInFontLibrary(new) ? nil : new
+        }.filter { seen.insert($0).inserted }
+        data = changed
+        setTemporaryHistory { $0 = history }
     }
 
     func setTemporaryHistory(_ change: (inout TemporaryHistory) -> Void) {

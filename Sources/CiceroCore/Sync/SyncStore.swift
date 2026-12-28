@@ -172,6 +172,11 @@ public enum SyncStore {
         return record.removedHere == true
     }
 
+    public static func versionChoices(for data: UserData, support: URL) -> [String: String] {
+        guard case .session(let session, let record) = load(for: data, support: support), record.isOn else { return [:] }
+        return session.state.fontDecisions.choices
+    }
+
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {
         let saved = read(fileName, support: support)
         let next = read(pendingName, support: support)

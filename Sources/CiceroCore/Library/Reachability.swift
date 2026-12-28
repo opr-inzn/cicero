@@ -308,6 +308,11 @@ public enum Reachability {
         return (found.sorted(), bytes)
     }
 
+    @concurrent public static func onlineOnly(among faces: [LibraryFace], except checked: Set<String>, copies: [String: OfficeCopy], in folder: URL) async -> [String] {
+        let paths = Set(faces.map(\.face.path)).subtracting(checked)
+        return paths.isEmpty ? [] : onlineOnly(among: paths, copies: copies, in: folder).paths
+    }
+
     // After this, every read of a file a cloud service took off the Mac fails with EDEADLK instead of downloading it, also inside Core Text.
     public static func stopDownloads() {
         setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF)

@@ -147,14 +147,16 @@ public struct SharedVersions: Equatable, Sendable {
 }
 
 extension Library {
-    func versionFaces(at paths: Set<String>) -> [LibraryFace] {
+    func versionFaces(at paths: Set<String>, includingCopies: Bool = false) -> [LibraryFace] {
         guard !paths.isEmpty else { return [] }
         var result = [LibraryFace]()
         let names = Set(paths.flatMap { sharedNames[$0] ?? missingStyles[$0] ?? [] }.map { String($0.prefix { $0 != "\0" }) })
         for family in names.compactMap(family) {
             for face in family.faces {
                 if paths.contains(face.face.path) { result.append(face) }
-                for copy in face.copies where paths.contains(copy.face.path) { result.append(copy.libraryFace) }
+                for copy in face.copies where paths.contains(copy.face.path) {
+                    result.append(includingCopies ? copy.libraryFace(among: [FaceCopy(face)] + face.copies) : copy.libraryFace)
+                }
             }
         }
         return result

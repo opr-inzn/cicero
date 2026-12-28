@@ -129,9 +129,9 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     func canActivateOffline(_ source: String, in folder: URL) -> Bool {
         guard WatchedFolder.detectAppName(forPath: source) == nil,
               let attributes = SharedFontStamp.Attributes(source, online: true),
-              sourceInode == attributes.inode, sourceVolume == attributes.volume,
-              sourceModified == attributes.modified, size == attributes.size,
-              sourceDigest == digest, sourceVolumeUUID == nil || sourceVolumeUUID == Self.volumeUUID(for: source) else { return false }
+              sourceInode == attributes.inode,
+              sourceModified == attributes.modified, size == attributes.size, sourceDigest == digest,
+              sourceVolumeUUID.map({ $0 == Self.volumeUUID(for: source) }) ?? (sourceVolume == attributes.volume) else { return false }
         return owns(path, in: folder)
     }
 

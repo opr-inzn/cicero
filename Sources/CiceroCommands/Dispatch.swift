@@ -108,7 +108,7 @@ public enum WriteDispatcher {
         let context = request.command.needsLibrary
             ? try await LibraryContext.load(environment, rescan: request.command.activates, shown: request.shown)
             : LibraryContext(library: .empty, data: try LibraryContext.loadUserData(environment), shown: request.shown, environment: environment)
-        let writer = ClosedAppWriter(environment: environment, data: context.savedData)
+        let writer = ClosedAppWriter(environment: environment, data: context.savedData, library: context.library)
         let answer = try await WriteRunner.run(request, in: context, writer: writer)
         if writer.activated { _ = try? await LibraryContext.load(environment, rescan: true) }
         if writer.saveFailed {
@@ -170,8 +170,13 @@ final class ClosedAppWriter: Writer {
     private(set) var data: UserData
     private(set) var activated = false
     private(set) var saveFailed = false
+    private let baseEngine: ActivationEngine
+    private lazy var versionChoices = SyncStore.versionChoices(for: data, support: environment.locations.support)
 
-    init(environment: ToolEnvironment, data: UserData) {
+    init(environment: ToolEnvironment, data: UserData, library: Library = .empty) {
+        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar, versionDefaults: environment.defaults)
+        engine.configureVersions(library)
+        baseEngine = engine
         self.environment = environment
         self.data = data
         store = UserDataStore(locations: environment.locations)
@@ -200,17 +205,34 @@ final class ClosedAppWriter: Writer {
     }
 
     private var engine: ActivationEngine {
-        var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
+        var engine = baseEngine
         engine.configureLibrary(data)
         return engine
     }
 
-    func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
+        var engine = engine
+        if faces.contains(where: { !$0.copies.isEmpty }) {
+            engine.versionChoices = versionChoices
+        }
+        return await engine.lastActiveVersions(of: faces)
+    }
+
+    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String> = []) async throws -> ActivationResult {
         if untilQuit {
             let result = await engine.activateTemporarily(faces, records: data.records)
             return await finish(result)
         }
-        return try await change(faces, on: true)
+        let versions = await versionsToTurnOn(faces)
+        let online = await Reachability.onlineOnly(among: versions, except: checked, copies: data.records.office, in: environment.locations.userFonts)
+        guard online.isEmpty else {
+            var result = ActivationResult(records: data.records, succeeded: 0, failed: [], message: "")
+            result.onlineOnly = online
+            return result
+        }
+        var result = try await change(versions, on: true)
+        result.follow(faces, as: versions)
+        return result
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
@@ -266,7 +288,7 @@ final class ClosedAppWriter: Writer {
                 && WatchedFolder.detectAppName(forPath: path) == nil
         }
         guard !faces.isEmpty else { return [] }
-        let result = try await activate(faces, untilQuit: false)
+        let result = try await change(faces, on: true)
         return result.failed.map { failure($0, "macOS didn’t turn it on.") }
     }
 
