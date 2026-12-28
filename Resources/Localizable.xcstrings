@@ -7227,16 +7227,6 @@
         }
       }
     },
-    "Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kopierte, bewegte und importierte Schriften werden in Ciceros eigenem Ordner abgelegt. Ist diese Option deaktiviert, kommen sie in Ihren Schriften-Ordner."
-          }
-        }
-      }
-    },
     "Copied. In Claude Desktop, paste it in Settings → Developer → Edit Config.": {
       "localizations": {
         "de": {
@@ -11483,6 +11473,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie soll Cicero diese Schriftdatei installieren?"
+          }
+        }
+      }
+    },
+    "Imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importierte Schriften werden in Ciceros eigenem Ordner abgelegt. Ist diese Option deaktiviert, kommen sie in Ihren Schriften-Ordner."
           }
         }
       }
