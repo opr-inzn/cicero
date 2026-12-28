@@ -105,7 +105,7 @@ extension AppModel {
         unlisted = unlisted.filter { !isGone($0) }
         if unlisted.isEmpty, families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) { return }
         var listed = families.flatMap(\.faces).filter { !$0.isMissingFile && !isGone($0.face.path) }.map(\.face.path)
-        if turningOn, replaced == nil, engine.remembersVersions {
+        if turningOn, replaced == nil {
             let faces = families.flatMap(\.faces)
             return choosingVersions(of: faces, in: places) { [self] versions in
                 afterDownloadingOnlineStyles(of: families, in: places, to: reason, usingCopies: usingCopies, turningOn: true, replaced: versions.map { replacedPaths(faces, by: $0) } ?? [], then: work)
@@ -340,7 +340,7 @@ extension AppModel {
     }
 
     private func refusesGone(_ faces: [LibraryFace], in places: Set<SidebarItem>, silently: Bool = false) -> Bool {
-        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: { $0 == .temporary || isGone($0) }) || !engine.choosesVersions(of: faces) || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
+        guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: { $0 == .temporary || isGone($0) }) || !engine.remembersVersions || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
         if !silently { showGone(one: Set(faces.map(\.face.familyName)).count == 1) }
         return true
     }
@@ -2644,7 +2644,7 @@ extension AppModel {
             let isGone = reason == .turnOn ? gonePaths() : { _ in false }
             var paths = unlisted.union(listed).filter { !isGone($0) }
             unlisted.formIntersection(paths)
-            if reason == .turnOn, engine.remembersVersions {
+            if reason == .turnOn {
                 let faces = faces(in: items, turningOn: true)
                 let replaced = replacedPaths(faces, by: await activationEngine(for: faces, in: Set(items)).lastActiveVersions(of: faces))
                 unlisted.subtract(replaced)
