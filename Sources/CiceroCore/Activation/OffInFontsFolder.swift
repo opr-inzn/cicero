@@ -747,16 +747,16 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func finishImport(_ id: UUID, confirmedOff: Set<String>) async {
-        limitImportWatch(id, confirmedOff: confirmedOff)
+    public func finishImport(_ id: UUID, confirmedOn: Set<String>, records: ActivationRecords) async {
+        limitImportWatch(id, confirmedOn: confirmedOn, records: records)
         for list in importLists(id) { removeImportList(list) }
     }
 
-    public func limitImportWatch(_ id: UUID, confirmedOff: Set<String>? = nil) {
+    public func limitImportWatch(_ id: UUID, confirmedOn: Set<String> = [], records: ActivationRecords = ActivationRecords()) {
         let until = ContinuousClock.now + .seconds(180)
         importWatch.files.withLock { files in
             for path in Array(files.keys) where files[path]?.id == id {
-                if let confirmedOff, !confirmedOff.contains(path) { files[path] = nil }
+                if confirmedOn.contains(path) || records.wantsImportedFontOn(path) { files[path] = nil }
                 else { files[path]?.until = until }
             }
         }
@@ -805,7 +805,7 @@ extension ActivationEngine {
         let failed = missing.isEmpty ? Set<String>() : await registerAndConfirm(missing, scope: .persistent)
         let ready = importWatch.files.withLock { files in
             let ready = (active + missing).filter { files[$0] != nil && !failed.contains($0) }
-            for path in paths {
+            for path in paths where files[path]?.until == nil {
                 files[path]?.tries += 1
                 if files[path]?.tries == 3 { files[path] = nil }
             }
@@ -852,10 +852,6 @@ extension ActivationEngine {
                 }
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
-                if imported {
-                    (registrar as? ImportWaiting)?.confirmed(on: [], off: regFailed.union(toDisable.map(\.path)))
-                    continue
-                }
                 let offAfter = toDisable.isEmpty && regFailed.isEmpty ? offBefore : registrar.offFontPaths()
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
@@ -866,6 +862,17 @@ extension ActivationEngine {
                 }
                 for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
                     || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
+                if imported {
+                    let attempted = regFailed.union(toDisable.map(\.path))
+                    (registrar as? ImportWaiting)?.confirmed(on: [], off: attempted)
+                    let id = UUID(), until = ContinuousClock.now + .seconds(180)
+                    importWatch.files.withLock { files in
+                        for entry in remaining where attempted.contains(entry.path) {
+                            files[entry.path] = ImportWatch.File(id: id, entry: entry, until: until)
+                        }
+                    }
+                    continue
+                }
                 if remaining.isEmpty { try? fm.removeItem(at: list); _ = UserDataStore.syncDirectory(locations.support) }
                 else { try? noteTurningOff(remaining, in: list) }
             }

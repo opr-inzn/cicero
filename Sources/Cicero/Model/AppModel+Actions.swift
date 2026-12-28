@@ -1010,12 +1010,12 @@ extension AppModel {
     func finishImport(_ start: ImportStart, outcome: ActivationOutcome?) async -> Bool {
         guard !start.engine.importsIntoLibrary else { return true }
         guard let outcome, outcome.saved else { return false }
-        await start.engine.finishImport(start.id, confirmedOff: outcome.result.confirmedOff)
+        await start.engine.finishImport(start.id, confirmedOn: outcome.result.confirmedOn, records: data.records)
         startImportWatch()
         return true
     }
 
-    private func startImportWatch() {
+    func startImportWatch() {
         if importWatchTask == nil, engine.watchingImportedFonts {
             importWatchTask = Task { [weak self] in
                 while let model = self {
