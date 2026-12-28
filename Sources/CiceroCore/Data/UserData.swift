@@ -219,12 +219,20 @@ public struct UserData: Codable, Equatable, Sendable {
         return URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL
     }
 
-    public mutating func resumeFontLibrary(at url: URL, locations: Locations) -> String? {
+    @concurrent
+    public func canResumeFontLibrary(at url: URL, locations: Locations) async -> Bool {
+        formerFontLibrary == url && refusalToResumeLibrary(at: url, locations: locations) == nil
+    }
+
+    private func refusalToResumeLibrary(at url: URL, locations: Locations) -> String? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return String(localized: "Choose a folder.") }
         let location = fontLibraryLocation?.id
         let watched = scannedFolders().filter { $0.id != location }
-        if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
-            return reason
-        }
+        return ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations)
+    }
+
+    public mutating func resumeFontLibrary(at url: URL, locations: Locations) -> String? {
+        if let reason = refusalToResumeLibrary(at: url, locations: locations) { return reason }
         takeBackFontLibrary()
         installsIntoFontLibrary = true
         return nil

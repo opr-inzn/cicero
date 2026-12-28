@@ -1171,9 +1171,12 @@ extension AppModel {
         guard librarySettingsAvailable, !syncOn, data.importsIntoLibrary != on else { return }
         data.importsIntoLibrary = on
         guard on, let former = data.formerFontLibrary else { return }
-        enqueue { model in
-            guard model.data.importsIntoLibrary else { return }
-            await model.resumeFontLibrary(former, automatic: true)
+        Task {
+            guard await data.canResumeFontLibrary(at: former, locations: locations) else { return }
+            enqueue { model in
+                guard model.data.importsIntoLibrary, model.data.formerFontLibrary == former else { return }
+                await model.resumeFontLibrary(former, automatic: true)
+            }
         }
     }
 
