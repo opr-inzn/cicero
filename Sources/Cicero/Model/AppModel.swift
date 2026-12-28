@@ -1369,13 +1369,15 @@ final class AppModel {
         forgetPageContents(switched)
         if !sync.removing, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
-            let refreshActive: Set<String> = libraryShared ? [] : new.copiesToRefresh(records: data.records, returned: returned)
+            let refreshActive: Set<String> = libraryShared ? []
+                : new.copiesToRefresh(records: data.records, returned: first ? returned.union(new.changedOfficeSources) : returned)
             if !returnedOff.isEmpty || !refreshActive.isEmpty {
                 enqueue { model in
                     let records = model.data.records
                     let candidates = returnedOff.subtracting(records.inPlace).union(refreshActive.intersection(records.inPlace))
                         .intersection(records.office.keys)
-                    let wishes = await model.officeWishes(candidates)
+                    let damaged = await new.damagedOfficeSources(among: candidates.intersection(records.inPlace))
+                    let wishes = await model.officeWishes(candidates.subtracting(damaged))
                     guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
                     if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
                 }

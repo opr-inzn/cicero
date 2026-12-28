@@ -143,6 +143,7 @@ public struct Library: Sendable {
     public var staleOfficeOrigins = Set<String>()
     public var invalidOfficeCopies: Set<String> = []
     public var missingOfficeSources: Set<String> = []
+    public var changedOfficeSources: Set<String> = []
     public var unavailableOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
@@ -589,6 +590,7 @@ public final class LibraryScanner: Sendable {
         var staleOfficeOrigins = Set<String>()
         var invalidOfficeCopies = Set<String>()
         var missingOfficeSources = Set<String>()
+        var changedOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
         for (source, copy) in input.records.office {
             guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
@@ -596,7 +598,8 @@ public final class LibraryScanner: Sendable {
                 continue
             }
             var info = stat()
-            if lstat(source, &info) != 0 && errno == ENOENT { missingOfficeSources.insert(source) }
+            if lstat(source, &info) != 0 { if errno == ENOENT { missingOfficeSources.insert(source) } }
+            else if copy.isOlder(than: info) { changedOfficeSources.insert(source) }
             let active = (find.listed ? found[copy.path]?.isActive : nil) ?? registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
             if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
                var local = found[copy.path] {
@@ -713,6 +716,7 @@ public final class LibraryScanner: Sendable {
                 library.staleOfficeOrigins = staleOfficeOrigins
                 library.invalidOfficeCopies = invalidOfficeCopies
                 library.missingOfficeSources = missingOfficeSources
+                library.changedOfficeSources = changedOfficeSources
                 library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
                 markUnavailable(&library, files: cached)
@@ -765,6 +769,7 @@ public final class LibraryScanner: Sendable {
             library.staleOfficeOrigins = staleOfficeOrigins
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
+            library.changedOfficeSources = changedOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { path in input.syncing && input.folders.contains { $0.id == WatchedFolder.fontLibraryID && path.hasPrefix($0.path + "/") } })
@@ -803,6 +808,7 @@ public final class LibraryScanner: Sendable {
             library.staleOfficeOrigins = staleOfficeOrigins
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
+            library.changedOfficeSources = changedOfficeSources
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             markUnavailable(&library, files: files)
@@ -2337,6 +2343,7 @@ extension Library {
                              onlineOnlyFiles: onlineOnlyFiles, offlineFamilies: offlineFamilies, offlinePaths: offlinePaths,
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
         result.missingOfficeSources = missingOfficeSources
+        result.changedOfficeSources = changedOfficeSources
         result.unavailableOfficeSources = unavailableOfficeSources
         result.onlineShared = onlineShared
         result.unavailableStyles = unavailableStyles

@@ -154,6 +154,10 @@ extension SharedFontStamp {
 }
 
 extension Library {
+    @concurrent public func damagedOfficeSources(among paths: Set<String>) async -> Set<String> {
+        Set(Array(paths.intersection(changedOfficeSources)).concurrentFilter { FontFileReader.faces(atPath: $0).isEmpty })
+    }
+
     public func copiesToRefresh(records: ActivationRecords, returned: Set<String>) -> Set<String> {
         changedPaths.union(returned).filter {
             records.office[$0] != nil && records.inPlace.contains($0) && activePaths.contains($0)

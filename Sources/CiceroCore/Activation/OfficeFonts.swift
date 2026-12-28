@@ -19,10 +19,10 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     let digest: Data
     private let mark: String?
     let made: Bool?
-    public let sourceInode: UInt64?
-    public let sourceVolume: Int64?
+    public private(set) var sourceInode: UInt64?
+    public private(set) var sourceVolume: Int64?
     public let sourceVolumeUUID: String?
-    public let sourceModified: Int64?
+    public private(set) var sourceModified: Int64?
     public let sourceDigest: Data?
     private static let attribute = "com.maximilianinzinger.Cicero.copy"
 
@@ -42,6 +42,17 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         self.sourceVolumeUUID = sourceVolumeUUID
         self.sourceModified = sourceModified
         self.sourceDigest = sourceDigest
+    }
+
+    func isOlder(than source: stat) -> Bool {
+        let modified = Int64(source.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(source.st_mtimespec.tv_nsec)
+        return sourceModified.map { $0 / 100 } != modified / 100 || size != Int64(source.st_size)
+    }
+
+    func matching(_ source: SharedFontStamp.Attributes) -> Self {
+        var copy = self
+        (copy.sourceInode, copy.sourceVolume, copy.sourceModified) = (source.inode, source.volume, source.modified)
+        return copy
     }
 
     static func volumeUUID(for path: String) -> String? {
@@ -522,6 +533,7 @@ extension ActivationEngine {
                     continue
                 }
                 if info.stamp == nil || (isWanted && info.stamp?.digest == copy.digest) {
+                    if let stamp = info.stamp { result.office[info.source] = copy.matching(stamp.attributes) }
                     if info.copyActive != active {
                         if active { enableExisting.append((info.source, copy, info.originalActive)) } else { disableExisting.append((info.source, copy)) }
                     } else {
