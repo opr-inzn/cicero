@@ -569,8 +569,17 @@ public struct ActivationEngine: Sendable {
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
     var settleFileHook: (@Sendable (_ action: SettleFileAction, _ after: Bool) throws -> Void)?
 
-    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar()) {
+    let lastActive: LastActiveVersions?
+    public var remembersOff = true
+    public var allowedVersionPaths: Set<String>?
+    public var versionChoices = [String: String]()
+    var onlineOnlyFamilies = [String: [String]]()
+    var libraryStamps = [String: SharedFontStamp]()
+    let readStamps = VersionStamps()
+
+    public init(locations: Locations, registrar: any FontRegistrar = CoreTextRegistrar(), versionDefaults: UserDefaults? = nil) {
         trash = { try Trash.move($0, support: locations.support) }
+        lastActive = versionDefaults.map { LastActiveVersions(defaults: $0) }
         self.locations = locations
         self.registrar = registrar
     }

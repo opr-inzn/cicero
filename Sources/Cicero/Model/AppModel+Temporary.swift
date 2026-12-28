@@ -115,7 +115,7 @@ extension AppModel {
 
     func activateLastSession() {
         temporaryHistory.prune()
-        activateTemporarily(lastSessionFamilies.flatMap(\.self))
+        activateTemporarily(lastSessionFamilies.flatMap(\.self), places: [.temporary])
     }
 
     func lastActive(of faces: [LibraryFace]) -> LastActive? {

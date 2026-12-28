@@ -15,7 +15,7 @@ public struct FaceID: Hashable, Codable, Sendable, Comparable, CustomStringConve
     public static func < (a: FaceID, b: FaceID) -> Bool { (a.path, a.index) < (b.path, b.index) }
 }
 
-struct FaceKey: Hashable, Sendable {
+struct FaceKey: Hashable, Codable, Sendable {
     let family: String
     let postScriptName: String
     // Some fonts’ italics are named exactly like their uprights, so the name alone doesn’t make two files copies.
