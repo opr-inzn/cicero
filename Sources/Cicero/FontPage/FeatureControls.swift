@@ -306,15 +306,19 @@ final class FeatureRowPlace {
     fileprivate weak var view: NSView?
 
     var middle: CGFloat? {
-        guard let view, let window = view.window else { return nil }
+        guard let view, let window = view.window, !view.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(view.convert(view.bounds, to: nil)).midY
     }
 }
 
 private struct RowMarker: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
     let place: FeatureRowPlace
 
-    func makeNSView(context: Context) -> NSView { NSView() }
+    func makeNSView(context: Context) -> NSView { Marker() }
 
     func updateNSView(_ view: NSView, context: Context) { place.view = view }
 }
