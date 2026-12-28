@@ -781,8 +781,9 @@ extension ActivationEngine {
         }
         guard !paths.isEmpty else { return [] }
         let off = registrar.offFontPaths()
-        // An empty list means macOS couldn’t tell us which fonts are off.
-        guard !off.isEmpty else { return [] }
+        if off.isEmpty {
+            return Array(paths.lazy.filter { registrar.isActive(Self.url($0), scope: .persistent) }.prefix(500))
+        }
         let prefix = locations.userFonts.path + "/"
         let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         return Array(paths.lazy.filter { !isListedOff($0, in: off, prefix: prefix, aliases: aliases) }.prefix(500))
