@@ -4,10 +4,6 @@ import Observation
 enum GlyphItem: Hashable {
     case cell(GlyphCell)
     case ligature(tag: String, Ligature)
-
-    var hasCharacters: Bool {
-        if case .cell(.glyph) = self { false } else { true }
-    }
 }
 
 @Observable

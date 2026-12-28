@@ -11,7 +11,6 @@ Each version’s notes here become its release notes on the [releases page](http
 - **OpenType features on the font page:** click **Features** above the sample text to try a font’s features while you see the text change. They used to be in the Info panel.
 - **More feature previews:** in **Features** on a font page, more checkboxes now show what they change, like Arabic ligatures, joined letters in Indian scripts and fractions in Songti.
 - **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group. Stylistic sets now show their tabular and case-sensitive glyphs, and Ligatures also lists contextual and local ligatures.
-- **Every glyph on the font page:** a last group, **Other Glyphs**, shows the glyphs that no character or feature reaches, so the page counts every glyph in the font, as Info does.
 - **Zoom glyphs:** press ⌘+ and ⌘− on a font page to make glyph tiles bigger or smaller.
 - **Update track from your download:** a version you download yourself now sets the update track, Nightly for a nightly and Stable for a stable version.
 - **Font names in the preview text:** in **Preview Options**, choose **Family Name** or **Style Name** under **Variables** in **Presets** to insert a {family} or {style} placeholder at the cursor. In every preview, each font shows its own family or style name in that spot. Save the text as a preset to use it again.
