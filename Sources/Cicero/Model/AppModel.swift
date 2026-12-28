@@ -1562,6 +1562,8 @@ final class AppModel {
         Reachability.mountsChanged()
         if !mounted {
             volumeChanged(volume, mounted: false)
+            // macOS says nothing of a font that is on through its copy when the original’s drive goes.
+            if data.folders.contains(where: { ($0.path + "/").hasPrefix(volume + "/") }) { fontsChanged(.fontd(except: [])) }
             if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
             return
         }
