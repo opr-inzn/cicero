@@ -535,6 +535,7 @@ extension ActivationEngine {
                     } else { failed.insert(path) }
                 }
             }
+            dropNotesOfOff(confirmedOff.intersection(fontsFolder))
         }
         var toUnregister = plain
         if !withOffice.isEmpty {
