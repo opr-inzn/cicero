@@ -741,7 +741,7 @@ extension AppModel: SyncHost {
         if hasActiveChanges && syncStatus == .on { followActive() }
         if action != .exchange, sync.question == nil { discardShareOffer() }
         if sync.removing { scheduleRemoval() }
-        else if wasOn && !syncOn { data.pendingShare = nil }
+        else if wasOn && !syncOn { data.forgetSync() }
         if syncOn, let service = sync.service, let root = data.fontLibrary?.url, let copies = await service.released {
             await enqueued { model in
                 guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root,

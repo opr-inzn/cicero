@@ -343,10 +343,12 @@ extension UserData {
     public func changed(from old: UserData, to data: UserData, at date: Date = Date()) -> Bool {
         var synced = old
         synced.takeSyncedFields(from: data)
+        synced.syncCommit = old.syncCommit
         guard synced != old else { return false }
         if let incoming {
             var expected = old
             expected.takeSyncedFields(from: incoming.result)
+            expected.syncCommit = old.syncCommit
             if synced == expected { return false }
         }
         revision &+= 1

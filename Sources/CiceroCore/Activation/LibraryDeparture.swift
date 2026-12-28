@@ -267,6 +267,13 @@ extension ActivationEngine {
 }
 
 extension UserData {
+    public mutating func forgetSync() {
+        syncCommit = nil
+        pendingShare = nil
+        shareLocation = nil
+        records.sharedActivations = [:]
+    }
+
     public mutating func applyRemoval(_ detached: UserData) {
         records = detached.records
         departure = detached.departure
