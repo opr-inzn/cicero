@@ -108,6 +108,7 @@ struct KeepsTopOnResize: ViewModifier {
     let order: FamilyOrder
     var reflowsOnResize = true
     var rowHeight: CGFloat?
+    var recentMoves: Int?
     @State private var scroll = ScrollViewRef()
     @State private var tracker = ScrollOrderTracker()
     @State private var topID: String?
@@ -279,6 +280,9 @@ struct KeepsTopOnResize: ViewModifier {
             .onChange(of: model.sortsAscending) { endHolds() }
             .onChange(of: model.scrollsToTop) { endHolds() }
             .onChange(of: model.jumpTargets) { endHolds() }
+            .onChange(of: recentMoves) { old, new in
+                if old != nil, new != nil { keep() }
+            }
             .onChange(of: rowHeight) { old, new in
                 clearHeld()
                 guard let old, let new, old > 0, !isAtTop, let view = scroll.view, view.contentView.isFlipped else { return }

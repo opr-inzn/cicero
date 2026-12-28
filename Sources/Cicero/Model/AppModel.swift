@@ -282,6 +282,7 @@ final class AppModel {
     }
     private(set) var dataRevision = 0
     private(set) var fontRowsRevision = 0
+    private(set) var today = Calendar.current.startOfDay(for: .now)
     private(set) var listsSystemFonts = true
     private(set) var listsCreativeCloudFonts = true
     private(set) var groupRevision = 0
@@ -566,6 +567,7 @@ final class AppModel {
     @ObservationIgnored private var fontsFolderCheck: Task<Void, Never>?
     @ObservationIgnored var visibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
     @ObservationIgnored var unfilteredVisibleCache: (key: VisibleKey, families: [Family], ids: Set<String>?)?
+    @ObservationIgnored var recentArrivalsCache: RecentArrivals?
     @ObservationIgnored var baseListedCache: (key: VisibleKey, families: [Family])?
     @ObservationIgnored private var loweredNameCache: (fingerprint: Int, map: [String: [String]])?
     @ObservationIgnored var locationOnlyCache: (fingerprint: Int, locationRevision: Int, families: [Set<SidebarItem>: [String: Family]])?
@@ -694,6 +696,9 @@ final class AppModel {
                 else { return }
                 self.rescan(check: true)
             }
+        }
+        center.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.today = Calendar.current.startOfDay(for: .now) }
         }
         center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.prepareToQuit() }

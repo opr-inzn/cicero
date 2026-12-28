@@ -92,7 +92,8 @@ struct FontGrid: View {
         let inputs = Self.sampleInputs(model: model, preview: preview)
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
-        let groups = model.showsTemporary ? model.temporaryGroups(model.temporaryRows) : FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
+        let groups = model.showsTemporary ? model.temporaryGroups(model.temporaryRows) : model.showsRecentDates ? model.recentGroups : FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
+        let recentMoves = model.showsRecentDates ? model.recentArrivals.moves : nil
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: Self.spacing), count: count), spacing: Self.spacing) {
@@ -110,8 +111,8 @@ struct FontGrid: View {
                     }
                 }
                 .scrollTargetLayout()
-                // A new grid for Temporary: a lazy grid keeps the old contents of a tile whose id moves to another section.
-                .id(model.showsTemporary)
+                // A new grid for Temporary and for the dates in Recents: a lazy grid keeps the old contents of a tile whose id moves to another section.
+                .id(model.showsTemporary ? -1 : recentMoves.map { $0 + 1 } ?? 0)
                 .opacity(known == nil ? 0 : 1)
                 .frame(width: rowWidth)
                 // As wide as the scroll view leaves, never the tiles': measured from the tiles, a grid as wide as before the Info panel opened kept its columns and pushed the window's panes aside.
@@ -140,7 +141,7 @@ struct FontGrid: View {
             .onChange(of: factor, initial: true) { GridScale.shared.factor = factor }
             .modifier(HoldsRoomCovered(covered: covered) { uncoverings += 1 })
             .onDisappear { GridScale.shared.factor = nil }
-            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families)))
+            .modifier(KeepsTopOnResize(proxy: proxy, order: FamilyOrder(families), recentMoves: recentMoves))
             .background(Color.canvas)
             .focusable(!ignoresStartFocus || focused)
             .focused($focused)

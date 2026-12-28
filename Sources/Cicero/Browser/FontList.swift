@@ -510,7 +510,8 @@ struct FontList: View {
         let sortsByCoverage = sort.map { $0.isCoverage } ?? false
         let (rows, families) = model.fontRows(sortedBy: sort.map(model.sortOrder) ?? [], coverageColumns: sortsByCoverage ? sort.map { [$0] } ?? [] : [])
         let isEmpty = rows.isEmpty && model.hasScanned
-        let headers = model.showsTemporary ? model.temporaryHeaders(rows) : [:]
+        let headers = model.showsTemporary ? model.temporaryHeaders(rows)
+            : model.showsRecentDates ? Dictionary(uniqueKeysWithValues: model.recentGroups.map { ($0.families.startIndex, $0) }) : [:]
         let availableWidth = self.availableWidth
         let widths = shownWidths(columns, visibleWidth: availableWidth)
         let columnsWidth = Self.totalWidth(of: columns, widths: widths)
@@ -531,7 +532,14 @@ struct FontList: View {
             }
             return starts
         }()
-        let laterStart = headers.keys.max().map { visualStarts[$0] } ?? 0
+        let stripeStarts: [Int] = {
+            guard !headers.isEmpty else { return [] }
+            var start = 0
+            return rows.indices.map { index in
+                if headers[index] != nil { start = visualStarts[index] }
+                return start
+            }
+        }()
         let rowHeight = FontListRow.height(preview.listSize, columns: columns)
         ScrollViewReader { proxy in
             ScrollView([.horizontal, .vertical]) {
@@ -539,7 +547,7 @@ struct FontList: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows, id: \.itemID) { row in
                         let place = visualStarts.isEmpty ? row.position : visualStarts[row.position]
-                        let visualRow = headers.isEmpty ? place : place >= laterStart ? place - laterStart : place - 1
+                        let visualRow = stripeStarts.isEmpty ? place : place - stripeStarts[row.position]
                         let isExpanded = row.family.faces.count > 1 && expandedIDs.contains(row.id)
                         let previousExpanded = headers[row.position] != nil
                             || row.position > 0 && rows[row.position - 1].family.faces.count > 1 && expandedIDs.contains(rows[row.position - 1].id)

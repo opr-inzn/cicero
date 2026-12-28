@@ -48,6 +48,26 @@ struct FamilyGroup: Identifiable {
         }
     }
 
+    static func recent(_ families: [Family], titles: [String: String]) -> [FamilyGroup] {
+        families.isEmpty ? [] : grouped(families[...]) { titles[$0.id] ?? "" }
+    }
+
+    static func recentTitle(today: Date) -> (Date) -> String {
+        let calendar = Calendar(identifier: .gregorian)
+        let week = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        let month = calendar.date(byAdding: .day, value: -29, to: today) ?? today
+        let currentYear = calendar.component(.year, from: today)
+        let todayTitle = String(localized: "Today"), weekTitle = String(localized: "Last 7 Days"), monthTitle = String(localized: "Last 30 Days")
+        let thisYearTitle = String(localized: "Earlier in \(String(currentYear))")
+        return { date in
+            if date >= today { return todayTitle }
+            if date >= week { return weekTitle }
+            if date >= month { return monthTitle }
+            let year = calendar.component(.year, from: date)
+            return year == currentYear ? thisYearTitle : String(year)
+        }
+    }
+
     private static func yearTitle() -> (Family) -> String {
         var titles: [Int?: String] = [:]
         return { family in
