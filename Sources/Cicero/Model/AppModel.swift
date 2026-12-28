@@ -258,6 +258,7 @@ final class AppModel {
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             if !publishingActivation && data.records != oldValue.records { store.flushAsync() }
+            if data.records.office != oldValue.records.office { checkRenewedCopies(since: oldValue.records) }
             if data.sidebar.order[SidebarSection.folders.rawValue] != oldValue.sidebar.order[SidebarSection.folders.rawValue] { fontRowsRevision &+= 1 }
             if data.sidebar == oldValue.sidebar || data.differs(besidesSidebar: oldValue) { dataRevision &+= 1 }
             if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
