@@ -603,8 +603,8 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func finishInterruptedImports() async {
-        await finishTurningOff()
+    public func finishInterruptedImports(_ records: ActivationRecords = ActivationRecords()) async {
+        await finishTurningOff(records)
         recoverStagingLeftovers()
     }
 
@@ -644,13 +644,25 @@ extension ActivationEngine {
         return pending
     }
 
-    public func finishTurningOff() async {
-        let fm = FileManager.default
+    func notedToEndOff(_ paths: Set<String>) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        var ending = Set<String>(), placing = Set<String>()
+        for list in turningOffLists {
+            for entry in turningOffEntries(in: list) ?? [] where paths.contains(entry.path) && isInsideFontsFolder(entry.path) && entry.diskMatch() == .matches {
+                if entry.disableOnly { ending.insert(entry.path) } else { placing.insert(entry.path) }
+            }
+        }
+        return ending.subtracting(placing)
+    }
+
+    public func finishTurningOff(_ records: ActivationRecords = ActivationRecords()) async {
+        let fm = FileManager.default, session = Self.currentSession()
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         for list in turningOffLists {
             if let entries = turningOffEntries(in: list) {
                 let offBefore = registrar.offFontPaths()
                 var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
+                var inUse: [TurningOffEntry] = []
                 func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
                     var matching: [TurningOffEntry] = []
                     for entry in items {
@@ -663,7 +675,8 @@ extension ActivationEngine {
                     return matching
                 }
                 for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
-                    if registrar.isActive(Self.url(entry.path), scope: .persistent) || entry.disableOnly && registrar.isActive(Self.url(entry.path), scope: .session) { active.append(entry) }
+                    if entry.disableOnly, let record = records.temporary[entry.path], record.scope == .whileAppsRun, record.session == session { inUse.append(entry) }
+                    else if registrar.isActive(Self.url(entry.path), scope: .persistent) || entry.disableOnly && registrar.isActive(Self.url(entry.path), scope: .session) { active.append(entry) }
                     else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
                 }
                 var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []
@@ -675,7 +688,7 @@ extension ActivationEngine {
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
                 let offAfter = registrar.offFontPaths()
-                var remaining = unreadable
+                var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
                     let match = entry.diskMatch()
                     if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {

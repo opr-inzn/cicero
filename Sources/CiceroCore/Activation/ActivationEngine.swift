@@ -66,6 +66,10 @@ public struct CoreTextRegistrar: FontRegistrar {
         }
     }
 
+    func stillWaiting(_ paths: Set<String>) -> Set<String> {
+        waiting.withLock { paths.intersection($0.keys) }
+    }
+
     private func lateHandler(_ gate: DispatchGroup) -> (@Sendable (Set<String>) -> Void)? {
         guard let onLateCompletion else { return nil }
         return { paths in
@@ -1317,7 +1321,8 @@ public struct ActivationEngine: Sendable {
         let fonts = paths.filter(isInsideFontsFolder)
         let verified = fonts.filter { records?.temporary[$0]?.disabledDuringSession == true }
         // Unregistering erases the disabled entry. If it already disappeared during a verified session, disabling would undo a later activation in Font Book.
-        let enabled = Set(verified).subtracting(listedOff(verified))
+        let unlisted = Set(verified).subtracting(listedOff(verified))
+        let enabled = unlisted.subtracting(notedToEndOff(unlisted))
         return (fonts.filter { !enabled.contains($0) }, paths.filter { !isInsideFontsFolder($0) || enabled.contains($0) })
     }
 
