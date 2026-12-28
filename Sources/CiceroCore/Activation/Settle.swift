@@ -204,6 +204,7 @@ extension ActivationEngine {
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
         let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths, fallback: activeInFonts) ?? activeInFonts.intersection(paths)
+        let endingOff = notedToEndOff(paths).filter { records.temporary[$0] == nil && !wantedPersistent.contains($0) }
         let pendingOff = await pendingTurnOffs(paths)
         let owned = Set(records.office.values.map(\.path))
         wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil && records.temporary[$0] == nil })
@@ -211,14 +212,16 @@ extension ActivationEngine {
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)
         // A late permanent registration may be hidden by a newer session. Unregister only the permanent scope.
-        let unwanted = paths.subtracting(wantedPersistent).subtracting(pendingOff).filter { registrar.isActive(Self.url($0)) }
+        let unwanted = paths.subtracting(wantedPersistent).subtracting(pendingOff.subtracting(endingOff)).filter { registrar.isActive(Self.url($0)) }
         let disable = unwanted.filter {
-            isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
+            // A muted session registration can hide that macOS has the file on for good.
+            endingOff.contains($0) || isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
         }
         let unregister = unwanted.filter { !isInsideFontsFolder($0) }
         if !disable.isEmpty { failed.formUnion(await registrar.setEnabled(disable.map(Self.url), false)) }
         if !unregister.isEmpty { failed.formUnion(await registrar.unregister(unregister.map(Self.url), scope: .persistent)) }
-        failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) })
+        failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) || endingOff.contains($0) && registrar.isActive(Self.url($0)) })
+        dropNotesOfOff(endingOff.subtracting(failed))
         return failed
     }
 
