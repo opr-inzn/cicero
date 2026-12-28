@@ -6,7 +6,7 @@ struct SyncSettings: View {
     @AppStorage("sync.dismissed") private var dismissed = ""
     @AppStorage("sync.lastFolderName") private var lastName = ""
     @AppStorage("sync.lastFolder") private var lastFolder = ""
-    @AppStorage("sync.lastFolderHasLibrary") private var lastHasLibrary = false
+    @AppStorage("sync.lastLibraryDetail") private var lastDetail: String?
 
     @State private var discovered: [String]?
     @State private var sharingDetails = false
@@ -132,10 +132,11 @@ struct SyncSettings: View {
             setup.prepare(root: model.data.fontLibraryPath, on: flow.on)
         }
         .onChange(of: found, initial: true) {
-            if let found { (lastName, lastFolder, lastHasLibrary) = (found[0], found[1], setup.selected?.library == true) }
+            if let found { (lastName, lastFolder, lastDetail) = (found.name, found.path, found.detail) }
         }
-        .task {
-            try? await Task.sleep(for: .seconds(3))
+        .task(id: setup.loaded) {
+            guard isNew, setup.loaded else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
             isNew = false
         }
         .onDisappear { setup.forgetSlow() }
@@ -172,7 +173,8 @@ struct SyncSettings: View {
             Text("Sync needs a writable library. Close any other copy of Cicero and reopen this one.")
         } else {
             let blocked = waiting || setup.searching || !setup.loaded
-            let hasLibrary = setup.selected?.library ?? (!setup.loaded && lastHasLibrary)
+            let detail = libraryDetail
+            let hasLibrary = detail != nil
             Section {
                 LabeledContent {
                     SyncSwitch(isOn: false) {
@@ -181,8 +183,7 @@ struct SyncSettings: View {
                     .modifier(QuietlyDisabled(isDisabled: blocked || setup.selected?.unavailable != false || !hasLibrary && !setup.counted, isNew: isNew))
                 } label: {
                     Text("Sync across Macs")
-                    if hasLibrary {
-                        let detail = setup.selected?.detail ?? ""
+                    if let detail {
                         let found = detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(detail).")
                         Text(found + " " + String(localized: "Nothing on this Mac gets lost, and no font turns on or off."))
                     }
@@ -238,9 +239,22 @@ struct SyncSettings: View {
         setup.rows.contains(where: \.library) && setup.selected?.unavailable != true
     }
 
-    private var found: [String]? {
+    private var libraryDetail: String? {
+        guard let row = setup.selected else { return setup.loaded ? nil : lastDetail }
+        guard row.library else { return nil }
+        if row.info == nil, path(row) == lastFolder, let lastDetail { return lastDetail }
+        return row.detail
+    }
+
+    private struct Folder: Equatable {
+        let name: String
+        let path: String
+        let detail: String?
+    }
+
+    private var found: Folder? {
         guard setup.loaded, !flow.on, setup.manual == nil, setup.selected?.id == setup.rows.first?.id, setup.selected?.unavailable != true else { return nil }
-        return setup.selected.map { [name($0), path($0)] } ?? ["", ""]
+        return Folder(name: setup.selected.map(name) ?? "", path: setup.selected.map(path) ?? "", detail: libraryDetail)
     }
 
     private var accounts: Bool {
