@@ -210,7 +210,7 @@ private struct FeatureList: View {
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
-                    .modifier(row(control, choice, name: choice.checkboxName, tag: choice.tag))
+                    .modifier(row(control, choice))
                 }
             }
             if !pickers.isEmpty {
@@ -257,12 +257,11 @@ private struct FeatureList: View {
             label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
         }
         .toggleStyle(.checkbox)
-        .modifier(row(control, control.choices[1], name: control.name, tag: control.choices[1].tag ?? control.choices[0].tag))
+        .modifier(row(control, control.choices[1]))
     }
 
-    private func row(_ control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice, name: String, tag: String?) -> FeatureRow {
-        FeatureRow(subject: .init(family: family, face: face, control: control, choice: choice, name: FontFeatureGroup.shownName(name), tag: tag),
-                   card: card, panel: panel)
+    private func row(_ control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice) -> FeatureRow {
+        FeatureRow(subject: .init(family: family, face: face, control: control, choice: choice), card: card, panel: panel)
     }
 
     private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {

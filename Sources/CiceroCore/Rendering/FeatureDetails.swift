@@ -15,7 +15,7 @@ public struct FeatureDetails: Sendable {
             if let text {
                 if text.contains(filter) { return true }
                 let code = filter.uppercased().replacingOccurrences(of: "U+", with: "")
-                if code.count >= 4, let value = UInt32(code, radix: 16) { return text.unicodeScalars.contains { $0.value == value } }
+                if code.count >= 4, let value = UInt32(code, radix: 16), text.unicodeScalars.contains(where: { $0.value == value }) { return true }
             }
             return filter.count > 1 && (glyphNames.localizedCaseInsensitiveContains(filter) || resultNames.localizedCaseInsensitiveContains(filter))
         }
@@ -77,7 +77,7 @@ public struct FeatureDetails: Sendable {
         guard !words.isEmpty else { return ("", false) }
         let opening = excerpt(from: 0)
         if Self.changes(opening, from: off, to: on) { return (opening, true) }
-        for start in words.indices.prefix(200) where Self.changes(String(words[start].prefix(Self.excerptLength)), from: off, to: on) {
+        for start in words.indices.prefix(200) where !Task.isCancelled && Self.changes(String(words[start].prefix(Self.excerptLength)), from: off, to: on) {
             return (excerpt(from: start), true)
         }
         return (opening, false)
@@ -86,6 +86,7 @@ public struct FeatureDetails: Sendable {
     private static let excerptLength = 26
     private static let mostTexts = 6
     private static let mostPairs = 5000
+    private static let mostGlyphs = 64
     private static let figures = ["0123456789"]
     private static let textsByTag = [
         "tnum": figures, "pnum": figures, "onum": figures, "lnum": figures, "numr": figures, "dnom": figures,
@@ -138,7 +139,10 @@ public struct FeatureDetails: Sendable {
     }
 
     private static func named(_ pairs: [FeatureRules.Pair], in font: CTFont) -> [Pair] {
-        let pairs = pairs.prefix(mostPairs)
+        // A hostile font can give one glyph 65,535 alternates.
+        let pairs = pairs.prefix(mostPairs).map { pair in
+            FeatureRules.Pair(glyphs: Array(pair.glyphs.prefix(mostGlyphs)), results: pair.results.prefix(mostGlyphs).map { Array($0.prefix(mostGlyphs)) })
+        }
         let cgFont = CTFontCopyGraphicsFont(font, nil)
         func names(_ glyphs: [CGGlyph]) -> String {
             glyphs.map { cgFont.name(for: $0) as String? ?? "glyph\($0)" }.joined(separator: " ")

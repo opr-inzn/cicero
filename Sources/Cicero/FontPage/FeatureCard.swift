@@ -12,6 +12,15 @@ final class FeatureCard {
         let name: String
         let tag: String?
 
+        init(family: Family, face: FontFace, control: FontFeatureGroup.Control, choice: FontFeatureGroup.Choice) {
+            self.family = family
+            self.face = face
+            self.control = control
+            self.choice = choice
+            name = FontFeatureGroup.shownName(control.isSwitch ? control.name : choice.checkboxName)
+            tag = control.isSwitch ? choice.tag ?? control.choices[0].tag : choice.tag
+        }
+
         var id: String { FeatureSamples.key(control, choice) }
     }
 
@@ -63,6 +72,7 @@ final class FeatureCard {
     }
 
     func leave(_ id: String) {
+        guard !isPinned else { return }
         if opening?.id == id {
             opening?.task.cancel()
             opening = nil
@@ -72,6 +82,7 @@ final class FeatureCard {
 
     func hover(_ isInside: Bool) {
         self.isInside = isInside
+        guard !isPinned else { return }
         if isInside {
             closing?.cancel()
             closing = nil
@@ -98,9 +109,9 @@ final class FeatureCard {
 
     func update(face: FontFace, family: Family, groups: [FontFeatureGroup]) {
         guard isPinned, let subject else { return close() }
-        for control in groups.flatMap(\.controls) {
-            guard let choice = control.choices.first(where: { FeatureSamples.key(control, $0) == subject.id }) else { continue }
-            let next = Subject(family: family, face: face, control: control, choice: choice, name: subject.name, tag: subject.tag)
+        for control in groups.flatMap(\.controls) where control.id == subject.control.id && control.isSwitch == subject.control.isSwitch {
+            guard let choice = control.choices.dropFirst().first(where: { control.isSwitch || $0.id == subject.choice.id }) else { continue }
+            let next = Subject(family: family, face: face, control: control, choice: choice)
             opening?.task.cancel()
             opening = (next.id, Task {
                 let found = await read(next)
@@ -346,13 +357,26 @@ private struct FeaturePreviewTab: View {
     @Bindable var card: FeatureCard
     let subject: FeatureCard.Subject
     let details: FeatureDetails
+    @State private var found: (subject: String, text: String, changes: Bool)?
+
+    private struct Wanted: Equatable {
+        let subject: String
+        let face: FileFace
+        let text: String
+    }
+
+    private var pageText: String {
+        let family = subject.family
+        let tester = StyleTesterStore.shared.shown(in: family, whole: model.library.family(family.id) ?? family).first
+        return model.scriptSamples.text(tester?.text ?? TesterTextStore.shared.text, for: subject.face, long: true)
+    }
 
     var body: some View {
         let fonts = FeatureFonts(subject, details, model: model)
         let isText = card.usesSampleText || details.texts.isEmpty
-        let excerpt = isText && card.picked == nil
-            ? details.excerpt(of: model.scriptSamples.text(TesterTextStore.shared.text, for: subject.face, long: true), face: subject.face) : nil
-        let texts = excerpt.map { [$0.text] } ?? details.texts
+        let wanted = isText && card.picked == nil ? Wanted(subject: subject.id, face: FileFace(subject.face), text: pageText) : nil
+        let excerpt = wanted == nil || found?.subject != subject.id ? nil : found
+        let texts = wanted == nil ? details.texts : excerpt.map { [$0.text] } ?? []
         let off = card.picked.map { [FeaturePiece($0.glyphs, font: fonts.plain, isRightToLeft: $0.isRightToLeft)] } ?? texts.map { FeaturePiece($0, font: fonts.off) }
         let on = card.picked.map { pair in pair.results.map { FeaturePiece($0, font: fonts.plain, isRightToLeft: pair.isRightToLeft) } }
             ?? texts.map { FeaturePiece($0, font: fonts.on) }
@@ -398,6 +422,13 @@ private struct FeaturePreviewTab: View {
                     FeatureFigure(off: off, on: on, layers: .on)
                 }
             }
+        }
+        .task(id: wanted) {
+            guard let wanted else { return }
+            let work = Task.detached(priority: .userInitiated) { [details, face = subject.face] in details.excerpt(of: wanted.text, face: face) }
+            let excerpt = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard !Task.isCancelled else { return }
+            found = (wanted.subject, excerpt.text, excerpt.changes)
         }
     }
 
@@ -640,7 +671,7 @@ private struct FeatureGlyphsTab: View {
                     if card.isOverlaid {
                         ForEach(after.indices, id: \.self) { box(FeatureFigure(off: [before], on: [after[$0]], layers: .both, largest: 0.6), isTinted: true) }
                     } else {
-                        box(FeatureFigure(off: [before], on: after, layers: .off, largest: 0.6), isTinted: false)
+                        box(FeatureFigure(off: [before], on: Array(after.prefix(1)), layers: .off, largest: 0.6), isTinted: false)
                         Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
                         ForEach(after.indices, id: \.self) { index in
                             box(FeatureFigure(off: [after[index]], on: [before], layers: .off, largest: 0.6), isTinted: true)

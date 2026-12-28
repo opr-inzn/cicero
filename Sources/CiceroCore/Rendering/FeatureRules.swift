@@ -57,6 +57,7 @@ struct FeatureRules {
         }
 
         private func add(_ line: String, to lookup: inout Lookup) {
+            guard !isCut else { return }
             charactersLeft -= line.utf8.count
             lookup.lines.append(line)
         }
@@ -66,7 +67,7 @@ struct FeatureRules {
         func write(_ tag: String) -> FeatureRules {
             let uses = self.uses(of: tag)
             guard !uses.isEmpty else { return FeatureRules() }
-            let direct = Set(uses.flatMap(\.lookups)).sorted()
+            let wanted = Set(uses.flatMap(\.lookups)).sorted()
             var order: [Int] = []
             var nested = Set<Int>()
             func visit(_ index: Int, depth: Int) {
@@ -80,7 +81,8 @@ struct FeatureRules {
                 }
                 order.append(index)
             }
-            for index in direct { visit(index, depth: 0) }
+            for index in wanted { visit(index, depth: 0) }
+            let direct = wanted.filter { lookups[$0] != nil }
             guard order.contains(where: { !lookups[$0]!.lines.isEmpty }) else { return FeatureRules() }
 
             let isUniform = uses.allSatisfy { $0.lookups == uses[0].lookups }
@@ -108,7 +110,7 @@ struct FeatureRules {
                     if use.script != script { body.append("    script \(use.script);") }
                     script = use.script
                     if let language = use.language { body.append("    language \(language) exclude_dflt;") }
-                    body += use.lookups.map { "    lookup \(Self.label($0));" }
+                    body += use.lookups.filter { lookups[$0] != nil }.map { "    lookup \(Self.label($0));" }
                 }
             }
             if isCut { body.append("    # The font has more rules than fit here.") }
@@ -222,7 +224,7 @@ struct FeatureRules {
                     if type == 2 {
                         replace([glyph], with: results, into: &lookup)
                     } else if !results.isEmpty {
-                        add("sub \(name(glyph)) from [\(results.map(name).joined(separator: " "))];\(note(glyph))", to: &lookup)
+                        add("sub \(name(glyph)) from [\(names(results))];\(note(glyph))", to: &lookup)
                         lookup.pairs.append(Pair(glyphs: [glyph], results: results.map { [$0] }))
                     }
                 }
@@ -260,8 +262,8 @@ struct FeatureRules {
         }
 
         private func replace(_ glyphs: [CGGlyph], with results: [CGGlyph], into lookup: inout Lookup) {
-            let result = results.isEmpty ? "NULL" : results.map(name).joined(separator: " ")
-            add("sub \(glyphs.map(name).joined(separator: " ")) by \(result);\(glyphs.count == 1 ? note(glyphs[0]) : "")", to: &lookup)
+            let result = results.isEmpty ? "NULL" : names(results)
+            add("sub \(names(glyphs)) by \(result);\(glyphs.count == 1 ? note(glyphs[0]) : "")", to: &lookup)
             if !results.isEmpty, glyphs != results { lookup.pairs.append(Pair(glyphs: glyphs, results: [results])) }
         }
 
@@ -486,16 +488,28 @@ struct FeatureRules {
         }
 
         private func list(_ glyphs: [CGGlyph]) -> String {
-            glyphs.count == 1 ? name(glyphs[0]) : "[\(glyphs.map(name).joined(separator: " "))]"
+            glyphs.count == 1 ? name(glyphs[0]) : "[\(names(glyphs))]"
+        }
+
+        private func names(_ glyphs: [CGGlyph]) -> String {
+            var result = ""
+            for glyph in glyphs {
+                guard !isCut else { break }
+                let name = name(glyph)
+                charactersLeft -= name.utf8.count + 1
+                if charactersLeft <= 0 { isCut = true }
+                result += result.isEmpty ? name : " \(name)"
+            }
+            return result
         }
 
         private func set(_ glyphs: [CGGlyph]) -> String {
             guard glyphs.count > 6 else { return list(glyphs) }
             if let label = classes[glyphs] { return label }
             let label = "@class_\(classes.count + 1)"
-            classes[glyphs] = label
             let line = "\(label) = \(list(glyphs));"
-            charactersLeft -= line.utf8.count
+            guard !isCut else { return label }
+            classes[glyphs] = label
             classLines.append(line)
             return label
         }
