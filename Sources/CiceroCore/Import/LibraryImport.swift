@@ -21,6 +21,7 @@ public struct ImportChoices: Equatable, Sendable {
 }
 
 public struct ImportSummary: Equatable, Sendable {
+    public var copiedIntoLibrary = false
     public var fonts = 0
     public var notCopied = 0
     public var sets = 0

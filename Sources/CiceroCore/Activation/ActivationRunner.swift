@@ -330,12 +330,12 @@ extension ActivationEngine {
             switch action {
             case let .installed(path, origin):
                 guard canRemove(path), result.confirmedOff.contains(path), result.records.installedCopies[path] == origin,
-                      !registrar.isActive(Self.url(path)), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
+                      !registrar.isActive(Self.url(path)), await cancelTurningOff([path]), Self.trashVerifiedDuplicate(path, keeping: origin, trash: didTrash) else { continue }
             case let .failedInstall(path, source):
                 guard result.failed.contains(path), !registrar.isActive(Self.url(path)),
                       Self.removeVerifiedDuplicate(path, keeping: source) else { continue }
             case let .move(source, destination):
-                guard canRemove(source), result.confirmedOn.contains(destination), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
+                guard canRemove(source), result.confirmedOn.contains(destination), await cancelTurningOff([source]), Self.removeVerifiedDuplicate(source, keeping: destination) else { continue }
             case let .leftover(path, origin, destination):
                 guard canRemove(path), result.confirmedOff.contains(path), let entry = pending[path], entry.volumeUUID != nil,
                       Self.matchesUnsettledSource(path, entry: entry), !registrar.isActive(Self.url(path)) else { continue }
@@ -349,7 +349,7 @@ extension ActivationEngine {
                           Self.matchesUnsettledSource(destination, entry: to),
                           registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent) else { continue }
                 }
-                guard Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
+                guard await cancelTurningOff([path]), Self.trashVerifiedDuplicate(path, keeping: destination, trash: didTrash) else { continue }
             }
             done.insert(action)
         }
@@ -608,7 +608,7 @@ extension ActivationRunner {
 
 extension ActivationRunner {
     @concurrent
-    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:], known: Set<String> = [], library: Library? = nil) async
+    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], installedOff: Set<String> = [], leftovers: [String: String] = [:], known: Set<String> = [], library: Library? = nil) async
         -> (wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup], skipped: Set<String>) {
         var targets = targets
         if let library, !outgoing.isEmpty {
@@ -619,6 +619,8 @@ extension ActivationRunner {
         }
         var wishes = await UnsettledEntry.capture(targets, wantOn: true)
         var cleanup: [ActivationCleanup] = [], skipped = Set<String>()
+        let off = installedOff.subtracting(targets).subtracting(outgoing)
+        wishes.merge(await UnsettledEntry.capture(off, wantOn: false)) { first, _ in first }
         let origins = outgoing.subtracting(targets)
         for (path, var entry) in await UnsettledEntry.capture(origins, wantOn: false) {
             guard let target = placed[path], targets.contains(target), path != target else {

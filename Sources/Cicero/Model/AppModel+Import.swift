@@ -309,7 +309,7 @@ extension AppModel {
         return String(localized: "Stopped. The \(count.plain) font files copied so far stay in your library (\(on.plain) active, as in \(appName)). \(again)")
     }
 
-    func performImport(_ prompt: ImportPrompt, choices: ImportChoices, precomputedPlan: ActivationEngine.CopyPlan? = nil,
+    func performImport(_ prompt: ImportPrompt, choices: ImportChoices, destination: InstallDestination, precomputedPlan: ActivationEngine.CopyPlan? = nil,
                        stage: @escaping @Sendable (ImportStage) -> Void) async -> ImportSummary? {
         let intent = activeIntent
         let imported = prompt.library
@@ -347,6 +347,7 @@ extension AppModel {
         holdScans()
         defer { releaseScans() }
         let files = prepared.files, on = prepared.on
+        guard destination == installDestination else { sharingChanged(); return nil }
         guard let start = await prepareLibraryForImport(prepared.sources, bulk: true, plan: downloaded ? nil : precomputedPlan) else { return nil }
         if prepared.showAdobe { data.showAdobeAppFolders = true }
         let engine = start.engine
@@ -354,14 +355,26 @@ extension AppModel {
         #if CICERO_MEASURE
         let copyMeasure = Measurements.begin("import.copy")
         #endif
-        let installed = await engine.installOff(prepared.sources, plan: start.plan, first: start.first) { done, total in
+        let installed = await engine.installOff(prepared.sources, plan: start.plan, first: start.first, importID: start.id,
+                                                recheck: { await self.recheckImport() }) { done, total in
             stage(.copying(done: done, total: total))
         }
         #if CICERO_MEASURE
         copyMeasure.end(detail: "\(installed.new.count) copied")
         #endif
         if syncOn { await noteOrigins(Set(installed.new)) }
+        var settled = false
+        defer { if !settled { finishInterruptedImport(start) } }
         if Task.isCancelled {
+            if !engine.importsIntoLibrary {
+                await enqueued { model in
+                    let off = await model.engine.importedOffPaths(start.id, records: model.data.records)
+                    let targets = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(off) : []
+                    let plan = await ActivationRunner.importPlan(targets: targets, outgoing: [], placed: installed.placed, installedOff: off)
+                    let outcome = await model.applyWanted(plan.wishes, intent: intent)
+                    settled = await model.finishImport(start, outcome: outcome)
+                }
+            }
             let onCount = keepOn ? await Task.detached {
                 Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { engine.isOn($0) }
             }.value : 0
@@ -447,7 +460,8 @@ extension AppModel {
                 }
                 let targets = Set(applied.faces.map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read), library: scanned)
+                let installedOff = engine.importsIntoLibrary ? [] : await model.engine.importedOffPaths(start.id, records: model.data.records)
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, installedOff: installedOff, leftovers: leftovers, known: Set(prepared.read), library: scanned)
                 guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
                     model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
                     return
@@ -476,6 +490,8 @@ extension AppModel {
                 }
                 #endif
                 if !outcome.result.message.isEmpty { result.activationWarnings.append(outcome.result.message.withFullStop) }
+                settled = await model.finishImport(start, outcome: outcome)
+                result.copiedIntoLibrary = engine.importsIntoLibrary
                 result.activated = outcome.activatedByImport
                 result.removedCopies = outcome.cleaned.count
                 summary = result

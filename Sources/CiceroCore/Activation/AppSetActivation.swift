@@ -28,9 +28,9 @@ extension ActivationEngine {
         var failed: [String] = []
         var succeeded = 0
         if !register.isEmpty {
-            await cancelTurningOff(register, untilQuit: true)
+            let ready = await cancelTurningOff(register, untilQuit: true)
             let session = Self.currentSession()
-            let stuck = await registerAndConfirm(register, scope: .session)
+            let stuck = ready ? await registerAndConfirm(register, scope: .session) : Set(register)
             for path in register {
                 if stuck.contains(path) {
                     failed.append(path)

@@ -2647,6 +2647,26 @@
         }
       }
     },
+    "%@ font files copied into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in ~/Library/Fonts kopiert."
+          }
+        }
+      }
+    },
+    "1 font file copied into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in ~/Library/Fonts kopiert."
+          }
+        }
+      }
+    },
     "1 font file copied into Cicero’s Library.": {
       "localizations": {
         "de": {
@@ -5209,12 +5229,62 @@
         }
       }
     },
+    "Cicero asks whether to copy them into ~/Library/Fonts, move them there or leave them where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero fragt, ob sie in ~/Library/Fonts kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
+          }
+        }
+      }
+    },
     "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Cicero erreicht den geteilten Ordner nicht und kann Ihre Schriften nicht kopieren. Die Synchronisierung wird nur auf diesem Mac beendet."
+          }
+        }
+      }
+    },
+    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The other one is there already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die andere befindet sich bereits dort."
+          }
+        }
+      }
+    },
+    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The others are there already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die anderen befinden sich bereits dort."
+          }
+        }
+      }
+    },
+    "Cicero copies its %@ font files into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert die %@ Schriftdateien in ~/Library/Fonts."
+          }
+        }
+      }
+    },
+    "Cicero copies its font file into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert die Schriftdatei in ~/Library/Fonts."
           }
         }
       }
@@ -6681,38 +6751,6 @@
         }
       }
     },
-    "Cicero’s copies of %@ in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s Library take over.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Kopien von %@ in Ihrem Schriften-Ordner werden in den Papierkorb bewegt, da die neuen Kopien in Ciceros Bibliothek an ihre Stelle treten."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero’s copies of %@ in your Fonts folder will be moved to the Bin, since the new copies in Cicero’s Library takes over."
-          }
-        }
-      }
-    },
-    "Cicero’s copy of %@ in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s Library takes over.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Kopie von %@ in Ihrem Schriften-Ordner wird in den Papierkorb bewegt, da die neue Kopie in Ciceros Bibliothek an ihre Stelle tritt."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero’s copy of %@ in your Fonts folder will be moved to the Bin, since the new copy in Cicero’s Library takes over."
-          }
-        }
-      }
-    },
     "Circled Figures": {
       "localizations": {
         "de": {
@@ -7119,6 +7157,16 @@
         }
       }
     },
+    "Copied %@ font files into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in ~/Library/Fonts kopiert"
+          }
+        }
+      }
+    },
     "Copied %@. The original couldn’t be moved.": {
       "localizations": {
         "de": {
@@ -7145,6 +7193,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Schriftdatei in Ciceros Bibliothek kopiert"
+          }
+        }
+      }
+    },
+    "Copied 1 font file into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in ~/Library/Fonts kopiert"
           }
         }
       }
@@ -7209,6 +7267,16 @@
         }
       }
     },
+    "Copies the file into ~/Library/Fonts and activates it. The original stays where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Datei in ~/Library/Fonts und aktiviert sie. Das Original bleibt an seinem Ort."
+          }
+        }
+      }
+    },
     "Copies the file into “%@” and activates it. The original stays where it is.": {
       "localizations": {
         "de": {
@@ -7255,6 +7323,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopiert die Dateien in Ciceros Bibliothek und aktiviert sie. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "Copies the files into ~/Library/Fonts and activates them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Dateien in ~/Library/Fonts und aktiviert sie. Die Originale bleiben an ihrem Ort."
           }
         }
       }
@@ -7409,6 +7487,16 @@
         }
       }
     },
+    "Copy Into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts kopieren"
+          }
+        }
+      }
+    },
     "Copy Into “%@”": {
       "localizations": {
         "de": {
@@ -7445,6 +7533,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einrichtung kopieren"
+          }
+        }
+      }
+    },
+    "Copy to ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts kopieren"
           }
         }
       }
@@ -10647,6 +10745,16 @@
         }
       }
     },
+    "FontExplorer X’s fonts were in ~/Library/Fonts already": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aus FontExplorer X waren bereits in ~/Library/Fonts"
+          }
+        }
+      }
+    },
     "FontExplorer X’s library on this Mac": {
       "localizations": {
         "de": {
@@ -10678,6 +10786,16 @@
       }
     },
     "Fonts folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften-Ordner"
+          }
+        }
+      }
+    },
+    "Fonts Folder": {
       "localizations": {
         "de": {
           "stringUnit": {
@@ -11359,6 +11477,16 @@
         }
       }
     },
+    "Install new fonts in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installationsort für neue Schriften"
+          }
+        }
+      }
+    },
     "IPA": {
       "localizations": {
         "de": {
@@ -11961,12 +12089,32 @@
         }
       }
     },
+    "Its %@ font files are in ~/Library/Fonts already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriftdateien befinden sich bereits in ~/Library/Fonts."
+          }
+        }
+      }
+    },
     "Its font file is in Cicero’s Library already.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Schriftdatei befindet sich bereits in Ciceros Bibliothek."
+          }
+        }
+      }
+    },
+    "Its font file is in ~/Library/Fonts already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriftdatei befindet sich bereits in ~/Library/Fonts."
           }
         }
       }
@@ -13189,6 +13337,16 @@
         }
       }
     },
+    "Move Into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts bewegen"
+          }
+        }
+      }
+    },
     "Move Into “%@”": {
       "localizations": {
         "de": {
@@ -13323,6 +13481,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "In den Papierkorb verschieben"
+          }
+        }
+      }
+    },
+    "Move to ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts bewegen"
           }
         }
       }
@@ -13473,6 +13641,16 @@
         }
       }
     },
+    "Moves the file into ~/Library/Fonts and activates it. The folder it was in stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegt die Datei in ~/Library/Fonts und aktiviert sie. Der bisherige Ordner bleibt erhalten."
+          }
+        }
+      }
+    },
     "Moves the file into “%@” and activates it. The folder it was in stays.": {
       "localizations": {
         "de": {
@@ -13519,6 +13697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewegt die Dateien in Ciceros Bibliothek und aktiviert sie. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Moves the files into ~/Library/Fonts and activates them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegt die Dateien in ~/Library/Fonts und aktiviert sie. Die bisherigen Ordner bleiben erhalten."
           }
         }
       }
@@ -16137,6 +16325,36 @@
         }
       }
     },
+    "They’re copied into ~/Library/Fonts and activated. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts kopiert und aktiviert. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "They’re copied into ~/Library/Fonts. %@’s own files stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "They’re moved into ~/Library/Fonts and activated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts bewegt und aktiviert."
+          }
+        }
+      }
+    },
     "This Mac": {
       "localizations": {
         "de": {
@@ -16777,16 +16995,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre Macs haben verschiedene Versionen dieser Schriften in die geteilte Bibliothek gebracht. Wählen Sie die Version, die alle Ihre Macs verwenden sollen. Bis dahin behält jeder Mac seine eigene."
-          }
-        }
-      }
-    },
-    "Your fonts stay where they are. Cicero’s Library starts with your next import.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre Schriften bleiben an ihrem Ort. Ciceros Bibliothek wird beim nächsten Import angelegt."
           }
         }
       }
@@ -17937,76 +18145,12 @@
         }
       }
     },
-    "Replaces %@ files: %@, and Cicero’s copies %@ go to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt %@ Dateien: %@, und Ciceros Kopien %@ gehen in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces %@ files: %@, and Cicero’s copies %@ go to the Bin"
-          }
-        }
-      }
-    },
-    "Replaces %@ files: %@, and Cicero’s copy %@ goes to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt %@ Dateien: %@, und Ciceros Kopie %@ geht in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces %@ files: %@, and Cicero’s copy %@ goes to the Bin"
-          }
-        }
-      }
-    },
     "Replaces the file %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ersetzt die Datei %@"
-          }
-        }
-      }
-    },
-    "Replaces the file %@, and Cicero’s copies %@ go to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt die Datei %@, und Ciceros Kopien %@ gehen in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces the file %@, and Cicero’s copies %@ go to the Bin"
-          }
-        }
-      }
-    },
-    "Replaces the file %@, and Cicero’s copy %@ goes to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt die Datei %@, und Ciceros Kopie %@ geht in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces the file %@, and Cicero’s copy %@ goes to the Bin"
           }
         }
       }
