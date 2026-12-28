@@ -1,3 +1,4 @@
+import CiceroCore
 import CryptoKit
 import Foundation
 import Security
@@ -13,7 +14,7 @@ enum UsageStatistics {
         UserDefaults.standard.object(forKey: defaultsKey) as? Bool ?? true
     }
 
-    static func sendLaunch() {
+    static func sendLaunch(_ model: AppModel?) {
         guard let (id, version, build) = sender() else { return }
         let isNew = !UserDefaults.standard.bool(forKey: newMacKey)
         var signals = [Signal(type: "TelemetryDeck.Session.started")]
@@ -22,7 +23,15 @@ enum UsageStatistics {
             signals.insert(Signal(type: "TelemetryDeck.Acquisition.newInstallDetected",
                                   parameters: ["TelemetryDeck.Acquisition.firstSessionDate": today]), at: 0)
         }
+        let library = model.flatMap { $0.store.isReadOnly ? nil : (data: $0.data, support: $0.locations.support) }
         DispatchQueue.global(qos: .utility).async { [signals] in
+            var signals = signals
+            if let (data, support) = library {
+                signals[signals.count - 1].parameters = [
+                    "Cicero.newFontsGoTo": SyncStore.isOn(support: support, data: data) ? "sync" : data.importsIntoLibrary ? "library" : "fontsFolder",
+                    "Cicero.hasLibrary": "\(data.fontLibrary != nil)",
+                ]
+            }
             send(signals, id: id, version: version, build: build) {
                 if isNew { UserDefaults.standard.set(true, forKey: newMacKey) }
             }

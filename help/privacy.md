@@ -33,13 +33,14 @@ Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com), a G
 - Cicero’s version and build number
 - the version of macOS
 - the first two different languages in your Mac’s list of preferred languages, without the country, like German and English, so we know which languages to translate Cicero into next
+- whether new fonts go into your Fonts folder or Cicero’s Library, whether sync is on, and whether Cicero’s Library is set up, so we know which of them people use
 - a random number Cicero made on your Mac, hashed, so each Mac counts once however often it opens Cicero
 
 The first time, it also sends a second note saying your Mac is new, with that day’s date, to count how many people start using Cicero.
 
 When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information, the build number of the version that had the problem, and where in Cicero’s code it went wrong: the type of crash, or for how many seconds Cicero stopped responding, and up to 6 places in Cicero’s own code, as numbers. The note doesn’t include the error message, or anything about your files or fonts. It goes even if you don’t send the [problem report](#problem-reports).
 
-That’s all: not your name, your Mac’s name, where you are or anything about your fonts. TelemetryDeck sees your IP address, as any website does, but doesn’t store it, and hashes the number again before it keeps it. The code that sends the note is in [UsageStatistics.swift](https://github.com/opr-inzn/cicero/blob/main/Sources/Cicero/App/UsageStatistics.swift).
+That’s all: not your name, your Mac’s name, where you are, which fonts or how many you have, or where your folders are. TelemetryDeck sees your IP address, as any website does, but doesn’t store it, and hashes the number again before it keeps it. The code that sends the note is in [UsageStatistics.swift](https://github.com/opr-inzn/cicero/blob/main/Sources/Cicero/App/UsageStatistics.swift).
 
 To stop it, open **Preferences → General** and, under **Updates**, turn off **Share usage statistics**. Cicero sends nothing more, and forgets the random number. If you turn it on again, it makes a new one.
 
