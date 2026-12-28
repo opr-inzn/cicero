@@ -45,9 +45,15 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Installation") {
-                if !model.syncOn {
-                    Toggle("Install fonts into Cicero’s Library", isOn: $model.data.importsIntoLibrary)
-                        .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
+                if model.syncOn {
+                    Text("While sync is on, new fonts are installed into the shared library.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Toggle(isOn: $model.data.importsIntoLibrary) {
+                        Text("Install fonts into Cicero’s Library")
+                        Text("Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.")
+                    }
+                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
                 }
                 if officeInstalled || model.officeWork?.folder == nil && model.officeWork?.progress != nil { OfficeAvailabilityRow(candidates: candidates) }
