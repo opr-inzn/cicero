@@ -257,17 +257,17 @@ final class SampleWidths {
             }
             // Nor one a cloud service keeps online only, which reads as empty and would leave a wrong width.
             if local, Reachability.isOnlineOnly(path), !FontLoader.shared.hasDescriptors(for: path) { continue }
-            let font = FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations,
-                                              features: sample.features, cached: false)
-            let text = scriptSamples.text(sample.filledText, for: sample.face, cached: false, font: font)
-            let key = sample.key(text: text)
-            let ratio: CGFloat
-            if let known = measured[sample.text]?[key] ?? ratios.withLock({ $0.value(key, text: sample.text) }) {
-                ratio = known
-            } else {
-                ratio = width(of: text, in: font) / CTFontGetSize(font)
+            let read = MappedFonts.readUnlessLeaving(path) { () -> CGFloat in
+                let font = FontLoader.shared.font(sample.face, size: 100, weight: sample.weight, variations: sample.variations,
+                                                  features: sample.features, cached: false)
+                let text = scriptSamples.text(sample.filledText, for: sample.face, cached: false, font: font)
+                let key = sample.key(text: text)
+                if let known = measured[sample.text]?[key] ?? ratios.withLock({ $0.value(key, text: sample.text) }) { return known }
+                let ratio = width(of: text, in: font) / CTFontGetSize(font)
                 measured[sample.text, default: [:]][key] = ratio
+                return ratio
             }
+            guard let ratio = read else { continue }
             lane.widths.append(ratio)
             if let savedKey { lane.used[savedKey] = ratio }
             lane.new += 1

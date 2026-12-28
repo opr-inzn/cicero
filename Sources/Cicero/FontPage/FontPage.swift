@@ -1011,7 +1011,7 @@ private struct TesterText: View {
                         savedGlyphs = []
                     }
                 }
-                .onChange(of: face.id, initial: true) { decided = (face.id, freshSample) }
+                .onChange(of: FontLoader.shared.wouldWait(for: face.path) ? nil : face.id, initial: true) { if $1 != nil { decided = (face.id, freshSample) } }
                 .onChange(of: savedText) { _, new in if new != typed { decided = (face.id, freshSample) } }
                 .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester(tester)) }
                 .onDisappear { SampleSources.shared.stop(at: .tester(tester)) }

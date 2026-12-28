@@ -197,20 +197,34 @@ public enum Reachability {
 
     public static func isOnLocalDisk(_ path: String) -> Bool {
         guard mounts().contains(where: { !$0.isLocal }) else { return true }
+        return place(of: path).mount?.isLocal != false
+    }
+
+    static func drive(of path: String) -> String {
+        let place = place(of: path)
+        if let mount = place.mount, mount.lowercased.hasPrefix("/volumes/") { return String(mount.point.dropLast()) }
+        // A link to a drive that isn't connected ends at its folder.
+        let parts = place.path.split(separator: "/", maxSplits: 2)
+        return parts.count > 1 && parts[0] == "Volumes" ? "/Volumes/" + parts[1] : ""
+    }
+
+    public static func mountsChanged() { mountList.withLock { $0 = nil } }
+
+    private static func place(of path: String) -> (mount: Mount?, path: String) {
         var current = path
         for _ in 0..<16 {
             let components = (current as NSString).pathComponents, mounts = mounts(above: current)
-            guard closest(mounts)?.isLocal != false else { return false }
+            if let mount = closest(mounts), !mount.isLocal { return (mount, current) }
             var prefix = ""
             var expanded: String?
             for (index, part) in components.enumerated() {
                 prefix = prefix.isEmpty ? part : (prefix as NSString).appendingPathComponent(part)
-                guard closest(mounts, depth: index + 1)?.isLocal != false else { return false }
+                if let mount = closest(mounts, depth: index + 1), !mount.isLocal { return (mount, current) }
                 var info = stat()
                 guard lstat(prefix, &info) == 0, info.st_mode & S_IFMT == S_IFLNK else { continue }
                 var target = [CChar](repeating: 0, count: Int(PATH_MAX))
                 let count = readlink(prefix, &target, target.count - 1)
-                guard count > 0 else { return true }
+                guard count > 0 else { return (nil, current) }
                 target[count] = 0
                 let linked = String(decoding: target.prefix(count).map(UInt8.init(bitPattern:)), as: UTF8.self)
                 let base = linked.hasPrefix("/") ? linked : ((prefix as NSString).deletingLastPathComponent as NSString).appendingPathComponent(linked)
@@ -218,10 +232,10 @@ public enum Reachability {
                 expanded = (rest as NSString).standardizingPath
                 break
             }
-            guard let next = expanded else { return true }
+            guard let next = expanded else { return (closest(mounts), current) }
             current = next
         }
-        return closest(mounts(above: current))?.isLocal != false
+        return (closest(mounts(above: current)), current)
     }
 
     private static func mounts() -> [Mount] {
