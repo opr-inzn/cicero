@@ -1071,14 +1071,14 @@ extension AppModel {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
         guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
-        if let former = data.fontLibraryLocation, let url = data.formerFontLibrary,
-           await data.canResumeFontLibrary(at: url, locations: locations), await prepareActivation() {
-            guard !Task.isCancelled else { return nil }
+        if let url = data.formerFontLibrary, await data.canResumeFontLibrary(at: url, locations: locations) {
+            guard !Task.isCancelled, await prepareActivation() else { return nil }
             var resumed = data
             if !syncBusy, resumed.formerFontLibrary == url, resumed.resumeFontLibrary(at: url, locations: locations) == nil {
-                deselect { $0 == .folder(former.id) }
+                if let taken = data.fontLibraryLocation { deselect { $0 == .folder(taken.id) } }
                 data = resumed
                 watchSync()
+                rescanQuietly()
                 let appFolders = start.engine.appFontFolders
                 start.engine = incomingEngine(intoLibrary: true)
                 start.engine.appFontFolders = appFolders
