@@ -6433,12 +6433,12 @@
         }
       }
     },
-    "Cicero found a library here. Click Join to use it.": {
+    "Cicero found a library here. Turn on sync to use it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero hat hier eine Bibliothek gefunden. Klicken Sie auf „Beitreten“, um sie zu verwenden."
+            "value": "Cicero hat hier eine Bibliothek gefunden. Aktivieren Sie die Synchronisierung, um sie zu verwenden."
           }
         }
       }
