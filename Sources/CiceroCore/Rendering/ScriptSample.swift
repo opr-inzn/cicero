@@ -90,7 +90,7 @@ public final class ScriptSamples: Sendable {
     }
 
     public func text(_ text: String, for face: FontFace, long: Bool = false, cached: Bool = true, font: CTFont? = nil) -> String {
-        guard !FontLoader.shared.wouldWait(for: face.path) else { return text }
+        if font == nil, FontLoader.shared.waitsAndTells(for: face.path) { return text }
         let generation = FontLoader.shared.generation(of: face.path)
         let font = font ?? FontLoader.shared.font(face, size: 12, cached: cached)
         guard ScriptSample.isNeeded(for: text, has: { font.glyph(for: Character($0)) != nil }),
