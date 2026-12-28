@@ -5,7 +5,18 @@ extension ActivationEngine {
     static let offBatchSize = 20
 
     @discardableResult
-    func cancelTurningOff(_ paths: some Sequence<String>) async -> Bool {
+    func cancelTurningOff(_ paths: some Sequence<String>, untilQuit: Bool = false) async -> Bool {
+        dropTurningOffNotes(paths, untilQuit: untilQuit)
+    }
+
+    func dropNotesOfOff(_ paths: some Sequence<String>) {
+        let ending = notedToEndOff(Set(paths))
+        let answered = ending.subtracting((registrar as? CoreTextRegistrar)?.stillWaiting(ending) ?? [])
+        dropTurningOffNotes(listedOff(answered.sorted()).filter { !registrar.isActive(Self.url($0)) })
+    }
+
+    @discardableResult
+    private func dropTurningOffNotes(_ paths: some Sequence<String>, untilQuit: Bool = false) -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
         let fm = FileManager.default
@@ -14,7 +25,8 @@ extension ActivationEngine {
             guard let data = try? Data(contentsOf: list) else { ok = false; continue }
             let remaining: Data?
             if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
-                let kept = entries.filter { !targets.contains($0.path) }
+                // A note that a file must end up off holds until it's turned on for good.
+                let kept = entries.filter { !targets.contains($0.path) || untilQuit && $0.disableOnly }
                 guard kept.count != entries.count else { continue }
                 remaining = kept.isEmpty ? nil : try? JSONEncoder().encode(kept)
             } else { continue }
@@ -567,9 +579,44 @@ extension ActivationEngine {
         }
     }
 
+    // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.
+    func registerMuted(_ paths: [String]) async -> Set<String> {
+        let entries = paths.compactMap { path in
+            TurningOffEntry.capture(path).map { entry in
+                var entry = entry
+                entry.disableOnly = true
+                return entry
+            }
+        }
+        let list = newTurningOffList(), noted = entries.map(\.path), urls = noted.map(Self.url)
+        // Noted first: between these steps the file is on for good, and stays so if Cicero stops.
+        guard !entries.isEmpty, (try? noteTurningOff(entries, in: list)) != nil else { return Set(paths) }
+        var failed = Set(paths).subtracting(noted)
+        let stayedOff = await registrar.setEnabled(urls, true)
+        failed.formUnion(stayedOff)
+        failed.formUnion(await registrar.unregister(noted.filter { !stayedOff.contains($0) }.map(Self.url), scope: .session))
+        var stayedOn = await registrar.setEnabled(urls, false)
+        if !stayedOn.isEmpty { stayedOn = await registrar.setEnabled(stayedOn.sorted().map(Self.url), false) }
+        failed.formUnion(stayedOn)
+        let off = listedOff(noted)
+        failed.formUnion(Set(noted).subtracting(off))
+        let ready = noted.filter { !failed.contains($0) }
+        if !ready.isEmpty { failed.formUnion(await registrar.register(ready.map(Self.url), scope: .session)) }
+        // One macOS answered too late for may still come on, so it stays noted.
+        let waiting = (registrar as? CoreTextRegistrar)?.stillWaiting(Set(noted)) ?? []
+        let unsure = entries.filter { stayedOff.contains($0.path) || stayedOn.contains($0.path) || !off.contains($0.path) || waiting.contains($0.path) }
+        if unsure.isEmpty {
+            try? FileManager.default.removeItem(at: list)
+            _ = UserDataStore.syncDirectory(locations.support)
+        } else {
+            try? noteTurningOff(unsure, in: list)
+        }
+        return failed
+    }
+
     @concurrent
-    public func finishInterruptedImports() async {
-        await finishTurningOff()
+    public func finishInterruptedImports(_ records: ActivationRecords = ActivationRecords()) async {
+        await finishTurningOff(records)
         recoverStagingLeftovers()
     }
 
@@ -605,17 +652,29 @@ extension ActivationEngine {
             }
         }
         let done = listedOff(Array(pending)).filter { !registrar.isActive(Self.url($0)) }
-        if !done.isEmpty { await cancelTurningOff(done) }
+        if !done.isEmpty { await cancelTurningOff(done, untilQuit: true) }
         return pending
     }
 
-    public func finishTurningOff() async {
-        let fm = FileManager.default
+    func notedToEndOff(_ paths: Set<String>) -> Set<String> {
+        guard !paths.isEmpty else { return [] }
+        var ending = Set<String>(), placing = Set<String>()
+        for list in turningOffLists {
+            for entry in turningOffEntries(in: list) ?? [] where paths.contains(entry.path) && isInsideFontsFolder(entry.path) && entry.diskMatch() == .matches {
+                if entry.disableOnly { ending.insert(entry.path) } else { placing.insert(entry.path) }
+            }
+        }
+        return ending.subtracting(placing)
+    }
+
+    public func finishTurningOff(_ records: ActivationRecords = ActivationRecords()) async {
+        let fm = FileManager.default, session = Self.currentSession()
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
         for list in turningOffLists {
             if let entries = turningOffEntries(in: list) {
                 let offBefore = registrar.offFontPaths()
                 var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
+                var inUse: [TurningOffEntry] = []
                 func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
                     var matching: [TurningOffEntry] = []
                     for entry in items {
@@ -628,7 +687,8 @@ extension ActivationEngine {
                     return matching
                 }
                 for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
-                    if registrar.isActive(Self.url(entry.path), scope: .persistent) { active.append(entry) }
+                    if entry.disableOnly, let record = records.temporary[entry.path], record.scope == .whileAppsRun, record.session == session { inUse.append(entry) }
+                    else if registrar.isActive(Self.url(entry.path), scope: .persistent) || entry.disableOnly && registrar.isActive(Self.url(entry.path), scope: .session) { active.append(entry) }
                     else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
                 }
                 var regFailed = Set<String>(), registeredNow: [TurningOffEntry] = []
@@ -640,7 +700,7 @@ extension ActivationEngine {
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
                 let offAfter = registrar.offFontPaths()
-                var remaining = unreadable
+                var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
                     let match = entry.diskMatch()
                     if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {

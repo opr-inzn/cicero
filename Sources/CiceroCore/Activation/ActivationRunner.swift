@@ -345,9 +345,10 @@ extension ActivationEngine {
 
 extension ActivationRunner {
     @MainActor
-    public static func change(_ faces: [LibraryFace], on: Bool, named: [LibraryFace]? = nil, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
+    public static func change(_ faces: [LibraryFace], on: Bool, restoring earlier: ActivationRecords? = nil, intent: ActiveIntent? = nil, store: UserDataStore, engine: ActivationEngine,
                               current: () -> UserData, publish: (UserData) -> Void) async -> ActivationResult {
         let before = current().records
+        let capture = on ? nil : await engine.captureVersions(faces, records: before)
         let plan = await engine.planChange(faces, on: on, records: before, restoring: earlier)
         let outcome = await run(plan.wishes, store: store, engine: engine, current: current, publish: publish, intent: intent)
         let settled = outcome.result
@@ -378,8 +379,13 @@ extension ActivationRunner {
             result.keptNote = other.keptNote
             if result.message.isEmpty { result.message = other.message }
         }
+        if let capture, !capture.isEmpty {
+            let moved = result.records.appFolderOrigins.filter { before.appFolderOrigins[$0.key] == nil }.map { ($0.value, $0.key) }
+            await engine.rememberVersions(capture, confirmed: done.union(separate.map(\.face.path)).subtracting(result.failed),
+                                          moved: Dictionary(moved, uniquingKeysWith: { first, _ in first }))
+        }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
-            if let names = FontNames.describe(named ?? faces) {
+            if let names = FontNames.describe(faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
             } else {
                 result.message = on ? String(localized: "Activated") : String(localized: "Deactivated")
@@ -474,7 +480,7 @@ extension ActivationRunner {
                                         failed: Array(failed.union(untilQuit).union(sessions.keys)),
                                         message: String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             }
-            let ready = await engine.cancelTurningOff(untilQuit)
+            let ready = await engine.cancelTurningOff(untilQuit, untilQuit: true)
             let refused = ready ? await engine.registerAndConfirm(Array(untilQuit), scope: .session) : untilQuit
             failed.formUnion(refused)
             on.formUnion(untilQuit.subtracting(refused))

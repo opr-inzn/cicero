@@ -145,6 +145,8 @@ Copies Cicero didn’t turn on, like macOS’s, an app’s, or one you put in yo
 
 To choose for one style, open the font page and right-click the style.
 
+Cicero remembers which copy was on. When you turn the font off and on again, also after a restart, the same copy goes on, not just the first one. In one of your [locations](organizing.md#locations), Cicero chooses only among the copies there. Trying another copy until Cicero quits doesn’t change what it remembers. When the file has changed or isn’t there, the usual copy goes on. Each Mac remembers its own.
+
 Selecting a location (or a folder inside one), **Proofing**, **Adobe Fonts** or **Added Fonts** in the sidebar shows whether the files in that place are on or off, not copies of the same font elsewhere. An older copy Cicero installed from one of those files still counts as being there while it’s on. When another copy of the font is already active somewhere else, turning it on in a location asks first before turning the other copy off and this copy on (a copy in your Fonts folder is turned off where it is, without deleting the file, and **Undo** turns it back). When macOS, all users, another app, an app’s font folder or Adobe Fonts keeps the other copy on, or when you choose **Activate Temporarily**, Cicero leaves this copy off and tells you where the active copy is. Turning a font off in a location turns off only that location’s copy, leaving copies elsewhere as they are. **All Fonts**, **Active**, **Inactive** and your **Folders** still show each family’s state across your whole library.
 
 ## Turn a font on just for now
@@ -165,7 +167,9 @@ To keep a temporary font, right-click it and choose **Activate Permanently**.
 
 To always turn fonts on this way, set **Default activation** to **Temporary** in **Preferences → General**. Switches, **Activate** (⌘↩) and **Activate All** then turn fonts on until Cicero quits, and the menus have **Activate Permanently** (⌥⌘↩) in place of **Activate Temporarily**. Fonts that are already on don’t change. Font files you add, app folders, locations whose fonts go on by themselves, and the `cicero` command work as before. **Use Copy From** turns the copy you pick on until Cicero quits too, unless it replaces one that’s on for good.
 
-While fonts are on until Cicero quits, the sidebar has **Temporary**, under **Inactive**, with the families they’re in. Right-click it and choose **Activate Permanently** to keep them all, or **Deactivate** to turn them all off. Only the styles that are on until Cicero quits change; the families’ other styles stay as they are. When none are on any more, **Temporary** goes away.
+While fonts are on until Cicero quits, the sidebar has **Temporary**, under **Inactive**, with the families they’re in. Right-click it and choose **Activate Permanently** to keep them all, or **Deactivate** to turn them all off. Only the styles that are on until Cicero quits change; the families’ other styles stay as they are.
+
+To find temporary fonts again after they turn off, click **Temporary**. **Last 7 Days** shows the styles you had on, the latest first. Click a switch to turn one on until Cicero quits again, or **Activate Last Session** to turn on everything that was still on when Cicero last quit. In the list, **Last Active** says when each font was on. Cicero never turns them on by itself. When no temporary fonts are on and none were in the last 7 days, **Temporary** goes away.
 
 ## Turn fonts off
 

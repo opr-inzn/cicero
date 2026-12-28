@@ -204,6 +204,7 @@ extension ActivationEngine {
             if let copy = records.office[source] { wantedPersistent.insert(copy.path) }
         }
         let timedOut = (registrar as? CoreTextRegistrar)?.finishWaiting(paths, fallback: activeInFonts) ?? activeInFonts.intersection(paths)
+        let endingOff = notedToEndOff(paths).filter { records.temporary[$0] == nil && !wantedPersistent.contains($0) }
         let pendingOff = await pendingTurnOffs(paths)
         let owned = Set(records.office.values.map(\.path))
         wantedPersistent.formUnion(timedOut.filter { isInsideFontsFolder($0) && !owned.contains($0) && records.unsettled[$0] == nil && records.temporary[$0] == nil })
@@ -211,20 +212,22 @@ extension ActivationEngine {
         let missing = paths.intersection(wantedPersistent).filter { !registrar.isActive(Self.url($0), scope: .persistent) && Self.exists($0) }
         var failed = await registerAndConfirm(Array(missing), scope: .persistent)
         // A late permanent registration may be hidden by a newer session. Unregister only the permanent scope.
-        let unwanted = paths.subtracting(wantedPersistent).subtracting(pendingOff).filter { registrar.isActive(Self.url($0)) }
+        let unwanted = paths.subtracting(wantedPersistent).subtracting(pendingOff.subtracting(endingOff)).filter { registrar.isActive(Self.url($0)) }
         let disable = unwanted.filter {
-            isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
+            // A muted session registration can hide that macOS has the file on for good.
+            endingOff.contains($0) || isInsideFontsFolder($0) && records.temporary[$0] == nil && !registrar.isActive(Self.url($0), scope: .session)
         }
         let unregister = unwanted.filter { !isInsideFontsFolder($0) }
         if !disable.isEmpty { failed.formUnion(await registrar.setEnabled(disable.map(Self.url), false)) }
         if !unregister.isEmpty { failed.formUnion(await registrar.unregister(unregister.map(Self.url), scope: .persistent)) }
-        failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) })
+        failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) || endingOff.contains($0) && registrar.isActive(Self.url($0)) })
+        dropNotesOfOff(endingOff.subtracting(failed))
         return failed
     }
 
     @concurrent
     func latePromotions(_ paths: Set<String>) async -> [String: UnsettledEntry] {
-        let disabled = listedOff(paths.filter(isInsideFontsFolder).sorted())
+        let disabled = listedOff(paths.filter(isInsideFontsFolder).sorted()).union(await pendingTurnOffs(paths))
         var wishes: [String: UnsettledEntry] = [:]
         for path in paths where !disabled.contains(path) && registrar.isActive(Self.url(path), scope: .session) {
             var entry = UnsettledEntry.capture(path, wantOn: true)
@@ -357,7 +360,12 @@ extension ActivationEngine {
                 return
             }
             let needEnable = paths.filter { !registrar.isActive(Self.url($0), scope: .persistent) }
+            let wereListedOff = listedOff(needEnable)
             let stillOff = needEnable.isEmpty ? [] : await registrar.setEnabled(needEnable.map(Self.url), true)
+            // macOS kept the session registration of a file that was on until quit and then turned off. Back since the file is on, it hides that the file is on for good.
+            let resurfaced = wereListedOff.filter { records.temporary[$0] == nil && !stillOff.contains($0) && registrar.isActive(Self.url($0), scope: .session) }
+            let leftover = resurfaced.subtracting(listedOff(resurfaced.sorted()))
+            if !leftover.isEmpty { _ = await registrar.unregister(leftover.map(Self.url), scope: .session) }
             let sessions = paths.filter { records.temporary[$0] != nil }
             if !sessions.isEmpty {
                 // A session can make a disabled file look active even when enabling failed.

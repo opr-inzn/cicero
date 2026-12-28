@@ -6,6 +6,8 @@ The Cicero CLI (command-line tool) finds, checks and changes the fonts in Cicero
 
 It works while Cicero is closed too. Only `trash`, `import` and `show` open Cicero. It turns fonts on and off, gives families tags, ratings and notes, and puts them in folders.
 
+When a network drive it needs doesn’t answer, a command waits and Control-C can’t stop it. Reconnect the drive to let the command finish, or close the terminal tab or window. macOS may also give up on the drive by itself after a few minutes.
+
 ## Install the CLI
 
 1. Open **Preferences → CLI & MCP** and click **Install**. Cicero needs to be in your Applications folder.

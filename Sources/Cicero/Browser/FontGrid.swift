@@ -92,16 +92,16 @@ struct FontGrid: View {
         let inputs = Self.sampleInputs(model: model, preview: preview)
         let pinned = model.similarFamilyID.flatMap { id in families.first?.id == id ? families.first : nil }
         let rowWidth = CGFloat(count) * (tile + Self.spacing) - Self.spacing
-        let groups = FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
+        let groups = model.showsTemporary ? model.temporaryGroups(model.temporaryRows) : FamilyGroup.groups(pinned == nil ? families[...] : families.dropFirst(), sort: model.shownSort)
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(tile), spacing: Self.spacing), count: count), spacing: Self.spacing) {
                     ForEach(groups) { group in
                         Section {
-                            ForEach(group.families) { family in
+                            ForEach(group.families, id: group.temporary == .earlier ? \.earlierID : \.id) { family in
                                 Tile(family: family, sampleText: shown.text, sampleHeight: sampleHeight, baselineBelowCentre: measure.baselineBelowCentre, fit: fit,
                                      wraps: wraps, slide: slide, model: model)
-                                    .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor) { focused = true })
+                                    .modifier(FamilyItem(family: family, order: FamilyOrder(families), model: model, anchor: $anchor, itemID: group.itemID(of: family)) { focused = true })
                                     .onAppear { readAhead.around(family, in: families) }
                             }
                         } header: {
@@ -110,6 +110,8 @@ struct FontGrid: View {
                     }
                 }
                 .scrollTargetLayout()
+                // A new grid for Temporary: a lazy grid keeps the old contents of a tile whose id moves to another section.
+                .id(model.showsTemporary)
                 .opacity(known == nil ? 0 : 1)
                 .frame(width: rowWidth)
                 // As wide as the scroll view leaves, never the tiles': measured from the tiles, a grid as wide as before the Info panel opened kept its columns and pushed the window's panes aside.
@@ -508,9 +510,10 @@ private struct Tile: View {
                             .imageScale(.small)
                             .help("\(family.rangeLabel) · \(onlineText)")
                     } else {
-                        Text(family.rangeLabel)
+                        let label = model.showsTemporary && family.faces.count == 1 ? family.faces[0].face.styleName : family.rangeLabel
+                        Text(label)
                             .lineLimit(1)
-                            .help(family.rangeLabel)
+                            .help(label)
                     }
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: 3) {

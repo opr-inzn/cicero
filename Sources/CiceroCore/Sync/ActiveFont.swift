@@ -298,7 +298,7 @@ extension ActiveFont {
                               return library.sharedStamps[other] == stamp && SharedFontStamp(other, previous: stamp) == stamp
                           }) else { continue }
                     external[key, default: []].insert(path)
-                    localFaces[path, default: []].append(row)
+                    localFaces[path, default: []].append(face.copy(where: { $0.face.path == path }) ?? row)
                 }
             }
         }
@@ -334,7 +334,7 @@ extension ActiveFont {
                   records.unsettled[path] == nil, engine.isInFontLibrary(path) || localFaces[path] != nil else { continue }
             found[path, default: []].append(edit)
         }
-        let faces = Dictionary(grouping: library.versionFaces(at: Set(found.keys)), by: { $0.face.path })
+        let faces = Dictionary(grouping: library.versionFaces(at: Set(found.keys), includingCopies: true), by: { $0.face.path })
         var matches = [Match]()
         for (path, changes) in found {
             guard let edit = changes.max(by: { $0.stamp < $1.stamp }),

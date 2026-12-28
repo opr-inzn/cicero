@@ -302,10 +302,12 @@ extension Library {
             added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
         }
         if !added.isEmpty {
-            let known = Set(old.families.lazy.flatMap(\.faces).map(\.face.path))
+            let rows = old.families.flatMap(\.faces), known = Set(rows.map(\.face.path))
+            let shown = Dictionary(rows.flatMap { row in row.otherCopies.map { ($0, row.face.path) } }, uniquingKeysWith: { first, _ in first })
             added.removeAll { face in
                 let path = face.face.path
-                return known.contains(path) || locations.isInInactiveFolder(path) || WatchedFolder.detectAppName(forPath: path) != nil
+                let isKnownCopy = !away.contains(path) && shown[path].map(FileManager.default.fileExists) == true
+                return known.contains(path) || isKnownCopy || locations.isInInactiveFolder(path) || WatchedFolder.detectAppName(forPath: path) != nil
             }
         }
         return ActivationChanges(activated: newlyActive(since: old), added: added, away: away)

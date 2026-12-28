@@ -43,6 +43,8 @@ final class AppModel {
             engine.fontLibrary = nil
             engine.installsIntoFontLibrary = false
         }
+        if syncOn { engine.versionChoices = decisions.choices }
+        engine.configureVersions(storedLibrary)
         engine.syncing = libraryShared
         engine.ownSyncFile = ownSyncFile
         return engine
@@ -227,6 +229,14 @@ final class AppModel {
 
     var data: UserData {
         didSet {
+            if data.folders != oldValue.folders {
+                let paths = Set(data.folders.map(\.path))
+                goneFolders.formUnion(oldValue.folders.filter { !paths.contains($0.path) }.flatMap { FolderPath.prefixes(of: $0) })
+                if !goneFolders.isEmpty {
+                    let read = data.folders.flatMap { FolderPath.prefixes(of: $0) }
+                    goneFolders = goneFolders.filter { gone in !read.contains(where: gone.hasPrefix) }
+                }
+            }
             if applyingImportData { return }
             guard data != oldValue else { return }
             // Kept as it was saved: a newer Cicero's data, written by this one, would lose what only the newer one knows.
@@ -239,6 +249,7 @@ final class AppModel {
                 return showToast(store.readOnlyMessage)
             }
             if !publishingActivation { store.save(data) }
+            noteTemporary(since: oldValue.records)
             if data.fontLibrary?.path != oldValue.fontLibrary?.path { watchSync() }
             if syncOn, data.fontLibrary?.path != oldValue.fontLibrary?.path {
                 sync.resetDetails()
@@ -274,9 +285,18 @@ final class AppModel {
     private(set) var listsCreativeCloudFonts = true
     private(set) var groupRevision = 0
     private(set) var locationRevision = 0
+    @ObservationIgnored private(set) var goneFolders = Set<String>()
     @ObservationIgnored private var revertingData = false
     @ObservationIgnored private var applyingImportData = false
     @ObservationIgnored private var publishingActivation = false
+    @ObservationIgnored let temporaryHistoryFile: TemporaryHistoryFile
+    var temporaryHistory: TemporaryHistory {
+        didSet { if temporaryHistory != oldValue { temporaryHistoryRevision &+= 1 } }
+    }
+    private(set) var temporaryHistoryRevision = 0
+    @ObservationIgnored var temporaryListsCache: TemporaryLists?
+    @ObservationIgnored var isRestoringTemporary = false
+    @ObservationIgnored private(set) var isQuitting = false
 
     func publishActivation(_ updated: UserData) {
         publishingActivation = true
@@ -330,6 +350,7 @@ final class AppModel {
             if selectedItems != oldValue {
                 keepsOwnOrder = true
                 if !selectedStyles.isEmpty { selectedStyles = [] }
+                if selectedItems == [.temporary] { temporaryHistory.prune() }
             }
         }
     }
@@ -571,6 +592,8 @@ final class AppModel {
         let locations = Locations.standard
         scanner = LibraryScanner(locations: locations)
         store = UserDataStore(locations: locations)
+        temporaryHistoryFile = TemporaryHistoryFile(support: locations.support)
+        temporaryHistory = temporaryHistoryFile.load()
         appLock = LaunchWait.lock(support: locations.support)
         launchEngine = ActivationEngine(locations: locations)
         languages = LanguageCatalog(contentsOf: Bundle.main.url(forResource: "Languages", withExtension: "json"))
@@ -592,6 +615,7 @@ final class AppModel {
         if appLock == nil { store.markReadOnly(UserData.lockUnavailableMessage) }
         let hasSync = defaults.bool(forKey: "sync.hasRecord") || SyncStore.hasRecord(support: locations.support)
         data = store.load(startFreshIfDamaged: !hasSync)
+        if !store.isReadOnly, !temporaryHistory.entries.isEmpty { temporaryHistoryFile.save(temporaryHistory) }
         let whole = store.hasSavedData
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if guessesClassifications { classificationGuesses = guesser.guesses }
@@ -617,7 +641,7 @@ final class AppModel {
                     model.rescanQuietly()
                 }
             }
-        })
+        }, versionDefaults: .standard)
         begin()
         if appLock != nil {
             commandRequests = CommandRequests(model: self)
@@ -718,10 +742,12 @@ final class AppModel {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
+            let temporary = model.data.records.temporary
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
+            let endedTemporary = model.data.records.temporary != temporary
             model.engine.clearTemporaryCopies(model.data)
             if renaming { await model.moveFormerInactiveFolders() }
-            await model.engine.finishInterruptedImports()
+            await model.engine.finishInterruptedImports(model.data.records)
             var settled = false
             if model.data.records.needsActivationRecovery {
                 settled = await model.settlePendingOnLaunch()
@@ -729,7 +755,7 @@ final class AppModel {
             }
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
-            if renaming || reassembling || settled || repairedLegacy { model.rescan(check: true) }
+            if renaming || reassembling || settled || repairedLegacy || endedTemporary { model.rescan(check: true) }
         }
         if !renaming && !reassembling { rescan(check: true) }
     }
@@ -812,7 +838,9 @@ final class AppModel {
         #endif
         if !store.isReadOnly {
             if let departure = data.departure { engine.endDepartingFonts(departure) }
+            isQuitting = true
             data.records = engine.endUntilQuit(data.records)
+            temporaryHistoryFile.flush()
             engine.clearTemporaryCopies(data)
         }
         #if CICERO_MEASURE
@@ -1120,6 +1148,7 @@ final class AppModel {
             data = updated
             applyingImportData = false
             store.save(data)
+            noteTemporary(since: oldValue.records)
             if syncOpening != nil, sync.changed(from: oldValue, to: data) { scheduleSync() }
             keepListSettings()
             if data.records != oldValue.records { store.flushAsync() }
@@ -1984,6 +2013,13 @@ final class AppModel {
         return operationCount
     }
 
+    func expect(only faces: [LibraryFace], in operation: Int) {
+        guard let index = expectations.firstIndex(where: { $0.operation == operation }) else { return }
+        expectations[index].faces = Dictionary(faces.map { ($0.id, .on) }) { first, _ in first }
+        expectations[index].families = Set(faces.map(\.face.familyName))
+        mergeExpectations()
+    }
+
     func settle(_ operation: Int, after id: Int) {
         for index in expectations.indices where expectations[index].operation == operation {
             expectations[index].scan = id
@@ -2079,7 +2115,8 @@ final class AppModel {
                 let changed = String(localized: "The font changed since then.")
                 guard model.syncOn, model.sharedRoot == root, let service = model.sync.service else { return model.showToast(changed) }
                 let records = model.data.records
-                let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine)
+                let kept = Set(model.stillKept(changes.flatMap(\.faces)).map(\.face.path))
+                let wishes = await service.undoable(changes, library: library, root: root, records: records, engine: model.engine).filter { !$0.value.wantOn || kept.contains($0.key) }
                 guard !wishes.isEmpty, model.data.records == records, model.syncOn, model.sharedRoot == root else { return model.showToast(changed) }
                 let faces = changes.filter { wishes[$0.path] != nil }.flatMap(\.faces)
                 if let result = await model.applyWanted(wishes, intent: model.activeIntent?.including(faces)) {
@@ -2412,7 +2449,7 @@ enum DownloadedFiles {
 }
 
 enum DownloadReason {
-    case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, trash, useWithApps
+    case turnOn, add, replace, checkAdded, backUp, export, restore, readFonts, importing, move, copy, trash, useWithApps
 
     func question(one: Bool, size: String) -> String {
         if one {
@@ -2427,6 +2464,7 @@ enum DownloadReason {
             case .readFonts: String(localized: "It’s online only, so it isn’t on this Mac. To read its fonts, Cicero downloads \(size).")
             case .importing: String(localized: "It’s online only, so it isn’t on this Mac. To import it, Cicero downloads \(size).")
             case .move: String(localized: "It’s online only, so it isn’t on this Mac. To move it with Cicero’s Library, Cicero downloads \(size).")
+            case .copy: String(localized: "It’s online only, so it isn’t on this Mac. To copy it, Cicero downloads \(size).")
             case .trash: String(localized: "Before moving it to the Trash, Cicero downloads \(size).")
             case .useWithApps: String(localized: "It’s online only, so it isn’t on this Mac. So the apps can use it, Cicero downloads \(size).")
             }
@@ -2442,6 +2480,7 @@ enum DownloadReason {
         case .readFonts: String(localized: "They’re online only, so they aren’t on this Mac. To read their fonts, Cicero downloads \(size).")
         case .importing: String(localized: "They’re online only, so they aren’t on this Mac. To import them, Cicero downloads \(size).")
         case .move: String(localized: "They’re online only, so they aren’t on this Mac. To move them with Cicero’s Library, Cicero downloads \(size).")
+        case .copy: String(localized: "They’re online only, so they aren’t on this Mac. To copy them, Cicero downloads \(size).")
         case .trash: String(localized: "Before moving them to the Trash, Cicero downloads \(size).")
         case .useWithApps: String(localized: "They’re online only, so they aren’t on this Mac. So the apps can use them, Cicero downloads \(size).")
         }
@@ -2459,6 +2498,7 @@ enum DownloadReason {
         case .readFonts: String(localized: "Download and Open")
         case .importing: String(localized: "Download and Import")
         case .move: String(localized: "Download and Move")
+        case .copy: String(localized: "Download and Copy")
         case .trash: String(localized: "Download and Move to Trash")
         case .useWithApps: String(localized: "Download")
         }

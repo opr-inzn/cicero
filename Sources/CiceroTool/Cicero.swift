@@ -33,6 +33,7 @@ struct Cicero: AsyncParsableCommand {
             }
             Self.exit(withError: ExitCode(CommandError.Code.invalidArgument.exitCode))
         }
+        if command is any Answering { WaitHint.start() }
         do {
             if var command = command as? AsyncParsableCommand {
                 try await command.run()
@@ -113,9 +114,11 @@ func answer(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) ->
     let result: JSON
     do {
         result = try await work()
+        WaitHint.pause()
         print(common.json ? result.text() : text(result))
         if common.debug { FileHandle.standardError.write(Data("Took \(ContinuousClock.now - start).\n".utf8)) }
     } catch let error as CommandError {
+        WaitHint.pause()
         if common.json {
             print(error.json.text())
         } else {
@@ -517,12 +520,14 @@ func ask(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) -> In
                 return try await work(confirmed)
             } catch let error as CommandError where error.code == .needsConfirmation && !confirmed && !common.json
                 && isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1 {
+                WaitHint.pause()
                 let question = Text.clean(error.question.map { "\($0.title)\n\($0.message)\n" } ?? error.message + "\n", lines: true)
                 FileHandle.standardError.write(Data((question + "Go on? [y/N] ").utf8))
                 guard let reply = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), ["y", "yes"].contains(reply) else {
                     throw CommandError(.needsConfirmation, "Nothing changed.")
                 }
                 confirmed = true
+                WaitHint.restart()
             }
         }
     }

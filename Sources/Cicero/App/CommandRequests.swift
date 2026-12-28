@@ -181,15 +181,35 @@ final class AppRequestWriter: Writer {
         model.data = data
     }
 
-    func activate(_ faces: [LibraryFace], untilQuit: Bool) async throws -> ActivationResult {
+    func versionsToTurnOn(_ faces: [LibraryFace]) async -> [LibraryFace] {
+        await model.activationEngine(for: faces, in: []).lastActiveVersions(of: faces)
+    }
+
+    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
+                let chooses = model.engine.choosesVersions(of: faces) || !checked.isSuperset(of: faces.map(\.face.path))
+                let (kept, used, online, changed) = await model.versionsToTurnOn(faces, in: [], checked: chooses ? checked : nil, copies: !untilQuit)
+                guard online.isEmpty else {
+                    model.releaseUndo(operation)
+                    var result = ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: "")
+                    result.onlineOnly = online
+                    continuation.resume(returning: (result, 0))
+                    return
+                }
+                if changed { model.expect(only: kept + used, in: operation) }
                 let records = model.data.records
-                let result = untilQuit
-                    ? await model.engine.activateTemporarily(faces, records: records)
-                    : await model.runWantedActivation(faces, intent: model.activeIntent)
-                let scan = model.finish(result, operation: operation, undo: model.undo(restoring: faces, result: result, records: records, syncActive: !untilQuit))
+                var result = used.isEmpty ? ActivationResult(records: records, succeeded: 0, failed: [], message: "") : untilQuit
+                    ? await model.engine.activateTemporarily(used, records: records)
+                    : await model.runWantedActivation(used, intent: model.activeIntent)
+                let undo = model.undo(restoring: used, result: result, records: records, syncActive: !untilQuit)
+                if kept.count < faces.count {
+                    let keptIDs = Set(kept.map(\.id))
+                    result.failed += faces.filter { !keptIDs.contains($0.id) }.map(\.face.path)
+                }
+                let scan = model.finish(result, operation: operation, undo: undo)
+                result.follow(kept, as: used)
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }

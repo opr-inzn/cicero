@@ -101,10 +101,13 @@ extension AppModel {
                 if let remaining { changed.pendingShare = remaining }
                 var seen = Set<String>()
                 changed.fontFiles = changed.fontFiles.map { placed[$0] ?? $0 }.filter { seen.insert($0).inserted }
-                let before = model.data
-                model.data = changed
+                let before = model.data, history = model.temporaryHistory
+                model.moveTemporaryHistory(from: root?.path, to: target?.path ?? root?.path ?? "")
+                model.setTemporaryHistory { $0.move { placed[$0] ?? $0 } }
+                model.restoringTemporary { model.data = changed }
                 guard await model.saveSync() else {
-                    model.data.records = before.records
+                    model.restoringTemporary { model.data.records = before.records }
+                    model.setTemporaryHistory { $0 = history }
                     model.data.pendingShare = before.pendingShare
                     model.data.fontFiles = before.fontFiles
                     model.data.fontLibraryPath = before.fontLibraryPath
