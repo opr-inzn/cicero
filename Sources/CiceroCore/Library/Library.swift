@@ -398,8 +398,8 @@ public final class LibraryScanner: Sendable {
         var ranks: [String: Int] = [:]
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
-        var onInPlace: [String: (stamp: FaceStamp, file: SharedFontStamp.Attributes)] = [:]
-        var movedInPlace: [String: String] = [:]
+        var onInPlace: [String: (stamp: FaceStamp, version: [Int64]?)] = [:]
+        var movedInPlace: [String: (path: String, version: [Int64])] = [:]
         var shared: [String: SharedFontStamp] = [:]
         var loadedShared = false
         var sharedDirty = false
@@ -979,10 +979,14 @@ public final class LibraryScanner: Sendable {
 
     public func tookChanges(_ paths: Set<String>) {
         guard !paths.isEmpty else { return }
-        state.withLock { state in
-            state.changedSinceTaken.subtract(paths)
-            state.movedInPlace = state.movedInPlace.filter { !paths.contains($0.key) }
-        }
+        state.withLock { $0.changedSinceTaken.subtract(paths) }
+    }
+
+    @concurrent public func takeMoved(_ paths: [String]) async -> [String: String] {
+        let moved = state.withLock { state in paths.compactMap { path in state.movedInPlace.removeValue(forKey: path).map { (path, $0) } } }
+        return Dictionary(uniqueKeysWithValues: moved.filter { old, new in
+            ActivationEngine.isAbsent(old) && SharedFontStamp.Attributes(new.path)?.version == new.version
+        }.map { ($0, $1.path) })
     }
 
     private func clearSharedCache(keepVersions: Bool = false) {
@@ -1428,25 +1432,23 @@ public final class LibraryScanner: Sendable {
         func isPlain(_ file: FoundFile) -> Bool {
             !file.inFontsFolder && file.appName == nil && !file.folderIDs.isEmpty && places.isSuperset(of: file.folderIDs)
         }
-        var on: [String: (stamp: FaceStamp, file: SharedFontStamp.Attributes)] = [:]
+        var on: [String: (stamp: FaceStamp, version: [Int64]?)] = [:]
         for path in records.inPlace where records.office[path] == nil {
             guard let file = found[path], file.isActive else { continue }
             if let known = before[path], known.stamp == file.stamp { on[path] = known }
-            else if isPlain(file) { on[path] = SharedFontStamp.Attributes(path).map { (file.stamp, $0) } }
+            else { on[path] = (file.stamp, isPlain(file) ? SharedFontStamp.Attributes(path)?.version : nil) }
         }
-        var moved = earlier.filter { found[$0.key] == nil && found[$0.value] != nil && records.inPlace.contains($0.key) && !records.inPlace.contains($0.value) }
+        var moved = earlier.filter { found[$0.key] == nil && found[$0.value.path] != nil && records.inPlace.contains($0.key) && !records.inPlace.contains($0.value.path) }
         let gone = Dictionary(before.filter { path, known in
             found[path] == nil && records.inPlace.contains(path) && records.office[path] == nil && ActivationEngine.isAbsent(path)
-                && ActivationEngine.disk(of: ActivationEngine.folderLeft(of: path)).map { Int64($0) } == known.file.volume
-        }.map { ($0.value.file.inode, (path: $0.key, file: $0.value.file)) }, uniquingKeysWith: { first, _ in first })
-        for (path, file) in found where !gone.isEmpty && stamps[path] == nil && isPlain(file) && !records.inPlace.contains(path)
+                && ActivationEngine.disk(of: ActivationEngine.folderLeft(of: path)).map { Int64($0) } == known.version?.first
+        }.map { ($0.value.version, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for (path, file) in gone.isEmpty ? [:] : found where stamps[path] == nil && isPlain(file) && !records.inPlace.contains(path)
             && records.temporary[path] == nil && records.unsettled[path] == nil {
-            guard let new = SharedFontStamp.Attributes(path), let old = gone[new.inode],
-                  (old.file.volume, old.file.size, old.file.modified) == (new.volume, new.size, new.modified) else { continue }
-            moved[old.path] = path
+            if let version = SharedFontStamp.Attributes(path)?.version, let old = gone[version] { moved[old] = (path, version) }
         }
         state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
-        return moved
+        return moved.mapValues(\.path)
     }
 
     private func confirmRegistered(_ found: inout [String: FoundFile], records: ActivationRecords) {

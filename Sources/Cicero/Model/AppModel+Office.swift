@@ -55,16 +55,19 @@ extension AppModel {
     }
 
     func followRenamed(_ moved: [String: String]) {
-        guard !moved.isEmpty, !sync.removing, !store.isReadOnly else { return }
+        guard !moved.isEmpty else { return }
         enqueue { model in
+            let wishes = await UnsettledEntry.capture(Set(moved.values), wantOn: true), taken = await model.scanner.takeMoved(Array(moved.keys))
+            guard !taken.isEmpty else { return }
+            defer { model.rescanQuietly() }
+            guard !model.sync.removing, !model.store.isReadOnly else { return }
             let records = model.data.records
-            let moved = moved.filter { records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
+            let moved = taken.filter { records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
             guard !moved.isEmpty else { return }
-            if let outcome = await model.applyWanted(await UnsettledEntry.capture(Set(moved.values), wantOn: true)) {
+            if let outcome = await model.applyWanted(wishes.filter { moved.values.contains($0.key) }) {
                 let on = moved.filter { outcome.result.confirmedOn.contains($0.value) }.map(\.key)
                 model.data.records.inPlace.subtract(await model.engine.letGo(on))
             }
-            model.rescanQuietly()
         }
     }
 

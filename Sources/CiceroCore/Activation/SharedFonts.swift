@@ -26,6 +26,7 @@ struct SharedFontStamp: Hashable, Sendable {
         let inode: UInt64
         let changed: Int64
         let size: Int64
+        var version: [Int64] { [volume, Int64(bitPattern: inode), size, modified] }
 
         init(volume: Int64, modified: Int64, inode: UInt64, changed: Int64, size: Int64) {
             (self.volume, self.modified, self.inode, self.changed, self.size) = (volume, modified, inode, changed, size)
