@@ -55,7 +55,7 @@ extension AppModel {
         renames = moved.reduce(into: [:]) { next, move in
             next[move.key] = renames[move.key].flatMap { $0.path == move.value ? $0 : nil } ?? (move.value, .now)
         }
-        guard !moved.isEmpty else { return }
+        guard renames.values.contains(where: { $0.since != nil }) else { return }
         Task { [weak self] in
             try? await Task.sleep(for: Self.renameWait, clock: .suspending)
             self?.enqueue { await $0.finishRenames() }
@@ -66,14 +66,16 @@ extension AppModel {
     static let renameWait = Duration.seconds(3)
 
     func finishRenames(only shown: Set<String>? = nil) async {
-        let due = renames.filter { shown?.contains($0.value.path) ?? ($0.value.since + Self.renameWait <= .now) }.mapValues(\.path)
+        let due = renames.filter { shown?.contains($0.value.path) ?? $0.value.since.map { $0 + Self.renameWait <= .now } == true }.mapValues(\.path)
         guard !due.isEmpty else { return }
         for old in due.keys { renames[old] = nil }
-        defer { rescanQuietly() }
+        let office = data.records.office, copied = due.filter { office[$0.key] != nil }
+        defer { if copied.count < due.count || data.records.office != office { rescanQuietly() } }
         let wishes = await UnsettledEntry.capture(Set(due.values), wantOn: true), taken = await scanner.takeMoved(Array(due.keys))
         guard !sync.removing, !store.isReadOnly else { return }
         let engine = engine, records = await engine.followMoved(due, records: data.records)
         if records != data.records { data.records = records }
+        for (old, new) in copied where records.office[old] != nil && records.unsettled[old] == nil { renames[old] = (new, nil) }
         let moved = taken.filter { engine.officeFolder($0.value) != nil && records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
         let paths = Set(moved.values)
         guard !moved.isEmpty, let outcome = await applyWanted(wishes.filter { paths.contains($0.key) }) else { return }
