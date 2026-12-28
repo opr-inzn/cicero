@@ -694,6 +694,7 @@ final class AppModel {
             }
         }
         DriveEject { [weak self] volume in self?.leave(volume) ?? true }.start()
+        checkOfficeFolders()
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncPoll?.cancel() }
         }
