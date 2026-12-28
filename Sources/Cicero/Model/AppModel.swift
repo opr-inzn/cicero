@@ -169,7 +169,10 @@ final class AppModel {
     var showsSyncSettings = false
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
-    var officeProgress: WorkProgress?
+    var officeWork: OfficeWork?
+    @ObservationIgnored var officeFailed = Set<String>()
+    @ObservationIgnored var officeWait = SharedFileWait()
+    @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
         case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
@@ -1375,8 +1378,9 @@ final class AppModel {
         forgetPageContents(switched)
         if !sync.removing, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
-            let refreshActive: Set<String> = libraryShared ? []
-                : new.copiesToRefresh(records: data.records, returned: first ? returned.union(new.changedOfficeSources) : returned)
+            let engine = engine
+            let refreshActive = new.copiesToRefresh(records: data.records, returned: first ? returned.union(new.changedOfficeSources) : returned)
+                .filter { !libraryShared || engine.officeChoice($0) == true }
             if !returnedOff.isEmpty || !refreshActive.isEmpty {
                 enqueue { model in
                     let records = model.data.records
@@ -1385,10 +1389,11 @@ final class AppModel {
                     let damaged = await new.damagedOfficeSources(among: candidates.intersection(records.inPlace))
                     let wishes = await model.officeWishes(candidates.subtracting(damaged))
                     guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
-                    if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
+                    if !outcome.result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again.")) }
                 }
             }
         }
+        endCopies(in: new, returned: returned)
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
@@ -1562,6 +1567,8 @@ final class AppModel {
         Reachability.mountsChanged()
         if !mounted {
             volumeChanged(volume, mounted: false)
+            // macOS says nothing of a font that is on through its copy when the original’s drive goes.
+            if data.folders.contains(where: { ($0.path + "/").hasPrefix(volume + "/") }) { fontsChanged(.fontd(except: [])) }
             if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
             return
         }
@@ -2463,6 +2470,12 @@ enum LibraryJob: Equatable {
         case .clearingCaches: String(localized: "Wait for the font caches to be cleared first")
         }
     }
+}
+
+struct OfficeWork: Equatable {
+    var folder: UUID?
+    var removing = false
+    var progress: WorkProgress?
 }
 
 struct WorkProgress: Equatable {

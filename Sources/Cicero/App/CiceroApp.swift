@@ -386,12 +386,19 @@ struct CiceroCommands: Commands {
     private static var credits: NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
-        return NSAttributedString(string: "cicero.maximilianinzinger.com", attributes: [
+        paragraph.paragraphSpacing = 8
+        let credits = NSMutableAttributedString(string: "O tempora, o mores!\n", attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: paragraph,
+        ])
+        credits.append(NSAttributedString(string: "cicero.maximilianinzinger.com", attributes: [
             .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
             .foregroundColor: NSColor.secondaryLabelColor,
             .paragraphStyle: paragraph,
             .link: URL(string: "https://cicero.maximilianinzinger.com")!,
-        ])
+        ]))
+        return credits
     }
 }
 

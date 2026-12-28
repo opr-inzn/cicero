@@ -12661,12 +12661,12 @@
         }
       }
     },
-    "Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)": {
+    "Lists the fonts in folders that Adobe apps load automatically for font testing.\n[Learn how to test fonts in Adobe apps ↗](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listet Schriften in Ordnern auf, die Adobe-Apps automatisch zum Testen von Schriften laden.\n[Mehr über das Testen von Schriften in Adobe-Apps](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)"
+            "value": "Listet Schriften in Ordnern auf, die Adobe-Apps automatisch zum Testen von Schriften laden.\n[Mehr über das Testen von Schriften in Adobe-Apps ↗](https://glyphsapp.com/learn/testing-your-fonts-in-adobe-apps)"
           }
         }
       }
@@ -14351,6 +14351,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht enthalten in"
+          }
+        }
+      }
+    },
+    "Not enough space for all copies.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht genügend Speicherplatz für alle Kopien."
           }
         }
       }
@@ -16437,6 +16447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwenden"
+          }
+        }
+      }
+    },
+    "Use in Office": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Office verwenden"
           }
         }
       }
@@ -21509,22 +21529,22 @@
         }
       }
     },
-    "[How it works](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)": {
+    "[How it works ↗](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "[So funktioniert es](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)"
+            "value": "[So funktioniert es ↗](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)"
           }
         }
       }
     },
-    "[Privacy Policy](https://cicero.maximilianinzinger.com/privacy)": {
+    "[Privacy Policy ↗](https://cicero.maximilianinzinger.com/privacy)": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "[Datenschutzrichtlinie](https://cicero.maximilianinzinger.com/privacy)"
+            "value": "[Datenschutzrichtlinie ↗](https://cicero.maximilianinzinger.com/privacy)"
           }
         }
       }
