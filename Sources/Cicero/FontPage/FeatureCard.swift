@@ -48,10 +48,12 @@ final class FeatureCard {
     @ObservationIgnored private var updating: Task<Void, Never>?
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var isInside = false
+    @ObservationIgnored private var rowUnderPointer: String?
     @ObservationIgnored private var sizes: [Bool: NSSize] = [true: NSSize(width: 360, height: 292), false: NSSize(width: 360, height: 440)]
     @ObservationIgnored private var recent: [(key: String, details: FeatureDetails)] = []
 
     func enter(_ subject: Subject, model: AppModel, panel: PopoverPanel) {
+        rowUnderPointer = subject.id
         closing?.cancel()
         closing = nil
         if opening?.id == subject.id { return }
@@ -76,6 +78,7 @@ final class FeatureCard {
     }
 
     func leave(_ id: String) {
+        if rowUnderPointer == id { rowUnderPointer = nil }
         if opening?.id == id {
             opening?.task.cancel()
             opening = nil
@@ -95,25 +98,27 @@ final class FeatureCard {
         }
     }
 
-    private var isTyping: Bool { window?.isKeyWindow == true && window?.firstResponder is NSTextView }
+    private var isTyping: Bool { window?.isKeyWindow == true && (window?.firstResponder as? NSTextView)?.isEditable == true }
 
     private func closeSoon() {
-        guard window != nil, !isPinned, !isInside, !isTyping else { return }
+        guard window != nil, !isPinned, !isInside, rowUnderPointer == nil, !isTyping else { return }
         closing?.cancel()
         closing = Task {
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, !isPinned, !isInside, !isTyping else { return }
+            guard !Task.isCancelled, !isPinned, !isInside, rowUnderPointer == nil, !isTyping else { return }
             close()
         }
     }
 
     func panelClosed() {
+        rowUnderPointer = nil
         guard isPinned else { return close() }
         opening?.task.cancel()
         opening = nil
     }
 
     func update(face: FontFace, family: Family, groups: [FontFeatureGroup]) {
+        rowUnderPointer = nil
         guard isPinned, let subject else { return close() }
         for control in groups.flatMap(\.controls) where control.id == subject.control.id && control.isSwitch == subject.control.isSwitch {
             guard let choice = control.choices.dropFirst().first(where: { control.isSwitch || $0.id == subject.choice.id }) else { continue }
@@ -141,8 +146,9 @@ final class FeatureCard {
 
     func pick(_ pair: FeatureDetails.Pair) {
         picked = pair
-        // No fit(): a smaller window would leave the pointer outside, and close.
         tab = .preview
+        // A smaller window would leave the pointer outside, and close.
+        if isPinned { fit() }
     }
 
     private func pin() { isPinned = true }
@@ -186,12 +192,11 @@ final class FeatureCard {
     }
 
     private func use(_ subject: Subject, _ details: FeatureDetails) {
-        let former = shownTab
         self.subject = subject
         self.details = details
         picked = nil
         filter = ""
-        if shownTab != former { fit() }
+        if let window, window.frame.size != sizes[shownTab == .preview] { fit() }
     }
 
     private func show(_ subject: Subject, _ details: FeatureDetails, model: AppModel, beside popover: NSWindow, of parent: NSWindow, row: CGFloat) {
@@ -410,7 +415,8 @@ private struct FeaturePreviewTab: View {
         let choices = FeatureChoices(model: model, family: subject.family, face: subject.face)
         let shown = choices.shown(subject.control)
         let isOn = shown == subject.choice.id
-        let isOff = !isOn && (shown == nil || shown == details.off.id || isPlainOff && shown == subject.control.defaultChoice)
+        let isUnset = shown == nil || details.off.setting == nil && shown == subject.control.defaultChoice
+        let isOff = !isOn && (shown == details.off.id || isPlainOff && isUnset)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Toggle("Overlay", systemImage: "square.on.square", isOn: $card.isOverlaid)
@@ -450,7 +456,7 @@ private struct FeaturePreviewTab: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(!isPlainOff && choices.isDisabled(details.off, in: subject.control))
+                .disabled(choices.isDisabled(details.off, in: subject.control))
                 Button {
                     if isOn { return }
                     if subject.control.isSwitch { choices.set(subject.control, on: true) } else { choices.select(subject.choice, in: subject.control) }
