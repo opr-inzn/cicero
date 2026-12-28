@@ -66,8 +66,8 @@ extension AppModel {
     static let renameWait = Duration.seconds(3)
 
     func finishRenamesToQuit() {
-        let paths = Set(renames.values.map(\.path))
-        if data.activatesLocationFonts, !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
+        let paths = Set(renames.values.filter { $0.since.map { $0 + .seconds(1) <= .now } == true }.map(\.path))
+        if !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
     }
 
     func finishRenames(only shown: Set<String>? = nil) async {

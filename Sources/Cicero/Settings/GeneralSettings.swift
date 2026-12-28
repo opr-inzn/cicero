@@ -45,13 +45,14 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Installation") {
-                if !model.syncOn {
-                    LabeledContent("Install new fonts in") {
-                        PopUpPicker(options: [(title: String(localized: "Cicero’s Library"), value: true),
-                                              (title: String(localized: "Fonts Folder"), value: false)],
-                                    selection: $model.data.importsIntoLibrary)
+                if model.syncOn {
+                    Text("While sync is on, new fonts are installed into the shared library.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Toggle(isOn: $model.data.importsIntoLibrary) {
+                        Text("Install fonts into Cicero’s Library")
+                        Text("Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.")
                     }
-                    .formRowCentered()
                     .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
                 }
