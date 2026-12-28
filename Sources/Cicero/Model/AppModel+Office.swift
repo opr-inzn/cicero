@@ -70,7 +70,7 @@ extension AppModel {
         guard !due.isEmpty else { return }
         for old in due.keys { renames[old] = nil }
         let office = data.records.office, copied = due.filter { office[$0.key] != nil }
-        defer { if copied.count < due.count || data.records.office != office { rescanQuietly() } }
+        defer { if copied.count < due.count || data.records.office != office { rescan() } }
         let wishes = await UnsettledEntry.capture(Set(due.values), wantOn: true), taken = await scanner.takeMoved(Array(due.keys))
         guard !sync.removing, !store.isReadOnly else { return }
         let engine = engine, records = await engine.followMoved(due, records: data.records)
