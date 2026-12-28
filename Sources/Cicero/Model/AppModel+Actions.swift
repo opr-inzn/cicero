@@ -1660,10 +1660,16 @@ extension AppModel {
             ? String(localized: "Choose folders that contain fonts. They’re listed in your library and activated.")
             : String(localized: "Choose folders that contain fonts. They’re listed in your library without being activated.")
         guard panel.runModal() == .OK else { return }
-        addFolders(panel.urls)
+        let urls = panel.urls
+        Task { await addFolders(urls) }
     }
 
-    func addFolders(_ urls: [URL]) {
+    func addFolders(_ urls: [URL]) async {
+        let inOffice = AppModel.officeInstalled ? await engine.takingOffice(urls.map(\.standardizedFileURL.path)) : []
+        addFolders(urls, inOffice: inOffice)
+    }
+
+    private func addFolders(_ urls: [URL], inOffice: Set<String>) {
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
@@ -1691,10 +1697,11 @@ extension AppModel {
                 alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
                 continue
             }
-            let newFolder = WatchedFolder(path: path)
+            var newFolder = WatchedFolder(path: path)
             let contained = data.folders.filter {
                 $0.id != libraryID && $0.isSwitched(like: newFolder) && FolderPath.relationship(between: url, and: $0.url) == .contains
             }
+            if contained.isEmpty, inOffice.contains(path) { newFolder.inOffice = true }
             data.folders.append(newFolder)
             let outerIndex = data.folders.count - 1
             if !contained.isEmpty {

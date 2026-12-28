@@ -1,12 +1,9 @@
 import AppKit
+import CiceroCommands
 import CiceroCore
 
 extension AppModel {
-    static var officeInstalled: Bool {
-        ["Word", "Excel", "Powerpoint", "Outlook"].contains {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft." + $0) != nil
-        }
-    }
+    static var officeInstalled: Bool { OfficeApps.isInstalled }
 
     func officeWishes(_ paths: Set<String>) async -> [String: UnsettledEntry] {
         let on = paths.intersection(data.records.inPlace)

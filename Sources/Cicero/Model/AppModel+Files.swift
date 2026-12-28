@@ -155,7 +155,7 @@ extension AppModel {
                 return (folders, rest)
             }.value
             if !folders.isEmpty {
-                addFolders(folders)
+                await addFolders(folders)
                 if rest.isEmpty, folders.count == 1, let folder = data.folders.first(where: { $0.path == folders[0].path }) { selection = .folder(folder.id) }
             }
             if !rest.isEmpty { open(rest) }
@@ -314,10 +314,14 @@ extension AppModel {
 
     private func add(_ files: [String], folders: [URL], method: InstallMethod?, location: DropLocation?, target: SidebarItem?) {
         if !folders.isEmpty {
-            let before = Set(data.folders.map(\.id))
-            addFolders(folders)
-            let added = data.folders.filter { !before.contains($0.id) }
-            if files.isEmpty, added.count == 1 { selection = .folder(added[0].id) }
+            Task {
+                let before = Set(data.folders.map(\.id))
+                await addFolders(folders)
+                let added = data.folders.filter { !before.contains($0.id) }
+                if files.isEmpty, added.count == 1 { selection = .folder(added[0].id) }
+                add(files, folders: [], method: method, location: location, target: target)
+            }
+            return
         }
         guard !files.isEmpty else { return }
         let destination = installDestination

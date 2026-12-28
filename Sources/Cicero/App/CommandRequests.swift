@@ -127,7 +127,7 @@ final class AppRequestWriter: Writer {
     func moveFolder(_ item: SidebarItem, to parent: UUID?) { model.moveFolderItems([item], to: parent) }
 
     func addLocation(_ url: URL) async throws -> [JSON] {
-        model.addFolders([url])
+        await model.addFolders([url])
         await waitForScan(model.scanCount)
         return []
     }

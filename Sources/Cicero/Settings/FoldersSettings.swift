@@ -4,6 +4,7 @@ import SwiftUI
 struct FoldersSettings: View {
     @Environment(AppModel.self) private var model
     @State private var selection: Set<UUID> = []
+    @State private var takingOffice: Set<UUID> = []
 
     var body: some View {
         @Bindable var model = model
@@ -26,7 +27,7 @@ struct FoldersSettings: View {
     private var locations: some View {
         List(selection: $selection) {
             ForEach(Array(model.data.folders.enumerated()), id: \.element.id) { index, folder in
-                FolderRow(folder: folder, model: model)
+                FolderRow(folder: folder, model: model, takesOffice: takesOffice(folder))
                     .cardRow(index)
             }
         }
@@ -46,17 +47,40 @@ struct FoldersSettings: View {
                 selection = []
             },
             canRemove: !selection.isEmpty
-        )
+        ) {
+            if model.data.folders.contains(where: takesOffice) {
+                HStack {
+                    Text("Location")
+                    Spacer()
+                    Text("Use active fonts in Microsoft Office")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                Divider()
+            }
+        }
+        .task(id: model.data.folders.map { "\($0.path) \(String(describing: model.availability(ofFolder: $0.id)))" }) {
+            var taking = Set<UUID>()
+            if AppModel.officeInstalled {
+                let engine = model.engine
+                for folder in model.data.folders where await engine.takesOffice(folder) { taking.insert(folder.id) }
+            }
+            if !Task.isCancelled { takingOffice = taking }
+        }
         .onChange(of: model.data.folders.map(\.id)) { _, ids in
             selection.formIntersection(ids)
         }
     }
+
+    private func takesOffice(_ folder: WatchedFolder) -> Bool { takingOffice.contains(folder.id) || folder.inOffice == true }
 }
 
 private struct FolderRow: View {
     let folder: WatchedFolder
     let model: AppModel
-    @State private var takesOffice = false
+    let takesOffice: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -69,31 +93,25 @@ private struct FolderRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .opacity(work == nil ? 1 : 0)
-                    .overlay(alignment: .leading) { progress }
                 status
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if takesOffice || folder.inOffice == true {
+            if takesOffice {
                 let isDisabled = model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
                     || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil
                 HStack(spacing: 8) {
-                    Text("Use in Office")
-                        .foregroundStyle(isDisabled ? HierarchicalShapeStyle.tertiary : .primary)
-                    Toggle("Use in Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
+                    progress
+                    Toggle("Use active fonts in Microsoft Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
                         .disabled(isDisabled)
+                        .help("Cicero keeps a copy of active fonts and updates it while Cicero is open")
                 }
                 .fixedSize()
             }
         }
         .tag(folder.id)
-        .task(id: "\(folder.path) \(String(describing: model.availability(ofFolder: folder.id)))") {
-            let engine = model.engine
-            takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
-        }
     }
 
     private var isInOffice: Bool {

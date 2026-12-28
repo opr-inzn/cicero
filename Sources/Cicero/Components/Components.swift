@@ -815,8 +815,9 @@ struct CardListButton {
 }
 
 extension View {
-    func inCard(add: CardListButton, remove: CardListButton, canRemove: Bool) -> some View {
+    func inCard<Header: View>(add: CardListButton, remove: CardListButton, canRemove: Bool, @ViewBuilder header: () -> Header = { EmptyView() }) -> some View {
         VStack(spacing: 0) {
+            header()
             listStyle(.plain)
                 .scrollContentBackground(.hidden)
             Divider()

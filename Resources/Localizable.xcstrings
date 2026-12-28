@@ -6167,6 +6167,16 @@
         }
       }
     },
+    "Cicero keeps a copy of active fonts and updates it while Cicero is open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero legt eine Kopie aktiver Schriften an und aktualisiert sie, solange Cicero geöffnet ist"
+          }
+        }
+      }
+    },
     "Cicero Problem Report": {
       "localizations": {
         "de": {
@@ -16659,12 +16669,12 @@
         }
       }
     },
-    "Use in Office": {
+    "Use active fonts in Microsoft Office": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Office verwenden"
+            "value": "Aktive Schriften in Microsoft Office verwenden"
           }
         }
       }

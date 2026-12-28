@@ -256,7 +256,9 @@ final class ClosedAppWriter: Writer {
     }
 
     func addLocation(_ url: URL) async throws -> [JSON] {
-        let folder = WatchedFolder(path: url.standardizedFileURL.path)
+        var folder = WatchedFolder(path: url.standardizedFileURL.path)
+        let holdsLocation = data.folders.contains { FolderPath.relationship(between: folder.url, and: $0.url) == .contains }
+        if !holdsLocation, OfficeApps.isInstalled, await engine.takesOffice(folder) { folder.inOffice = true }
         var known = Set<String>()
         if data.activatesLocationFonts {
             let previous: Library
@@ -264,7 +266,7 @@ final class ClosedAppWriter: Writer {
             catch { previous = try await LibraryContext.load(environment, rescan: true, savesScan: false).library }
             known = Set(previous.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
         }
-        update { data in
+        update { [folder] data in
             data.folders.append(folder)
             data.absorbNestedFolders()
             data.sidebar.hidden.remove("section.folders")
