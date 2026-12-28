@@ -130,7 +130,35 @@ extension ActivationEngine {
     public var remembersVersions: Bool { !versionChoices.isEmpty || lastActive?.isEmpty == false }
 
     public func choosesVersions(of faces: [LibraryFace]) -> Bool {
-        remembersVersions && faces.contains { !$0.copies.isEmpty }
+        remembersVersions && faces.contains { !$0.copies.isEmpty } || sharesFile(faces)
+    }
+
+    private func sharesFile(_ faces: [LibraryFace]) -> Bool {
+        let copied = faces.filter { !$0.copies.isEmpty }
+        guard !copied.isEmpty, faces.count > 1 else { return false }
+        let files = Set(faces.map(\.face.path))
+        return copied.contains { face in face.copies.contains { $0.face.path != face.face.path && files.contains($0.face.path) } }
+    }
+
+    private func sharingFiles(_ versions: [LibraryFace]) -> [LibraryFace] {
+        guard sharesFile(versions) else { return versions }
+        var result = versions, going = Dictionary(grouping: versions.indices) { versions[$0].face.path }
+        for path in going.keys.sorted(by: { (going[$0]!.count, $0) < (going[$1]!.count, $1) }) {
+            let styles = going[path]!
+            let shared = styles.compactMap { index in
+                result[index].copy { copy in
+                    let other = copy.face.path
+                    return other != path && going[other] != nil && allowedVersionPaths?.contains(other) != false && copy.libraryFace.canActivate
+                }
+            }
+            guard shared.count == styles.count, !styles.contains(where: { result[$0].state.isActive }) else { continue }
+            going[path] = nil
+            for (index, face) in zip(styles, shared) {
+                result[index] = face
+                going[face.face.path]!.append(index)
+            }
+        }
+        return result
     }
 
     @concurrent public func lastActiveVersions(of faces: [LibraryFace]) async -> [LibraryFace] {
@@ -179,7 +207,7 @@ extension ActivationEngine {
             result = zip(faces, result).map { going.contains($0.face.path) ? $0 : $1 }
         } while result.map(\.id) != previous
         if !invalid.isEmpty { lastActive?.update { $0.removeAll { invalid[$0.key] == $0 } } }
-        return result
+        return sharingFiles(result)
     }
 }
 
