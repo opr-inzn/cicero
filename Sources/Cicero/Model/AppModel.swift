@@ -747,7 +747,7 @@ final class AppModel {
             let endedTemporary = model.data.records.temporary != temporary
             model.engine.clearTemporaryCopies(model.data)
             if renaming { await model.moveFormerInactiveFolders() }
-            await model.engine.finishInterruptedImports()
+            await model.engine.finishInterruptedImports(model.data.records)
             var settled = false
             if model.data.records.needsActivationRecovery {
                 settled = await model.settlePendingOnLaunch()
