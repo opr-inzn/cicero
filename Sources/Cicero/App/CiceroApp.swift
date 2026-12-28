@@ -437,6 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             Self.launchUpdates?.quitCanceled()
             return .terminateCancel
         }
+        model.finishRenamesToQuit()
         guard model.isWorking else { return .terminateNow }
         Task {
             let finished = await model.finishWork(within: .seconds(30))

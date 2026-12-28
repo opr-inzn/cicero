@@ -178,7 +178,7 @@ final class AppModel {
     private var unavailableOfficeSources = Set<String>()
     var officeWork: OfficeWork?
     @ObservationIgnored var officeFailed = Set<String>()
-    @ObservationIgnored var renames: [String: (path: String, since: SuspendingClock.Instant)] = [:]
+    @ObservationIgnored var renames: [String: (path: String, since: SuspendingClock.Instant?)] = [:]
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
