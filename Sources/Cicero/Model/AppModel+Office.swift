@@ -102,7 +102,7 @@ extension AppModel {
                 model.endJob(.movingFonts)
                 model.rescanQuietly()
             }
-            guard let (paths, mixed, full) = await find(model) else {
+            guard var (paths, mixed, full) = await find(model) else {
                 return model.showToast(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             }
             @MainActor func change(_ paths: Set<String>, removing: Bool) async -> (failed: Set<String>, mixed: Set<String>, full: Set<String>, saved: Bool) {
@@ -114,13 +114,13 @@ extension AppModel {
                 if removing { model.officeFailed.formUnion(paths.filter { model.data.records.office[$0] != nil }) }
                 return outcome
             }
-            let outcome = await change(paths, removing: work.removing)
+            var outcome = await change(paths, removing: work.removing)
             if model.officeCancelled, let index = model.data.folders.firstIndex(where: { $0.id == work.folder }) {
                 model.data.folders[index].inOffice = false
                 model.officeCancelled = false
                 model.officeWork = OfficeWork(folder: work.folder, removing: true)
-                _ = await change(model.engine.copiesToEnd(in: model.library, records: model.data.records), removing: true)
-                return
+                (paths, mixed, full) = (model.engine.copiesToEnd(in: model.library, records: model.data.records), [], [])
+                outcome = await change(paths, removing: true)
             }
             var messages = [String]()
             if !outcome.saved {
