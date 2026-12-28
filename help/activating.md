@@ -37,19 +37,21 @@ To have the fonts of every location you add go on by themselves, choose **Activa
 
 ## Copy or use in place
 
-When you add font files, choose whether to install them in [Cicero’s Library](#ciceros-library) or leave them where they are. Fonts in your [locations](organizing.md#locations) and under [Added Fonts](organizing.md#added-fonts) turn on where they are.
+In **Preferences → General → Installation**, choose **Cicero’s Library** or **Fonts Folder** (`~/Library/Fonts`) next to **Install new fonts in**. This applies to files you add and imports from other apps. Changing it leaves existing fonts where they are, on or off as before. Replacing a file keeps it in its own folder.
+
+When you add font files, you can also leave them where they are. Fonts in your [locations](organizing.md#locations) and under [Added Fonts](organizing.md#added-fonts) turn on where they are.
 
 | | Install a copy | Leave files where they are |
 | --- | --- | --- |
-| What happens | Cicero copies the files into its Library. Originals stay where they are. | Cicero tells macOS to use the files from where they are. Nothing is copied. |
+| What happens | Cicero copies the files into the folder you chose. Originals stay where they are. | Cicero tells macOS to use the files from where they are. Nothing is copied. |
 | Good for | Fonts you always need, or fonts on a disk you unplug | Large libraries you keep in one place |
 | Watch out | Takes disk space | The fonts stop working if their files move or their disk is unplugged, and Microsoft Office can use them only with [Use in Office](#fonts-in-microsoft-office) |
 
 Choose which one in **Preferences → General**, next to **When you add font files**:
 
-- **Ask Each Time** lets you choose **Copy Into Cicero’s Library**, **Move Into Cicero’s Library** or **Leave Files Where They Are** for the files you’re adding. Check **Remember this choice** to stop being asked.
-- **Copy to Cicero’s Library** is the initial setting. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
-- **Move to Cicero’s Library** moves the files and turns them on. Their old folder stays, even when it’s empty. When you add files to a location, they move into that folder instead.
+- **Ask Each Time** lets you choose whether to copy the files, move them or leave them where they are. Check **Remember this choice** to stop being asked.
+- **Copy to Cicero’s Library** or **Copy to ~/Library/Fonts** is the initial setting. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
+- **Move to Cicero’s Library** or **Move to ~/Library/Fonts** moves the files and turns them on. Their old folder stays, even when it’s empty. When you add files to a location, they move into that folder instead.
 - **Leave Files in Place** lists the files under [Added Fonts](organizing.md#added-fonts) without turning them on. Turn them on when you need them.
 
 A few things happen either way:
@@ -82,14 +84,14 @@ Other apps, like Pages and Adobe’s, use fonts from anywhere.
 
 ## Cicero’s Library
 
-New imports go into Cicero’s Library, initially `~/Cicero/Library`. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
+On a new setup, imports go into Cicero’s Library, initially `~/Cicero/Library`. With sync on, imports always go there. Turn sync off and your previous choice applies again. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
 
-- **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase go here too.
+- **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase follow **Install new fonts in** too.
 - **Turning a font off** leaves its file in the Library, ready to turn on again. **Move to Trash** removes the file and its family folder if the folder is then empty.
 - **Its fonts are in your library** like the ones in your Fonts folder: under **All Fonts**, and **Active** or **Inactive**. Cicero’s Library itself isn’t in the sidebar.
 - **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library…**. With sync on, this shares it with your other Macs, where it’s off at first.
 - **A font from one of your locations** that an earlier version of Cicero copied into the library has two files: the one in its folder and the library’s copy. That’s not a duplicate: Conflicts leaves it alone, and **Use Copy From** counts the copy as being where its original is.
-- **Updating** leaves your files and their activation states alone. If you previously installed into your Fonts folder, Cicero’s Library starts with your next import. To use your former Library again, click **Change** and choose its folder.
+- **Updating** leaves your files and their activation states alone. If you previously installed into your Fonts folder, new imports still go there. To use your former Library again, select **Cicero’s Library** next to **Install new fonts in**, then click **Change** and choose its folder.
 - **Removing Cicero** leaves active copies in your Fonts folder so your apps can still use them. The original files, including inactive fonts, remain in Cicero’s Library. Files you left in place stay in their own folders.
 - See [Fonts in Microsoft Office](#fonts-in-microsoft-office) for active fonts from earlier versions.
 
@@ -101,7 +103,7 @@ With sync off, click **Change** next to **Cicero’s Library** in **Preferences 
 
 1. If you use a cloud service, sign in to the same account on both Macs. If you use a network drive, connect both Macs to it. Anyone with access to the shared folder can read your fonts and notes.
 2. On the Mac with your fonts, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose your cloud service. To use a network drive or another synced folder, choose **Another Folder** and select the folder.
-3. Click **Turn On**. If you have fonts in your Fonts folder, Cicero asks whether to share them too. Fonts in your locations stay here.
+3. Turn on **Sync across Macs**. If you have fonts in your Fonts folder, Cicero asks whether to share them too. Fonts in your locations stay here.
    - **Sync Them Too** (or **Sync It Too** for one font) moves them into the shared library. Active fonts stay active on this Mac and inactive fonts stay off.
    - **Keep on This Mac** leaves them in your Fonts folder.
    - **Cancel** leaves sync off.
@@ -109,7 +111,7 @@ With sync off, click **Change** next to **Cicero’s Library** in **Preferences 
 
 ### Add another Mac
 
-1. On the other Mac, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose the shared library if it’s listed. For a network drive, choose **Another Folder** and select the same folder you chose on the first Mac. You can also use **Another Folder** if your cloud library isn’t listed. Click **Join**.
+1. On the other Mac, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose the shared library if it’s listed. For a network drive, choose **Another Folder** and select the same folder you chose on the first Mac. You can also use **Another Folder** if your cloud library isn’t listed. Turn on **Sync across Macs**.
 2. If asked, clear the checkbox to keep this Mac’s own fonts here. To share them later, open **Preferences → Sync** and click **Details** next to the fonts only on this Mac.
 3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**.
 
@@ -127,7 +129,7 @@ In [**Conflicts → Different Versions**](problems.md#different-versions), click
 
 - **Move to Trash** removes a shared file on every Mac. Removing the last copy of a shared family also removes its tags, notes, rating and places in folders. To keep the font but stop using it, turn it off.
 - **Keep on This Mac Only…** moves the font out of the shared library into this Mac’s Fonts folder. Your other Macs lose the font. Its tags and notes stay on all Macs.
-- **Turn Off** in **Preferences → Sync** copies the library here and stops syncing. Choose a folder if asked. If Cicero can’t reach the shared folder, click **Cancel**, reconnect and try again. Otherwise Cicero keeps using the shared folder without copying it. Moving or deleting files there still affects your other Macs.
+- To stop syncing on this Mac, turn off **Sync across Macs** in **Preferences → Sync**. Cicero copies the library here first. Choose a folder if asked. If Cicero can’t reach the shared folder, click **Cancel**, reconnect and try again. Otherwise Cicero keeps using the shared folder without copying it. Moving or deleting files there still affects your other Macs.
 - **Remove** next to a Mac under **Macs** disconnects it when it next syncs. It starts with an empty local library and keeps its folders, tags, ratings and notes. Permanently active fonts it can read stay in its Fonts folder. Inactive fonts stay in the shared library. To revoke access, stop sharing the folder through your service. To sync again, [add that Mac again](#add-another-mac).
 
 ### When you’re waiting for fonts
@@ -206,7 +208,7 @@ Apps let go of a font as soon as it’s off. Another copy of the same font, in y
 Cicero keeps fonts it moves out of an app’s font folder in `~/Cicero/Inactive`. Older versions used `~/Library/Application Support/Cicero/Inactive` or `Deactivated` in the same place. Opening Cicero leaves those files where they are.
 
 - Turn an app’s font on again and its file goes back to the app’s folder.
-- Earlier versions also moved fonts here from your Fonts folder. Turn one on again and it moves into [Cicero’s Library](#ciceros-library) if you have one, or back into your Fonts folder.
+- Earlier versions also moved fonts here from your Fonts folder. Turn one on again and it moves into [Cicero’s Library](#ciceros-library) if the Library is already set up and new fonts go there. Otherwise it moves back into your Fonts folder.
 - Inactive fonts appear under **Inactive** in the sidebar. The folder itself isn’t in the sidebar.
 - To see a font’s file, right-click the font and choose **Reveal in Finder**.
 

@@ -207,7 +207,7 @@ extension AppModel {
                                               current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
-    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
+    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?, engine: ActivationEngine) async -> ActivationResult {
         await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine,
                                        progress: { done, total in
             self.fileStage = done == total ? .activating : .copying(done, total)
@@ -964,10 +964,6 @@ extension AppModel {
         return places.listed()
     }
 
-    func spareCopies(_ duplicate: AddedDuplicate) -> [String] {
-        engine.spareCopies(among: duplicate.replacements, records: data.records).keys.sorted()
-    }
-
     func warnsBeforeReplacing(_ duplicate: AddedDuplicate) -> Bool {
         duplicate.replacesSeveralCopies || duplicate.replacements.contains { replacement in
             let path = replacement.old
@@ -986,29 +982,61 @@ extension AppModel {
         let detail = replacementDetails(duplicate)
         guard replacesSharedFile(duplicate) else { return detail }
         let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
-        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
+        return duplicate.replacesSeveralCopies || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
     }
 
     private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
-        let spare = spareCopies(duplicate)
-        let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
+        let replaced = duplicate.replacements.map(\.old)
         let files = places(of: replaced), count = replaced.count.plain
-        guard !spare.isEmpty else {
-            return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
-        }
-        let copies = places(of: spare)
-        return switch (replaced.count == 1, spare.count == 1) {
-        case (true, true): String(localized: "Replaces the file \(files), and Cicero’s copy \(copies) goes to the Trash")
-        case (true, false): String(localized: "Replaces the file \(files), and Cicero’s copies \(copies) go to the Trash")
-        case (false, true): String(localized: "Replaces \(count) files: \(files), and Cicero’s copy \(copies) goes to the Trash")
-        case (false, false): String(localized: "Replaces \(count) files: \(files), and Cicero’s copies \(copies) go to the Trash")
-        }
+        return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
     }
 
-    struct ImportStart {
+    struct ImportStart: Sendable {
+        let id = UUID()
         var engine: ActivationEngine
         var plan: ActivationEngine.CopyPlan?
         var first: String?
+    }
+
+    func recheckImport() async {
+        guard !store.isReadOnly else { engine.stopImportWatch(); return }
+        let missing = await engine.missingImportedFonts()
+        guard !missing.isEmpty, !store.isReadOnly else { return }
+        await enqueued { model in
+            guard !model.store.isReadOnly else { return }
+            await model.engine.disableImportedFonts(missing, records: model.data.records)
+        }
+    }
+
+    func finishImport(_ start: ImportStart, outcome: ActivationOutcome?) async -> Bool {
+        guard !start.engine.importsIntoLibrary else { return true }
+        guard let outcome, outcome.saved else { return false }
+        await start.engine.finishImport(start.id, confirmedOff: outcome.result.confirmedOff)
+        startImportWatch()
+        return true
+    }
+
+    private func startImportWatch() {
+        if importWatchTask == nil, engine.watchingImportedFonts {
+            importWatchTask = Task { [weak self] in
+                while let model = self {
+                    await model.recheckImport()
+                    if !model.engine.watchingImportedFonts { model.importWatchTask = nil; break }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+        }
+    }
+
+    func finishInterruptedImport(_ start: ImportStart) {
+        guard !start.engine.importsIntoLibrary else { return }
+        start.engine.limitImportWatch(start.id)
+        startImportWatch()
+        enqueue { model in
+            let paths = await model.engine.importedOffPaths(start.id, records: model.data.records)
+            let outcome = await model.applyWanted(UnsettledEntry.capture(paths, wantOn: false))
+            _ = await model.finishImport(start, outcome: outcome)
+        }
     }
 
     func firstLibraryFolder(_ proposed: URL, folders: [WatchedFolder]) async -> URL? {
@@ -1033,18 +1061,18 @@ extension AppModel {
     }
 
     func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
-                                 proposedFolder: URL? = nil) async -> ImportStart? {
+                                 proposedFolder: URL? = nil, intoLibrary: Bool? = nil) async -> ImportStart? {
         guard !awaitingPrivateLibrary else {
             showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
             return nil
         }
-        var start = ImportStart(engine: incomingEngine, plan: plan)
+        var start = ImportStart(engine: incomingEngine(intoLibrary: intoLibrary ?? importsIntoLibrary), plan: plan)
         if bulk {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
-        guard data.fontLibrary == nil, !files.isEmpty else { return start }
+        guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
         let folders = data.scannedFolders(), locations = locations
-        let proposed = proposedFolder ?? incomingEngine.fontLibrary ?? locations.defaultFontLibrary
+        let proposed = proposedFolder ?? start.engine.fontLibrary ?? locations.defaultFontLibrary
         guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }
         func canContinue() -> Bool {
             guard !Task.isCancelled else { return false }
@@ -1072,7 +1100,7 @@ extension AppModel {
             guard free, !Task.isCancelled, !syncBusy, data.fontLibrary == nil, data.scannedFolders() == folders else {
                 await incoming.discardFirstImport(first)
                 guard canContinue() else { return nil }
-                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination)
+                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination, intoLibrary: intoLibrary)
             }
             start.first = try await ActivationRunner.publishFirst(first, destination: destination, store: store, engine: incoming,
                                                                   current: { self.data }, publish: publishActivation)

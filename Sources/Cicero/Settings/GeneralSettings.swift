@@ -45,7 +45,16 @@ struct GeneralSettings: View {
                 .formRowCentered()
             }
             Section("Installation") {
-                if !model.syncOn { LibrarySettingsRow() }
+                if !model.syncOn {
+                    LabeledContent("Install new fonts in") {
+                        PopUpPicker(options: [(title: String(localized: "Cicero’s Library"), value: true),
+                                              (title: String(localized: "Fonts Folder"), value: false)],
+                                    selection: $model.data.importsIntoLibrary)
+                    }
+                    .formRowCentered()
+                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
+                    if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
+                }
                 if officeInstalled || model.officeWork?.folder == nil && model.officeWork?.progress != nil { OfficeAvailabilityRow(candidates: candidates) }
                 if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
@@ -62,7 +71,7 @@ struct GeneralSettings: View {
                     }
                 }
                 LabeledContent {
-                    PopUpPicker(options: InstallMethod.allCases.map { (title: $0.title, value: $0) },
+                    PopUpPicker(options: InstallMethod.allCases.map { (title: $0.title(library: model.importsIntoLibrary), value: $0) },
                                 selection: $model.data.installMethod)
                 } label: {
                     Text("When you add font files")
@@ -252,11 +261,11 @@ private extension DuplicateHandling {
 }
 
 private extension InstallMethod {
-    var title: String {
+    func title(library: Bool) -> String {
         switch self {
         case .ask: String(localized: "Ask Each Time")
-        case .copy: String(localized: "Copy to Cicero’s Library")
-        case .move: String(localized: "Move to Cicero’s Library")
+        case .copy: (library ? String(localized: "Copy to Cicero’s Library") : String(localized: "Copy to ~/Library/Fonts"))
+        case .move: (library ? String(localized: "Move to Cicero’s Library") : String(localized: "Move to ~/Library/Fonts"))
         case .inPlace: String(localized: "Leave Files in Place")
         }
     }
@@ -297,14 +306,10 @@ struct LibrarySettingsRow: View {
             Button(String(localized: "Change")) {
                 model.afterExchange { if !model.syncOn { await model.changeFontLibrary() } }
             }
-            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable)
+            .disabled(!model.syncControlsAvailable || model.waitingForLibrary != nil || !model.librarySettingsAvailable || model.installationBusy)
         } label: {
             Text(String(localized: "Cicero’s Library"))
-            if let library = model.data.fontLibrary {
-                Text(SyncPlace.displayPath(library.path))
-            } else {
-                Text("Your fonts stay where they are. Cicero’s Library starts with your next import.")
-            }
+            Text(SyncPlace.displayPath(model.data.fontLibraryPath))
         }
     }
 }

@@ -85,7 +85,7 @@ extension ActivationEngine {
                               records: ActivationRecords, returning: [String: String] = [:], offer: JoinOffer? = nil,
                               leaving: @escaping @Sendable () async -> Bool = { false },
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
-        guard let fontLibrary, await finishTransfer(records: records) else { throw CocoaError(.fileWriteUnknown) }
+        guard let fontLibrary, await finishTransfer(records: records), await cancelTurningOff(paths.union(returning.values)) else { throw CocoaError(.fileWriteUnknown) }
         try? FileManager.default.removeItem(at: locations.support.appendingPathComponent("office.json"))
         let owner = try OfficeCopy.identity(locations.support)
         let fm = FileManager.default
@@ -109,6 +109,7 @@ extension ActivationEngine {
         var localNames = Set(localCopies.map { $0.lowercased() })
         var installer = self
         installer.installsIntoFontLibrary = true
+        installer.importsIntoLibrary = true
         for path in paths {
             var info = stat()
             guard lstat(path, &info) == 0, info.st_flags & UInt32(UF_IMMUTABLE | UF_APPEND | SF_IMMUTABLE | SF_APPEND) == 0 else {

@@ -6,7 +6,11 @@ extension ActivationEngine {
 
     @discardableResult
     func cancelTurningOff(_ paths: some Sequence<String>, untilQuit: Bool = false) async -> Bool {
-        dropTurningOffNotes(paths, untilQuit: untilQuit)
+        let targets = Set(paths.filter(isInsideFontsFolder))
+        importWatch.files.withLock { files in
+            for path in targets { files[path] = nil }
+        }
+        return dropTurningOffNotes(targets, untilQuit: untilQuit)
     }
 
     func dropNotesOfOff(_ paths: some Sequence<String>) {
@@ -16,13 +20,17 @@ extension ActivationEngine {
     }
 
     @discardableResult
-    private func dropTurningOffNotes(_ paths: some Sequence<String>, untilQuit: Bool = false) -> Bool {
+    private func dropTurningOffNotes(_ paths: some Sequence<String>, untilQuit: Bool = false, keepingImports: Bool = false) -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
         let fm = FileManager.default
         var ok = true
         for list in turningOffLists {
-            guard let data = try? Data(contentsOf: list) else { ok = false; continue }
+            if keepingImports && list.lastPathComponent.hasPrefix("turning-off-import-") { continue }
+            guard let data = try? Data(contentsOf: list) else {
+                if !Self.isAbsent(list.path) { ok = false }
+                continue
+            }
             let remaining: Data?
             if let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) {
                 // A note that a file must end up off holds until it's turned on for good.
@@ -32,15 +40,18 @@ extension ActivationEngine {
             } else { continue }
             if let remaining {
                 if !UserDataStore.writeAtomically(remaining, to: list, in: locations.support, syncDirectory: true) { ok = false }
-            } else if (try? fm.removeItem(at: list)) == nil || !UserDataStore.syncDirectory(locations.support) { ok = false }
+            } else if (try? fm.removeItem(at: list)) == nil {
+                if !Self.isAbsent(list.path) { ok = false }
+            } else if !UserDataStore.syncDirectory(locations.support) { ok = false }
         }
         return ok
     }
 
     var turningOffList: URL { locations.support.appendingPathComponent("turning-off.json", isDirectory: false) }
 
-    private func newTurningOffList() -> URL {
-        locations.support.appendingPathComponent("turning-off-\(UUID().uuidString).json", isDirectory: false)
+    private func newTurningOffList(importID: UUID? = nil) -> URL {
+        let prefix = importID.map { "turning-off-import-\($0)-" } ?? "turning-off-"
+        return locations.support.appendingPathComponent("\(prefix)\(UUID().uuidString).json", isDirectory: false)
     }
 
     var turningOffLists: [URL] {
@@ -136,18 +147,19 @@ extension ActivationEngine {
     }
 
     public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
-                                       preservingDateAdded: Bool = true, cancellable: Bool = false)
+                                       preservingDateAdded: Bool = true, cancellable: Bool = false, importID: UUID? = nil)
         async -> (placed: [String: String], failed: [String]) {
         guard !moves.isEmpty else { return ([:], []) }
         let fm = FileManager.default
         var placed: [String: String] = [:]
         var failed: [String] = []
         let all = moves.sorted { $0.key < $1.key }
-        let list = newTurningOffList()
+        let recoveryList = newTurningOffList()
         var unsettledAll: [TurningOffEntry] = []
         var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
             if cancellable && Task.isCancelled { break }
+            let list = importID == nil ? recoveryList : newTurningOffList(importID: importID)
             var planned: [(from: String, to: URL, entry: TurningOffEntry?)] = []
             var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
@@ -205,12 +217,16 @@ extension ActivationEngine {
             for (from, to, entry) in moved {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
+                    if let importID, let entry {
+                        importWatch.files.withLock { $0[to] = ImportWatch.File(id: importID, entry: entry) }
+                    }
                     continue
                 }
                 try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
                 if let entry, fm.fileExists(atPath: to) { unsettledAll.append(entry) }
                 failed.append(from)
             }
+            if importID != nil { continue }
             if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
             else { try? noteTurningOff(unsettledAll, in: list) }
         }
@@ -246,14 +262,14 @@ extension ActivationEngine {
         return (resolved, uuid)
     }
 
-    private var copyDestinationRoot: URL { installsIntoFontLibrary ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
+    private var copyDestinationRoot: URL { usesLibraryForImports ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
 
     public func copyPlan(_ files: [String]) -> CopyPlan {
         var seen = Set<String>()
         let unique = files.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else { return CopyPlan() }
         let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
-        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: installsIntoFontLibrary ? fontLibrary : nil)
+        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: usesLibraryForImports ? fontLibrary : nil)
         let cancelled = Mutex(false), placeholderFolder = copyDestinationRoot, destID = Self.destinationIdentity(for: placeholderFolder)
         struct Analyzed: Sendable {
             var path: String; var folder: URL; var inAlready: String?; var size: Int64
@@ -270,7 +286,7 @@ extension ActivationEngine {
             let sourceStamp = hasStat ? CopyPlan.FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: size,
                                                            modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
             let (folder, legacy) = installFolders(for: path, family: nil)
-            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders)
+            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders, support: locations.support)
             return Analyzed(path: path, folder: folder, inAlready: there, size: size, sourceStamp: sourceStamp, destStamp: there.flatMap(CopyPlan.FileStamp.read), onlineOnly: false)
         }
         var plan = CopyPlan()
@@ -286,7 +302,7 @@ extension ActivationEngine {
                 continue
             }
             let name = (item.path as NSString).lastPathComponent
-            let key = item.folder.path + "/" + Self.nameKey(installsIntoFontLibrary ? Self.libraryName(name) : name)
+            let key = item.folder.path + "/" + Self.nameKey(usesLibraryForImports ? Self.libraryName(name) : name)
             if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
                 plan.sameAs[item.path] = original.path; continue
             }
@@ -375,7 +391,7 @@ extension ActivationEngine {
             return listed.isEmpty ? nil : (actualPath, listed)
         }
 
-        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL]) -> String? {
+        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL], support: URL) -> String? {
             let name = (path as NSString).lastPathComponent
             let key = ActivationEngine.nameKey(name)
             let safe = ActivationEngine.nameKey(ActivationEngine.libraryName(name))
@@ -386,7 +402,7 @@ extension ActivationEngine {
                 if key != safe, fixed[dir.path] == nil { actuals += names[safe] ?? [] }
                 for actual in actuals {
                     let candidatePath = (dirPath as NSString).appendingPathComponent(actual)
-                    if ActivationEngine.isIdenticalCopy(candidatePath, of: path) { return candidatePath }
+                    if ActivationEngine.isIdenticalCopy(candidatePath, of: path), OfficeCopy.recover(candidatePath, support: support) == nil { return candidatePath }
                 }
             }
             return nil
@@ -440,7 +456,7 @@ extension ActivationEngine {
     }
 
     private func publish(_ first: FirstImport) throws -> String {
-        guard installsIntoFontLibrary, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+        guard usesLibraryForImports, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
             throw CocoaError(.fileReadUnknown)
         }
         let folder = installFolder(for: first.source, family: nil)
@@ -460,16 +476,46 @@ extension ActivationEngine {
         return destination.path
     }
 
+    private func copyIntoFontsFolder(sources: ArraySlice<String>, importID: UUID) async -> [String: String] {
+        let fm = FileManager.default
+        var origins: [String: String] = [:], moves: [String: String] = [:]
+        defer { for staged in origins.keys { Self.removeStaged(Self.url(staged)) } }
+        for source in sources {
+            let name = Self.url(source).lastPathComponent
+            guard let staged = try? newStagedFile(named: name) else { continue }
+            origins[staged.path] = source
+            do {
+                try fm.copyItem(at: Self.realFile(Self.url(source)), to: staged)
+                Self.unlock(staged)
+                removexattr(staged.path, "com.apple.quarantine", 0)
+                moves[staged.path] = locations.userFonts.appendingPathComponent(name).path
+            } catch { continue }
+        }
+        var result = await moveIntoFontsFolderOff(moves, preservingDateAdded: false, importID: importID)
+        if !result.failed.isEmpty {
+            var patient = self
+            patient.confirmationWait = max(confirmationWait, .seconds(10))
+            let retry = moves.filter { result.failed.contains($0.key) && Self.exists($0.key) }
+            let retried = await patient.moveIntoFontsFolderOff(retry, preservingDateAdded: false, importID: importID)
+            result.placed.merge(retried.placed) { first, _ in first }
+        }
+        var placed: [String: String] = [:]
+        for (stage, path) in result.placed {
+            if let source = origins[stage] { placed[source] = path }
+        }
+        return placed
+    }
+
     @concurrent
-    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil, first: String? = nil,
-                           progress: @escaping @Sendable (Int, Int) -> Void) async
+    public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil, first: String? = nil, importID: UUID = UUID(),
+                           recheck: (@Sendable () async -> Void)? = nil, progress: @escaping @Sendable (Int, Int) -> Void) async
         -> (placed: [String: String], new: [String], failed: [String]) {
         // Without it, macOS slows an app it can't see (App Nap) and lets the Mac sleep, and every wait for fontd here takes far longer.
         let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled],
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
-        guard installsIntoFontLibrary, let libraryRoot = fontLibrary else { return ([:], [], files) }
+        guard !usesLibraryForImports || fontLibrary != nil else { return ([:], [], files) }
         var plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
         if let first, let source = precomputed?.toCopy.first?.path,
            plan.toCopy.first?.path == source, Self.isIdenticalCopy(first, of: source) {
@@ -483,7 +529,24 @@ extension ActivationEngine {
         var lastProgress = ContinuousClock.now
         if total > 0 { progress(0, total) }
 
-        if !plan.toCopy.isEmpty, !Task.isCancelled {
+        if !usesLibraryForImports {
+            let sources = plan.toCopy.map(\.path)
+            for start in stride(from: 0, to: total, by: Self.offBatchSize) {
+                if Task.isCancelled { break }
+                let end = min(start + Self.offBatchSize, total)
+                let batch = await Task.detached(priority: .userInitiated) {
+                    await copyIntoFontsFolder(sources: sources[start..<end], importID: importID)
+                }.value
+                placed.merge(batch) { first, _ in first }
+                new.append(contentsOf: batch.values)
+                progress(end, total)
+                if ContinuousClock.now - lastProgress >= .seconds(10) {
+                    if let recheck { await recheck() }
+                    else { await disableImportedFonts(missingImportedFonts(), records: ActivationRecords()) }
+                    lastProgress = .now
+                }
+            }
+        } else if let libraryRoot = fontLibrary, !plan.toCopy.isEmpty, !Task.isCancelled {
             let libStaging = libraryRoot.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: true)
             let libNote = movingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
             let token = UUID().uuidString
@@ -561,13 +624,13 @@ extension ActivationEngine {
         return LibraryScanner.linkedPaths(path).contains(where: off.contains)
     }
 
-    static func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
+    func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
         guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.path) }) else { return nil }
-        let key = nameKey(name)
+        let key = Self.nameKey(name)
         for entry in names where !entry.hasPrefix(".") {
-            guard nameKey(entry) == key || numberedStemKey(for: entry) == key else { continue }
+            guard Self.nameKey(entry) == key || Self.numberedStemKey(for: entry) == key else { continue }
             let candidate = folder.appendingPathComponent(entry, isDirectory: false).path
-            if isIdenticalCopy(candidate, of: path) { return candidate }
+            if Self.isIdenticalCopy(candidate, of: path), OfficeCopy.recover(candidate, support: locations.support) == nil { return candidate }
         }
         return nil
     }
@@ -652,7 +715,7 @@ extension ActivationEngine {
             }
         }
         let done = listedOff(Array(pending)).filter { !registrar.isActive(Self.url($0)) }
-        if !done.isEmpty { await cancelTurningOff(done, untilQuit: true) }
+        if !done.isEmpty { _ = dropTurningOffNotes(done, untilQuit: true, keepingImports: true) }
         return pending
     }
 
@@ -667,12 +730,101 @@ extension ActivationEngine {
         return ending.subtracting(placing)
     }
 
+    private func importLists(_ id: UUID) -> [URL] {
+        turningOffLists.filter { $0.lastPathComponent.hasPrefix("turning-off-import-\(id)-") }
+    }
+
+    @concurrent
+    public func importedOffPaths(_ id: UUID, records: ActivationRecords) async -> Set<String> {
+        var paths = Set<String>()
+        for list in importLists(id) {
+            for item in turningOffEntries(in: list) ?? [] where isInsideFontsFolder(item.path) &&
+                !records.wantsImportedFontOn(item.path) && item.diskMatch() == .matches {
+                paths.insert(item.path)
+            }
+        }
+        return paths
+    }
+
+    @concurrent
+    public func finishImport(_ id: UUID, confirmedOff: Set<String>) async {
+        limitImportWatch(id, confirmedOff: confirmedOff)
+        for list in importLists(id) { removeImportList(list) }
+    }
+
+    public func limitImportWatch(_ id: UUID, confirmedOff: Set<String>? = nil) {
+        let until = ContinuousClock.now + .seconds(180)
+        importWatch.files.withLock { files in
+            for path in Array(files.keys) where files[path]?.id == id {
+                if let confirmedOff, !confirmedOff.contains(path) { files[path] = nil }
+                else { files[path]?.until = until }
+            }
+        }
+    }
+
+    private func removeImportList(_ list: URL) {
+        if unlink(list.path) == 0 { _ = UserDataStore.syncDirectory(locations.support) }
+    }
+
+    public var watchingImportedFonts: Bool { importWatch.files.withLock { !$0.isEmpty } }
+
+    public func stopImportWatch() {
+        importWatch.files.withLock { $0.removeAll() }
+    }
+
+    @concurrent
+    public func missingImportedFonts() async -> [String] {
+        let now = ContinuousClock.now
+        let paths = importWatch.files.withLock { files in
+            files = files.filter { $0.value.until.map { $0 > now } ?? true }
+            return Array(files.keys)
+        }
+        guard !paths.isEmpty else { return [] }
+        let off = registrar.offFontPaths()
+        // An empty list means macOS couldn’t tell us which fonts are off.
+        guard !off.isEmpty else { return [] }
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        return Array(paths.lazy.filter { !isListedOff($0, in: off, prefix: prefix, aliases: aliases) }.prefix(500))
+    }
+
+    @concurrent
+    public func disableImportedFonts(_ paths: [String], records: ActivationRecords) async {
+        var active: [String] = [], missing: [String] = []
+        for path in paths {
+            guard !records.wantsImportedFontOn(path), let file = importWatch.files.withLock({ $0[path] }),
+                  file.until.map({ $0 > .now }) ?? true else { continue }
+            let entry = file.entry
+            guard let attributes = SharedFontStamp.Attributes(path), attributes.inode == entry.inode,
+                  attributes.volume == entry.volume else { continue }
+            importHashHook?()
+            guard entry.diskMatch() == .matches else { continue }
+            if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
+            else { missing.append(path) }
+        }
+        let failed = missing.isEmpty ? Set<String>() : await registerAndConfirm(missing, scope: .persistent)
+        let ready = importWatch.files.withLock { files in
+            let ready = (active + missing).filter { files[$0] != nil && !failed.contains($0) }
+            for path in paths {
+                files[path]?.tries += 1
+                if files[path]?.tries == 3 { files[path] = nil }
+            }
+            return ready
+        }
+        if !ready.isEmpty { _ = await registrar.setEnabled(ready.map(Self.url), false) }
+        (registrar as? ImportWaiting)?.confirmed(on: [], off: Set(ready).union(failed))
+    }
+
     public func finishTurningOff(_ records: ActivationRecords = ActivationRecords()) async {
+        let lists = turningOffLists
         let fm = FileManager.default, session = Self.currentSession()
         let prefix = locations.userFonts.path + "/", aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
-        for list in turningOffLists {
+        guard !lists.isEmpty else { return }
+        let offBefore = registrar.offFontPaths()
+        for list in lists {
+            let imported = list.lastPathComponent.hasPrefix("turning-off-import-")
+            defer { if imported { removeImportList(list) } }
             if let entries = turningOffEntries(in: list) {
-                let offBefore = registrar.offFontPaths()
                 var unreadable: [TurningOffEntry] = [], active: [TurningOffEntry] = [], unregistered: [TurningOffEntry] = []
                 var inUse: [TurningOffEntry] = []
                 func partition(_ items: [TurningOffEntry]) -> [TurningOffEntry] {
@@ -687,6 +839,7 @@ extension ActivationEngine {
                     return matching
                 }
                 for entry in partition(entries.filter { isInsideFontsFolder($0.path) }) {
+                    if imported && records.wantsImportedFontOn(entry.path) { continue }
                     if entry.disableOnly, let record = records.temporary[entry.path], record.scope == .whileAppsRun, record.session == session { inUse.append(entry) }
                     else if registrar.isActive(Self.url(entry.path), scope: .persistent) || entry.disableOnly && registrar.isActive(Self.url(entry.path), scope: .session) { active.append(entry) }
                     else if !entry.disableOnly && !isListedOff(entry.path, in: offBefore, prefix: prefix, aliases: aliases) { unregistered.append(entry) }
@@ -699,7 +852,11 @@ extension ActivationEngine {
                 }
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
-                let offAfter = registrar.offFontPaths()
+                if imported {
+                    (registrar as? ImportWaiting)?.confirmed(on: [], off: regFailed.union(toDisable.map(\.path)))
+                    continue
+                }
+                let offAfter = toDisable.isEmpty && regFailed.isEmpty ? offBefore : registrar.offFontPaths()
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
                     let match = entry.diskMatch()
@@ -1059,5 +1216,22 @@ extension ActivationEngine {
     public static func exists(_ path: String) -> Bool {
         var info = stat()
         return lstat(path, &info) == 0
+    }
+}
+
+final class ImportWatch: Sendable {
+    struct File: Sendable {
+        let id: UUID
+        let entry: ActivationEngine.TurningOffEntry
+        var until: ContinuousClock.Instant?
+        var tries = 0
+    }
+
+    let files = Mutex<[String: File]>([:])
+}
+
+private extension ActivationRecords {
+    func wantsImportedFontOn(_ path: String) -> Bool {
+        unsettled[path]?.wantOn == true || temporary[path] != nil || inPlace.contains(path)
     }
 }

@@ -9,11 +9,17 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
+    var needsLibraryBackup: Bool {
+        syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
+            departure != nil || records.officePreference != nil || records.pendingOffice != nil ||
+            !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
+            folders.contains { $0.inOffice != nil }
+    }
+
     // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if folders.contains(where: { $0.inOffice != nil }) { return 7 }
-        if syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty { return 6 }
-        if departure != nil || records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if importsIntoLibrary != installsIntoFontLibrary || folders.contains(where: { $0.inOffice != nil }) { return 7 }
+        if needsLibraryBackup { return 6 }
         if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
@@ -58,6 +64,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var customCharacterSets: [CustomCharacterSet] = []
     public var sidebar = SidebarPreferences()
     public var installMethod: InstallMethod = .copy
+    public var importsIntoLibrary = true
     public var installsIntoFontLibrary = false
     public var fontLibraryPath = ""
     public var duplicateHandling: DuplicateHandling = .ask
@@ -144,6 +151,7 @@ public struct UserData: Codable, Equatable, Sendable {
         sidebar = try value(.sidebar, d.sidebar)
         installMethod = try value(.installMethod, String?.none).map { InstallMethod(rawValue: $0) ?? .ask } ?? d.installMethod
         installsIntoFontLibrary = try value(.installsIntoFontLibrary, d.installsIntoFontLibrary)
+        importsIntoLibrary = try value(.importsIntoLibrary, installsIntoFontLibrary)
         fontLibraryPath = try value(.fontLibraryPath, d.fontLibraryPath)
         duplicateHandling = try value(.duplicateHandling, String?.none).flatMap(DuplicateHandling.init(rawValue:)) ?? d.duplicateHandling
         asksBeforeActivatingMany = try value(.asksBeforeActivatingMany, d.asksBeforeActivatingMany)

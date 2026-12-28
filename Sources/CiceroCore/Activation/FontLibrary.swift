@@ -45,7 +45,7 @@ extension ActivationEngine {
     }
 
     func installFolders(for path: String, family: String?) -> (destination: URL, legacy: URL?) {
-        guard installsIntoFontLibrary, let fontLibrary else { return (locations.userFonts, nil) }
+        guard usesLibraryForImports, let fontLibrary else { return (locations.userFonts, nil) }
         let family = family ?? FontFileReader.familyName(atPath: path) ?? ""
         let fallback = (Self.url(path).lastPathComponent as NSString).deletingPathExtension
         let original = Self.folderName(forFamily: family, fallback: fallback)

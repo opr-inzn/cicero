@@ -23,6 +23,7 @@ final class AppModel {
     @ObservationIgnored var isStartingImport = false
     private(set) var lastEndedScan = 0
     @ObservationIgnored private var lastAppliedScan = 0
+    @ObservationIgnored var importWatchTask: Task<Void, Never>?
     @ObservationIgnored private var launchEngine: ActivationEngine
     @ObservationIgnored let languages: LanguageCatalog
     @ObservationIgnored let scriptSamples: ScriptSamples
@@ -43,6 +44,7 @@ final class AppModel {
             engine.fontLibrary = nil
             engine.installsIntoFontLibrary = false
         }
+        engine.importsIntoLibrary = importsIntoLibrary
         if syncOn { engine.versionChoices = decisions.choices }
         engine.configureVersions(storedLibrary)
         engine.syncing = libraryShared
@@ -50,9 +52,14 @@ final class AppModel {
         return engine
     }
 
-    var incomingEngine: ActivationEngine {
+    var importsIntoLibrary: Bool { syncOn || data.importsIntoLibrary }
+
+    var incomingEngine: ActivationEngine { incomingEngine(intoLibrary: importsIntoLibrary) }
+
+    func incomingEngine(intoLibrary: Bool) -> ActivationEngine {
         var engine = engine
-        if engine.fontLibrary == nil, !awaitingPrivateLibrary {
+        engine.importsIntoLibrary = intoLibrary
+        if intoLibrary, engine.fontLibrary == nil, !awaitingPrivateLibrary {
             engine.fontLibrary = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
             engine.installsIntoFontLibrary = true
         }
@@ -195,6 +202,10 @@ final class AppModel {
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
+    var installationBusy: Bool {
+        job != nil || currentFileStage != nil || installPrompt != nil || importing != nil || earlierImportPrompt != nil ||
+            duplicatePrompt != nil || replacePrompt != nil || openAppsReplacePrompt != nil
+    }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
     var awaitingPrivateLibrary: Bool { sync.removing && data.departure == nil }
     var syncReady: Bool { appLock != nil && !store.isReadOnly && !sync.removing && (sync.ready || syncOpening == nil) }
@@ -2570,6 +2581,7 @@ struct AdjustedAxes: Equatable {
 }
 
 struct InstallPrompt: Identifiable {
+    let destination: InstallDestination
     let id = UUID()
     var files: [String]
     var offersMove: Bool
@@ -2605,7 +2617,14 @@ struct OpenAppsReplacePrompt: Identifiable {
     var replace: (AppModel) -> Void
 }
 
+struct InstallDestination: Equatable {
+    let intoLibrary: Bool
+    let syncOn: Bool
+    let path: String
+}
+
 struct DuplicatePrompt: Identifiable {
+    let destination: InstallDestination
     let libraryRoot: String?
     let id = UUID()
     var paths: [String]
