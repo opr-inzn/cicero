@@ -548,7 +548,9 @@ extension ActivationEngine {
         let userFonts = locations.userFonts
         let inspected = paths.concurrentMap { source -> InspectedOfficeSource in
             let copy = officeSnapshot[source]
-            let stamp = SharedFontStamp(source)
+            // Another drive can have the same name and a file at the same path.
+            let isOther = copy?.sourceVolumeUUID != nil && !Reachability.drive(of: source).isEmpty && OfficeCopy.volumeUUID(for: source) != copy?.sourceVolumeUUID
+            let stamp = isOther ? nil : SharedFontStamp(source)
             let owns = copy.map { $0.owns($0.path, in: userFonts) } ?? false
             let originalActive = records.unsettled[source]?.allowInPlace == true
                 ? isOn(source) : registrar.isActive(Self.url(source), scope: .persistent)
