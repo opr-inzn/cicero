@@ -32,9 +32,13 @@ public struct UserData: Codable, Equatable, Sendable {
         } ? 5 : 4
     }
 
-    public static func isFromNewerVersion(_ file: Data) -> Bool {
+    static func version(of file: Data) -> Int {
         struct Saved: Decodable { var version: Int? }
-        return ((try? JSONDecoder().decode(Saved.self, from: file))?.version ?? 0) > currentVersion
+        return (try? JSONDecoder().decode(Saved.self, from: file))?.version ?? 0
+    }
+
+    public static func isFromNewerVersion(_ file: Data) -> Bool {
+        version(of: file) > currentVersion
     }
     public var folders: [WatchedFolder] = []
     public var folderNames: [String: String] = [:]
