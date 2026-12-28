@@ -75,14 +75,16 @@ private struct FolderRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if takesOffice || folder.inOffice == true {
+                let isDisabled = model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
+                    || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil
                 HStack(spacing: 8) {
                     Text("Use in Office")
-                    Toggle("", isOn: Binding(get: { folder.inOffice == true }, set: { model.setOffice($0, in: folder) }))
+                        .foregroundStyle(isDisabled ? HierarchicalShapeStyle.tertiary : .primary)
+                    Toggle("Use in Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
-                        .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
-                            || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil)
+                        .disabled(isDisabled)
                 }
                 .fixedSize()
             }
@@ -92,6 +94,11 @@ private struct FolderRow: View {
             let engine = model.engine
             takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
         }
+    }
+
+    private var isInOffice: Bool {
+        guard let work = model.officeWork, work.folder == folder.id else { return folder.inOffice == true }
+        return !work.removing && !model.officeCancelled
     }
 
     private var work: WorkProgress? { model.officeWork.flatMap { $0.folder == folder.id ? $0.progress : nil }.flatMap { $0.total > 0 ? $0 : nil } }
