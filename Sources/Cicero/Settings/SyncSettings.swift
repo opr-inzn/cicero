@@ -185,8 +185,6 @@ struct SyncSettings: View {
                         let detail = setup.selected?.detail ?? ""
                         let found = detail.isEmpty ? String(localized: "Cicero found your library.") : String(localized: "Cicero found your library with \(detail).")
                         Text(found + " " + String(localized: "Nothing on this Mac gets lost, and no font turns on or off."))
-                    } else {
-                        Text("The same fonts, folders, tags, ratings and notes on all your Macs. Turn a font on or off on one Mac and the others follow.")
                     }
                     if let message = setup.message { Text(message).foregroundStyle(.orange) }
                     if flow.blocked { Text("Something is still open or running in the main window. Finish it, then try again.").foregroundStyle(.orange) }

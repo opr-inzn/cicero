@@ -16245,16 +16245,6 @@
         }
       }
     },
-    "The same fonts, folders, tags, ratings and notes on all your Macs. Turn a font on or off on one Mac and the others follow.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieselben Schriften, Ordner, Tags, Bewertungen und Notizen auf allen Ihren Macs. Wenn Sie eine Schrift auf einem Mac aktivieren oder deaktivieren, folgen die anderen."
-          }
-        }
-      }
-    },
     "The sync file for “%@” is damaged. Open Cicero on that Mac to repair it.": {
       "localizations": {
         "de": {
