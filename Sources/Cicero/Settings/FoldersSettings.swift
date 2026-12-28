@@ -78,7 +78,7 @@ private struct FolderRow: View {
         HStack(spacing: 10) {
             Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(model.data.named(folder).localizedDisplayName)
                 Text((folder.path as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
@@ -103,6 +103,9 @@ private struct FolderRow: View {
                 .fixedSize()
             }
         }
+        .padding(.vertical, 2)
+        .padding(.leading, 2.5)
+        .padding(.trailing, 1)
         .tag(folder.id)
     }
 
