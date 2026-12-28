@@ -502,7 +502,7 @@ extension AppModel {
                     model.fileStage = .replacing
                     let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
                     model.fileStage = .finishing
-                    model.data.records = result.records
+                    model.setRecords(result.records, moved: result.placed)
                     if result.failed.isEmpty {
                         messages.append(result.message)
                     } else {
@@ -553,7 +553,9 @@ extension AppModel {
             self.enqueue { model in
                 let result = await model.engine.renameBack(ready, records: model.data.records)
                 model.engine.forgetRenamesLater(result.settled)
-                if !result.renamed.isEmpty { model.rescan() }
+                guard !result.renamed.isEmpty else { return }
+                model.setTemporaryHistory { $0.move { result.renamed[$0] ?? $0 } }
+                model.rescan()
             }
         }
     }

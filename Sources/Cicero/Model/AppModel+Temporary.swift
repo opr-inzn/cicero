@@ -153,6 +153,15 @@ extension AppModel {
         setTemporaryHistory { $0.move(from: old, to: new) }
     }
 
+    func setRecords(_ records: ActivationRecords, moved placed: [String: String]) {
+        let former = Dictionary(data.records.temporary.map { (placed[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        var history = temporaryHistory
+        history.move { placed[$0] ?? $0 }
+        history.note(from: former, to: records.temporary)
+        data.records = records
+        setTemporaryHistory { $0 = history }
+    }
+
     func setTemporaryHistory(_ change: (inout TemporaryHistory) -> Void) {
         var history = temporaryHistory
         change(&history)
