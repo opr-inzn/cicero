@@ -145,6 +145,7 @@ public struct Library: Sendable {
     public var missingOfficeSources: Set<String> = []
     public var changedOfficeSources: Set<String> = []
     public var movedFiles: [String: String] = [:]
+    public var renamedFiles: Set<String> = []
     public var unavailableOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
@@ -400,6 +401,8 @@ public final class LibraryScanner: Sendable {
         var lastStamps: [String: FaceStamp] = [:]
         var onInPlace: [String: (stamp: FaceStamp, version: [Int64]?)] = [:]
         var movedInPlace: [String: (path: String, version: [Int64])] = [:]
+        var renamedFiles = Set<String>()
+        var gone: [String: (stamp: CoverageStamp, since: SuspendingClock.Instant)] = [:]
         var shared: [String: SharedFontStamp] = [:]
         var loadedShared = false
         var sharedDirty = false
@@ -801,6 +804,7 @@ public final class LibraryScanner: Sendable {
             library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { path in input.syncing && input.folders.contains { $0.id == WatchedFolder.fontLibraryID && path.hasPrefix($0.path + "/") } })
             return library
         }
+        let renamedFiles = renamed(input, found: found, reach: reach)
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
@@ -829,6 +833,7 @@ public final class LibraryScanner: Sendable {
             state.onlineBeforeRebuild = nil
             state.offlineKnown = offlineKnown
             var library = built
+            library.renamedFiles = renamedFiles
             library.changedAtLaunch = launch
             library.changedPaths = changed
             library.staleOfficeOrigins = staleOfficeOrigins
@@ -1457,6 +1462,22 @@ public final class LibraryScanner: Sendable {
         for path in moved.keys { on[path] = before[path] }
         state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
         return moved.mapValues(\.path)
+    }
+
+    private func renamed(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach) -> Set<String> {
+        let (before, earlier, went) = state.withLock { ($0.exactStamps, $0.renamedFiles, $0.gone) }
+        guard !before.isEmpty else { return [] }
+        let here = Self.coverageStamps(from: found), new = here.filter { before[$0.key] == nil }, stamps = Set(new.values)
+        let folders = input.folders.map { $0.path + "/" }, now = SuspendingClock.now
+        var gone = went.filter { now - $0.value.since < .seconds(3) }
+        for (path, stamp) in before where here[path] != stamp || stamps.contains(stamp) && ActivationEngine.isAbsent(path) {
+            let isReplaced = here[path].map { $0 != stamp } == true
+            if isReplaced || !input.records.inPlace.contains(path), !reach.keeps(path), folders.contains(where: path.hasPrefix) { gone[path] = (stamp, now) }
+        }
+        let old = Set(gone.values.map(\.stamp))
+        let renamed = earlier.filter { found[$0] != nil }.union(new.filter { gone[$0.key] != nil || old.contains($0.value) }.keys)
+        state.withLock { [gone] in ($0.renamedFiles, $0.gone) = (renamed, gone) }
+        return renamed
     }
 
     private func confirmRegistered(_ found: inout [String: FoundFile], records: ActivationRecords) {
@@ -2413,6 +2434,7 @@ extension Library {
         result.missingOfficeSources = missingOfficeSources
         result.changedOfficeSources = changedOfficeSources
         result.movedFiles = movedFiles
+        result.renamedFiles = renamedFiles
         result.unavailableOfficeSources = unavailableOfficeSources
         result.onlineShared = onlineShared
         result.unavailableStyles = unavailableStyles

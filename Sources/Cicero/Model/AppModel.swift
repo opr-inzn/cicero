@@ -1413,7 +1413,7 @@ final class AppModel {
         library = new
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
-        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded().union(new.movedFiles.values)) }
+        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded().union(new.movedFiles.values).union(new.renamedFiles)) }
         applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)
