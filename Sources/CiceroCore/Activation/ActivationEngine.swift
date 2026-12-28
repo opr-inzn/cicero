@@ -922,6 +922,7 @@ public struct ActivationEngine: Sendable {
                     succeeded += 1
                 }
             }
+            dropNotesOfOff(Set(inFontsFolder).subtracting(stillOn))
         }
         if !persistent.isEmpty {
             let originals = persistent.filter { records.office[$0] == nil || registrar.isActive(Self.url($0)) }
@@ -1329,6 +1330,7 @@ public struct ActivationEngine: Sendable {
     func endSessionRegistrations(_ paths: [String], records: ActivationRecords? = nil) async -> Set<String> {
         let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
         var stillOn = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), false)
+        dropNotesOfOff(Set(inFontsFolders).subtracting(stillOn))
         if !elsewhere.isEmpty { stillOn.formUnion(await registrar.unregister(elsewhere.map(Self.url), scope: .session)) }
         return stillOn
     }
@@ -1354,7 +1356,10 @@ public struct ActivationEngine: Sendable {
         let paths = records.temporary.filter { $0.value.scope == .untilQuit }.map(\.key)
         guard !paths.isEmpty else { return records }
         let (inFontsFolders, elsewhere) = sessionCleanup(paths, records: records)
-        if !inFontsFolders.isEmpty { registrar.disableNow(inFontsFolders.map(Self.url)) }
+        if !inFontsFolders.isEmpty {
+            registrar.disableNow(inFontsFolders.map(Self.url))
+            dropNotesOfOff(inFontsFolders)
+        }
         if !elsewhere.isEmpty { registrar.unregisterNow(elsewhere.map(Self.url), scope: .session) }
         for path in paths where !registrar.isActive(Self.url(path), scope: .session) { records.temporary[path] = nil }
         return records

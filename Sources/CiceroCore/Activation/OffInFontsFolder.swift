@@ -6,6 +6,17 @@ extension ActivationEngine {
 
     @discardableResult
     func cancelTurningOff(_ paths: some Sequence<String>, untilQuit: Bool = false) async -> Bool {
+        dropTurningOffNotes(paths, untilQuit: untilQuit)
+    }
+
+    func dropNotesOfOff(_ paths: some Sequence<String>) {
+        let ending = notedToEndOff(Set(paths))
+        let answered = ending.subtracting((registrar as? CoreTextRegistrar)?.stillWaiting(ending) ?? [])
+        dropTurningOffNotes(listedOff(answered.sorted()).filter { !registrar.isActive(Self.url($0)) })
+    }
+
+    @discardableResult
+    private func dropTurningOffNotes(_ paths: some Sequence<String>, untilQuit: Bool = false) -> Bool {
         let targets = Set(paths)
         guard !targets.isEmpty else { return true }
         let fm = FileManager.default
@@ -592,7 +603,8 @@ extension ActivationEngine {
         let ready = noted.filter { !failed.contains($0) }
         if !ready.isEmpty { failed.formUnion(await registrar.register(ready.map(Self.url), scope: .session)) }
         // One macOS answered too late for may still come on, so it stays noted.
-        let unsure = entries.filter { stayedOff.contains($0.path) || stayedOn.contains($0.path) || !off.contains($0.path) }
+        let waiting = (registrar as? CoreTextRegistrar)?.stillWaiting(Set(noted)) ?? []
+        let unsure = entries.filter { stayedOff.contains($0.path) || stayedOn.contains($0.path) || !off.contains($0.path) || waiting.contains($0.path) }
         if unsure.isEmpty {
             try? FileManager.default.removeItem(at: list)
             _ = UserDataStore.syncDirectory(locations.support)

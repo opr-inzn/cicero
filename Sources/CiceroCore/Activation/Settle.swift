@@ -221,8 +221,7 @@ extension ActivationEngine {
         if !disable.isEmpty { failed.formUnion(await registrar.setEnabled(disable.map(Self.url), false)) }
         if !unregister.isEmpty { failed.formUnion(await registrar.unregister(unregister.map(Self.url), scope: .persistent)) }
         failed.formUnion(unwanted.filter { registrar.isActive(Self.url($0), scope: .persistent) || endingOff.contains($0) && registrar.isActive(Self.url($0)) })
-        let answered = endingOff.subtracting(failed).subtracting((registrar as? CoreTextRegistrar)?.stillWaiting(endingOff) ?? [])
-        await cancelTurningOff(listedOff(answered.sorted()).filter { !registrar.isActive(Self.url($0)) })
+        dropNotesOfOff(endingOff.subtracting(failed))
         return failed
     }
 
