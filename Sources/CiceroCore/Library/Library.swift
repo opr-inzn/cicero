@@ -593,8 +593,8 @@ public final class LibraryScanner: Sendable {
         var missingOfficeSources = Set<String>()
         var changedOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
-        var movedOfficeSources = [String: String](), inodes: [UInt64: String]?
-        let chosen = input.folders.filter { $0.inOffice != nil }.map { $0.path + "/" }
+        var movedOfficeSources = [String: String](), inodes: [UInt64: [String]]?
+        let chosen = input.folders.filter { $0.inOffice != nil && reach.folders[$0.id] == nil }.map { $0.path + "/" }
         for (source, copy) in input.records.office {
             guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
                 invalidOfficeCopies.insert(source)
@@ -602,19 +602,20 @@ public final class LibraryScanner: Sendable {
             }
             var info = stat()
             let active = (find.listed ? found[copy.path]?.isActive : nil) ?? registrar.isActive(URL(fileURLWithPath: copy.path, isDirectory: false))
-            if lstat(source, &info) != 0 {
-                if errno == ENOENT, chosen.contains(where: source.hasPrefix) {
+            let failure = lstat(source, &info) == 0 ? 0 : errno
+            if failure != 0 {
+                if failure == ENOENT, let volume = copy.sourceVolumeUUID, chosen.contains(where: source.hasPrefix) {
                     let files = inodes ?? Dictionary(found.keys.filter { path in input.records.office[path] == nil && chosen.contains(where: path.hasPrefix) }
-                        .compactMap { path in SharedFontStamp.Attributes(path).map { ($0.inode, path) } }, uniquingKeysWith: { first, _ in first })
+                        .compactMap { path in SharedFontStamp.Attributes(path).map { ($0.inode, [path]) } }, uniquingKeysWith: +)
                     inodes = files
-                    if let new = copy.sourceInode.flatMap({ files[$0] }), lstat(new, &info) == 0, !copy.isOlder(than: info) {
+                    if let new = copy.sourceInode.flatMap({ files[$0] })?.first(where: { OfficeCopy.volumeUUID(for: $0) == volume }), lstat(new, &info) == 0, !copy.isOlder(than: info) {
                         movedOfficeSources[source] = new
                         if active { found[new]?.isActive = true }
                         found[copy.path] = nil
                         continue
                     }
                 }
-                if errno == ENOENT { missingOfficeSources.insert(source) }
+                if failure == ENOENT { missingOfficeSources.insert(source) }
             } else if copy.isOlder(than: info) { changedOfficeSources.insert(source) }
             if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
                var local = found[copy.path] {
