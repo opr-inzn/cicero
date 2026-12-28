@@ -535,6 +535,9 @@ private struct FeatureFigure: View {
     var gap: CGFloat = 16
     var largest: CGFloat = 2
 
+    // Smoothing draws a little outside the glyph's bounds, and Canvas cuts off what is outside it.
+    private static let margin: CGFloat = 2
+
     var body: some View {
         let ink = (off + on).reduce(CGRect.null) { $1.ink.isEmpty ? $0 : $0.union($1.ink) }
         let columns = columns(layers)
@@ -542,7 +545,7 @@ private struct FeatureFigure: View {
         let widest = layers == .both ? total : max(width(of: self.columns(.off)), width(of: self.columns(.on)))
         Canvas { context, size in
             guard !ink.isNull, ink.height > 0, total > 0 else { return }
-            let scale = min(largest, size.width / widest, size.height / ink.height)
+            let scale = min(largest, max(1, size.width - 2 * Self.margin) / widest, max(1, size.height - 2 * Self.margin) / ink.height)
             context.withCGContext { cg in
                 cg.translateBy(x: (size.width - total * scale) / 2, y: size.height / 2)
                 cg.scaleBy(x: scale, y: -scale)
