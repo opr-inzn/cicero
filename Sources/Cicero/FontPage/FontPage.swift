@@ -1145,7 +1145,7 @@ final class StyleTesterStore {
 }
 
 @Observable
-private final class TesterTextStore {
+final class TesterTextStore {
     static let shared = TesterTextStore()
     private static let key = "typeTester.text"
     private static let glyphsKey = "typeTester.glyphs"
