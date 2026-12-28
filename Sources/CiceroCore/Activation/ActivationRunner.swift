@@ -30,9 +30,9 @@ public enum ActivationRunner {
     public static func makeAvailable(_ selected: Set<String>, removing: Bool = false, store: UserDataStore, engine: ActivationEngine,
                                      library: () -> Library, current: () -> UserData, publish: (UserData) -> Void,
                                      batchSize: Int = 64, cancelled: () -> Bool, progress: (Int) -> Void) async
-        -> (failed: Set<String>, mixed: Set<String>, saved: Bool) {
+        -> (failed: Set<String>, mixed: Set<String>, full: Set<String>, saved: Bool) {
         let paths = await Task.detached { selected.sorted() }.value
-        var failed = Set<String>(), mixed = Set<String>()
+        var failed = Set<String>(), mixed = Set<String>(), full = Set<String>()
         for start in stride(from: 0, to: paths.count, by: batchSize) {
             guard !cancelled(), !Task.isCancelled else { break }
             let end = min(start + batchSize, paths.count)
@@ -44,20 +44,19 @@ public enum ActivationRunner {
             } else {
                 let plan = await engine.officeCandidates(in: library(), records: current().records, among: batch)
                 mixed.formUnion(plan.mixed)
-                let sources = await engine.officeSources(among: plan.paths)
-                failed.formUnion(plan.paths.subtracting(sources))
-                wishes = await UnsettledEntry.capture(sources, wantOn: true)
+                full.formUnion(plan.full)
+                wishes = await UnsettledEntry.capture(plan.paths, wantOn: true)
             }
             for path in wishes.keys { wishes[path]?.useCopy = !removing }
             guard !cancelled(), !Task.isCancelled else { break }
             if !wishes.isEmpty {
-                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: !removing)
+                let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, onlyInPlace: !removing, sources: Set(wishes.keys))
                 failed.formUnion(outcome.result.failed)
-                guard outcome.saved else { return (failed, mixed, false) }
+                guard outcome.saved else { return (failed, mixed, full, false) }
             }
             progress(end)
         }
-        return (failed, mixed, true)
+        return (failed, mixed, full, true)
     }
 
     @MainActor
@@ -182,7 +181,7 @@ public enum ActivationRunner {
         var data = imported
         var target = engine
         target.identityFolders = imported.folders
-        let sources = await target.officeSources(among: Set(wishes.keys))
+        let sources = await target.officeSources(among: Set(wishes.keys)).fit
         let captured = await intent?.capture(wishes, records: data.records, engine: engine) ?? wishes
         stage(captured, in: &data, engine: target, office: nil, sources: sources)
         return data
@@ -192,7 +191,7 @@ public enum ActivationRunner {
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
                            office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false,
+                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false, sources: Set<String>? = nil,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
@@ -243,7 +242,8 @@ public enum ActivationRunner {
                 wishes = await intent.capture(wishes, records: data.records, engine: engine)
                 data = current()
             }
-            let sources = await engine.officeSources(among: Set(wishes.keys))
+            let turningOn = wishes.filter { $0.value.wantOn && ($0.value.useCopy == true || !data.records.inPlace.contains($0.key)) }
+            let sources = if let sources { sources } else { await engine.officeSources(among: Set(turningOn.keys)).fit }
             data = current()
             let previous = data.records
             stage(wishes, in: &data, engine: engine, office: office, sources: sources)

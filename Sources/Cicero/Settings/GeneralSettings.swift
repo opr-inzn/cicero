@@ -10,7 +10,7 @@ struct GeneralSettings: View {
     @AppStorage(DockIcon.showsKey) private var showsDockIcon = true
     @AppStorage(DockIcon.showsMenuBarKey) private var showsMenuBarIcon = false
     @State private var officeInstalled = false
-    @State private var candidates = (paths: Set<String>(), mixed: Set<String>())
+    @State private var candidates = (paths: Set<String>(), mixed: Set<String>(), full: Set<String>())
     @State private var isClearingCaches = false
     @State private var loginItem = LoginItem.status
     @State private var isBackingUp = false
@@ -46,7 +46,7 @@ struct GeneralSettings: View {
             }
             Section("Installation") {
                 if !model.syncOn { LibrarySettingsRow() }
-                if officeInstalled || model.officeProgress != nil { OfficeAvailabilityRow(candidates: candidates) }
+                if officeInstalled || model.officeWork?.folder == nil && model.officeWork?.progress != nil { OfficeAvailabilityRow(candidates: candidates) }
                 if !model.syncOn, case let count = model.onlineOnlyCount(inFolder: WatchedFolder.fontLibraryID), count > 0 {
                     let scope = DownloadScope(folder: WatchedFolder.fontLibraryID)
                     LabeledContent {
@@ -75,8 +75,8 @@ struct GeneralSettings: View {
                 }
                 .formRowCentered()
             }
-            .task(id: officeInstalled && model.officeProgress == nil ? [model.library.fingerprint, model.dataRevision] : []) {
-                guard officeInstalled, model.officeProgress == nil else { return }
+            .task(id: officeInstalled && model.officeWork == nil ? [model.library.fingerprint, model.dataRevision] : []) {
+                guard officeInstalled, model.officeWork == nil else { return }
                 let plan = await model.engine.officeCandidates(in: model.library, records: model.data.records)
                 if !Task.isCancelled { candidates = plan }
             }
@@ -264,11 +264,11 @@ private extension InstallMethod {
 
 private struct OfficeAvailabilityRow: View {
     @Environment(AppModel.self) private var model
-    let candidates: (paths: Set<String>, mixed: Set<String>)
+    let candidates: (paths: Set<String>, mixed: Set<String>, full: Set<String>)
 
     var body: some View {
         Group {
-            if let progress = model.officeProgress {
+            if let work = model.officeWork, work.folder == nil, !work.removing, let progress = work.progress {
                 LabeledContent {
                     Button("Cancel") { model.officeCancelled = true }.disabled(model.officeCancelled)
                 } label: {

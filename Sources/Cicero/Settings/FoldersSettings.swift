@@ -69,21 +69,47 @@ private struct FolderRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .opacity(work == nil ? 1 : 0)
+                    .overlay(alignment: .leading) { progress }
                 status
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             if takesOffice || folder.inOffice == true {
-                Toggle("Use in Office", isOn: Binding(get: { folder.inOffice == true }, set: { model.setOffice($0, in: folder) }))
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .disabled(model.job != nil || model.syncBusy || !model.officeAvailable
-                        || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil)
+                HStack(spacing: 8) {
+                    Text("Use in Office")
+                    Toggle("", isOn: Binding(get: { folder.inOffice == true }, set: { model.setOffice($0, in: folder) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
+                            || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil)
+                }
+                .fixedSize()
             }
         }
         .tag(folder.id)
-        .task(id: folder.path) {
+        .task(id: "\(folder.path) \(String(describing: model.availability(ofFolder: folder.id)))") {
             let engine = model.engine
             takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
+        }
+    }
+
+    private var work: WorkProgress? { model.officeWork.flatMap { $0.folder == folder.id ? $0.progress : nil }.flatMap { $0.total > 0 ? $0 : nil } }
+
+    @ViewBuilder
+    private var progress: some View {
+        if let work {
+            HStack(spacing: 6) {
+                Text("\(work.done.plain) of \(work.total.plain)")
+                    .foregroundStyle(.secondary)
+                if model.officeWork?.removing == false {
+                    Button("Cancel") { model.officeCancelled = true }
+                        .buttonStyle(.link)
+                        .disabled(model.officeCancelled)
+                }
+            }
+            .font(.caption)
+            .fixedSize()
         }
     }
 
@@ -104,19 +130,7 @@ private struct FolderRow: View {
                     .help("Open Privacy & Security → Files & Folders in System Settings to grant Cicero access")
             }
         case nil:
-            if model.officeFolder == folder.id, let progress = model.officeProgress, progress.total > 0 {
-                HStack(spacing: 6) {
-                    Text("\(progress.done.plain) of \(progress.total.plain)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    if folder.inOffice == true {
-                        Button("Cancel") { model.officeCancelled = true }
-                            .buttonStyle(.link)
-                            .font(.caption)
-                            .disabled(model.officeCancelled)
-                    }
-                }
-            } else if let progress = model.downloadProgress(in: DownloadScope(folder: folder.id)) {
+            if let progress = model.downloadProgress(in: DownloadScope(folder: folder.id)) {
                 Text("Downloading \(progress.done.plain) of \(progress.total.plain)…")
                     .font(.caption)
                     .foregroundStyle(.secondary)

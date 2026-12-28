@@ -242,6 +242,7 @@ extension ActivationEngine {
 
     @concurrent public func takesOffice(_ folder: WatchedFolder) async -> Bool {
         WatchedFolder.detectAppName(forPath: folder.path) == nil && !isInsideFontsFolder(folder.path + "/") && Reachability.isOnLocalDisk(folder.path)
+            && OfficeCopy.volumeUUID(for: folder.path) != nil
     }
 
     public func officeChoice(_ path: String) -> Bool? {
@@ -253,52 +254,75 @@ extension ActivationEngine {
         return Set(records.office.keys.filter { officeChoice($0) == false }).subtracting(library.unavailableOfficeSources).subtracting(library.missingOfficeSources)
     }
 
+    @concurrent public func followMoved(_ moved: [String: String], records: ActivationRecords) async -> ActivationRecords {
+        var records = records
+        for (old, new) in moved where records.unsettled[old] == nil && records.office[new] == nil {
+            guard let copy = records.office[old]?.relocatingSource(to: new, in: locations.userFonts), copy.origin?.path == new else { continue }
+            records.follow(copy, from: old, to: new)
+        }
+        return records
+    }
+
     @concurrent public func dropCopies(_ paths: Set<String>, records: ActivationRecords, onlyDeleted: Bool = false) async -> ActivationRecords {
         var records = records
-        for path in paths.sorted() where records.unsettled[path] == nil {
-            guard let copy = records.office[path], !onlyDeleted || Self.isDeleted(path, on: copy.sourceVolumeUUID),
-                  (try? await removeOffice(copy, source: path)) != nil else { continue }
+        let gone = records.office.filter { path, copy in
+            paths.contains(path) && records.unsettled[path] == nil && (!onlyDeleted || Self.isDeleted(path, on: copy.sourceVolumeUUID))
+        }
+        let left = untrackedOfficeCopies(for: Set(gone.keys), records: records)
+        let copies = gone.map { ($0.key, $0.value) } + (Array(left.published) + Array(left.temp)).flatMap { path, copies in copies.map { (path, $0) } }
+        let items = copies.map { RemovedOfficeItem(source: $0, copy: $1, wasOn: isOn($1.path), replacing: false) }
+        guard (try? await removeOfficeBatch(items)) != nil else { return records }
+        for (path, copy) in gone where !copy.owns(copy.path, in: locations.userFonts) {
             records.office[path] = nil
             records.inPlace.remove(path)
         }
         return records
     }
 
-    private static func isDeleted(_ path: String, on volume: String?) -> Bool {
+    static func isDeleted(_ path: String, on volume: String?) -> Bool {
         guard let volume, isAbsent(path) else { return false }
         var folder = url(path).deletingLastPathComponent()
         while folder.path != "/", isAbsent(folder.path) { folder.deleteLastPathComponent() }
         return OfficeCopy.volumeUUID(for: LibraryScanner.realPath(folder.path)) == volume
     }
 
-    private func officeFile(_ path: String) -> SharedFontStamp.Attributes? {
-        // Without its volume’s ID a copy could never be told from the last file of a font and deleted.
-        guard officeChoice(path) == true, WatchedFolder.detectAppName(forPath: path) == nil, !isInsideFontsFolder(path),
-              Reachability.isOnLocalDisk(path), OfficeCopy.volumeUUID(for: path) != nil else { return nil }
-        return SharedFontStamp.Attributes(path)
-    }
-
-    @concurrent func officeSources(among paths: Set<String>) async -> Set<String> {
-        let sizes = Dictionary(uniqueKeysWithValues: paths.compactMap { path in officeFile(path).map { (path, $0) } })
-        let disk = Self.disk(of: locations.userFonts.path).map { Int64($0) }
-        let needed = sizes.values.filter { $0.volume != disk }.reduce(0) { $0 + $1.size }
-        let fits = needed == 0 || SharedDownload.freeSpace(locations.userFonts) - needed > officeReserve
-        return paths.filter(isInFontLibrary).union(sizes.filter { fits || $0.value.volume == disk }.keys)
+    @concurrent func officeSources(among paths: Set<String>) async -> (fit: Set<String>, full: Set<String>) {
+        var fit = paths.filter(isInFontLibrary), full = Set<String>(), known = [Int64: Bool](), folder = locations.userFonts
+        guard identityFolders.contains(where: { $0.inOffice == true }) else { return (fit, full) }
+        while folder.path != "/", Self.isAbsent(folder.path) { folder.deleteLastPathComponent() }
+        let disk = Self.disk(of: folder.path).map { Int64($0) }
+        var space = SharedDownload.freeSpace(folder) - officeReserve
+        for path in paths.sorted() where officeChoice(path) == true && WatchedFolder.detectAppName(forPath: path) == nil && !isInsideFontsFolder(path) {
+            guard Reachability.isOnLocalDisk(path), let file = SharedFontStamp.Attributes(path) else { continue }
+            // Without its volume’s ID a copy could never be told from the last file of a font and deleted.
+            let isKnown = known[file.volume] ?? (OfficeCopy.volumeUUID(for: path) != nil)
+            known[file.volume] = isKnown
+            guard isKnown else { continue }
+            if file.volume != disk {
+                guard file.size < space else { full.insert(path); continue }
+                space -= file.size
+            }
+            fit.insert(path)
+        }
+        return (fit, full)
     }
 
     @concurrent public func officeCandidates(in library: Library, records: ActivationRecords,
-                                             among paths: Set<String>? = nil) async -> (paths: Set<String>, mixed: Set<String>) {
+                                             among paths: Set<String>? = nil) async -> (paths: Set<String>, mixed: Set<String>, full: Set<String>) {
         let hasLibrary = library.unavailableFolders[WatchedFolder.fontLibraryID] == nil
-        let candidates = (paths ?? records.inPlace).filter { path in
-            records.canMakeAvailable(path) && library.activePaths.contains(path) && (isInFontLibrary(path) ? hasLibrary : officeFile(path) != nil)
+        let wanted = (paths ?? records.inPlace).filter { path in
+            records.canMakeAvailable(path) && library.activePaths.contains(path) && (hasLibrary || !isInFontLibrary(path))
                 && !library.offlinePaths.contains(path) && !library.unavailableOfficeSources.contains(path)
                 && !library.missingOfficeSources.contains(path) && WatchedFolder.detectAppName(forPath: path) == nil
-                && !Reachability.isOnlineOnly(path) && FileManager.default.isReadableFile(atPath: path)
+        }
+        let (fit, full) = await officeSources(among: wanted)
+        let candidates = fit.filter { path in
+            !Reachability.isOnlineOnly(path) && FileManager.default.isReadableFile(atPath: path)
                 && (paths == nil || registrar.isActive(URL(fileURLWithPath: path), scope: .persistent))
         }
         // Copying a collection would turn on its disabled faces as well.
         let mixed = listedOff(candidates.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.sorted())
-        return (candidates.subtracting(mixed), mixed)
+        return (candidates.subtracting(mixed), mixed, full)
     }
 
     @concurrent public func turnOnCopies(_ copies: [OfficeCopy]) async {

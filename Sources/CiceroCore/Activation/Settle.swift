@@ -309,10 +309,7 @@ extension ActivationEngine {
     }
 
     private static func missingTrashSource(_ path: String, entry: UnsettledEntry) -> Bool {
-        guard entry.trashRollback == true, let volume = entry.volumeUUID, diskIsThere(path), isAbsent(path) else { return false }
-        var folder = url(path).deletingLastPathComponent()
-        while folder.path != "/", isAbsent(folder.path) { folder.deleteLastPathComponent() }
-        return OfficeCopy.volumeUUID(for: folder.path) == volume
+        entry.trashRollback == true && diskIsThere(path) && isDeleted(path, on: entry.volumeUUID)
     }
 
     private func settleOn(_ items: [(path: String, entry: UnsettledEntry)], records: inout ActivationRecords,

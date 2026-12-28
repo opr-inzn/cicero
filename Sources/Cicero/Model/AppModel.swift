@@ -169,8 +169,8 @@ final class AppModel {
     var showsSyncSettings = false
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
-    var officeProgress: WorkProgress?
-    var officeFolder: UUID?
+    var officeWork: OfficeWork?
+    @ObservationIgnored var officeFailed = Set<String>()
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
@@ -1384,11 +1384,11 @@ final class AppModel {
                     let damaged = await new.damagedOfficeSources(among: candidates.intersection(records.inPlace))
                     let wishes = await model.officeWishes(candidates.subtracting(damaged))
                     guard !wishes.isEmpty, let outcome = await model.applyWanted(wishes) else { return }
-                    if !outcome.result.failed.isEmpty { model.showToast(outcome.result.message) }
+                    if !outcome.result.failed.isEmpty { model.showToast(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again.")) }
                 }
             }
         }
-        endCopies(in: new, first: first, returned: returned)
+        endCopies(in: new, returned: returned)
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
@@ -2465,6 +2465,12 @@ enum LibraryJob: Equatable {
         case .clearingCaches: String(localized: "Wait for the font caches to be cleared first")
         }
     }
+}
+
+struct OfficeWork: Equatable {
+    var folder: UUID?
+    var removing = false
+    var progress: WorkProgress?
 }
 
 struct WorkProgress: Equatable {
