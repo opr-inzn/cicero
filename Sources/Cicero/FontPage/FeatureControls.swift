@@ -627,8 +627,6 @@ struct FeaturesButton: View {
     @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
     @State private var openingChanges = 0
-    @State private var hovering: Task<Void, Never>?
-    @State private var watching: Task<Void, Never>?
     @State private var isFromHover = false
     @State private var card = FeatureCard()
 
@@ -649,20 +647,20 @@ struct FeaturesButton: View {
         .onHover { hover($0) }
         .onAppear { FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups)) }
         .onChange(of: groupsID) {
-            cancelHovering()
+            panel.cancelHover(Self.panelID)
             cancelOpening()
             FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
             panel.update(Self.panelID, content)
             card.update(face: face, family: family, groups: groups)
         }
         .onChange(of: family.id) {
-            cancelHovering()
+            panel.cancelHover(Self.panelID)
             cancelOpening()
             card.close()
             panel.close(Self.panelID)
         }
         .onDisappear {
-            cancelHovering()
+            panel.cancelHover(Self.panelID)
             cancelOpening()
             card.close()
             panel.close(Self.panelID)
@@ -672,40 +670,19 @@ struct FeaturesButton: View {
     private static let panelID = "features"
 
     private func hover(_ isInside: Bool) {
-        cancelHovering()
-        guard isInside else {
-            if isFromHover { cancelOpening() }
-            return
-        }
-        hovering = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            hovering = nil
-            guard opening == nil, panel.canOpenOnHover(Self.panelID) else { return }
+        if !isInside, isFromHover { cancelOpening() }
+        panel.hover(Self.panelID, isInside) {
+            guard opening == nil else { return }
             isFromHover = true
             open()
         }
     }
 
-    private func closeOnLeave() {
-        watching?.cancel()
-        watching = Task {
-            var misses = 0
-            while misses < 4 {
-                try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled, isFromHover, panel.isShown(Self.panelID) else { return }
-                misses = panel.holdsPointer || card.holdsPointer ? 0 : misses + 1
-            }
-            panel.close(Self.panelID)
-        }
-    }
-
     private func toggle() {
-        cancelHovering()
+        panel.cancelHover(Self.panelID)
         if isFromHover {
             isFromHover = false
-            panel.passesTyping = false
-            if opening != nil || panel.isShown(Self.panelID) { return }
+            if opening != nil || panel.keepOpen(Self.panelID) { return }
         }
         if opening != nil {
             cancelOpening()
@@ -716,8 +693,7 @@ struct FeaturesButton: View {
 
     private func open() {
         if panel.isShown(Self.panelID) || FeatureSampleStore.shared.isReady(for: face) {
-            panel.toggle(Self.panelID, content, passesTyping: isFromHover)
-            if isFromHover { closeOnLeave() }
+            panel.toggle(Self.panelID, content, fromHover: isFromHover) { card.holdsPointer }
             return
         }
         let face = face
@@ -729,14 +705,8 @@ struct FeaturesButton: View {
             guard !Task.isCancelled else { return }
             opening = nil
             guard panel.changes == changes, !isFromHover || panel.canOpenOnHover(Self.panelID) else { return }
-            panel.toggle(Self.panelID, content, passesTyping: isFromHover)
-            if isFromHover { closeOnLeave() }
+            panel.toggle(Self.panelID, content, fromHover: isFromHover) { card.holdsPointer }
         }
-    }
-
-    private func cancelHovering() {
-        hovering?.cancel()
-        hovering = nil
     }
 
     private func cancelOpening() {
@@ -774,7 +744,9 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
-    var passesTyping = false
+    private var isFromHover = false
+    private var hovering: (id: String, task: Task<Void, Never>)?
+    private var watching: Task<Void, Never>?
     private(set) var changes = 0
 
     private var isShown: Bool { popover?.isShown == true }
@@ -791,24 +763,65 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
 
     func isShown(_ id: String) -> Bool { isShown && shownID == id }
 
+    func hover(_ id: String, _ isInside: Bool, open: @escaping () -> Void) {
+        guard isInside else { return cancelHover(id) }
+        hovering?.task.cancel()
+        hovering = (id, Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            hovering = nil
+            if canOpenOnHover(id) { open() }
+        })
+    }
+
+    func cancelHover(_ id: String) {
+        guard hovering?.id == id else { return }
+        hovering?.task.cancel()
+        hovering = nil
+    }
+
+    func keepOpen(_ id: String) -> Bool {
+        guard isShown(id), isFromHover else { return false }
+        isFromHover = false
+        return true
+    }
+
+    private func closeOnLeave(_ id: String, unless isHeld: @escaping () -> Bool) {
+        watching?.cancel()
+        watching = Task {
+            var misses = 0
+            while misses < 4 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, isFromHover, isShown(id) else { return }
+                misses = holdsPointer || isHeld() ? 0 : misses + 1
+            }
+            close(id)
+        }
+    }
+
     func canOpenOnHover(_ id: String) -> Bool {
-        guard let window = anchors.object(forKey: id as NSString)?.window, window.isKeyWindow, window.attachedSheet == nil else { return false }
+        guard let page = anchors.object(forKey: id as NSString)?.window, page.attachedSheet == nil else { return false }
+        let isFree = isShown ? isFromHover && shownID != id && !isTyping && (page.isKeyWindow || window?.isKeyWindow == true) : page.isKeyWindow
         // Not while scrolling, which can bring the button under a pointer that stays still.
-        return !isShown && NSApp.isActive && NSEvent.pressedMouseButtons == 0
+        return isFree && NSApp.isActive && NSEvent.pressedMouseButtons == 0
             && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) > 0.3
     }
 
-    var holdsPointer: Bool {
+    private var isTyping: Bool { window?.isKeyWindow == true && window?.firstResponder is NSText }
+
+    private var holdsPointer: Bool {
         guard let window, let anchor, let anchorWindow else { return false }
-        if isInMenu || NSEvent.pressedMouseButtons != 0 { return true }
+        if isInMenu || isTyping || NSEvent.pressedMouseButtons != 0 { return true }
         let pointer = NSEvent.mouseLocation
         return window.frame.insetBy(dx: -8, dy: -8).contains(pointer)
             || anchorWindow.convertToScreen(anchor.convert(anchor.bounds, to: nil)).contains(pointer)
     }
 
-    func toggle(_ id: String, _ content: AnyView, passesTyping: Bool = false) {
-        self.passesTyping = passesTyping
-        if isShown(id) { close() } else { show(id, content) }
+    func toggle(_ id: String, _ content: AnyView, fromHover: Bool = false, unless isHeld: @escaping () -> Bool = { false }) {
+        isFromHover = fromHover
+        guard !isShown(id) else { return close() }
+        show(id, content)
+        if fromHover { closeOnLeave(id, unless: isHeld) }
     }
 
     func update(_ id: String, _ content: @autoclosure () -> AnyView) {
@@ -887,7 +900,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
             let own = event.window != nil && event.window === self.host?.view.window
             switch event.type {
             case .keyDown:
-                if own, self.passesTyping, event.keyCode != 53, event.modifierFlags.isDisjoint(with: [.command, .control]),
+                if own, self.isFromHover, event.keyCode != 53, event.modifierFlags.isDisjoint(with: [.command, .control]),
                    let window = event.window, window.firstResponder === window, let page = self.anchor?.window {
                     self.close()
                     page.makeKey()

@@ -813,16 +813,24 @@ private struct AxesButton: View {
 
     var body: some View {
         Button {
-            panel.toggle(Self.panelID, content)
+            panel.cancelHover(Self.panelID)
+            if !panel.keepOpen(Self.panelID) { panel.toggle(Self.panelID, content) }
         } label: {
             Label("Axes", systemImage: "slider.horizontal.3")
         }
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel, id: Self.panelID))
         .help("Show the style’s variable axes")
-        .onChange(of: family.id) { panel.close(Self.panelID) }
+        .onHover { panel.hover(Self.panelID, $0) { panel.toggle(Self.panelID, content, fromHover: true) } }
+        .onChange(of: family.id) {
+            panel.cancelHover(Self.panelID)
+            panel.close(Self.panelID)
+        }
         .onChange(of: model.previewStyle(of: family).0.id) { panel.update(Self.panelID, content) }
-        .onDisappear { panel.close(Self.panelID) }
+        .onDisappear {
+            panel.cancelHover(Self.panelID)
+            panel.close(Self.panelID)
+        }
     }
 
     private static let panelID = "axes"
