@@ -372,7 +372,7 @@ extension AppModel {
                     let targets = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(off) : []
                     let plan = await ActivationRunner.importPlan(targets: targets, outgoing: [], placed: installed.placed, installedOff: off)
                     let outcome = await model.applyWanted(plan.wishes, intent: intent)
-                    settled = await model.finishImport(start, outcome: outcome)
+                    settled = await model.finishImport(start, wishes: plan.wishes, outcome: outcome)
                 }
             }
             let onCount = keepOn ? await Task.detached {
@@ -490,7 +490,7 @@ extension AppModel {
                 }
                 #endif
                 if !outcome.result.message.isEmpty { result.activationWarnings.append(outcome.result.message.withFullStop) }
-                settled = await model.finishImport(start, outcome: outcome)
+                settled = await model.finishImport(start, wishes: plan.wishes, outcome: outcome)
                 result.copiedIntoLibrary = engine.importsIntoLibrary
                 result.activated = outcome.activatedByImport
                 result.removedCopies = outcome.cleaned.count

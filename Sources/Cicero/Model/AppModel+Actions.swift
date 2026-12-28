@@ -999,7 +999,7 @@ extension AppModel {
 
     func recheckImport() async {
         guard !store.isReadOnly else { engine.stopImportWatch(); return }
-        let missing = await engine.missingImportedFonts()
+        let missing = await engine.missingImportedFonts(records: data.records)
         guard !missing.isEmpty, !store.isReadOnly else { return }
         await enqueued { model in
             guard !model.store.isReadOnly else { return }
@@ -1007,15 +1007,16 @@ extension AppModel {
         }
     }
 
-    func finishImport(_ start: ImportStart, outcome: ActivationOutcome?) async -> Bool {
+    func finishImport(_ start: ImportStart, wishes: [String: UnsettledEntry] = [:], outcome: ActivationOutcome?) async -> Bool {
         guard !start.engine.importsIntoLibrary else { return true }
         guard let outcome, outcome.saved else { return false }
-        await start.engine.finishImport(start.id, confirmedOff: outcome.result.confirmedOff)
+        let wanted = Set(wishes.compactMap { $0.value.wantOn ? $0.key : nil })
+        await start.engine.finishImport(start.id, confirmedOn: outcome.result.confirmedOn, wantedOn: wanted, records: data.records)
         startImportWatch()
         return true
     }
 
-    private func startImportWatch() {
+    func startImportWatch() {
         if importWatchTask == nil, engine.watchingImportedFonts {
             importWatchTask = Task { [weak self] in
                 while let model = self {
@@ -1070,6 +1071,20 @@ extension AppModel {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
         guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
+        if let url = data.formerFontLibrary, await data.canResumeFontLibrary(at: url, locations: locations) {
+            guard !Task.isCancelled, await prepareActivation() else { return nil }
+            var resumed = data
+            if !syncBusy, resumed.formerFontLibrary == url, resumed.resumeFontLibrary(at: url, locations: locations) == nil {
+                if let taken = data.fontLibraryLocation { deselect { $0 == .folder(taken.id) } }
+                data = resumed
+                watchSync()
+                rescanQuietly()
+                let appFolders = start.engine.appFontFolders
+                start.engine = incomingEngine(intoLibrary: true)
+                start.engine.appFontFolders = appFolders
+                return start
+            }
+        }
         let folders = data.scannedFolders(), locations = locations
         let proposed = proposedFolder ?? start.engine.fontLibrary ?? locations.defaultFontLibrary
         guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }
@@ -1166,6 +1181,37 @@ extension AppModel {
         else if canAskAboutSync(revision) { await changeFontLibrary(copy: true, turnOff: true) }
     }
 
+    func setImportsIntoLibrary(_ on: Bool) {
+        guard librarySettingsAvailable, !syncOn, data.importsIntoLibrary != on else { return }
+        data.importsIntoLibrary = on
+        guard on, let former = data.formerFontLibrary else { return }
+        Task {
+            guard await data.canResumeFontLibrary(at: former, locations: locations) else { return }
+            enqueue { model in
+                guard model.data.importsIntoLibrary, model.data.formerFontLibrary == former else { return }
+                await model.resumeFontLibrary(former, automatic: true)
+            }
+        }
+    }
+
+    private func resumeFontLibrary(_ url: URL, automatic: Bool) async {
+        guard await prepareActivation() else { return }
+        guard !syncOn, !syncBusy, job == nil, data.formerFontLibrary == url,
+              !automatic || data.importsIntoLibrary else {
+            if !automatic { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+            return
+        }
+        var changed = data
+        if let reason = changed.resumeFontLibrary(at: url, locations: locations) {
+            if !automatic { showToast(reason) }
+            return
+        }
+        if let taken = data.fontLibraryLocation { deselect { $0 == .folder(taken.id) } }
+        data = changed
+        watchSync()
+        rescanQuietly()
+    }
+
     func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) async {
         let sharing = reconnect || sharedMove || copy
         guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
@@ -1194,22 +1240,7 @@ extension AppModel {
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         if url.path == former?.path {
-            await enqueued { model in
-                guard await model.prepareActivation() else { return }
-                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
-                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
-                }
-                let watched = model.data.scannedFolders().filter { $0.id != model.data.fontLibraryLocation?.id }
-                if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
-                    return model.showToast(reason)
-                }
-                var changed = model.data
-                if let taken = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(taken.id) } }
-                changed.installsIntoFontLibrary = true
-                model.data = changed
-                model.watchSync()
-                model.rescanQuietly()
-            }
+            await enqueued { model in await model.resumeFontLibrary(url, automatic: false) }
             return
         }
         await useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)

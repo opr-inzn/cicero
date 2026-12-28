@@ -32,9 +32,13 @@ public struct UserData: Codable, Equatable, Sendable {
         } ? 5 : 4
     }
 
-    public static func isFromNewerVersion(_ file: Data) -> Bool {
+    static func version(of file: Data) -> Int {
         struct Saved: Decodable { var version: Int? }
-        return ((try? JSONDecoder().decode(Saved.self, from: file))?.version ?? 0) > currentVersion
+        return (try? JSONDecoder().decode(Saved.self, from: file))?.version ?? 0
+    }
+
+    public static func isFromNewerVersion(_ file: Data) -> Bool {
+        version(of: file) > currentVersion
     }
     public var folders: [WatchedFolder] = []
     public var folderNames: [String: String] = [:]
@@ -213,6 +217,25 @@ public struct UserData: Codable, Equatable, Sendable {
     public var formerFontLibrary: URL? {
         guard !installsIntoFontLibrary, !fontLibraryPath.isEmpty else { return nil }
         return URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL
+    }
+
+    @concurrent
+    public func canResumeFontLibrary(at url: URL, locations: Locations) async -> Bool {
+        formerFontLibrary == url && refusalToResumeLibrary(at: url, locations: locations) == nil
+    }
+
+    private func refusalToResumeLibrary(at url: URL, locations: Locations) -> String? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return String(localized: "Choose a folder.") }
+        let location = fontLibraryLocation?.id
+        let watched = scannedFolders().filter { $0.id != location }
+        return ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations)
+    }
+
+    public mutating func resumeFontLibrary(at url: URL, locations: Locations) -> String? {
+        if let reason = refusalToResumeLibrary(at: url, locations: locations) { return reason }
+        takeBackFontLibrary()
+        installsIntoFontLibrary = true
+        return nil
     }
 
     public var fontLibraryLocation: WatchedFolder? {

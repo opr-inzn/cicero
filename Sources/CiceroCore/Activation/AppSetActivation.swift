@@ -13,8 +13,10 @@ extension ActivationEngine {
                 release.append(path)
             }
         }
-        let candidates = wanted.keys.filter { path in
-            guard !(wanted[path] ?? []).isEmpty, records.temporary[path] == nil, let face = faces[path] else { return false }
+        let requested = wanted.compactMap { $0.value.isEmpty ? nil : $0.key }
+        let ready = await cancelTurningOff(requested, untilQuit: true)
+        let candidates = requested.filter { path in
+            guard records.temporary[path] == nil, let face = faces[path] else { return false }
             return !face.state.isActive
         }.sorted()
         // fontd downloads a file it's given that a cloud service took off the Mac, and nobody asked for that when an app opens.
@@ -28,7 +30,6 @@ extension ActivationEngine {
         var failed: [String] = []
         var succeeded = 0
         if !register.isEmpty {
-            let ready = await cancelTurningOff(register, untilQuit: true)
             let session = Self.currentSession()
             let stuck = ready ? await registerAndConfirm(register, scope: .session) : Set(register)
             for path in register {
