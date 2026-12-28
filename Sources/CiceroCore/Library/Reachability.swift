@@ -489,8 +489,9 @@ public final class SharedDownload: Sendable {
     }
 
     public static func freeSpace(_ root: URL) -> Int64 {
-        let volume = URL(fileURLWithPath: root.path)
-        return (try? volume.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+        let volume = try? URL(fileURLWithPath: root.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // The first is 0 on a disk that isn’t the startup disk.
+        return max(volume?.volumeAvailableCapacityForImportantUsage ?? 0, Int64(volume?.volumeAvailableCapacity ?? 0))
     }
 
     public var full: Bool { state.withLock { $0.full } }
