@@ -71,8 +71,8 @@ Fonts in your own folders get copies too, for each [location](organizing.md#loca
 
 - When you save a font there, Cicero renews its copy. That works only while Cicero is open, and until then every app uses the old version. So leave **Use in Office** off for a folder where you draw fonts.
 - Unplug a drive and its fonts stay on. One you turn off meanwhile can go on again only once the drive is back.
-- Delete a font’s file and the font goes off a moment later. Its copy moves to **Recovered Fonts**.
-- Turn **Use in Office** off and the fonts stay on, without copies. If their drive isn’t connected, the copies go once it is.
+- Rename or move a font within your locations and it stays on. Delete its file and the font goes off a moment later. Its copy moves to **Recovered Fonts**.
+- **Cancel** while Cicero makes the copies turns **Use in Office** off again. Turn it off and the fonts stay on, without copies. If their drive isn’t connected, the copies go once it is.
 - Copies of fonts on another disk take space on this Mac. Cicero makes none that would leave less than 5 GB free.
 - Folders on a server don’t have the switch. Copy or move those fonts to [Cicero’s Library](#ciceros-library) to use them in Office.
 

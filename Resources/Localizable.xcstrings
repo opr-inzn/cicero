@@ -16441,6 +16441,16 @@
         }
       }
     },
+    "Use in Office": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Office verwenden"
+          }
+        }
+      }
+    },
     "Use Newest": {
       "localizations": {
         "de": {
