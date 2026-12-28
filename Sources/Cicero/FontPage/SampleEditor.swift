@@ -6,11 +6,6 @@ private extension Dictionary where Key == NSAttributedString.Key, Value == Any {
     var withoutGlyphs: Self { filter { $0.key != .sampleGlyph && $0.key != .glyphInfo } }
 }
 
-struct CasePreview {
-    let text: String
-    let glyphs: [SampleGlyphRun]
-}
-
 struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     @Binding var text: String
     @Binding var glyphs: [SampleGlyphRun]
@@ -25,9 +20,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
-    var isPreview = false
-    var hoveredCase: CaseConversion?
-    var showCase: (CasePreview?) -> Void = { _ in }
     var former: CTFont?
     let place: SampleSources.Place
     let showMessage: (String) -> Void
@@ -49,8 +41,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         view.delegate = context.coordinator
         view.textStorage?.delegate = context.coordinator
         view.drawsBackground = false
-        view.isEditable = !isPreview
-        view.isSelectable = !isPreview
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
@@ -91,17 +81,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
                     coordinator.isChangingCase = false
                     if changed, let windowUndo = view.window?.undoManager { coordinator.forwardUndo(to: windowUndo) }
                 }
-            }
-        }
-        if hoveredCase != coordinator.hoveredCase {
-            coordinator.hoveredCase = hoveredCase
-            let font = font, showCase = showCase
-            // After the case change above, so a click never shows the old text for a moment.
-            DispatchQueue.main.async { [weak view, weak coordinator] in
-                guard let view = view as? SampleTextView, let coordinator, coordinator.hoveredCase == hoveredCase else { return }
-                let focused = view.window?.firstResponder
-                guard let hoveredCase, focused === view || !(focused is SampleTextView) else { return showCase(nil) }
-                showCase(view.preview(of: hoveredCase, in: font, inSelection: focused === view))
             }
         }
     }
@@ -248,7 +227,6 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         var hasMarks = false
         var isSettingText = false
         var caseChange: CaseChange?
-        var hoveredCase: CaseConversion?
         var isChangingCase = false
         let undoManager = UndoManager()
         private weak var forwardedUndo: UndoManager?
@@ -494,34 +472,12 @@ final class SampleTextView: NSTextView {
             inputContext?.discardMarkedText()
             unmarkText()
         }
-        guard let (range, new) = converted(conversion, in: font, inSelection: inSelection) else { return false }
         let selected = inSelection ? selectedRange() : NSRange(location: selectedRange().location, length: 0)
-        breakUndoCoalescing()
-        guard shouldChangeText(in: range, replacementString: new.string) else { return false }
-        storage.replaceCharacters(in: range, with: new)
-        didChangeText()
-        breakUndoCoalescing()
-        setSelectedRange(selected.length > 0 ? NSRange(location: range.location, length: new.length)
-                                              : NSRange(location: min(selected.location, storage.length), length: 0))
-        return true
-    }
-
-    func preview(of conversion: CaseConversion, in font: CTFont, inSelection: Bool) -> CasePreview? {
-        guard let storage = textStorage, !hasMarkedText(),
-              let (range, new) = converted(conversion, in: font, inSelection: inSelection) else { return nil }
-        let whole = NSMutableAttributedString(attributedString: storage)
-        whole.replaceCharacters(in: range, with: new)
-        return CasePreview(text: whole.string, glyphs: whole.sampleGlyphs())
-    }
-
-    private func converted(_ conversion: CaseConversion, in font: CTFont, inSelection: Bool) -> (range: NSRange, text: NSAttributedString)? {
-        guard let storage = textStorage else { return nil }
-        let selected = selectedRange()
-        let range = inSelection && selected.length > 0 ? selected : NSRange(location: 0, length: storage.length)
+        let range = selected.length > 0 ? selected : NSRange(location: 0, length: storage.length)
         let old = storage.attributedSubstring(from: range)
         var capitalSharpS: UniChar = 0x1E9E, glyph: CGGlyph = 0
         let converted = conversion.apply(to: old.string, capitalSharpS: CTFontGetGlyphsForCharacters(font, &capitalSharpS, &glyph, 1))
-        guard converted != old.string else { return nil }
+        guard converted != old.string else { return false }
         let new = NSMutableAttributedString(string: converted, attributes: typingAttributes.withoutGlyphs)
         // Letter for letter, unless one became two, like ß as SS.
         if (converted as NSString).length == old.length {
@@ -531,7 +487,14 @@ final class SampleTextView: NSTextView {
                 new.setAttributes(same ? attributes : attributes.withoutGlyphs, range: run)
             }
         }
-        return (range, new)
+        breakUndoCoalescing()
+        guard shouldChangeText(in: range, replacementString: converted) else { return false }
+        storage.replaceCharacters(in: range, with: new)
+        didChangeText()
+        breakUndoCoalescing()
+        setSelectedRange(selected.length > 0 ? NSRange(location: range.location, length: new.length)
+                                              : NSRange(location: min(selected.location, storage.length), length: 0))
+        return true
     }
 
     override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {

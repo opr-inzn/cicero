@@ -100,7 +100,7 @@ enum TextEditingKeys {
             }
         }
         if isDelete(event), let window, window !== mainWindow {
-            if !PopoverPanel.passTyping(event, from: window) { window.sendEvent(event) }
+            window.sendEvent(event)
             return nil
         }
         return event
