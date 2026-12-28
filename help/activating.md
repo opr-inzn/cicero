@@ -50,7 +50,7 @@ When you add font files, you can also leave them where they are. Fonts in your [
 Choose which one in **Preferences → General**, next to **When you add font files**:
 
 - **Ask Each Time** lets you choose whether to copy the files, move them or leave them where they are. Check **Remember this choice** to stop being asked.
-- **Copy to Cicero’s Library** or **Copy to ~/Library/Fonts** is the initial setting. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
+- **Copy to ~/Library/Fonts** is the initial setting, or **Copy to Cicero’s Library** when new fonts go there. Cicero copies the files and turns them on. When you [add files to a location](organizing.md#add-font-files), the copies go into that folder instead.
 - **Move to Cicero’s Library** or **Move to ~/Library/Fonts** moves the files and turns them on. Their old folder stays, even when it’s empty. When you add files to a location, they move into that folder instead.
 - **Leave Files in Place** lists the files under [Added Fonts](organizing.md#added-fonts) without turning them on. Turn them on when you need them.
 
@@ -84,7 +84,7 @@ Other apps, like Pages and Adobe’s, use fonts from anywhere.
 
 ## Cicero’s Library
 
-On a new setup, imports go into Cicero’s Library, initially `~/Cicero/Library`. With sync on, imports always go there. Turn sync off and your previous choice applies again. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
+Cicero’s Library is a folder of its own for your fonts, initially `~/Cicero/Library`. Turn on **Install fonts into Cicero’s Library** in **Preferences → General** to use it. With sync on, imports always go there. Turn sync off and your previous choice applies again. Each family has a folder, such as `~/Cicero/Library/Inter`. Find the path in **Preferences → General**, or in **Sync** when sync is on.
 
 - **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase follow **Install fonts into Cicero’s Library** too.
 - **Turning a font off** leaves its file in the Library, ready to turn on again. **Move to Trash** removes the file and its family folder if the folder is then empty.
