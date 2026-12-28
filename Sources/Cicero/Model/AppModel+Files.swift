@@ -502,7 +502,7 @@ extension AppModel {
                     model.fileStage = .replacing
                     let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
                     model.fileStage = .finishing
-                    model.setRecords(result.records, moved: result.placed)
+                    model.finishReplacing(Set(replaced).subtracting(result.failed), records: result.records, placed: result.placed)
                     if result.failed.isEmpty {
                         messages.append(result.message)
                     } else {
@@ -515,7 +515,7 @@ extension AppModel {
                     replaced = replaced.map { result.placed[$0] ?? $0 }
                     if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
-                model.data.forgetPlacedFiles(copies, retaining: failed)
+                model.data.forgetPlacedFiles(copies, retaining: failed.union(replaced))
                 model.data.forgetInstalledAddedFiles()
                 let message = (messages + [skipNote]).filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")
                 let found = shown.union(copies.values).union(existing).union(replaced)
@@ -554,7 +554,7 @@ extension AppModel {
                 let result = await model.engine.renameBack(ready, records: model.data.records)
                 model.engine.forgetRenamesLater(result.settled)
                 guard !result.renamed.isEmpty else { return }
-                model.setTemporaryHistory { $0.move { result.renamed[$0] ?? $0 } }
+                model.setTemporaryHistory { $0.move(placed: result.renamed) }
                 model.rescan()
             }
         }

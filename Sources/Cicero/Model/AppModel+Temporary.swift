@@ -153,12 +153,18 @@ extension AppModel {
         setTemporaryHistory { $0.move(from: old, to: new) }
     }
 
-    func setRecords(_ records: ActivationRecords, moved placed: [String: String]) {
+    func finishReplacing(_ files: Set<String>, records: ActivationRecords, placed: [String: String]) {
         let former = Dictionary(data.records.temporary.map { (placed[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
         var history = temporaryHistory
-        history.move { placed[$0] ?? $0 }
+        history.move(placed: placed, replacing: files)
         history.note(from: former, to: records.temporary)
-        data.records = records
+        var changed = data, seen = Set<String>()
+        changed.records = records
+        changed.fontFiles = changed.fontFiles.compactMap { path in
+            guard let new = placed[path] else { return path }
+            return engine.isInFontLibrary(new) ? nil : new
+        }.filter { seen.insert($0).inserted }
+        data = changed
         setTemporaryHistory { $0 = history }
     }
 

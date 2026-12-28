@@ -57,8 +57,18 @@ public struct TemporaryHistory: Equatable, Sendable {
         move { $0.hasPrefix(old + "/") ? new + $0.dropFirst(old.count) : $0 }
     }
 
+    public mutating func move(placed: [String: String], replacing files: Set<String> = []) {
+        let stale = Set(placed.values).subtracting(placed.keys).subtracting(files)
+        entries = entries.filter { !stale.contains($0.key) }
+        replaced = replaced.filter { !stale.contains($0.key) }
+        move { placed[$0] ?? $0 }
+    }
+
     public mutating func move(_ moved: (String) -> String) {
-        entries = Dictionary(entries.map { (moved($0.key), $0.value) }, uniquingKeysWith: { $0.activated > $1.activated ? $0 : $1 })
+        entries = Dictionary(entries.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, second in
+            if (first.ended == nil) != (second.ended == nil) { return first.ended == nil ? first : second }
+            return first.activated > second.activated ? first : second
+        })
         replaced = Dictionary(replaced.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
