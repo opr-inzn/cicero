@@ -50,11 +50,10 @@ extension AppModel {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             self?.enqueue { model in
-                let records = model.data.records, engine = model.engine
-                let current = renewed.filter { records.inPlace.contains($0.key) && records.office[$0.key]?.path == $0.value.path }
-                let off = await Task.detached { Set(current.filter { !engine.isOn($0.value.path) }.keys) }.value
-                guard !model.sync.removing, !off.isEmpty else { return }
-                _ = await model.applyWanted(await model.officeWishes(off))
+                guard !model.sync.removing else { return }
+                let records = model.data.records
+                let current = renewed.filter { records.inPlace.contains($0.key) && records.unsettled[$0.key] == nil && records.office[$0.key]?.path == $0.value.path }
+                await model.engine.turnOnCopies(current.map(\.value))
             }
         }
     }

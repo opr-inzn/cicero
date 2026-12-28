@@ -255,6 +255,11 @@ extension ActivationEngine {
         return (candidates.subtracting(mixed), mixed)
     }
 
+    @concurrent public func turnOnCopies(_ copies: [OfficeCopy]) async {
+        let off = copies.filter { !isOn($0.path) && $0.owns($0.path, in: locations.userFonts) }
+        _ = await registerAndConfirm(off.map(\.path), scope: .persistent)
+    }
+
     func discardStagingCopy(_ path: String, keeping source: String) {
         guard SharedFontStamp.Attributes(path) != nil, !Self.removeVerifiedDuplicate(path, keeping: source) else { return }
         try? recoverFont(path, named: Self.url(source).lastPathComponent)
