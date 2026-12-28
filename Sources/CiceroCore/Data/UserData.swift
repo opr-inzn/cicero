@@ -928,6 +928,15 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
     }
 }
 
+extension ActivationRecords {
+    mutating func follow(_ copy: OfficeCopy, from old: String, to new: String) {
+        office[old] = nil
+        office[new] = copy
+        if inPlace.remove(old) != nil { inPlace.insert(new) }
+        installedCopies[new] = installedCopies.removeValue(forKey: old)
+    }
+}
+
 public struct TemporaryRecord: Codable, Equatable, Sendable {
     public var disabledDuringSession: Bool?
     public var scope: TemporaryScope
