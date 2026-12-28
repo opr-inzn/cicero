@@ -49,7 +49,7 @@ struct GeneralSettings: View {
                     Text("While sync is on, new fonts are installed into the shared library.")
                         .foregroundStyle(.secondary)
                 } else {
-                    Toggle(isOn: $model.data.importsIntoLibrary) {
+                    Toggle(isOn: Binding(get: { model.data.importsIntoLibrary }, set: { model.setImportsIntoLibrary($0) })) {
                         Text("Install fonts into Cicero’s Library")
                         Text("Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.")
                     }
