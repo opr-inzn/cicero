@@ -1166,6 +1166,34 @@ extension AppModel {
         else if canAskAboutSync(revision) { await changeFontLibrary(copy: true, turnOff: true) }
     }
 
+    func setImportsIntoLibrary(_ on: Bool) {
+        guard librarySettingsAvailable, !syncOn, data.importsIntoLibrary != on else { return }
+        data.importsIntoLibrary = on
+        guard on, let former = data.formerFontLibrary else { return }
+        enqueue { model in
+            guard model.data.importsIntoLibrary else { return }
+            await model.resumeFontLibrary(former, automatic: true)
+        }
+    }
+
+    private func resumeFontLibrary(_ url: URL, automatic: Bool) async {
+        guard await prepareActivation() else { return }
+        guard !syncOn, !syncBusy, job == nil, data.formerFontLibrary == url,
+              !automatic || data.importsIntoLibrary else {
+            if !automatic { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+            return
+        }
+        var changed = data
+        if let reason = changed.resumeFontLibrary(at: url, locations: locations) {
+            if !automatic { showToast(reason) }
+            return
+        }
+        if let taken = data.fontLibraryLocation { deselect { $0 == .folder(taken.id) } }
+        data = changed
+        watchSync()
+        rescanQuietly()
+    }
+
     func changeFontLibrary(reconnect: Bool = false, sharedMove: Bool = false, copy: Bool = false, turnOff: Bool = false) async {
         let sharing = reconnect || sharedMove || copy
         guard librarySettingsAvailable, !syncBusy, syncOn == sharing, job == nil else { return }
@@ -1194,22 +1222,7 @@ extension AppModel {
         withExtendedLifetime(checker) {}
         guard response == .OK, let url = panel.url?.standardizedFileURL else { return }
         if url.path == former?.path {
-            await enqueued { model in
-                guard await model.prepareActivation() else { return }
-                guard !model.syncOn, !model.syncBusy, model.job == nil, model.data.formerFontLibrary == former else {
-                    return model.showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
-                }
-                let watched = model.data.scannedFolders().filter { $0.id != model.data.fontLibraryLocation?.id }
-                if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
-                    return model.showToast(reason)
-                }
-                var changed = model.data
-                if let taken = changed.takeBackFontLibrary() { model.deselect { $0 == .folder(taken.id) } }
-                changed.installsIntoFontLibrary = true
-                model.data = changed
-                model.watchSync()
-                model.rescanQuietly()
-            }
+            await enqueued { model in await model.resumeFontLibrary(url, automatic: false) }
             return
         }
         await useLibraryFolder(url, reconnect: reconnect, sharedMove: sharedMove, copy: copy, turnOff: turnOff)

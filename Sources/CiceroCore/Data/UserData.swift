@@ -215,6 +215,17 @@ public struct UserData: Codable, Equatable, Sendable {
         return URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL
     }
 
+    public mutating func resumeFontLibrary(at url: URL, locations: Locations) -> String? {
+        let location = fontLibraryLocation?.id
+        let watched = scannedFolders().filter { $0.id != location }
+        if let reason = ActivationEngine.refusal(forFontLibraryAt: url, current: nil, folders: watched, locations: locations) {
+            return reason
+        }
+        takeBackFontLibrary()
+        installsIntoFontLibrary = true
+        return nil
+    }
+
     public var fontLibraryLocation: WatchedFolder? {
         guard !fontLibraryPath.isEmpty else { return nil }
         let path = URL(fileURLWithPath: fontLibraryPath).standardizedFileURL.path
