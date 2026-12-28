@@ -87,9 +87,12 @@ public final class CoverageIndex: Sendable {
                     guard !Task.isCancelled, let (face, stamp) = pending.next() else { return }
                     group.addTask(priority: .utility) {
                         // A file a cloud service took off the Mac reads as empty, which kept would stay after the file comes back with the same stamp.
-                        guard !Reachability.isOnlineOnly(face.path) else { return (face.id, stamp, nil) }
-                        let coverage = self.compute(face)
-                        return (face.id, stamp, Self.canKeep(coverage, at: face.path) ? coverage : nil)
+                        let coverage = MappedFonts.readUnlessLeaving(face.path) { () -> FaceCoverage? in
+                            guard !Reachability.isOnlineOnly(face.path) else { return nil }
+                            let coverage = self.compute(face)
+                            return Self.canKeep(coverage, at: face.path) ? coverage : nil
+                        }
+                        return (face.id, stamp, coverage ?? nil)
                     }
                 }
                 for _ in 0..<max(2, ProcessInfo.processInfo.activeProcessorCount) { addNext() }
@@ -134,7 +137,7 @@ public final class CoverageIndex: Sendable {
         _ = loadIfNeeded()
         let source = FontLoader.shared.previewPath(face.path)
         if source != face.path {
-            return await Task.detached(priority: .userInitiated) { self.compute(face.at(source)) }.value
+            return await Task.detached(priority: .userInitiated) { MappedFonts.readWhenStaying(source) { self.compute(face.at(source)) } }.value
         }
         let stamp = CoverageStamp.of(path: face.path)
         let (entry, generation) = state.withLock { ($0.entries[face.id], $0.generation) }
@@ -142,8 +145,13 @@ public final class CoverageIndex: Sendable {
             return entry.coverage
         }
         let wasOnlineOnly = Reachability.isOnlineOnly(face.path)
-        let coverage = await Task.detached(priority: .userInitiated) { self.compute(face) }.value
-        if wasOnlineOnly || !Self.canKeep(coverage, at: face.path) { return coverage }
+        let (coverage, canKeep) = await Task.detached(priority: .userInitiated) {
+            MappedFonts.readWhenStaying(face.path) {
+                let coverage = self.compute(face)
+                return (coverage, Self.canKeep(coverage, at: face.path))
+            }
+        }.value
+        if wasOnlineOnly || !canKeep { return coverage }
         state.withLock {
             guard $0.generation == generation else { return }
             $0.entries[face.id] = Entry(stamp: stamp, coverage: coverage)

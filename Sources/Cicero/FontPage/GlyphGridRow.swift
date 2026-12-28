@@ -352,7 +352,8 @@ private struct GridRowDrawing: View, Equatable {
     var body: some View {
         Canvas { context, size in
             let width = size.width - room.leading - room.trailing
-            guard width > 0 else { return }
+            // Drawn again with the page's new glyphs once a font that came back is read.
+            guard width > 0, !FontLoader.shared.wouldWait(for: face.path) || FontLoader.shared.failedPaths.contains(face.path) else { return }
             let side = GlyphGridRow.side(width: width, columns: columns)
             let font = FontLoader.shared.font(face, size: GlyphsSection.glyphSize * GlyphGridRow.zoom(side: side), weight: weight,
                                               variations: variations)
