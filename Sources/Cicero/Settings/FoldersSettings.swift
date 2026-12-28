@@ -4,7 +4,6 @@ import SwiftUI
 struct FoldersSettings: View {
     @Environment(AppModel.self) private var model
     @State private var selection: Set<UUID> = []
-    @State private var takingOffice: Set<UUID> = []
 
     var body: some View {
         @Bindable var model = model
@@ -61,20 +60,13 @@ struct FoldersSettings: View {
                 Divider()
             }
         }
-        .task(id: model.data.folders.map { "\($0.path) \(String(describing: model.availability(ofFolder: $0.id)))" }) {
-            var taking = Set<UUID>()
-            if AppModel.officeInstalled {
-                let engine = model.engine
-                for folder in model.data.folders where await engine.takesOffice(folder) { taking.insert(folder.id) }
-            }
-            if !Task.isCancelled { takingOffice = taking }
-        }
+        .onChange(of: model.officeFoldersKey, initial: true) { model.checkOfficeFolders() }
         .onChange(of: model.data.folders.map(\.id)) { _, ids in
             selection.formIntersection(ids)
         }
     }
 
-    private func takesOffice(_ folder: WatchedFolder) -> Bool { takingOffice.contains(folder.id) || folder.inOffice == true }
+    private func takesOffice(_ folder: WatchedFolder) -> Bool { model.officeFolders.contains(folder.id) || folder.inOffice == true || model.officeWork?.folder == folder.id }
 }
 
 private struct FolderRow: View {

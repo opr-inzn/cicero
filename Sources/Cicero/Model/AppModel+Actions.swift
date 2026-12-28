@@ -1664,13 +1664,15 @@ extension AppModel {
         Task { await addFolders(urls) }
     }
 
-    func addFolders(_ urls: [URL]) async {
-        let inOffice = AppModel.officeInstalled ? await engine.takingOffice(urls.map(\.standardizedFileURL.path)) : []
-        addFolders(urls, inOffice: inOffice)
+    @discardableResult func addFolders(_ urls: [URL]) async -> [WatchedFolder] {
+        addFolders(urls, inOffice: store.isReadOnly ? [] : await officePaths(among: urls))
     }
 
-    private func addFolders(_ urls: [URL], inOffice: Set<String>) {
-        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
+    @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>) -> [WatchedFolder] {
+        guard !store.isReadOnly else {
+            showToast(store.readOnlyMessage)
+            return []
+        }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
         var absorbedNames: [String] = []
@@ -1761,7 +1763,7 @@ extension AppModel {
             addedLocations = locations
             showToast(message, undo: undo)
             if data.activatesLocationFonts { turnOnAgain(leaving, added: locations) }
-            return
+            return added
         }
         if let inside = alreadyInside {
             if let index = data.folders.firstIndex(where: { $0.id == inside.id }), !data.showsSubfolders(for: data.folders[index]) {
@@ -1782,6 +1784,7 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
         }
+        return []
     }
 
     func removeFolders(_ ids: Set<UUID>) {

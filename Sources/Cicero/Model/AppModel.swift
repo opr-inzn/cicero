@@ -177,6 +177,9 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeWork: OfficeWork?
+    var officeFolders = Set<UUID>()
+    @ObservationIgnored var checkedOfficeFolders: [String]?
+    @ObservationIgnored var officeFolderCheck: Task<Void, Never>?
     @ObservationIgnored var officeFailed = Set<String>()
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
@@ -1405,6 +1408,7 @@ final class AppModel {
             }
         }
         endCopies(in: new, returned: returned)
+        defer { if checkedOfficeFolders != officeFoldersKey { checkOfficeFolders() } }
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new

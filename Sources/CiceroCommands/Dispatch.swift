@@ -257,7 +257,9 @@ final class ClosedAppWriter: Writer {
 
     func addLocation(_ url: URL) async throws -> [JSON] {
         var folder = WatchedFolder(path: url.standardizedFileURL.path)
-        let holdsLocation = data.folders.contains { FolderPath.relationship(between: folder.url, and: $0.url) == .contains }
+        let holdsLocation = data.folders.contains { [folder, library = data.fontLibraryLocation?.id] in
+            $0.id != library && $0.isSwitched(like: folder) && FolderPath.relationship(between: folder.url, and: $0.url) == .contains
+        }
         if !holdsLocation, OfficeApps.isInstalled, await engine.takesOffice(folder) { folder.inOffice = true }
         var known = Set<String>()
         if data.activatesLocationFonts {

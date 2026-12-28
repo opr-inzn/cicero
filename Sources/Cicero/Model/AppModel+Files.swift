@@ -315,9 +315,7 @@ extension AppModel {
     private func add(_ files: [String], folders: [URL], method: InstallMethod?, location: DropLocation?, target: SidebarItem?) {
         if !folders.isEmpty {
             Task {
-                let before = Set(data.folders.map(\.id))
-                await addFolders(folders)
-                let added = data.folders.filter { !before.contains($0.id) }
+                let added = await addFolders(folders)
                 if files.isEmpty, added.count == 1 { selection = .folder(added[0].id) }
                 add(files, folders: [], method: method, location: location, target: target)
             }
