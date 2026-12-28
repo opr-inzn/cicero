@@ -64,7 +64,8 @@ extension AppModel {
             let records = model.data.records
             let moved = taken.filter { records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
             guard !moved.isEmpty else { return }
-            if let outcome = await model.applyWanted(wishes.filter { moved.values.contains($0.key) }) {
+            let paths = Set(moved.values)
+            if let outcome = await model.applyWanted(wishes.filter { paths.contains($0.key) }) {
                 let on = moved.filter { outcome.result.confirmedOn.contains($0.value) }.map(\.key)
                 model.data.records.inPlace.subtract(await model.engine.letGo(on))
             }
