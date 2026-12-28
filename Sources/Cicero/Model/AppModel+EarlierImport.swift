@@ -147,7 +147,8 @@ extension AppModel {
                 model.showToast(String(localized: "Cicero couldn’t verify some copies, so it kept the previous location."))
                 return
             }
-            let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed)
+            let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed,
+                                                         installedOff: start.engine.importsIntoLibrary ? [] : Set(installed.new))
             let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
             var note = outcome?.result.message ?? ""

@@ -43,6 +43,7 @@ final class AppModel {
             engine.fontLibrary = nil
             engine.installsIntoFontLibrary = false
         }
+        engine.importsIntoLibrary = importsIntoLibrary
         if syncOn { engine.versionChoices = decisions.choices }
         engine.configureVersions(storedLibrary)
         engine.syncing = libraryShared
@@ -50,9 +51,11 @@ final class AppModel {
         return engine
     }
 
+    var importsIntoLibrary: Bool { syncOn || data.importsIntoLibrary }
+
     var incomingEngine: ActivationEngine {
         var engine = engine
-        if engine.fontLibrary == nil, !awaitingPrivateLibrary {
+        if importsIntoLibrary, engine.fontLibrary == nil, !awaitingPrivateLibrary {
             engine.fontLibrary = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
             engine.installsIntoFontLibrary = true
         }

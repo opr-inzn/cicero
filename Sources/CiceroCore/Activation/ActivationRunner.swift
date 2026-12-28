@@ -594,7 +594,7 @@ extension ActivationRunner {
 
 extension ActivationRunner {
     @concurrent
-    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], leftovers: [String: String] = [:], known: Set<String> = [], library: Library? = nil) async
+    public static func importPlan(targets: Set<String>, outgoing: Set<String>, placed: [String: String], installedOff: Set<String> = [], leftovers: [String: String] = [:], known: Set<String> = [], library: Library? = nil) async
         -> (wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup], skipped: Set<String>) {
         var targets = targets
         if let library, !outgoing.isEmpty {
@@ -605,6 +605,8 @@ extension ActivationRunner {
         }
         var wishes = await UnsettledEntry.capture(targets, wantOn: true)
         var cleanup: [ActivationCleanup] = [], skipped = Set<String>()
+        let off = installedOff.subtracting(targets).subtracting(outgoing)
+        wishes.merge(await UnsettledEntry.capture(off, wantOn: false)) { first, _ in first }
         let origins = outgoing.subtracting(targets)
         for (path, var entry) in await UnsettledEntry.capture(origins, wantOn: false) {
             guard let target = placed[path], targets.contains(target), path != target else {

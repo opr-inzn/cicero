@@ -361,7 +361,13 @@ extension AppModel {
         copyMeasure.end(detail: "\(installed.new.count) copied")
         #endif
         if syncOn { await noteOrigins(Set(installed.new)) }
+        let installedOff = engine.importsIntoLibrary ? Set<String>() : Set(installed.new)
         if Task.isCancelled {
+            if !installedOff.isEmpty {
+                let targets = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(installedOff) : []
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: [], placed: installed.placed, installedOff: installedOff)
+                _ = await Task { await self.applyWanted(plan.wishes, intent: intent) }.value
+            }
             let onCount = keepOn ? await Task.detached {
                 Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { engine.isOn($0) }
             }.value : 0
@@ -447,7 +453,7 @@ extension AppModel {
                 }
                 let targets = Set(applied.faces.map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, leftovers: leftovers, known: Set(prepared.read), library: scanned)
+                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, installedOff: installedOff, leftovers: leftovers, known: Set(prepared.read), library: scanned)
                 guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
                     model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
                     return

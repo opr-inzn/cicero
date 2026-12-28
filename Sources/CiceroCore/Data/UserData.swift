@@ -2,17 +2,23 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 6
+    public static let currentVersion = 7
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
     public static var lockUnavailableMessage: String { String(localized: "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.") }
 
     public var version = currentVersion
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
+    var needsLibraryBackup: Bool {
+        syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
+            departure != nil || records.officePreference != nil || records.pendingOffice != nil ||
+            !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty
+    }
+
     // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty { return 6 }
-        if departure != nil || records.officePreference != nil || records.pendingOffice != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty { return 6 }
+        if importsIntoLibrary != installsIntoFontLibrary { return 7 }
+        if needsLibraryBackup { return 6 }
         if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
         let newerKinds: Set<String> = ["color", "opticalSize"]
@@ -57,6 +63,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var customCharacterSets: [CustomCharacterSet] = []
     public var sidebar = SidebarPreferences()
     public var installMethod: InstallMethod = .copy
+    public var importsIntoLibrary = true
     public var installsIntoFontLibrary = false
     public var fontLibraryPath = ""
     public var duplicateHandling: DuplicateHandling = .ask
@@ -143,6 +150,7 @@ public struct UserData: Codable, Equatable, Sendable {
         sidebar = try value(.sidebar, d.sidebar)
         installMethod = try value(.installMethod, String?.none).map { InstallMethod(rawValue: $0) ?? .ask } ?? d.installMethod
         installsIntoFontLibrary = try value(.installsIntoFontLibrary, d.installsIntoFontLibrary)
+        importsIntoLibrary = try value(.importsIntoLibrary, installsIntoFontLibrary)
         fontLibraryPath = try value(.fontLibraryPath, d.fontLibraryPath)
         duplicateHandling = try value(.duplicateHandling, String?.none).flatMap(DuplicateHandling.init(rawValue:)) ?? d.duplicateHandling
         asksBeforeActivatingMany = try value(.asksBeforeActivatingMany, d.asksBeforeActivatingMany)

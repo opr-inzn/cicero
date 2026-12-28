@@ -246,14 +246,14 @@ extension ActivationEngine {
         return (resolved, uuid)
     }
 
-    private var copyDestinationRoot: URL { installsIntoFontLibrary ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
+    private var copyDestinationRoot: URL { usesLibraryForImports ? (fontLibrary ?? locations.defaultFontLibrary) : locations.userFonts }
 
     public func copyPlan(_ files: [String]) -> CopyPlan {
         var seen = Set<String>()
         let unique = files.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else { return CopyPlan() }
         let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
-        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: installsIntoFontLibrary ? fontLibrary : nil)
+        let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: usesLibraryForImports ? fontLibrary : nil)
         let cancelled = Mutex(false), placeholderFolder = copyDestinationRoot, destID = Self.destinationIdentity(for: placeholderFolder)
         struct Analyzed: Sendable {
             var path: String; var folder: URL; var inAlready: String?; var size: Int64
@@ -270,7 +270,7 @@ extension ActivationEngine {
             let sourceStamp = hasStat ? CopyPlan.FileStamp(inode: info.st_ino, volume: Int64(info.st_dev), size: size,
                                                            modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec) : nil
             let (folder, legacy) = installFolders(for: path, family: nil)
-            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders)
+            let there = inventory.identicalFile(to: path, folder: folder, legacy: legacy, fixedFolders: fixedFolders, support: locations.support)
             return Analyzed(path: path, folder: folder, inAlready: there, size: size, sourceStamp: sourceStamp, destStamp: there.flatMap(CopyPlan.FileStamp.read), onlineOnly: false)
         }
         var plan = CopyPlan()
@@ -286,7 +286,7 @@ extension ActivationEngine {
                 continue
             }
             let name = (item.path as NSString).lastPathComponent
-            let key = item.folder.path + "/" + Self.nameKey(installsIntoFontLibrary ? Self.libraryName(name) : name)
+            let key = item.folder.path + "/" + Self.nameKey(usesLibraryForImports ? Self.libraryName(name) : name)
             if let original = named[key]?.first(where: { $0.size == item.size && Self.isIdenticalCopy(item.path, of: $0.path) }) {
                 plan.sameAs[item.path] = original.path; continue
             }
@@ -375,7 +375,7 @@ extension ActivationEngine {
             return listed.isEmpty ? nil : (actualPath, listed)
         }
 
-        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL]) -> String? {
+        func identicalFile(to path: String, folder: URL, legacy: URL?, fixedFolders: [URL], support: URL) -> String? {
             let name = (path as NSString).lastPathComponent
             let key = ActivationEngine.nameKey(name)
             let safe = ActivationEngine.nameKey(ActivationEngine.libraryName(name))
@@ -386,7 +386,7 @@ extension ActivationEngine {
                 if key != safe, fixed[dir.path] == nil { actuals += names[safe] ?? [] }
                 for actual in actuals {
                     let candidatePath = (dirPath as NSString).appendingPathComponent(actual)
-                    if ActivationEngine.isIdenticalCopy(candidatePath, of: path) { return candidatePath }
+                    if ActivationEngine.isIdenticalCopy(candidatePath, of: path), OfficeCopy.recover(candidatePath, support: support) == nil { return candidatePath }
                 }
             }
             return nil
@@ -440,7 +440,7 @@ extension ActivationEngine {
     }
 
     private func publish(_ first: FirstImport) throws -> String {
-        guard installsIntoFontLibrary, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+        guard usesLibraryForImports, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
             throw CocoaError(.fileReadUnknown)
         }
         let folder = installFolder(for: first.source, family: nil)
@@ -460,6 +460,36 @@ extension ActivationEngine {
         return destination.path
     }
 
+    private func copyIntoFontsFolder(sources: ArraySlice<String>) async -> [String: String] {
+        let fm = FileManager.default
+        var origins: [String: String] = [:], moves: [String: String] = [:]
+        defer { for staged in origins.keys { Self.removeStaged(Self.url(staged)) } }
+        for source in sources {
+            let name = Self.url(source).lastPathComponent
+            guard let staged = try? newStagedFile(named: name) else { continue }
+            origins[staged.path] = source
+            do {
+                try fm.copyItem(at: Self.realFile(Self.url(source)), to: staged)
+                Self.unlock(staged)
+                removexattr(staged.path, "com.apple.quarantine", 0)
+                moves[staged.path] = locations.userFonts.appendingPathComponent(name).path
+            } catch { continue }
+        }
+        var result = await moveIntoFontsFolderOff(moves, preservingDateAdded: false)
+        if !result.failed.isEmpty {
+            var patient = self
+            patient.confirmationWait = max(confirmationWait, .seconds(10))
+            let retry = moves.filter { result.failed.contains($0.key) && Self.exists($0.key) }
+            let retried = await patient.moveIntoFontsFolderOff(retry, preservingDateAdded: false)
+            result.placed.merge(retried.placed) { first, _ in first }
+        }
+        var placed: [String: String] = [:]
+        for (stage, path) in result.placed {
+            if let source = origins[stage] { placed[source] = path }
+        }
+        return placed
+    }
+
     @concurrent
     public func installOff(_ files: [String], plan precomputed: CopyPlan? = nil, first: String? = nil,
                            progress: @escaping @Sendable (Int, Int) -> Void) async
@@ -469,7 +499,7 @@ extension ActivationEngine {
                                                              reason: "Copying fonts in")
         defer { ProcessInfo.processInfo.endActivity(activity) }
         let fm = FileManager.default
-        guard installsIntoFontLibrary, let libraryRoot = fontLibrary else { return ([:], [], files) }
+        guard !usesLibraryForImports || fontLibrary != nil else { return ([:], [], files) }
         var plan = precomputed.map { revalidatePlan($0, files: files) } ?? copyPlan(files)
         if let first, let source = precomputed?.toCopy.first?.path,
            plan.toCopy.first?.path == source, Self.isIdenticalCopy(first, of: source) {
@@ -483,7 +513,19 @@ extension ActivationEngine {
         var lastProgress = ContinuousClock.now
         if total > 0 { progress(0, total) }
 
-        if !plan.toCopy.isEmpty, !Task.isCancelled {
+        if !usesLibraryForImports {
+            let sources = plan.toCopy.map(\.path)
+            for start in stride(from: 0, to: total, by: Self.offBatchSize) {
+                if Task.isCancelled { break }
+                let end = min(start + Self.offBatchSize, total)
+                let batch = await Task.detached(priority: .userInitiated) {
+                    await copyIntoFontsFolder(sources: sources[start..<end])
+                }.value
+                placed.merge(batch) { first, _ in first }
+                new.append(contentsOf: batch.values)
+                progress(end, total)
+            }
+        } else if let libraryRoot = fontLibrary, !plan.toCopy.isEmpty, !Task.isCancelled {
             let libStaging = libraryRoot.appendingPathComponent(Self.movingPrefix + UUID().uuidString, isDirectory: true)
             let libNote = movingNotes.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
             let token = UUID().uuidString
@@ -561,13 +603,13 @@ extension ActivationEngine {
         return LibraryScanner.linkedPaths(path).contains(where: off.contains)
     }
 
-    static func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
+    func identicalFile(to path: String, named name: String, in folder: URL) -> String? {
         guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder.path) }) else { return nil }
-        let key = nameKey(name)
+        let key = Self.nameKey(name)
         for entry in names where !entry.hasPrefix(".") {
-            guard nameKey(entry) == key || numberedStemKey(for: entry) == key else { continue }
+            guard Self.nameKey(entry) == key || Self.numberedStemKey(for: entry) == key else { continue }
             let candidate = folder.appendingPathComponent(entry, isDirectory: false).path
-            if isIdenticalCopy(candidate, of: path) { return candidate }
+            if Self.isIdenticalCopy(candidate, of: path), OfficeCopy.recover(candidate, support: locations.support) == nil { return candidate }
         }
         return nil
     }

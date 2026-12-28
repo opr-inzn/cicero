@@ -963,10 +963,6 @@ extension AppModel {
         return places.listed()
     }
 
-    func spareCopies(_ duplicate: AddedDuplicate) -> [String] {
-        engine.spareCopies(among: duplicate.replacements, records: data.records).keys.sorted()
-    }
-
     func warnsBeforeReplacing(_ duplicate: AddedDuplicate) -> Bool {
         duplicate.replacesSeveralCopies || duplicate.replacements.contains { replacement in
             let path = replacement.old
@@ -985,23 +981,13 @@ extension AppModel {
         let detail = replacementDetails(duplicate)
         guard replacesSharedFile(duplicate) else { return detail }
         let warning = String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder.")
-        return duplicate.replacesSeveralCopies || !spareCopies(duplicate).isEmpty || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
+        return duplicate.replacesSeveralCopies || duplicate.replacements.contains(where: { !engine.isInFontLibrary($0.old) }) ? warning + " " + detail : warning
     }
 
     private func replacementDetails(_ duplicate: AddedDuplicate) -> String {
-        let spare = spareCopies(duplicate)
-        let replaced = duplicate.replacements.map(\.old).filter { !spare.contains($0) }
+        let replaced = duplicate.replacements.map(\.old)
         let files = places(of: replaced), count = replaced.count.plain
-        guard !spare.isEmpty else {
-            return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
-        }
-        let copies = places(of: spare)
-        return switch (replaced.count == 1, spare.count == 1) {
-        case (true, true): String(localized: "Replaces the file \(files), and Cicero’s copy \(copies) goes to the Trash")
-        case (true, false): String(localized: "Replaces the file \(files), and Cicero’s copies \(copies) go to the Trash")
-        case (false, true): String(localized: "Replaces \(count) files: \(files), and Cicero’s copy \(copies) goes to the Trash")
-        case (false, false): String(localized: "Replaces \(count) files: \(files), and Cicero’s copies \(copies) go to the Trash")
-        }
+        return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
     }
 
     struct ImportStart {
@@ -1041,7 +1027,7 @@ extension AppModel {
         if bulk {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
-        guard data.fontLibrary == nil, !files.isEmpty else { return start }
+        guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
         let folders = data.scannedFolders(), locations = locations
         let proposed = proposedFolder ?? incomingEngine.fontLibrary ?? locations.defaultFontLibrary
         guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }

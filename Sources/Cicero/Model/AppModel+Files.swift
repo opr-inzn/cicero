@@ -58,10 +58,13 @@ extension AppModel {
     private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
-        case .copy: String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
-        case .move: String(localized: "They’re moved into Cicero’s Library and activated.")
+        case .copy: importsIntoLibrary ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
+            : String(localized: "They’re copied into ~/Library/Fonts and activated. Originals stay where they are.")
+        case .move: importsIntoLibrary ? String(localized: "They’re moved into Cicero’s Library and activated.")
+            : String(localized: "They’re moved into ~/Library/Fonts and activated.")
         case .inPlace: String(localized: "They’re listed in your library where they are, without being activated.")
-        case .ask: String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
+        case .ask: importsIntoLibrary ? String(localized: "Cicero asks whether to copy them into Cicero’s Library, move them there or leave them where they are.")
+            : String(localized: "Cicero asks whether to copy them into ~/Library/Fonts, move them there or leave them where they are.")
         }
         switch target {
         case .set(let id):

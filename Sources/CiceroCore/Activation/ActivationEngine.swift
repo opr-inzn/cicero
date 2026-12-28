@@ -552,6 +552,7 @@ public struct ActivationEngine: Sendable {
         identityFolders = data.folders
         fontLibrary = data.fontLibrary?.url
         installsIntoFontLibrary = fontLibrary != nil
+        importsIntoLibrary = data.importsIntoLibrary
         forcedOffice = nil
     }
 
@@ -561,6 +562,8 @@ public struct ActivationEngine: Sendable {
         set { forcedOffice = newValue }
     }
     public var installsIntoFontLibrary = false
+    public var importsIntoLibrary = true
+    var usesLibraryForImports: Bool { installsIntoFontLibrary && importsIntoLibrary }
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
@@ -1474,8 +1477,8 @@ public struct ActivationEngine: Sendable {
             if let records, let earlier = earlierCopy(of: path, in: parent.path, records: records) {
                 return PlacedCopy(destination: earlier, source: path, isNew: false)
             }
-            if let existing = Self.identicalFile(to: path, named: original, in: parent) ??
-                (name == original ? nil : Self.identicalFile(to: path, named: name, in: parent)) {
+            if let existing = identicalFile(to: path, named: original, in: parent) ??
+                (name == original ? nil : identicalFile(to: path, named: name, in: parent)) {
                 return PlacedCopy(destination: existing, source: path, isNew: false)
             }
         }

@@ -74,7 +74,7 @@ public final class UserDataStore: Sendable {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 let ready = !isReadOnly && writePending(for: nil, durably: true)
-                    && backUpBeforeUpdateIfNeeded(nextVersion: UserData.currentVersion)
+                    && backUpBeforeUpdateIfNeeded()
                 continuation.resume(returning: ready)
             }
         }
@@ -211,9 +211,8 @@ public final class UserDataStore: Sendable {
     private func write(_ data: UserData, durably: Bool, prepared: Data? = nil) -> Bool {
         guard !isReadOnly else { return false }
         var data = data
-        let nextVersion = data.savedVersion
-        guard backUpBeforeUpdateIfNeeded(nextVersion: nextVersion) else { return false }
-        data.version = nextVersion
+        guard !data.needsLibraryBackup || backUpBeforeUpdateIfNeeded() else { return false }
+        data.version = data.savedVersion
         guard let encoded = prepared ?? (try? Self.encoded(data)) else { return false }
         do {
             try saveHook?(data, false)
@@ -223,8 +222,7 @@ public final class UserDataStore: Sendable {
         } catch { return false }
     }
 
-    private func backUpBeforeUpdateIfNeeded(nextVersion: Int) -> Bool {
-        guard nextVersion >= UserData.currentVersion else { return true }
+    private func backUpBeforeUpdateIfNeeded() -> Bool {
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
         let marker = supportURL.appendingPathComponent("before-library-copies.backup", isDirectory: false)
         if let saved = try? String(contentsOf: marker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),

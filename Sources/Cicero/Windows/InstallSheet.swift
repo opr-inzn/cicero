@@ -22,7 +22,7 @@ struct InstallSheet: View {
                         option(String(localized: "Move Into “\(location.name)”"), icon: "folder",
                                detail: Self.moveDetail(into: location, one: one)) { choose(.move) }
                     }
-                } else {
+                } else if model.importsIntoLibrary {
                     option(String(localized: "Copy Into Cicero’s Library"), icon: "doc.on.doc",
                            detail: one ? String(localized: "Copies the file into Cicero’s Library and activates it. The original stays where it is.")
                                : String(localized: "Copies the files into Cicero’s Library and activates them. Originals stay where they are.")) { choose(.copy) }
@@ -30,6 +30,15 @@ struct InstallSheet: View {
                         option(String(localized: "Move Into Cicero’s Library"), icon: "folder",
                                detail: one ? String(localized: "Moves the file into Cicero’s Library and activates it. The folder it was in stays.")
                                    : String(localized: "Moves the files into Cicero’s Library and activates them. The folders they were in stay.")) { choose(.move) }
+                    }
+                } else {
+                    option(String(localized: "Copy Into ~/Library/Fonts"), icon: "doc.on.doc",
+                           detail: one ? String(localized: "Copies the file into ~/Library/Fonts and activates it. The original stays where it is.")
+                               : String(localized: "Copies the files into ~/Library/Fonts and activates them. Originals stay where they are.")) { choose(.copy) }
+                    if prompt.offersMove {
+                        option(String(localized: "Move Into ~/Library/Fonts"), icon: "folder",
+                               detail: one ? String(localized: "Moves the file into ~/Library/Fonts and activates it. The folder it was in stays.")
+                                   : String(localized: "Moves the files into ~/Library/Fonts and activates them. The folders they were in stay.")) { choose(.move) }
                     }
                 }
                 option(one ? String(localized: "Leave File Where It Is") : String(localized: "Leave Files Where They Are"), icon: "link",

@@ -10,6 +10,7 @@ struct ImportSheet: View {
     @State private var progress: Progress?
     @State private var task: Task<Void, Never>?
     @State private var summary: ImportSummary?
+    @State private var copiedIntoLibrary = false
     @State private var appIsOpen = false
     @State private var isRereading = false
     @State private var rereading: Task<Void, Never>?
@@ -66,7 +67,7 @@ struct ImportSheet: View {
         .onChange(of: prompt.id) {
             copySummary = nil
         }
-        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
+        .task(id: "\(prompt.id) \(model.importsIntoLibrary) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
             if isOtherApp(note), progress == nil, summary == nil { appIsOpen = isAppRunning }
         }
@@ -163,7 +164,8 @@ struct ImportSheet: View {
         if hasFonts {
             sectionHeader(String(localized: "Fonts"), first: true)
             Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
-                : "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are.")
+                : model.importsIntoLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
+                : "They’re copied into ~/Library/Fonts. \(appName)’s own files stay where they are.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -315,6 +317,7 @@ struct ImportSheet: View {
 
     private func start() {
         let choices = choices
+        copiedIntoLibrary = model.importsIntoLibrary
         let precomputed = copySummary?.reusablePlan
         let progress = Progress()
         self.progress = progress
@@ -605,7 +608,11 @@ struct ImportSheet: View {
         if !made.isEmpty { lines.append(made.listed() + ".") }
         if summary.fonts > 0 {
             let one = summary.fonts == 1
-            lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
+            if copiedIntoLibrary {
+                lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
+            } else {
+                lines.append(one ? String(localized: "1 font file copied into ~/Library/Fonts.") : String(localized: "\(summary.fonts.plain) font files copied into ~/Library/Fonts."))
+            }
         }
         if summary.notCopied > 0 {
             lines.append(summary.notCopied == 1 ? String(localized: "1 font file couldn’t be copied. Import again to try it again.")

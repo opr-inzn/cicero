@@ -4,7 +4,7 @@ import Foundation
 
 public struct SyncFile: Codable, Equatable, Sendable {
     public static let currentFormat = 1
-    public static let currentDataVersion = 6
+    public static let currentDataVersion = 7
     private static let start = "Cicero sync "
     private static let largest = 256 << 20
     static let latestTime: Int64 = 95_617_584_000_000
