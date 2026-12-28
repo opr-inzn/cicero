@@ -134,8 +134,9 @@ struct SyncSettings: View {
         .onChange(of: found, initial: true) {
             if let found { (lastName, lastFolder, lastDetail) = (found.name, found.path, found.detail) }
         }
-        .task {
-            try? await Task.sleep(for: .seconds(3))
+        .task(id: setup.loaded) {
+            guard isNew, setup.loaded else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
             isNew = false
         }
         .onDisappear { setup.forgetSlow() }
