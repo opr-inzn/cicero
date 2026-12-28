@@ -51,7 +51,7 @@ struct GeneralSettings: View {
                 } else {
                     Toggle(isOn: $model.data.importsIntoLibrary) {
                         Text("Install fonts into Cicero’s Library")
-                        Text("Copied, moved and imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.")
+                        Text("Imported fonts go into Cicero’s own folder. When this is off, they go into your Fonts folder.")
                     }
                     .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }

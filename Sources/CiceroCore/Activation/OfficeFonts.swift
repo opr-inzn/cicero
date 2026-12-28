@@ -245,6 +245,12 @@ extension ActivationEngine {
             && OfficeCopy.volumeUUID(for: folder.path) != nil
     }
 
+    @concurrent public func takingOffice(_ paths: [String]) async -> Set<String> {
+        var taking = Set<String>()
+        for path in paths where await takesOffice(WatchedFolder(path: path)) { taking.insert(path) }
+        return taking
+    }
+
     public func officeFolder(_ path: String) -> WatchedFolder? {
         isInFontLibrary(path) ? nil : identityFolders.filter { path.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
     }

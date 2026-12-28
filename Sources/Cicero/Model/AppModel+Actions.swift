@@ -1662,11 +1662,19 @@ extension AppModel {
             ? String(localized: "Choose folders that contain fonts. They’re listed in your library and activated.")
             : String(localized: "Choose folders that contain fonts. They’re listed in your library without being activated.")
         guard panel.runModal() == .OK else { return }
-        addFolders(panel.urls)
+        let urls = panel.urls
+        Task { await addFolders(urls) }
     }
 
-    func addFolders(_ urls: [URL]) {
-        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
+    @discardableResult func addFolders(_ urls: [URL]) async -> [WatchedFolder] {
+        addFolders(urls, inOffice: store.isReadOnly ? [] : await officePaths(among: urls))
+    }
+
+    @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>) -> [WatchedFolder] {
+        guard !store.isReadOnly else {
+            showToast(store.readOnlyMessage)
+            return []
+        }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
         var absorbedNames: [String] = []
@@ -1693,10 +1701,11 @@ extension AppModel {
                 alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
                 continue
             }
-            let newFolder = WatchedFolder(path: path)
+            var newFolder = WatchedFolder(path: path)
             let contained = data.folders.filter {
                 $0.id != libraryID && $0.isSwitched(like: newFolder) && FolderPath.relationship(between: url, and: $0.url) == .contains
             }
+            if contained.isEmpty, inOffice.contains(path) { newFolder.inOffice = true }
             data.folders.append(newFolder)
             let outerIndex = data.folders.count - 1
             if !contained.isEmpty {
@@ -1756,7 +1765,7 @@ extension AppModel {
             addedLocations = locations
             showToast(message, undo: undo)
             if data.activatesLocationFonts { turnOnAgain(leaving, added: locations) }
-            return
+            return added
         }
         if let inside = alreadyInside {
             if let index = data.folders.firstIndex(where: { $0.id == inside.id }), !data.showsSubfolders(for: data.folders[index]) {
@@ -1777,6 +1786,7 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
         }
+        return []
     }
 
     func removeFolders(_ ids: Set<UUID>) {
