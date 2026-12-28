@@ -144,7 +144,7 @@ public struct Library: Sendable {
     public var invalidOfficeCopies: Set<String> = []
     public var missingOfficeSources: Set<String> = []
     public var changedOfficeSources: Set<String> = []
-    public var movedOfficeSources: [String: String] = [:]
+    public var movedFiles: [String: String] = [:]
     public var unavailableOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
@@ -398,6 +398,8 @@ public final class LibraryScanner: Sendable {
         var ranks: [String: Int] = [:]
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
+        var onInPlace: [String: (stamp: FaceStamp, file: SharedFontStamp.Attributes)] = [:]
+        var movedInPlace: [String: String] = [:]
         var shared: [String: SharedFontStamp] = [:]
         var loadedShared = false
         var sharedDirty = false
@@ -593,7 +595,7 @@ public final class LibraryScanner: Sendable {
         var missingOfficeSources = Set<String>()
         var changedOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
-        var movedOfficeSources = [String: String](), inodes: [UInt64: [String]]?
+        var movedFiles = [String: String](), inodes: [UInt64: [String]]?
         let chosen = input.folders.filter { $0.inOffice != nil && reach.folders[$0.id] == nil }.map { $0.path + "/" }
         for (source, copy) in input.records.office {
             guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
@@ -609,7 +611,7 @@ public final class LibraryScanner: Sendable {
                         .compactMap { path in SharedFontStamp.Attributes(path).map { ($0.inode, [path]) } }, uniquingKeysWith: +)
                     inodes = files
                     if let new = copy.sourceInode.flatMap({ files[$0] })?.first(where: { OfficeCopy.volumeUUID(for: $0) == volume }), lstat(new, &info) == 0, !copy.isOlder(than: info) {
-                        movedOfficeSources[source] = new
+                        movedFiles[source] = new
                         if active { found[new]?.isActive = true }
                         found[copy.path] = nil
                         continue
@@ -629,6 +631,10 @@ public final class LibraryScanner: Sendable {
             }
             if active { found[source]?.isActive = true }
             if found[source] != nil { found[copy.path] = nil }
+        }
+        for (old, new) in movedInPlace(input, found: found, reach: reach) {
+            movedFiles[old] = new
+            found[new]?.isActive = true
         }
         var unreadShared = Set<String>()
         var onlineShared = [String: SharedFontStamp]()
@@ -734,7 +740,7 @@ public final class LibraryScanner: Sendable {
                 library.invalidOfficeCopies = invalidOfficeCopies
                 library.missingOfficeSources = missingOfficeSources
                 library.changedOfficeSources = changedOfficeSources
-                library.movedOfficeSources = movedOfficeSources
+                library.movedFiles = movedFiles
                 library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
                 markUnavailable(&library, files: cached)
@@ -788,7 +794,7 @@ public final class LibraryScanner: Sendable {
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.changedOfficeSources = changedOfficeSources
-            library.movedOfficeSources = movedOfficeSources
+            library.movedFiles = movedFiles
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { path in input.syncing && input.folders.contains { $0.id == WatchedFolder.fontLibraryID && path.hasPrefix($0.path + "/") } })
@@ -828,7 +834,7 @@ public final class LibraryScanner: Sendable {
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.changedOfficeSources = changedOfficeSources
-            library.movedOfficeSources = movedOfficeSources
+            library.movedFiles = movedFiles
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             markUnavailable(&library, files: files)
@@ -973,7 +979,10 @@ public final class LibraryScanner: Sendable {
 
     public func tookChanges(_ paths: Set<String>) {
         guard !paths.isEmpty else { return }
-        state.withLock { $0.changedSinceTaken.subtract(paths) }
+        state.withLock { state in
+            state.changedSinceTaken.subtract(paths)
+            state.movedInPlace = state.movedInPlace.filter { !paths.contains($0.key) }
+        }
     }
 
     private func clearSharedCache(keepVersions: Bool = false) {
@@ -1409,6 +1418,35 @@ public final class LibraryScanner: Sendable {
             try Task.checkCancellation()
             found[path]!.isActive = registrar.isActive(URL(fileURLWithPath: path, isDirectory: false))
         }
+    }
+
+    private func movedInPlace(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach) -> [String: String] {
+        let records = input.records, (before, stamps, earlier) = state.withLock { ($0.onInPlace, $0.lastStamps, $0.movedInPlace) }
+        lazy var places = Set(input.folders.filter {
+            !WatchedFolder.builtInIDs.contains($0.id) && $0.appName == nil && $0.apps.isEmpty && reach.folders[$0.id] == nil && Reachability.isOnLocalDisk($0.path)
+        }.map(\.id))
+        func isPlain(_ file: FoundFile) -> Bool {
+            !file.inFontsFolder && file.appName == nil && !file.folderIDs.isEmpty && places.isSuperset(of: file.folderIDs)
+        }
+        var on: [String: (stamp: FaceStamp, file: SharedFontStamp.Attributes)] = [:]
+        for path in records.inPlace where records.office[path] == nil {
+            guard let file = found[path], file.isActive else { continue }
+            if let known = before[path], known.stamp == file.stamp { on[path] = known }
+            else if isPlain(file) { on[path] = SharedFontStamp.Attributes(path).map { (file.stamp, $0) } }
+        }
+        var moved = earlier.filter { found[$0.key] == nil && found[$0.value] != nil && records.inPlace.contains($0.key) && !records.inPlace.contains($0.value) }
+        let gone = Dictionary(before.filter { path, known in
+            found[path] == nil && records.inPlace.contains(path) && records.office[path] == nil && ActivationEngine.isAbsent(path)
+                && ActivationEngine.disk(of: ActivationEngine.folderLeft(of: path)).map { Int64($0) } == known.file.volume
+        }.map { ($0.value.file.inode, (path: $0.key, file: $0.value.file)) }, uniquingKeysWith: { first, _ in first })
+        for (path, file) in found where !gone.isEmpty && stamps[path] == nil && isPlain(file) && !records.inPlace.contains(path)
+            && records.temporary[path] == nil && records.unsettled[path] == nil {
+            guard let new = SharedFontStamp.Attributes(path), let old = gone[new.inode],
+                  (old.file.volume, old.file.size, old.file.modified) == (new.volume, new.size, new.modified) else { continue }
+            moved[old.path] = path
+        }
+        state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
+        return moved
     }
 
     private func confirmRegistered(_ found: inout [String: FoundFile], records: ActivationRecords) {
@@ -2364,7 +2402,7 @@ extension Library {
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
         result.missingOfficeSources = missingOfficeSources
         result.changedOfficeSources = changedOfficeSources
-        result.movedOfficeSources = movedOfficeSources
+        result.movedFiles = movedFiles
         result.unavailableOfficeSources = unavailableOfficeSources
         result.onlineShared = onlineShared
         result.unavailableStyles = unavailableStyles

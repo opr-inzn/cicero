@@ -281,11 +281,20 @@ extension ActivationEngine {
         return records
     }
 
-    static func isDeleted(_ path: String, on volume: String?) -> Bool {
-        guard let volume, isAbsent(path) else { return false }
+    static func folderLeft(of path: String) -> String {
         var folder = url(path).deletingLastPathComponent()
         while folder.path != "/", isAbsent(folder.path) { folder.deleteLastPathComponent() }
-        return OfficeCopy.volumeUUID(for: LibraryScanner.realPath(folder.path)) == volume
+        return folder.path
+    }
+
+    @concurrent public func letGo(_ paths: [String]) async -> Set<String> {
+        let gone = paths.filter(Self.isAbsent)
+        return Set(gone).subtracting(await registrar.unregister(gone.map(Self.url), scope: .persistent))
+    }
+
+    static func isDeleted(_ path: String, on volume: String?) -> Bool {
+        guard let volume, isAbsent(path) else { return false }
+        return OfficeCopy.volumeUUID(for: LibraryScanner.realPath(folderLeft(of: path))) == volume
     }
 
     @concurrent func officeSources(among paths: Set<String>) async -> (fit: Set<String>, full: Set<String>) {

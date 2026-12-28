@@ -1389,6 +1389,7 @@ final class AppModel {
             }
         }
         endCopies(in: new, returned: returned)
+        followRenamed(new.movedFiles)
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
@@ -1406,7 +1407,7 @@ final class AppModel {
         library = new
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
-        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded()) }
+        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded().union(new.movedFiles.values)) }
         applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)

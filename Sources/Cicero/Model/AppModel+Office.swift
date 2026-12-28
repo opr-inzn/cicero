@@ -38,8 +38,8 @@ extension AppModel {
         let engine = engine, ended = engine.copiesToEnd(in: new, records: data.records).subtracting(officeFailed)
         if ended.isEmpty { endOfficeChoices() }
         else if job == nil, startJob(.movingFonts) { updateOffice(OfficeWork(removing: true)) { _ in (ended, [], []) } }
-        if !new.movedOfficeSources.isEmpty {
-            changeCopies { await $0.followMoved(new.movedOfficeSources, records: $1) }
+        if !new.movedFiles.isEmpty {
+            changeCopies { await $0.followMoved(new.movedFiles, records: $1) }
         }
         let away = data.folders.filter { new.unavailableFolders[$0.id] != nil }.map { $0.path + "/" }
         let missing = new.missingOfficeSources.union(new.invalidOfficeCopies).filter { path in engine.officeChoice(path) != nil && !away.contains(where: path.hasPrefix) }
@@ -52,6 +52,20 @@ extension AppModel {
             }
         }
         if !deleted.isEmpty { enqueue { await $0.dropCopies(deleted, onlyDeleted: true) } }
+    }
+
+    func followRenamed(_ moved: [String: String]) {
+        guard !moved.isEmpty, !sync.removing, !store.isReadOnly else { return }
+        enqueue { model in
+            let records = model.data.records
+            let moved = moved.filter { records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
+            guard !moved.isEmpty else { return }
+            if let outcome = await model.applyWanted(await UnsettledEntry.capture(Set(moved.values), wantOn: true)) {
+                let on = moved.filter { outcome.result.confirmedOn.contains($0.value) }.map(\.key)
+                model.data.records.inPlace.subtract(await model.engine.letGo(on))
+            }
+            model.rescanQuietly()
+        }
     }
 
     private func changeCopies(_ change: @escaping (ActivationEngine, ActivationRecords) async -> ActivationRecords) {
