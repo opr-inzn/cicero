@@ -627,6 +627,9 @@ struct FeaturesButton: View {
     @ObservedObject var panel: PopoverPanel
     @State private var opening: Task<Void, Never>?
     @State private var openingChanges = 0
+    @State private var hovering: Task<Void, Never>?
+    @State private var watching: Task<Void, Never>?
+    @State private var isFromHover = false
     @State private var card = FeatureCard()
 
     var body: some View {
@@ -643,6 +646,7 @@ struct FeaturesButton: View {
         .buttonStyle(StillPushButtonStyle())
         .background(PanelAnchor(panel: panel, id: Self.panelID))
         .help("Show the font’s OpenType features")
+        .onHover { hover($0) }
         .onAppear { FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups)) }
         .onChange(of: groupsID) {
             cancelOpening()
@@ -656,6 +660,8 @@ struct FeaturesButton: View {
             panel.close(Self.panelID)
         }
         .onDisappear {
+            hovering?.cancel()
+            hovering = nil
             cancelOpening()
             card.close()
             panel.close(Self.panelID)
@@ -664,13 +670,54 @@ struct FeaturesButton: View {
 
     private static let panelID = "features"
 
+    private func hover(_ isInside: Bool) {
+        hovering?.cancel()
+        hovering = nil
+        guard isInside else {
+            if isFromHover { cancelOpening() }
+            return
+        }
+        hovering = Task {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            hovering = nil
+            guard opening == nil, panel.canOpenOnHover(Self.panelID) else { return }
+            isFromHover = true
+            open()
+        }
+    }
+
+    private func closeOnLeave() {
+        watching?.cancel()
+        watching = Task {
+            var misses = 0
+            while misses < 4 {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, isFromHover, panel.isShown(Self.panelID) else { return }
+                misses = panel.holdsPointer || card.holdsPointer ? 0 : misses + 1
+            }
+            panel.close(Self.panelID)
+        }
+    }
+
     private func toggle() {
+        hovering?.cancel()
+        hovering = nil
+        if isFromHover {
+            isFromHover = false
+            if opening != nil || panel.isShown(Self.panelID) { return }
+        }
         if opening != nil {
             cancelOpening()
             if panel.changes == openingChanges { return }
         }
+        open()
+    }
+
+    private func open() {
         if panel.isShown(Self.panelID) || FeatureSampleStore.shared.isReady(for: face) {
             panel.toggle(Self.panelID, content)
+            if isFromHover { closeOnLeave() }
             return
         }
         let face = face
@@ -683,6 +730,7 @@ struct FeaturesButton: View {
             opening = nil
             guard panel.changes == changes else { return }
             panel.toggle(Self.panelID, content)
+            if isFromHover { closeOnLeave() }
         }
     }
 
@@ -736,6 +784,20 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     }
 
     func isShown(_ id: String) -> Bool { isShown && shownID == id }
+
+    func canOpenOnHover(_ id: String) -> Bool {
+        // Not while scrolling, which can bring the button under a pointer that stays still.
+        !isShown && NSApp.isActive && NSEvent.pressedMouseButtons == 0 && anchors.object(forKey: id as NSString)?.window?.isMainWindow == true
+            && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) > 0.3
+    }
+
+    var holdsPointer: Bool {
+        guard let window, let anchor, let anchorWindow else { return false }
+        if isInMenu || NSEvent.pressedMouseButtons != 0 { return true }
+        let pointer = NSEvent.mouseLocation
+        return window.frame.insetBy(dx: -8, dy: -8).contains(pointer)
+            || anchorWindow.convertToScreen(anchor.convert(anchor.bounds, to: nil)).contains(pointer)
+    }
 
     func toggle(_ id: String, _ content: AnyView) {
         if isShown(id) { close() } else { show(id, content) }

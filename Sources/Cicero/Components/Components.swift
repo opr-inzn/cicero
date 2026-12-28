@@ -1003,11 +1003,12 @@ final class PopUpTarget: NSObject {
 struct IconSegments<Value: Hashable>: NSViewRepresentable {
     let options: [(systemImage: String, value: Value)]
     @Binding var selection: Value
+    var onHover: (Value?) -> Void = { _ in }
     private let segmentWidth: CGFloat = 24
 
     func makeNSView(context: Context) -> NSSegmentedControl {
         let images = options.map { NSImage(systemSymbolName: $0.systemImage, accessibilityDescription: nil) ?? NSImage() }
-        let control = NSSegmentedControl(images: images, trackingMode: .selectOne, target: context.coordinator,
+        let control = HoverSegmentedControl(images: images, trackingMode: .selectOne, target: context.coordinator,
                                          action: #selector(SegmentTarget.choose(_:)))
         // A set width: segments that size themselves measure 77 pt before the control is in a window and 74 pt once it is.
         for index in options.indices {
@@ -1021,6 +1022,10 @@ struct IconSegments<Value: Hashable>: NSViewRepresentable {
         context.coordinator.onChoose = { index in
             guard options.indices.contains(index) else { return }
             selection = options[index].value
+            onHover(nil)
+        }
+        (control as? HoverSegmentedControl)?.onHover = { index in
+            onHover(index.flatMap { options.indices.contains($0) ? options[$0].value : nil })
         }
     }
 
@@ -1070,11 +1075,12 @@ struct CaseChange: Equatable {
 }
 
 struct CaseButtons: NSViewRepresentable {
+    var onHover: (CaseConversion?) -> Void = { _ in }
     let convert: (CaseConversion) -> Void
     private let labelPadding: CGFloat = 14
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        let control = NSSegmentedControl(labels: CaseConversion.allCases.map(\.label), trackingMode: .momentary,
+        let control = HoverSegmentedControl(labels: CaseConversion.allCases.map(\.label), trackingMode: .momentary,
                                          target: context.coordinator, action: #selector(SegmentTarget.choose(_:)))
         let font = control.font ?? .systemFont(ofSize: NSFont.systemFontSize)
         let widest = CaseConversion.allCases.map { ($0.label as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
@@ -1090,6 +1096,10 @@ struct CaseButtons: NSViewRepresentable {
         context.coordinator.onChoose = { index in
             guard CaseConversion.allCases.indices.contains(index) else { return }
             convert(CaseConversion.allCases[index])
+            onHover(nil)
+        }
+        (control as? HoverSegmentedControl)?.onHover = { index in
+            onHover(index.map { CaseConversion.allCases[$0] })
         }
     }
 
@@ -1098,6 +1108,47 @@ struct CaseButtons: NSViewRepresentable {
     }
 
     func makeCoordinator() -> SegmentTarget { SegmentTarget() }
+}
+
+private final class HoverSegmentedControl: NSSegmentedControl {
+    var onHover: (Int?) -> Void = { _ in }
+    private var hovered: Int?
+    private var area: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard area == nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        self.area = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        if event.trackingArea === area { hover(at: event) }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        hover(at: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        if event.trackingArea === area { setHovered(nil) }
+    }
+
+    private func hover(at event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard isEnabled, segmentCount > 0, bounds.contains(point) else { return setHovered(nil) }
+        setHovered(min(Int(point.x / bounds.width * CGFloat(segmentCount)), segmentCount - 1))
+    }
+
+    private func setHovered(_ index: Int?) {
+        guard index != hovered else { return }
+        hovered = index
+        onHover(index)
+    }
 }
 
 final class SegmentTarget: NSObject {

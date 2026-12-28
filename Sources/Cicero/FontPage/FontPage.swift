@@ -420,6 +420,8 @@ private struct TypeTester: View {
     @State private var ownScript: OwnScriptText?
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
+    @State private var hoveredCase: CaseConversion?
+    @State private var hoveredAlignment: SampleAlignment?
     @State private var loadedFeatures: (key: FileFace, groups: [FontFeatureGroup])?
     @State private var pin: FaceID?
     @StateObject private var panel = PopoverPanel()
@@ -453,7 +455,7 @@ private struct TypeTester: View {
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
-                               former: formerFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               former: formerFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: hoveredAlignment ?? alignment, caseChange: caseChange, hoveredCase: hoveredCase, tester: nil,
                                savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
@@ -481,7 +483,7 @@ private struct TypeTester: View {
                                                   variations: index == 0 ? variations : [:]),
                                        former: formerFont(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                                     variations: index == 0 ? variations : [:]),
-                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
+                                       size: size, tracking: tracking, alignment: hoveredAlignment ?? alignment, caseChange: caseChange, hoveredCase: hoveredCase, tester: tester.id,
                                        savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
                                        ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
                         }
@@ -766,10 +768,10 @@ private struct TypeTester: View {
 
     @ViewBuilder
     private func buttons(face: FontFace) -> some View {
-        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
+        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment, onHover: { hoveredAlignment = $0 })
             .help("Align left, center or right")
         let key = FileFace(face)
-        CaseButtons { caseChange = .next($0, after: caseChange) }
+        CaseButtons(onHover: { hoveredCase = $0 }) { caseChange = .next($0, after: caseChange) }
             .task(id: key) {
                 let groups = await model.pageFeatures.features(loading: face)
                 guard !Task.isCancelled else { return }
@@ -966,36 +968,32 @@ private struct TesterText: View {
     let tracking: Double
     let alignment: SampleAlignment
     let caseChange: CaseChange?
+    let hoveredCase: CaseConversion?
     let tester: UUID?
     @Binding var savedText: String
     @Binding var savedGlyphs: [SampleGlyphRun]
     @Binding var ownScript: OwnScriptText?
     @State private var decided: (face: FaceID, sample: String?)?
     @State private var typed: String?
+    @State private var casePreview: CasePreview?
 
     var body: some View {
         let (text, glyphs, defaultText) = shownText
         let kerning = size * tracking / 100
         let lineHeightPoints = size * preview.lineSpacing / 100
-        let room = Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning,
-                             lineHeight: lineHeightPoints)
-        let lowered = Self.lowered(in: font, room: room)
         let isLoading = SampleSources.shared.loading == .tester(tester)
         let article = isLoading ? nil : SampleSources.shared.source(of: text.wrappedValue)
         VStack(alignment: .leading, spacing: 0) {
-            SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
-                         kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
-                         roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, former: former,
-                         place: .tester(tester), showMessage: { model.showToast($0) }) {
-                Section(family.name) {
-                    FamilyMenu(families: [family], model: model)
+            ZStack(alignment: .top) {
+                editor(text, glyphs, defaultText: defaultText, kerning: kerning, lineHeight: lineHeightPoints)
+                    .opacity(isLoading || casePreview != nil ? 0 : 1)
+                if let casePreview, !isLoading {
+                    editor(.constant(casePreview.text), .constant(casePreview.glyphs), defaultText: defaultText, kerning: kerning,
+                           lineHeight: lineHeightPoints, isPreview: true)
+                        .allowsHitTesting(false)
                 }
             }
-                .frame(minHeight: tester == nil ? 280 : nil)
-                .padding(.top, Self.padding + lowered)
-                .padding(.bottom, Self.padding - lowered)
                 .padding(.horizontal, -24)
-                .opacity(isLoading ? 0 : 1)
                 .overlay {
                     if isLoading {
                         Text("Getting a text from Wikipedia…")
@@ -1013,13 +1011,34 @@ private struct TesterText: View {
                 }
                 .onChange(of: FontLoader.shared.wouldWait(for: face.path) ? nil : face.id, initial: true) { if $1 != nil { decided = (face.id, freshSample) } }
                 .onChange(of: savedText) { _, new in if new != typed { decided = (face.id, freshSample) } }
-                .onChange(of: text.wrappedValue) { SampleSources.shared.stop(at: .tester(tester)) }
+                .onChange(of: text.wrappedValue) {
+                    casePreview = nil
+                    SampleSources.shared.stop(at: .tester(tester))
+                }
                 .onDisappear { SampleSources.shared.stop(at: .tester(tester)) }
             if let article {
                 WikipediaCredit(article: article)
                     .padding(.bottom, 12)
             }
         }
+    }
+
+    private func editor(_ text: Binding<String>, _ glyphs: Binding<[SampleGlyphRun]>, defaultText: String, kerning: Double,
+                        lineHeight: Double, isPreview: Bool = false) -> some View {
+        let room = Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning, lineHeight: lineHeight)
+        let lowered = Self.lowered(in: font, room: room)
+        return SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
+                            kerning: kerning, lineHeight: lineHeight, alignment: alignment.paragraph, margin: 24,
+                            roomAbove: room.above, roomBelow: room.below, caseChange: isPreview ? nil : caseChange,
+                            hoveredCase: isPreview ? nil : hoveredCase, showCase: { casePreview = $0 }, former: former,
+                            place: .tester(tester), showMessage: { model.showToast($0) }) {
+            Section(family.name) {
+                FamilyMenu(families: [family], model: model)
+            }
+        }
+        .frame(minHeight: tester == nil ? 280 : nil)
+        .padding(.top, Self.padding + lowered)
+        .padding(.bottom, Self.padding - lowered)
     }
 
     private var freshSample: String? {

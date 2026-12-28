@@ -95,6 +95,11 @@ final class FeatureCard {
         }
     }
 
+    var holdsPointer: Bool {
+        guard let window else { return false }
+        return isTyping || window.frame.insetBy(dx: -Self.gap, dy: -Self.gap).contains(NSEvent.mouseLocation)
+    }
+
     private var isTyping: Bool { window?.isKeyWindow == true && window?.firstResponder is NSTextView }
 
     private func closeSoon() {
