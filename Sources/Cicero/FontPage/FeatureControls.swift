@@ -744,6 +744,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var isInMenu = false
+    private static weak var latest: PopoverPanel?
     private var isFromHover = false
     private var hovering: (id: String, task: Task<Void, Never>)?
     private var watching: Task<Void, Never>?
@@ -800,21 +801,36 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     }
 
     func canOpenOnHover(_ id: String) -> Bool {
-        guard let page = anchors.object(forKey: id as NSString)?.window, page.attachedSheet == nil else { return false }
+        guard let page = anchors.object(forKey: id as NSString)?.window, page.attachedSheet == nil, !(page.firstResponder is NSWindow) || isShown else { return false }
         let isFree = isShown ? isFromHover && shownID != id && !isTyping && (page.isKeyWindow || window?.isKeyWindow == true) : page.isKeyWindow
         // Not while scrolling, which can bring the button under a pointer that stays still.
         return isFree && NSApp.isActive && NSEvent.pressedMouseButtons == 0
             && CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) > 0.3
     }
 
-    private var isTyping: Bool { window?.isKeyWindow == true && window?.firstResponder is NSText }
+    // Not only as the key window: a popover's window can edit text while the main window stays key.
+    private var isTyping: Bool { window?.firstResponder is NSText }
+
+    static func passTyping(_ event: NSEvent, from window: NSWindow) -> Bool { latest?.passTyping(event, from: window) ?? false }
+
+    private func passTyping(_ event: NSEvent, from window: NSWindow) -> Bool {
+        guard isFromHover, window === self.window, window.firstResponder === window, event.keyCode != 53,
+              event.modifierFlags.isDisjoint(with: [.command, .control]), let page = anchorWindow else { return false }
+        close()
+        page.makeKey()
+        page.sendEvent(event)
+        return true
+    }
 
     private var holdsPointer: Bool {
-        guard let window, let anchor, let anchorWindow else { return false }
+        guard let window else { return false }
         if isInMenu || isTyping || NSEvent.pressedMouseButtons != 0 { return true }
         let pointer = NSEvent.mouseLocation
         return window.frame.insetBy(dx: -8, dy: -8).contains(pointer)
-            || anchorWindow.convertToScreen(anchor.convert(anchor.bounds, to: nil)).contains(pointer)
+            || anchors.objectEnumerator()?.contains { item in
+                guard let view = item as? NSView, let page = view.window else { return false }
+                return page.convertToScreen(view.convert(view.bounds, to: nil)).contains(pointer)
+            } == true
     }
 
     func toggle(_ id: String, _ content: AnyView, fromHover: Bool = false, unless isHeld: @escaping () -> Bool = { false }) {
@@ -836,6 +852,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
     private func show(_ id: String, _ content: AnyView) {
         guard let anchor = anchors.object(forKey: id as NSString), let window = anchor.window else { return }
         changes += 1
+        Self.latest = self
         if isShown { host?.view.window?.makeFirstResponder(nil) }
         shownID = id
         let host = host ?? NSHostingController(rootView: content)
@@ -900,13 +917,7 @@ final class PopoverPanel: NSObject, NSPopoverDelegate, ObservableObject {
             let own = event.window != nil && event.window === self.host?.view.window
             switch event.type {
             case .keyDown:
-                if own, self.isFromHover, event.keyCode != 53, event.modifierFlags.isDisjoint(with: [.command, .control]),
-                   let window = event.window, window.firstResponder === window, let page = self.anchor?.window {
-                    self.close()
-                    page.makeKey()
-                    page.sendEvent(event)
-                    return nil
-                }
+                if let window = event.window, self.passTyping(event, from: window) { return nil }
                 guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
                       let window = event.window ?? NSApp.keyWindow, own || window === self.anchor?.window,
                       !(window.firstResponder is NSText) else { return event }
