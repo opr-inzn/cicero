@@ -521,6 +521,7 @@ extension ActivationEngine {
         }
         guard !ready.isEmpty else { return ([:], never) }
         let remembered = await registrar.waitUntilForgotten(ready.values.sorted(), timeout: .zero, every: .zero)
+        let matching = (lastActive?.entries ?? []).filter { ready[$0.path] != nil && $0.matches(SharedFontStamp.Attributes($0.path)) }
         var waiting: [String: (interim: String, original: String)] = [:]
         for (interim, original) in ready.sorted(by: { $0.key < $1.key }) where !remembered.contains(original) {
             // Renamed where it is, a file would lose being off, so it leaves for the Inactive folder and goes in again.
@@ -536,7 +537,14 @@ extension ActivationEngine {
         for (aside, file) in waiting {
             if let path = moved.placed[aside] { renamed[file.interim] = path } else { back[aside] = file.interim }
         }
-        if !back.isEmpty { _ = await moveIntoFontsFolderOff(back, exactly: true) }
+        let returned = back.isEmpty ? [:] : await moveIntoFontsFolderOff(back, exactly: true).placed
+        let places = renamed.merging(returned.values.map { ($0, $0) }) { first, _ in first }
+        lastActive?.update { saved in
+            for index in saved.indices where matching.contains(saved[index]) {
+                guard let path = places[saved[index].path], let file = SharedFontStamp.Attributes(path) else { continue }
+                saved[index] = .init(key: saved[index].key, path: path, attributes: file)
+            }
+        }
         return (renamed, never.union(renamed.keys))
     }
 
