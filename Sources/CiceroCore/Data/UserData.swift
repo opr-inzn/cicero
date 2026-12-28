@@ -2,7 +2,7 @@ import Foundation
 
 public struct UserData: Codable, Equatable, Sendable {
     // Raised with each key an older build would drop when it saves: an older build then leaves the file alone, rather than lose what only newer ones know.
-    public static let currentVersion = 7
+    public static let currentVersion = 8
     public static var newerVersionMessage: String { String(localized: "This library was saved by a newer version of Cicero. Update Cicero to make changes.") }
     public static var unreadableMessage: String { String(localized: "Cicero can’t read its saved data, so changes won’t be saved. Check the disk, then reopen Cicero.") }
     public static var lockUnavailableMessage: String { String(localized: "Cicero couldn’t lock its data folder, so changes won’t be saved. Check permissions and disk space, then reopen Cicero.") }
@@ -12,12 +12,14 @@ public struct UserData: Codable, Equatable, Sendable {
     var needsLibraryBackup: Bool {
         syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
             departure != nil || records.officePreference != nil || records.pendingOffice != nil ||
-            !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty
+            !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
+            folders.contains { $0.inOffice != nil }
     }
 
     // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.
     public var savedVersion: Int {
-        if importsIntoLibrary != installsIntoFontLibrary { return 7 }
+        if importsIntoLibrary != installsIntoFontLibrary { return 8 }
+        if folders.contains(where: { $0.inOffice != nil }) { return 7 }
         if needsLibraryBackup { return 6 }
         if activatesTemporarily { return 5 }
         let newerFields: Set<SmartRule.Field> = [.group, .weight, .width, .figures]
@@ -347,6 +349,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
     public var appName: String?
     public var apps: [LinkedApp]
     public var showsSubfolders: Bool?
+    public var inOffice: Bool?
     public var customName: String?
     public var isFormerFontLibrary = false
 
@@ -364,7 +367,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
         self.apps = apps
     }
 
-    private enum CodingKeys: String, CodingKey { case id, path, appName, apps, showsSubfolders }
+    private enum CodingKeys: String, CodingKey { case id, path, appName, apps, showsSubfolders, inOffice }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -373,6 +376,7 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
         appName = try container.decodeIfPresent(String.self, forKey: .appName)
         apps = try container.decodeIfPresent([LinkedApp].self, forKey: .apps) ?? []
         showsSubfolders = try container.decodeIfPresent(Bool.self, forKey: .showsSubfolders)
+        inOffice = try container.decodeIfPresent(Bool.self, forKey: .inOffice)
     }
 
     public func isSwitched(like other: WatchedFolder) -> Bool {
@@ -930,6 +934,15 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         try c.encodeIfPresent(officePreference, forKey: .officePreference)
         try c.encodeIfPresent(pendingOffice, forKey: .pendingOffice)
         if !unsettled.isEmpty { try c.encode(unsettled, forKey: .unsettled) }
+    }
+}
+
+extension ActivationRecords {
+    mutating func follow(_ copy: OfficeCopy, from old: String, to new: String) {
+        office[old] = nil
+        office[new] = copy
+        if inPlace.remove(old) != nil { inPlace.insert(new) }
+        installedCopies[new] = installedCopies.removeValue(forKey: old)
     }
 }
 

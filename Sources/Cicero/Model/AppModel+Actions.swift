@@ -1812,6 +1812,10 @@ extension AppModel {
                 return nil
             }
         }
+        let left = data.records.office.keys.filter { path in
+            removed.contains { $0.inOffice != nil && path.hasPrefix($0.path + "/") } && !data.records.inPlace.contains(path)
+        }
+        if !left.isEmpty { await dropCopies(Set(left)) }
         let before = data
         let values = Set(ids.map(\.uuidString))
         let prefixes = ids.map { $0.uuidString + "/" }

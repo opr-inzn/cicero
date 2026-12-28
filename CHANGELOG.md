@@ -5,11 +5,11 @@ Each version’s notes here become its release notes on the [releases page](http
 ## Unreleased
 
 - **Cicero’s Library.** Choose where to install new fonts in **Preferences → General**. New setups start with Cicero’s Library. Updating keeps your previous choice. With sync on, new fonts always go into Cicero’s Library. Turn a Library font on and Microsoft Office can use it too. Existing fonts stay where they are, on or off as before.
+- **Use your own fonts in Office:** turn on “Use in Office” for a location in **Preferences → Locations**, and its active fonts work in Microsoft Office too. The switch shows up when Office is installed.
 - **Sync across Macs:** in **Preferences → Sync**, choose a folder in a cloud service such as iCloud Drive or Dropbox, or on a network drive. Your Macs then share the same fonts, folders, tags, ratings and notes. Turn a font on or off on one Mac and the others follow, unless you switch that off in **Preferences → Sync**. Moving a shared font to the Trash removes it on all your Macs. Sync is off until you turn it on.
 - **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it while the rules show and choose **Add “…” to Search** or **Remove “…” from Search**.
 - **Groups in smart folders:** click **Add Group** to mix “all” and “any” rules, like serif families tagged Licensed or Trial. You can also filter by **Weight**, **Width** and **Figures**, with **Has Active Styles** and **Has Inactive Styles** in Status, and **Color** and **Optical Size** in Kind.
 - **OpenType features on the font page:** click **Features** above the sample text to try a font’s features while you see the text change. They used to be in the Info panel.
-- **Preview on hover:** on a font page, point at an alignment or case button to see the change in your sample text, and click to keep it. Point at **Features** or **Axes** to open its popup.
 - **More feature previews:** in **Features** on a font page, more checkboxes now show what they change, like Arabic ligatures, joined letters in Indian scripts and fractions in Songti.
 - **More glyph groups:** on a font page, Character Variants, Stylistic Alternates and Swashes each have their own group. Stylistic sets now show their tabular and case-sensitive glyphs, and Ligatures also lists contextual and local ligatures.
 - **Zoom glyphs:** press ⌘+ and ⌘− on a font page to make glyph tiles bigger or smaller.

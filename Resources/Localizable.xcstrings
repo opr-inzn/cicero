@@ -14543,6 +14543,16 @@
         }
       }
     },
+    "Not enough space for all copies.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht genügend Speicherplatz für alle Kopien."
+          }
+        }
+      }
+    },
     "Not Imported": {
       "localizations": {
         "de": {
@@ -16655,6 +16665,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwenden"
+          }
+        }
+      }
+    },
+    "Use in Office": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Office verwenden"
           }
         }
       }
