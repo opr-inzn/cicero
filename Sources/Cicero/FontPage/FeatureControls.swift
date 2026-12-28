@@ -170,11 +170,11 @@ private struct FeatureList: View {
         let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
         let isFigures = group.kind == .figures
         let figurePairs = isFigures ? blocks.filter(\.isFigurePair) : []
-        let shown = blocks.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
-            + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
-        let extra = isFigures ? Array(found.figures.values) : []
-        let columns = SamplePair.columns(for: shown.compactMap { samples[$0] } + extra)
-        let column = isFigures ? columns?.afterOnly : columns
+        func pairs(_ controls: [FontFeatureGroup.Control]) -> [SamplePair.Images] {
+            controls.flatMap { control in control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] } }
+        }
+        let figureColumn = SamplePair.columns(for: pairs(figurePairs) + (isFigures ? Array(found.figures.values) : []))?.afterOnly
+        let column = SamplePair.columns(for: pairs(blocks.filter { !figurePairs.map(\.id).contains($0.id) } + group.controls.filter(\.isSwitch)))
         return VStack(alignment: .leading, spacing: 6) {
             ForEach(blocks) { control in
                 let otherFigure = figurePairs.count == 2 && control.isFigurePair
@@ -185,7 +185,7 @@ private struct FeatureList: View {
                     let defaultSample = otherFigure.flatMap { figureSample(for: control.choices[0], in: control, other: $0, choices: choices, found: found) }
                         ?? Self.plain(control.choices.dropFirst().compactMap { samples[FeatureSamples.key(control, $0)] })
                     Toggle(isOn: Binding { choices.shown(control) == control.choices[0].id } set: { if $0 { choices.select(control.choices[0], in: control) } }) {
-                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: column)
+                        label(String(localized: "Default"), tag: nil, sample: defaultSample, column: figureColumn)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(control.choices[0], in: control))
@@ -206,7 +206,7 @@ private struct FeatureList: View {
                             choices.toDefault(control)
                         }
                     }) {
-                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
+                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: control.isFigurePair ? figureColumn : column, isDefault: isDefault)
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
