@@ -56,6 +56,7 @@ struct FoldersSettings: View {
 private struct FolderRow: View {
     let folder: WatchedFolder
     let model: AppModel
+    @State private var takesOffice = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -68,11 +69,55 @@ private struct FolderRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .opacity(work == nil ? 1 : 0)
+                    .overlay(alignment: .leading) { progress }
                 status
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if takesOffice || folder.inOffice == true {
+                let isDisabled = model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
+                    || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil
+                HStack(spacing: 8) {
+                    Text("Use in Office")
+                        .foregroundStyle(isDisabled ? HierarchicalShapeStyle.tertiary : .primary)
+                    Toggle("Use in Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .disabled(isDisabled)
+                }
+                .fixedSize()
+            }
         }
         .tag(folder.id)
+        .task(id: "\(folder.path) \(String(describing: model.availability(ofFolder: folder.id)))") {
+            let engine = model.engine
+            takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
+        }
+    }
+
+    private var isInOffice: Bool {
+        guard let work = model.officeWork, work.folder == folder.id else { return folder.inOffice == true }
+        return !work.removing && !model.officeCancelled
+    }
+
+    private var work: WorkProgress? { model.officeWork.flatMap { $0.folder == folder.id ? $0.progress : nil }.flatMap { $0.total > 0 ? $0 : nil } }
+
+    @ViewBuilder
+    private var progress: some View {
+        if let work {
+            HStack(spacing: 6) {
+                Text("\(work.done.plain) of \(work.total.plain)")
+                    .foregroundStyle(.secondary)
+                if model.officeWork?.removing == false {
+                    Button("Cancel") { model.officeCancelled = true }
+                        .buttonStyle(.link)
+                        .disabled(model.officeCancelled)
+                }
+            }
+            .font(.caption)
+            .fixedSize()
+        }
     }
 
     @ViewBuilder

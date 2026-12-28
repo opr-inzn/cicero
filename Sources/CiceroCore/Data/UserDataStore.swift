@@ -224,7 +224,7 @@ public final class UserDataStore: Sendable {
     }
 
     private func backUpBeforeUpdateIfNeeded(nextVersion: Int) -> Bool {
-        guard nextVersion >= UserData.currentVersion else { return true }
+        guard nextVersion >= 6 else { return true }
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
         let marker = supportURL.appendingPathComponent("before-library-copies.backup", isDirectory: false)
         if let saved = try? String(contentsOf: marker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),

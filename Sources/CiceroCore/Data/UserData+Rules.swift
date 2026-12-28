@@ -453,6 +453,7 @@ extension UserData {
         let outerID = folders[outerIndex].id
         let innerPrefix = inner.id.uuidString + "/"
         let innerExact = inner.id.uuidString
+        if inner.inOffice == true || folders[outerIndex].inOffice == nil { folders[outerIndex].inOffice = inner.inOffice }
         for setIndex in smartSets.indices {
             smartSets[setIndex].updateRules { rule in
                 guard rule.field == .folder else { return }

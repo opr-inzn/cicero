@@ -15,25 +15,120 @@ extension AppModel {
         return wishes
     }
 
+    func setOffice(_ on: Bool, in folder: WatchedFolder) {
+        guard officeAvailable, !syncBusy, startJob(.movingFonts) else { return }
+        officeFailed = []
+        updateOffice(OfficeWork(folder: folder.id, removing: !on)) { model in
+            guard await model.store.prepareForActivation(), let index = model.data.folders.firstIndex(where: { $0.id == folder.id }) else { return nil }
+            model.data.folders[index].inOffice = on
+            let engine = model.engine, own = { (path: String) in path.hasPrefix(folder.path + "/") }
+            guard on else { return (engine.copiesToEnd(in: model.library, records: model.data.records), [], []) }
+            return await engine.officeCandidates(in: model.library, records: model.data.records, among: model.data.records.inPlace.filter(own))
+        }
+    }
+
     func makeAvailable(_ paths: Set<String>, mixed: Set<String>) {
         guard officeAvailable, !syncBusy, !paths.isEmpty, startJob(.movingFonts) else { return }
+        updateOffice(OfficeWork()) { _ in (paths, mixed, []) }
+    }
+
+    func endCopies(in new: Library, returned: Set<String>) {
+        guard officeAvailable, !sync.removing, data.folders.contains(where: { $0.inOffice != nil }) else { return }
+        officeFailed.subtract(returned)
+        let engine = engine, ended = engine.copiesToEnd(in: new, records: data.records).subtracting(officeFailed)
+        if ended.isEmpty { endOfficeChoices() }
+        else if job == nil, startJob(.movingFonts) { updateOffice(OfficeWork(removing: true)) { _ in (ended, [], []) } }
+        if !new.movedOfficeSources.isEmpty {
+            changeCopies { await $0.followMoved(new.movedOfficeSources, records: $1) }
+        }
+        let away = data.folders.filter { new.unavailableFolders[$0.id] != nil }.map { $0.path + "/" }
+        let missing = new.missingOfficeSources.union(new.invalidOfficeCopies).filter { path in engine.officeChoice(path) != nil && !away.contains(where: path.hasPrefix) }
+        let deleted = officeWait.confirmed(missing)
+        officeRecheck?.cancel()
+        officeRecheck = officeWait.nextCheck(excluding: deleted).map { next in
+            Task { [weak self] in
+                try? await Task.sleep(until: next, clock: .suspending)
+                if !Task.isCancelled { self?.rescanQuietly() }
+            }
+        }
+        if !deleted.isEmpty { enqueue { await $0.dropCopies(deleted, onlyDeleted: true) } }
+    }
+
+    private func changeCopies(_ change: @escaping (ActivationEngine, ActivationRecords) async -> ActivationRecords) {
+        enqueue { model in
+            let records = await change(model.engine, model.data.records)
+            guard records != model.data.records else { return }
+            model.data.records = records
+            model.rescanQuietly()
+        }
+    }
+
+    func dropCopies(_ paths: Set<String>, onlyDeleted: Bool = false) async {
+        let before = data.records, paths = paths.sorted()
+        for start in stride(from: 0, to: paths.count, by: 64) {
+            data.records = await engine.dropCopies(Set(paths[start...].prefix(64)), records: data.records, onlyDeleted: onlyDeleted)
+            guard await store.flushDurably() else { break }
+        }
+        if data.records != before { rescanQuietly() }
+    }
+
+    func endOffice(for next: inout UserData) async {
+        var later = engine
+        later.configureLibrary(next)
+        let ended = Set(data.records.office.keys.filter { engine.officeChoice($0) != nil && later.officeChoice($0) != true })
+        guard !ended.isEmpty else { return }
+        _ = await ActivationRunner.makeAvailable(ended, removing: true, store: store, engine: engine, library: { self.library }, current: { self.data },
+                                                 publish: publishActivation, cancelled: { false }, progress: { _ in })
+        for path in ended where data.records.office[path] != nil && !later.isInFontLibrary(path) {
+            guard let place = later.officeFolder(path)?.path ?? engine.officeFolder(path)?.path else { continue }
+            if !next.folders.contains(where: { $0.path == place }) { next.folders.append(WatchedFolder(path: place)) }
+            for index in next.folders.indices where next.folders[index].path == place { next.folders[index].inOffice = false }
+        }
+    }
+
+    private func endOfficeChoices() {
+        let engine = engine, copied = data.records.office.keys.filter { engine.officeChoice($0) == false }
+        for index in data.folders.indices where data.folders[index].inOffice == false && !copied.contains(where: { $0.hasPrefix(data.folders[index].path + "/") }) {
+            data.folders[index].inOffice = nil
+        }
+    }
+
+    private func updateOffice(_ work: OfficeWork, _ find: @escaping (AppModel) async -> (paths: Set<String>, mixed: Set<String>, full: Set<String>)?) {
         officeCancelled = false
-        officeProgress = WorkProgress(done: 0, total: paths.count)
+        officeWork = work
         enqueue { model in
             defer {
-                model.officeProgress = nil
+                model.officeWork = nil
                 model.endJob(.movingFonts)
                 model.rescanQuietly()
             }
-            let outcome = await ActivationRunner.makeAvailable(paths, store: model.store, engine: model.engine,
-                library: { model.library }, current: { model.data }, publish: model.publishActivation,
-                cancelled: { model.officeCancelled }, progress: { model.officeProgress = WorkProgress(done: $0, total: paths.count) })
+            guard var (paths, mixed, full) = await find(model) else {
+                return model.showToast(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
+            }
+            @MainActor func change(_ paths: Set<String>, removing: Bool) async -> (failed: Set<String>, mixed: Set<String>, full: Set<String>, saved: Bool) {
+                let report: (Int) -> Void = { model.officeWork?.progress = WorkProgress(done: $0, total: paths.count) }
+                report(0)
+                let outcome = await ActivationRunner.makeAvailable(paths, removing: removing, store: model.store, engine: model.engine,
+                    library: { model.library }, current: { model.data }, publish: model.publishActivation,
+                    cancelled: { model.officeCancelled }, progress: report)
+                if removing { model.officeFailed.formUnion(paths.filter { model.data.records.office[$0] != nil }) }
+                return outcome
+            }
+            var outcome = await change(paths, removing: work.removing)
+            if model.officeCancelled, let index = model.data.folders.firstIndex(where: { $0.id == work.folder }) {
+                model.data.folders[index].inOffice = false
+                model.officeCancelled = false
+                model.officeWork = OfficeWork(folder: work.folder, removing: true)
+                (paths, mixed, full) = (model.engine.copiesToEnd(in: model.library, records: model.data.records), [], [])
+                outcome = await change(paths, removing: true)
+            }
             var messages = [String]()
             if !outcome.saved {
                 messages.append(model.store.isReadOnly ? model.store.readOnlyMessage : String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
             } else if !outcome.failed.isEmpty {
                 messages.append(String(localized: "Some fonts couldn’t be updated for Office. Check your Fonts folder and try again."))
             }
+            if !full.union(outcome.full).isEmpty { messages.append(String(localized: "Not enough space for all copies.")) }
             let count = mixed.union(outcome.mixed).count
             if count > 0 {
                 messages.append(count == 1 ? String(localized: "1 partially active collection was left unchanged.")
