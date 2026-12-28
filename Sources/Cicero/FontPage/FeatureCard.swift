@@ -52,7 +52,7 @@ final class FeatureCard {
     @ObservationIgnored private var sizes: [Bool: NSSize] = [true: NSSize(width: 360, height: 292), false: NSSize(width: 360, height: 440)]
     @ObservationIgnored private var recent: [(key: String, details: FeatureDetails)] = []
 
-    func enter(_ subject: Subject, model: AppModel, panel: PopoverPanel) {
+    func enter(_ subject: Subject, row: FeatureRowPlace, model: AppModel, panel: PopoverPanel) {
         rowUnderPointer = subject.id
         closing?.cancel()
         closing = nil
@@ -60,7 +60,7 @@ final class FeatureCard {
         opening?.task.cancel()
         opening = nil
         if window != nil, self.subject?.id == subject.id { return }
-        let row = NSEvent.mouseLocation.y
+        let pointer = NSEvent.mouseLocation.y
         let isSwitching = window != nil
         opening = (subject.id, Task {
             try? await Task.sleep(for: .milliseconds(isSwitching ? 120 : 350))
@@ -73,7 +73,7 @@ final class FeatureCard {
             updating = nil
             if isPinned { return use(subject, found) }
             guard let popover = panel.window, let parent = panel.anchorWindow else { return }
-            show(subject, found, model: model, beside: popover, of: parent, row: row)
+            show(subject, found, model: model, beside: popover, of: parent, row: row.middle ?? pointer)
         })
     }
 

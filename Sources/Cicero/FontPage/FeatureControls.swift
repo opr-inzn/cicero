@@ -302,11 +302,29 @@ private struct FeatureList: View {
     }
 }
 
+final class FeatureRowPlace {
+    fileprivate weak var view: NSView?
+
+    var middle: CGFloat? {
+        guard let view, let window = view.window else { return nil }
+        return window.convertToScreen(view.convert(view.bounds, to: nil)).midY
+    }
+}
+
+private struct RowMarker: NSViewRepresentable {
+    let place: FeatureRowPlace
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) { place.view = view }
+}
+
 private struct FeatureRow: ViewModifier {
     @Environment(AppModel.self) private var model
     let subject: FeatureCard.Subject
     let card: FeatureCard
     let panel: PopoverPanel
+    @State private var place = FeatureRowPlace()
 
     func body(content: Content) -> some View {
         let isShown = card.subject?.id == subject.id
@@ -316,8 +334,9 @@ private struct FeatureRow: ViewModifier {
             .padding(.vertical, 3)
             .background(isShown ? AnyShapeStyle(card.isPinned ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(0.7))) : AnyShapeStyle(.clear),
                         in: .rect(cornerRadius: 6))
+            .background(RowMarker(place: place))
             .contentShape(.rect)
-            .onHover { if $0 { card.enter(subject, model: model, panel: panel) } else { card.leave(subject.id) } }
+            .onHover { if $0 { card.enter(subject, row: place, model: model, panel: panel) } else { card.leave(subject.id) } }
             .padding(.horizontal, -6)
             .padding(.vertical, -3)
     }
