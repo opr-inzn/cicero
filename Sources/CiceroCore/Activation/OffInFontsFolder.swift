@@ -748,18 +748,17 @@ extension ActivationEngine {
 
     @concurrent
     public func finishImport(_ id: UUID, confirmedOff: Set<String>) async {
+        limitImportWatch(id, confirmedOff: confirmedOff)
+        for list in importLists(id) { removeImportList(list) }
+    }
+
+    public func limitImportWatch(_ id: UUID, confirmedOff: Set<String>? = nil) {
         let until = ContinuousClock.now + .seconds(180)
         importWatch.files.withLock { files in
             for path in Array(files.keys) where files[path]?.id == id {
-                if confirmedOff.contains(path) { files[path]?.until = until }
-                else { files[path] = nil }
+                if let confirmedOff, !confirmedOff.contains(path) { files[path] = nil }
+                else { files[path]?.until = until }
             }
-        }
-        for list in importLists(id) {
-            guard let entries = turningOffEntries(in: list) else { continue }
-            let remaining = entries.filter { !confirmedOff.contains($0.path) && $0.diskMatch() == .matches }
-            if remaining.isEmpty { removeImportList(list) }
-            else if remaining.count != entries.count { try? noteTurningOff(remaining, in: list) }
         }
     }
 
@@ -813,6 +812,7 @@ extension ActivationEngine {
             return ready
         }
         if !ready.isEmpty { _ = await registrar.setEnabled(ready.map(Self.url), false) }
+        (registrar as? ImportWaiting)?.confirmed(on: [], off: Set(ready).union(failed))
     }
 
     public func finishTurningOff(_ records: ActivationRecords = ActivationRecords()) async {
@@ -852,7 +852,10 @@ extension ActivationEngine {
                 }
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
-                if imported { continue }
+                if imported {
+                    (registrar as? ImportWaiting)?.confirmed(on: [], off: regFailed.union(toDisable.map(\.path)))
+                    continue
+                }
                 let offAfter = toDisable.isEmpty && regFailed.isEmpty ? offBefore : registrar.offFontPaths()
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {

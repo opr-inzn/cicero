@@ -31,12 +31,16 @@ extension FontRegistrar {
     public func offFontPaths() -> Set<String> { [] }
 }
 
-public struct CoreTextRegistrar: FontRegistrar {
+protocol ImportWaiting {
+    func confirmed(on: Set<String>, off: Set<String>)
+}
+
+public struct CoreTextRegistrar: FontRegistrar, ImportWaiting {
     private let onLateCompletion: (@Sendable (Set<String>) -> Void)?
 
     private let waiting = OSAllocatedUnfairLock(initialState: [String: (count: Int, on: Bool)]())
 
-    private func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
+    func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
         guard onLateCompletion != nil else { return }
         waiting.withLock { state in
             for path in paths {

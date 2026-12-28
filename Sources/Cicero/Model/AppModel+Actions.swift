@@ -1011,6 +1011,11 @@ extension AppModel {
         guard !start.engine.importsIntoLibrary else { return true }
         guard let outcome, outcome.saved else { return false }
         await start.engine.finishImport(start.id, confirmedOff: outcome.result.confirmedOff)
+        startImportWatch()
+        return true
+    }
+
+    private func startImportWatch() {
         if importWatchTask == nil, engine.watchingImportedFonts {
             importWatchTask = Task { [weak self] in
                 while let model = self {
@@ -1020,11 +1025,12 @@ extension AppModel {
                 }
             }
         }
-        return true
     }
 
     func finishInterruptedImport(_ start: ImportStart) {
         guard !start.engine.importsIntoLibrary else { return }
+        start.engine.limitImportWatch(start.id)
+        startImportWatch()
         enqueue { model in
             let paths = await model.engine.importedOffPaths(start.id, records: model.data.records)
             let outcome = await model.applyWanted(UnsettledEntry.capture(paths, wantOn: false))
