@@ -45,13 +45,13 @@ final class FeatureCard {
     @ObservationIgnored private var window: FeatureCardWindow?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var opening: (id: String, task: Task<Void, Never>)?
+    @ObservationIgnored private var updating: Task<Void, Never>?
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var isInside = false
     @ObservationIgnored private var sizes: [Bool: NSSize] = [true: NSSize(width: 360, height: 292), false: NSSize(width: 360, height: 440)]
     @ObservationIgnored private var recent: [(key: String, details: FeatureDetails)] = []
 
     func enter(_ subject: Subject, model: AppModel, panel: PopoverPanel) {
-        guard !isPinned else { return }
         closing?.cancel()
         closing = nil
         if opening?.id == subject.id { return }
@@ -66,13 +66,16 @@ final class FeatureCard {
             let found = await read(subject)
             guard !Task.isCancelled else { return }
             opening = nil
-            guard let found, !isPinned, let popover = panel.window, let parent = panel.anchorWindow else { return }
+            guard let found else { return }
+            updating?.cancel()
+            updating = nil
+            if isPinned { return use(subject, found) }
+            guard let popover = panel.window, let parent = panel.anchorWindow else { return }
             show(subject, found, model: model, beside: popover, of: parent, row: row)
         })
     }
 
     func leave(_ id: String) {
-        guard !isPinned else { return }
         if opening?.id == id {
             opening?.task.cancel()
             opening = nil
@@ -82,7 +85,6 @@ final class FeatureCard {
 
     func hover(_ isInside: Bool) {
         self.isInside = isInside
-        guard !isPinned else { return }
         if isInside {
             closing?.cancel()
             closing = nil
@@ -104,7 +106,9 @@ final class FeatureCard {
     }
 
     func panelClosed() {
-        if !isPinned { close() }
+        guard isPinned else { return close() }
+        opening?.task.cancel()
+        opening = nil
     }
 
     func update(face: FontFace, family: Family, groups: [FontFeatureGroup]) {
@@ -113,13 +117,15 @@ final class FeatureCard {
             guard let choice = control.choices.dropFirst().first(where: { control.isSwitch || $0.id == subject.choice.id }) else { continue }
             let next = Subject(family: family, face: face, control: control, choice: choice)
             opening?.task.cancel()
-            opening = (next.id, Task {
+            opening = nil
+            updating?.cancel()
+            updating = Task {
                 let found = await read(next)
                 guard !Task.isCancelled else { return }
-                opening = nil
+                updating = nil
                 guard let found, isPinned else { return close() }
                 use(next, found)
-            })
+            }
             return
         }
         close()
@@ -135,6 +141,8 @@ final class FeatureCard {
     func close() {
         opening?.task.cancel()
         opening = nil
+        updating?.cancel()
+        updating = nil
         closing?.cancel()
         closing = nil
         observers.forEach(NotificationCenter.default.removeObserver)
