@@ -17,7 +17,7 @@ struct CharacterSetsSettings: View {
                 } footer: {
                     Group {
                         if let url = URL(string: group.url) {
-                            Link(group.credit, destination: url)
+                            Link(group.credit + " ↗", destination: url)
                         } else {
                             Text(group.credit)
                         }
