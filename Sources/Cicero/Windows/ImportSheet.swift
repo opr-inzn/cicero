@@ -66,7 +66,7 @@ struct ImportSheet: View {
         .onChange(of: prompt.id) {
             copySummary = nil
         }
-        .task(id: "\(prompt.id) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
+        .task(id: "\(prompt.id) \(model.importsIntoLibrary) \(model.data.installsIntoFontLibrary) \(model.data.fontLibraryPath)") { await findCopies() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { note in
             if isOtherApp(note), progress == nil, summary == nil { appIsOpen = isAppRunning }
         }
@@ -163,7 +163,8 @@ struct ImportSheet: View {
         if hasFonts {
             sectionHeader(String(localized: "Fonts"), first: true)
             Text(copySummary != nil && !hasAnythingToCopy ? "They’re in your library already. \(appName)’s own files stay where they are."
-                : "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are.")
+                : model.importsIntoLibrary ? "They’re copied into Cicero’s Library. \(appName)’s own files stay where they are."
+                : "They’re copied into ~/Library/Fonts. \(appName)’s own files stay where they are.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -315,12 +316,13 @@ struct ImportSheet: View {
 
     private func start() {
         let choices = choices
+        let destination = model.installDestination
         let precomputed = copySummary?.reusablePlan
         let progress = Progress()
         self.progress = progress
         let throttle = OSAllocatedUnfairLock(initialState: (time: 0.0, copying: false))
         task = Task {
-            let result = await model.performImport(prompt, choices: choices, precomputedPlan: precomputed) { stage in
+            let result = await model.performImport(prompt, choices: choices, destination: destination, precomputedPlan: precomputed) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
                 let shouldSend: Bool = switch stage {
                 case .copying(let done, let total):
@@ -605,7 +607,11 @@ struct ImportSheet: View {
         if !made.isEmpty { lines.append(made.listed() + ".") }
         if summary.fonts > 0 {
             let one = summary.fonts == 1
-            lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
+            if summary.copiedIntoLibrary {
+                lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
+            } else {
+                lines.append(one ? String(localized: "1 font file copied into ~/Library/Fonts.") : String(localized: "\(summary.fonts.plain) font files copied into ~/Library/Fonts."))
+            }
         }
         if summary.notCopied > 0 {
             lines.append(summary.notCopied == 1 ? String(localized: "1 font file couldn’t be copied. Import again to try it again.")

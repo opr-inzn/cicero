@@ -31,12 +31,16 @@ extension FontRegistrar {
     public func offFontPaths() -> Set<String> { [] }
 }
 
-public struct CoreTextRegistrar: FontRegistrar {
+protocol ImportWaiting {
+    func confirmed(on: Set<String>, off: Set<String>)
+}
+
+public struct CoreTextRegistrar: FontRegistrar, ImportWaiting {
     private let onLateCompletion: (@Sendable (Set<String>) -> Void)?
 
     private let waiting = OSAllocatedUnfairLock(initialState: [String: (count: Int, on: Bool)]())
 
-    private func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
+    func timedOut(_ paths: Set<String>, enabling: Bool, failed: Set<String>) {
         guard onLateCompletion != nil else { return }
         waiting.withLock { state in
             for path in paths {
@@ -552,6 +556,7 @@ public struct ActivationEngine: Sendable {
         identityFolders = data.folders
         fontLibrary = data.fontLibrary?.url
         installsIntoFontLibrary = fontLibrary != nil
+        importsIntoLibrary = data.importsIntoLibrary
         forcedOffice = nil
     }
 
@@ -561,6 +566,10 @@ public struct ActivationEngine: Sendable {
         set { forcedOffice = newValue }
     }
     public var installsIntoFontLibrary = false
+    let importWatch = ImportWatch()
+    var importHashHook: (@Sendable () -> Void)?
+    public var importsIntoLibrary = true
+    var usesLibraryForImports: Bool { installsIntoFontLibrary && importsIntoLibrary }
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
@@ -603,7 +612,9 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
-        await cancelTurningOff(targets.map(\.face.path))
+        guard await cancelTurningOff(targets.map(\.face.path)) else {
+            return (ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path), message: UserData.unreadableMessage), [])
+        }
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
@@ -654,7 +665,10 @@ public struct ActivationEngine: Sendable {
             }
         }
         let inFontsFolders = (toRegister.map(\.path) + copies.filter { !$0.isNew }.map(\.destination)).filter(isInsideFontsFolder)
-        var stillOff = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), true)
+        let blocked = await cancelTurningOff(copies.filter { !$0.isNew }.map(\.destination)) ? Set<String>() : Set(copies.filter { !$0.isNew }.map(\.destination))
+        let enabling = inFontsFolders.filter { !blocked.contains($0) }
+        var stillOff = enabling.isEmpty ? Set<String>() : await registrar.setEnabled(enabling.map(Self.url), true)
+        stillOff.formUnion(blocked)
         // One that was on for a while seems on either way. With its session registration ended, it's on only if it went on.
         let wereTemporary = temporary.filter { isInsideFontsFolder($0) && !stillOff.contains($0) }
         var stuckSession: Set<String> = []
@@ -672,8 +686,9 @@ public struct ActivationEngine: Sendable {
             let candidates = allRegistering.filter { isInFontLibrary($0) && records.office[$0] == nil && records.temporary[$0] == nil }
             if !candidates.isEmpty { officeDeferred = Set(candidates) }
         }
-        let registering = officeDeferred.isEmpty ? allRegistering : allRegistering.filter { !officeDeferred.contains($0) }
+        let registering = allRegistering.filter { !officeDeferred.contains($0) && !blocked.contains($0) }
         var stuck = registering.isEmpty ? Set<String>() : await registerAndConfirm(registering, scope: .persistent)
+        stuck.formUnion(blocked)
         stuck.formUnion(stuckSession)
         for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
             records.temporary[path] = nil
@@ -720,7 +735,8 @@ public struct ActivationEngine: Sendable {
                 failed.append(path)
             }
         }
-        let completed = moving ? removeOriginals(of: copies) : copies
+        let canMove = moving ? await cancelTurningOff(copies.map(\.source)) : true
+        let completed = moving ? (canMove ? removeOriginals(of: copies) : []) : copies
         if completed.count != copies.count {
             let removed = Set(completed.map(\.source))
             failed += copies.map(\.source).filter { !removed.contains($0) }
@@ -1124,6 +1140,9 @@ public struct ActivationEngine: Sendable {
         }
         var failed: [String] = []
         var succeeded = 0
+        guard await cancelTurningOff(plan.paths) else {
+            return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: UserData.unreadableMessage)
+        }
         // Not one that's off in the Fonts folder: one that stays would go on again.
         let persistent = plan.paths.filter { records.inPlace.contains($0) || isInsideUserFonts($0) && registrar.isActive(Self.url($0), scope: .persistent) }
         if !persistent.isEmpty {
@@ -1226,6 +1245,7 @@ public struct ActivationEngine: Sendable {
         var back: [String] = []
         var problems: [String: PutBackProblem] = [:]
         var offInFontsFolder: [String: String] = [:]
+        guard await cancelTurningOff(trashed.keys) else { return ([], trashed.mapValues { _ in .failed }) }
         for (path, location) in trashed.sorted(by: { $0.key < $1.key }) {
             guard Self.exists(location) else { problems[path] = .notInTrash; continue }
             guard Self.diskIsThere(path) else { problems[path] = .failed; continue }
@@ -1475,8 +1495,8 @@ public struct ActivationEngine: Sendable {
             if let records, let earlier = earlierCopy(of: path, in: parent.path, records: records) {
                 return PlacedCopy(destination: earlier, source: path, isNew: false)
             }
-            if let existing = Self.identicalFile(to: path, named: original, in: parent) ??
-                (name == original ? nil : Self.identicalFile(to: path, named: name, in: parent)) {
+            if let existing = identicalFile(to: path, named: original, in: parent) ??
+                (name == original ? nil : identicalFile(to: path, named: name, in: parent)) {
                 return PlacedCopy(destination: existing, source: path, isNew: false)
             }
         }

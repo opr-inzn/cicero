@@ -30,7 +30,7 @@ extension AppModel {
         await enqueued { model in
             var target = destination
             if firstMove {
-                let proposed = model.incomingEngine.fontLibrary ?? model.locations.defaultFontLibrary
+                let proposed = URL(fileURLWithPath: model.data.fontLibraryPath, isDirectory: true)
                 guard let folder = await model.firstLibraryFolder(proposed, folders: model.data.scannedFolders()) else { return }
                 target = folder
             }

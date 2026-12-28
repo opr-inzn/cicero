@@ -9,7 +9,10 @@ extension ActivationEngine {
               replacements.allSatisfy({ $0.stamp == nil || SharedFontStamp($0.old, previous: $0.stamp) == $0.stamp }) else {
             return ActivationResult(records: records, succeeded: 0, failed: olds, message: String(localized: "A font file changed. Check it before replacing it."))
         }
-        let spareCopies = spareCopies(among: replacements, records: records)
+        guard await cancelTurningOff(olds + (moving ? replacements.map(\.added) : [])) else {
+            return ActivationResult(records: records, succeeded: 0, failed: olds, message: UserData.unreadableMessage)
+        }
+        let linkedCopies = linkedCopies(among: replacements, records: records)
         let session = olds.filter { records.temporary[$0] != nil }
         if !session.isEmpty { _ = await endSessionRegistrations(session, records: records) }
         let off = Set(olds.filter { isInsideFontsFolder($0) && !registrar.isActive(Self.url($0), scope: .persistent) })
@@ -27,14 +30,8 @@ extension ActivationEngine {
         var leftInTrash = 0
         var keptAside = 0
         var goingInOff: [String: FileReplacement] = [:]
-        var intoLibrary: [String: FileReplacement] = [:]
-        var spare: [(replacement: FileReplacement, original: String)] = []
         let copied = Set(olds).intersection(records.office.keys)
         for replacement in replacements {
-            if let original = spareCopies[replacement.old] {
-                spare.append((replacement, original))
-                continue
-            }
             let old = Self.url(replacement.old)
             if off.contains(replacement.old) {
                 let staged: URL
@@ -46,7 +43,7 @@ extension ActivationEngine {
                     failed.append(replacement.old)
                     continue
                 }
-                if installsIntoFontLibrary, fontLibrary != nil { intoLibrary[staged.path] = replacement } else { goingInOff[staged.path] = replacement }
+                goingInOff[staged.path] = replacement
                 continue
             }
             if let (new, trashed) = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp, leftInTrash: { leftInTrash += 1 }) {
@@ -58,6 +55,14 @@ extension ActivationEngine {
             }
         }
 
+        let replaced = Set(done.map(\.old))
+        for (path, replacement) in goingInOff {
+            if linkedCopies[replacement.old].map({ !replaced.contains($0) }) == true ||
+                replacement.stamp.map({ SharedFontStamp(replacement.old, previous: $0) != $0 }) == true {
+                failed.append(replacement.old)
+                goingInOff[path] = nil
+            }
+        }
         if !goingInOff.isEmpty {
             let off = await replaceOff(goingInOff)
             done += off.done
@@ -67,23 +72,6 @@ extension ActivationEngine {
             keptAside = off.keptAside
             for replacement in off.done { records.installedCopies[replacement.old] = nil }
         }
-        if !intoLibrary.isEmpty {
-            let library = replaceIntoLibrary(intoLibrary)
-            done += library.done
-            failed += library.failed
-            placed.merge(library.placed) { first, _ in first }
-            for replacement in library.done { records.installedCopies[replacement.old] = nil }
-        }
-        for (replacement, original) in spare {
-            guard done.contains(where: { $0.old == original }), replacement.stamp == nil || SharedFontStamp(replacement.old, previous: replacement.stamp) == replacement.stamp, didTrash(Self.url(replacement.old)) else {
-                failed.append(replacement.old)
-                continue
-            }
-            done.append(replacement)
-            placed[replacement.old] = placed[original] ?? original
-            records.installedCopies[replacement.old] = nil
-        }
-
         for (old, new) in placed {
             if records.inPlace.remove(old) != nil { records.inPlace.insert(new) }
             if let copy = records.office.removeValue(forKey: old) { records.office[new] = copy }
@@ -166,8 +154,7 @@ extension ActivationEngine {
         return await completingOffice(result, only: refreshCopies, keepingCopies: true, replacedOriginals: replacedOriginals)
     }
 
-    public func spareCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {
-        guard installsIntoFontLibrary else { return [:] }
+    func linkedCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {
         let olds = Set(replacements.map(\.old))
         var spare: [String: String] = [:]
         for old in olds where isInsideFontsFolder(old) && records.temporary[old] == nil && !registrar.isActive(Self.url(old)) {
@@ -446,37 +433,6 @@ extension ActivationEngine {
             if aside != nil, new != replacement.old { renameLater[new] = replacement.old }
         }
         return (done, failed, placed, renameLater, keptAside)
-    }
-
-    func replaceIntoLibrary(_ staged: [String: FileReplacement]) -> (done: [FileReplacement], failed: [String], placed: [String: String]) {
-        let fm = FileManager.default
-        var done: [FileReplacement] = []
-        var failed: [String] = []
-        var placed: [String: String] = [:]
-        for (path, replacement) in staged.sorted(by: { $0.key < $1.key }) {
-            let old = Self.url(replacement.old)
-            let folder = installFolder(for: replacement.added, family: nil)
-            let new = Self.uniqueURL(for: Self.libraryName(Self.replacementName(of: old, by: Self.url(replacement.added))), in: folder)
-            do {
-                try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-                try fm.moveItem(at: Self.url(path), to: new)
-            } catch {
-                try? fm.removeItem(atPath: path)
-                removeEmptyFolders(around: new.path)
-                failed.append(replacement.old)
-                continue
-            }
-            do {
-                _ = try trash(old)
-                done.append(replacement)
-                placed[replacement.old] = new.path
-            } catch {
-                try? fm.removeItem(at: new)
-                removeEmptyFolders(around: new.path)
-                failed.append(replacement.old)
-            }
-        }
-        return (done, failed, placed)
     }
 
     @concurrent

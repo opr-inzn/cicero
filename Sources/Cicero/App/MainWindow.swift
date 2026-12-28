@@ -535,18 +535,10 @@ private struct ReplaceAlerts: ViewModifier {
         if several.contains(where: model.replacesSharedFile) {
             lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
         }
-        let spare = several.map { ($0.family, model.spareCopies($0).count) }.filter { $0.1 > 0 }
-        guard !spare.isEmpty else {
-            let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
-                ? String(localized: "The file goes to the Trash, and the added one takes its place.")
-                : String(localized: "Each of these files goes to the Trash, and the added one takes its place.")
-            return (lines + [goes]).joined(separator: " ")
-        }
-        let families = spare.map(\.0)
-        let spares = spare.reduce(0) { $0 + $1.1 } == 1
-            ? String(localized: "Cicero’s copy of \(families[0]) in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s Library takes over.")
-            : String(localized: "Cicero’s copies of \(families.listed()) in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s Library take over.")
-        return (lines + [String(localized: "Each of these files goes to the Trash, and the added one takes its place."), spares]).joined(separator: " ")
+        let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
+            ? String(localized: "The file goes to the Trash, and the added one takes its place.")
+            : String(localized: "Each of these files goes to the Trash, and the added one takes its place.")
+        return (lines + [goes]).joined(separator: " ")
     }
 }
 

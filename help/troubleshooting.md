@@ -53,7 +53,7 @@ See [Turn fonts off](activating.md#turn-fonts-off).
 
 ### Does Cicero change my font files?
 
-No. Cicero never edits a font file. It can copy or move files into Cicero’s Library. Active Library fonts have a copy in your Fonts folder. Turning off a font from an app’s own font folder moves the file into Cicero’s Inactive folder.
+No. Cicero never edits a font file. It can copy or move files into Cicero’s Library or your Fonts folder, depending on **Install new fonts in** in **Preferences → General**. Active Library fonts have a copy in your Fonts folder. Turning off a font from an app’s own font folder moves the file into Cicero’s Inactive folder.
 
 ### What happens to my fonts when I quit Cicero?
 
