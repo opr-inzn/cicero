@@ -606,7 +606,8 @@ public final class LibraryScanner: Sendable {
                 unavailableOfficeSources.insert(source)
                 local.officePath = copy.path
                 local.isActive = active
-                local.folderIDs = [WatchedFolder.fontLibraryID]
+                let folders = input.folders.filter { source.hasPrefix($0.path + "/") }.map(\.id)
+                local.folderIDs = folders.isEmpty ? [WatchedFolder.fontLibraryID] : folders
                 local.inFontsFolder = false
                 found[source] = local
             }

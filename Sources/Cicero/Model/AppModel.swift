@@ -171,6 +171,8 @@ final class AppModel {
     private var unavailableOfficeSources = Set<String>()
     var officeProgress: WorkProgress?
     var officeFolder: UUID?
+    @ObservationIgnored var officeWait = SharedFileWait()
+    @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
         case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
@@ -1371,8 +1373,9 @@ final class AppModel {
         forgetPageContents(switched)
         if !sync.removing, !store.isReadOnly, !data.records.office.isEmpty {
             let returnedOff = returned.filter { data.records.office[$0] != nil && !data.records.inPlace.contains($0) }
-            let refreshActive: Set<String> = libraryShared ? []
-                : new.copiesToRefresh(records: data.records, returned: first ? returned.union(new.changedOfficeSources) : returned)
+            let engine = engine
+            let refreshActive = new.copiesToRefresh(records: data.records, returned: first ? returned.union(new.changedOfficeSources) : returned)
+                .filter { !libraryShared || engine.officeChoice($0) == true }
             if !returnedOff.isEmpty || !refreshActive.isEmpty {
                 enqueue { model in
                     let records = model.data.records
@@ -1385,6 +1388,7 @@ final class AppModel {
                 }
             }
         }
+        endCopies(in: new, first: first, returned: returned)
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new

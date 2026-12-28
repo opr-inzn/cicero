@@ -33,6 +33,30 @@ extension AppModel {
         updateOffice { _ in (paths, mixed) }
     }
 
+    func endCopies(in new: Library, first: Bool, returned: Set<String>) {
+        guard officeAvailable, !sync.removing, data.folders.contains(where: { $0.inOffice != nil }) else { return }
+        let ended = engine.copiesToEnd(in: new, records: data.records)
+        if ended.isEmpty { if first { endOfficeChoices() } }
+        else if first || !returned.isDisjoint(with: ended), job == nil, startJob(.movingFonts) { updateOffice(removing: true) { _ in (ended, []) } }
+        let away = data.folders.filter { new.unavailableFolders[$0.id] != nil }.map { $0.path + "/" }, engine = engine
+        let missing = new.missingOfficeSources.filter { path in engine.officeChoice(path) != nil && !away.contains(where: path.hasPrefix) }
+        let deleted = officeWait.confirmed(missing)
+        officeRecheck?.cancel()
+        officeRecheck = officeWait.nextCheck(excluding: deleted).map { next in
+            Task { [weak self] in
+                try? await Task.sleep(until: next, clock: .suspending)
+                if !Task.isCancelled { self?.rescanQuietly() }
+            }
+        }
+        guard !deleted.isEmpty else { return }
+        enqueue { model in
+            let records = await model.engine.dropCopies(deleted, records: model.data.records, onlyDeleted: true)
+            guard records != model.data.records else { return }
+            model.data.records = records
+            model.rescanQuietly()
+        }
+    }
+
     func endOfficeChoices() {
         let engine = engine, copied = data.records.office.keys.filter { engine.officeChoice($0) == false }
         for index in data.folders.indices where data.folders[index].inOffice == false && !copied.contains(where: { $0.hasPrefix(data.folders[index].path + "/") }) {

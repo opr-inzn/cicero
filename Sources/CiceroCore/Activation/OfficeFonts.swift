@@ -253,6 +253,24 @@ extension ActivationEngine {
         return Set(records.office.keys.filter { officeChoice($0) == false }).subtracting(library.unavailableOfficeSources).subtracting(library.missingOfficeSources)
     }
 
+    @concurrent public func dropCopies(_ paths: Set<String>, records: ActivationRecords, onlyDeleted: Bool = false) async -> ActivationRecords {
+        var records = records
+        for path in paths.sorted() where records.unsettled[path] == nil {
+            guard let copy = records.office[path], !onlyDeleted || Self.isDeleted(path, on: copy.sourceVolumeUUID),
+                  (try? await removeOffice(copy, source: path)) != nil else { continue }
+            records.office[path] = nil
+            records.inPlace.remove(path)
+        }
+        return records
+    }
+
+    private static func isDeleted(_ path: String, on volume: String?) -> Bool {
+        guard let volume, isAbsent(path) else { return false }
+        var folder = url(path).deletingLastPathComponent()
+        while folder.path != "/", isAbsent(folder.path) { folder.deleteLastPathComponent() }
+        return OfficeCopy.volumeUUID(for: LibraryScanner.realPath(folder.path)) == volume
+    }
+
     private func officeFile(_ path: String) -> SharedFontStamp.Attributes? {
         // Without its volume’s ID a copy could never be told from the last file of a font and deleted.
         guard officeChoice(path) == true, WatchedFolder.detectAppName(forPath: path) == nil, !isInsideFontsFolder(path),
