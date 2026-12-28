@@ -421,7 +421,7 @@ import CiceroCore
         guard generation == before + 1, !Task.isCancelled, model.canStartSync, !model.syncOn else { return false }
         if let library = rows.first(where: { $0.library || $0.resuming }) {
             select(library)
-            if library.library { message = String(localized: "Cicero found a library here. Click Join to use it.") }
+            if library.library { message = String(localized: "Cicero found a library here. Turn on sync to use it.") }
             return false
         }
         for name in unanswered {
@@ -444,7 +444,7 @@ import CiceroCore
         rows.insert(row, at: 0)
         manual = place
         select(row)
-        message = String(localized: "Cicero found a library here. Click Join to use it.")
+        message = String(localized: "Cicero found a library here. Turn on sync to use it.")
     }
 
     private func askAboutFonts(_ paths: Set<String>, active: Set<String>) -> Bool? {

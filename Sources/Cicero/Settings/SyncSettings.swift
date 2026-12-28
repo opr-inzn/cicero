@@ -4,6 +4,8 @@ import SwiftUI
 struct SyncSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sync.dismissed") private var dismissed = ""
+    @AppStorage("sync.lastFolderName") private var lastName = ""
+    @AppStorage("sync.lastFolder") private var lastFolder = ""
 
     @State private var discovered: [String]?
     @State private var sharingDetails = false
@@ -127,6 +129,9 @@ struct SyncSettings: View {
             discovered = nil
             setup.prepare(root: model.data.fontLibraryPath, on: flow.on)
         }
+        .onChange(of: found, initial: true) {
+            if let found { (lastName, lastFolder) = (found[0], found[1]) }
+        }
         .onDisappear { setup.forgetSlow() }
         .onChange(of: alternatives.filter { !$0.macs.isEmpty }.map(\.id)) { _, ids in
             if flow.on && discovered?.isEmpty != false { discovered = ids }
@@ -162,7 +167,7 @@ struct SyncSettings: View {
         } else {
             Section {
                 LabeledContent {
-                    Button(setup.selected?.library == true ? String(localized: "Join") : String(localized: "Turn On")) {
+                    SyncSwitch(isOn: false) {
                         if let row = setup.selected { model.afterExchange { setup.begin(row, on: model) } }
                     }
                     .disabled(waiting || setup.searching || !setup.loaded || setup.selected?.unavailable != false || setup.selected?.library != true && !setup.counted)
@@ -181,16 +186,15 @@ struct SyncSettings: View {
                     if setup.loaded {
                         let rows = setup.rows
                         let paths = rows.map(\.id)
-                        let accounts = paths.contains { SyncPlace.account(for: $0, among: paths) != nil }
+                        let accounts = self.accounts
                         let items = rows.map { row in
                             PullDownButton.Item(title: accounts && row.library ? SyncPlace.displayPath(row.id) : accounts ? row.place.name : title(row),
                                                 subtitle: row.subtitle(among: paths), checked: row.id == setup.selected?.id)
                         }
                         let another = String(localized: "Another Folder")
-                        let label = setup.selected.map { accounts ? $0.place.name : title($0) } ?? another
                         HStack {
                             if setup.stillLooking { ProgressView().controlSize(.small) }
-                            PullDownButton(title: label, items: items + [.divider, .init(title: another)]) { index in
+                            PullDownButton(title: setup.selected.map(name) ?? another, items: items + [.divider, .init(title: another)]) { index in
                                 model.afterExchange {
                                     guard rows.indices.contains(index) else { return setup.choose() }
                                     if let row = setup.rows.first(where: { $0.id == rows[index].id }) { setup.select(row) }
@@ -198,12 +202,14 @@ struct SyncSettings: View {
                             }
                             .disabled(setup.searching)
                         }
+                    } else if setup.selected == nil, !lastName.isEmpty {
+                        PullDownButton(title: lastName, items: []) { _ in }.disabled(true)
                     } else { ProgressView().controlSize(.small) }
                 } label: {
                     Text("Cicero’s Library")
                     if let row = setup.selected {
-                        Text(SyncPlace.displayPath((row.library ? row.place.url : row.folder).path))
-                    } else if !setup.loaded { Text(verbatim: " ") }
+                        Text(path(row))
+                    } else if !setup.loaded { Text(verbatim: lastFolder.isEmpty ? " " : lastFolder) }
                     ForEach(settled ? [] : Array(Set(setup.notReady)).sorted(), id: \.self) { name in
                         Text("\(name) isn’t ready yet. Open it in Finder, then try again.").foregroundStyle(.orange)
                     }
@@ -227,6 +233,20 @@ struct SyncSettings: View {
     private var settled: Bool {
         setup.rows.contains(where: \.library) && setup.selected?.unavailable != true
     }
+
+    private var found: [String]? {
+        guard setup.loaded, !flow.on, setup.selected?.unavailable != true else { return nil }
+        return setup.selected.map { [name($0), path($0)] } ?? ["", ""]
+    }
+
+    private var accounts: Bool {
+        let paths = setup.rows.map(\.id)
+        return paths.contains { SyncPlace.account(for: $0, among: paths) != nil }
+    }
+
+    private func name(_ row: SyncOptions.Row) -> String { accounts ? row.place.name : title(row) }
+
+    private func path(_ row: SyncOptions.Row) -> String { SyncPlace.displayPath((row.library ? row.place.url : row.folder).path) }
 
     private func title(_ row: SyncOptions.Row) -> String {
         if setup.rows.contains(where: { $0.id != row.id && $0.place.name == row.place.name }) {
@@ -424,7 +444,7 @@ struct SyncSettings: View {
         discovery
         Section {
             LabeledContent {
-                Button("Turn Off") { model.afterExchange { await model.turnOffSync() } }.disabled(waiting)
+                SyncSwitch(isOn: true) { model.afterExchange { await model.turnOffSync() } }.disabled(waiting)
             } label: {
                 Text("Sync across Macs")
                 if problem == nil {
@@ -435,13 +455,10 @@ struct SyncSettings: View {
             }
             libraryMenu
             LabeledContent {
-                Button {
+                SyncSwitch(isOn: model.activeSync) {
                     let enabled = !model.activeSync
                     model.afterExchange { await model.changeActiveSync(enabled) }
-                } label: {
-                    Toggle("", isOn: .constant(model.activeSync))
-                        .labelsHidden().toggleStyle(.switch).allowsHitTesting(false).contentShape(.rect)
-                }.buttonStyle(.plain)
+                }
             } label: {
                 Text("Sync activation")
                 Text("Turn fonts on and off on this Mac when you change them on another Mac.")
@@ -554,6 +571,18 @@ struct SyncSettings: View {
         }
     }
 
+}
+
+private struct SyncSwitch: View {
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Toggle("", isOn: .constant(isOn))
+                .labelsHidden().toggleStyle(.switch).allowsHitTesting(false).contentShape(.rect)
+        }.buttonStyle(.plain)
+    }
 }
 
 private struct SyncRadio: NSViewRepresentable {
