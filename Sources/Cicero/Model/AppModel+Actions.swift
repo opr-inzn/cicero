@@ -191,6 +191,7 @@ extension AppModel {
 
     func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?, removingLocation: Bool = false) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
+        await finishRenames(only: Set(faces.map(\.face.path)))
         if !removingLocation, !data.records.sharedActivations.isEmpty {
             let keys = Set(faces.map { SharedActivation.key($0.face) })
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }

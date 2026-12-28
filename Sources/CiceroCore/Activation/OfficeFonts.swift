@@ -258,7 +258,7 @@ extension ActivationEngine {
 
     @concurrent public func followMoved(_ moved: [String: String], records: ActivationRecords) async -> ActivationRecords {
         var records = records
-        for (old, new) in moved where records.unsettled[old] == nil && records.office[new] == nil {
+        for (old, new) in moved where records.unsettled[old] == nil && records.office[new] == nil && Self.isAbsent(old) {
             guard let copy = records.office[old]?.relocatingSource(to: new, in: locations.userFonts), copy.origin?.path == new else { continue }
             records.follow(copy, from: old, to: new)
         }
@@ -289,8 +289,10 @@ extension ActivationEngine {
 
     @concurrent public func letGo(_ paths: [String]) async -> Set<String> {
         let gone = paths.filter(Self.isAbsent)
-        return Set(gone).subtracting(await registrar.unregister(gone.map(Self.url), scope: .persistent))
+        return Set(gone).subtracting(await registrar.unregister(gone.map(Self.url), scope: .persistent)).filter(Self.isAbsent)
     }
+
+    @concurrent public func present(_ paths: [String]) async -> Set<String> { Set(paths.filter(Self.exists)) }
 
     static func isDeleted(_ path: String, on volume: String?) -> Bool {
         guard let volume, isAbsent(path) else { return false }

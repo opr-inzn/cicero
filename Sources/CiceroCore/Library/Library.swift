@@ -612,6 +612,7 @@ public final class LibraryScanner: Sendable {
                     inodes = files
                     if let new = copy.sourceInode.flatMap({ files[$0] })?.first(where: { OfficeCopy.volumeUUID(for: $0) == volume }), lstat(new, &info) == 0, !copy.isOlder(than: info) {
                         movedFiles[source] = new
+                        unavailableOfficeSources.insert(source)
                         if active { found[new]?.isActive = true }
                         found[copy.path] = nil
                         continue
@@ -983,7 +984,13 @@ public final class LibraryScanner: Sendable {
     }
 
     @concurrent public func takeMoved(_ paths: [String]) async -> [String: String] {
-        let moved = state.withLock { state in paths.compactMap { path in state.movedInPlace.removeValue(forKey: path).map { (path, $0) } } }
+        let moved = state.withLock { state in
+            paths.compactMap { path in
+                guard let new = state.movedInPlace.removeValue(forKey: path) else { return nil as (String, (path: String, version: [Int64]))? }
+                state.onInPlace[new.path] = state.onInPlace[path]
+                return (path, new)
+            }
+        }
         return Dictionary(uniqueKeysWithValues: moved.filter { old, new in
             ActivationEngine.isAbsent(old) && SharedFontStamp.Attributes(new.path)?.version == new.version
         }.map { ($0, $1.path) })
@@ -1447,6 +1454,7 @@ public final class LibraryScanner: Sendable {
             && records.temporary[path] == nil && records.unsettled[path] == nil {
             if let version = SharedFontStamp.Attributes(path)?.version, let old = gone[version] { moved[old] = (path, version) }
         }
+        for path in moved.keys { on[path] = before[path] }
         state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
         return moved.mapValues(\.path)
     }
