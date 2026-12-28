@@ -1030,7 +1030,7 @@ private struct TesterText: View {
         return SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
                             kerning: kerning, lineHeight: lineHeight, alignment: alignment.paragraph, margin: 24,
                             roomAbove: room.above, roomBelow: room.below, caseChange: isPreview ? nil : caseChange,
-                            hoveredCase: isPreview ? nil : hoveredCase, showCase: { casePreview = $0 }, former: former,
+                            isPreview: isPreview, hoveredCase: isPreview ? nil : hoveredCase, showCase: { casePreview = $0 }, former: former,
                             place: .tester(tester), showMessage: { model.showToast($0) }) {
             Section(family.name) {
                 FamilyMenu(families: [family], model: model)

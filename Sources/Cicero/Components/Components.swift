@@ -1123,9 +1123,25 @@ private final class HoverSegmentedControl: NSSegmentedControl {
         self.area = area
     }
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didResignMainNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.willBeginSheetNotification, object: nil)
+        center.removeObserver(self, name: NSApplication.didResignActiveNotification, object: nil)
+        guard let window else { return }
+        center.addObserver(self, selector: #selector(endHover), name: NSWindow.didResignMainNotification, object: window)
+        center.addObserver(self, selector: #selector(endHover), name: NSWindow.willBeginSheetNotification, object: window)
+        center.addObserver(self, selector: #selector(endHover), name: NSApplication.didResignActiveNotification, object: nil)
+    }
+
+    @objc private func endHover() { setHovered(nil) }
+
     override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
-        if event.trackingArea === area { hover(at: event) }
+        // Not while scrolling, which can bring the control under a pointer that stays still.
+        guard event.trackingArea === area, CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) > 0.3 else { return }
+        hover(at: event)
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -1140,7 +1156,7 @@ private final class HoverSegmentedControl: NSSegmentedControl {
 
     private func hover(at event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        guard isEnabled, segmentCount > 0, bounds.contains(point) else { return setHovered(nil) }
+        guard isEnabled, window?.isMainWindow == true, window?.attachedSheet == nil, segmentCount > 0, bounds.contains(point) else { return setHovered(nil) }
         setHovered(min(Int(point.x / bounds.width * CGFloat(segmentCount)), segmentCount - 1))
     }
 

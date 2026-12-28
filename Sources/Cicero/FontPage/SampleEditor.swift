@@ -25,6 +25,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let roomAbove: CGFloat
     let roomBelow: CGFloat
     var caseChange: CaseChange?
+    var isPreview = false
     var hoveredCase: CaseConversion?
     var showCase: (CasePreview?) -> Void = { _ in }
     var former: CTFont?
@@ -48,6 +49,8 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         view.delegate = context.coordinator
         view.textStorage?.delegate = context.coordinator
         view.drawsBackground = false
+        view.isEditable = !isPreview
+        view.isSelectable = !isPreview
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
