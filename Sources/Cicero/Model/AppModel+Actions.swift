@@ -1489,6 +1489,7 @@ extension AppModel {
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
             model.fileStage = .trashing
             defer { model.fileStage = nil }
+            await model.finishRenames(only: Set(plan.paths))
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
             let paths = Set(plan.paths)
             model.pageContents.forget(paths: paths)
