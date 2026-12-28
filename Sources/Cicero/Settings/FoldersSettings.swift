@@ -26,7 +26,7 @@ struct FoldersSettings: View {
     private var locations: some View {
         List(selection: $selection) {
             ForEach(Array(model.data.folders.enumerated()), id: \.element.id) { index, folder in
-                FolderRow(folder: folder, model: model)
+                FolderRow(folder: folder, model: model, takesOffice: takesOffice(folder))
                     .cardRow(index)
             }
         }
@@ -46,54 +46,67 @@ struct FoldersSettings: View {
                 selection = []
             },
             canRemove: !selection.isEmpty
-        )
+        ) {
+            if model.data.folders.contains(where: takesOffice) {
+                HStack {
+                    Text("Location")
+                    Spacer()
+                    Text("Use active fonts in Microsoft Office")
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                Divider()
+            }
+        }
+        .onChange(of: model.officeFoldersKey, initial: true) { model.checkOfficeFolders() }
         .onChange(of: model.data.folders.map(\.id)) { _, ids in
             selection.formIntersection(ids)
         }
     }
+
+    private func takesOffice(_ folder: WatchedFolder) -> Bool { model.officeFolders.contains(folder.id) || folder.inOffice == true || model.officeWork?.folder == folder.id }
 }
 
 private struct FolderRow: View {
     let folder: WatchedFolder
     let model: AppModel
-    @State private var takesOffice = false
+    let takesOffice: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(model.data.named(folder).localizedDisplayName)
                 Text((folder.path as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .opacity(work == nil ? 1 : 0)
-                    .overlay(alignment: .leading) { progress }
                 status
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if takesOffice || folder.inOffice == true {
+            if takesOffice {
                 let isDisabled = model.job != nil || model.syncBusy || model.isWorking || !model.officeAvailable
                     || folder.inOffice != true && model.availability(ofFolder: folder.id) != nil
                 HStack(spacing: 8) {
-                    Text("Use in Office")
-                        .foregroundStyle(isDisabled ? HierarchicalShapeStyle.tertiary : .primary)
-                    Toggle("Use in Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
+                    progress
+                    Toggle("Use active fonts in Microsoft Office", isOn: Binding(get: { isInOffice }, set: { model.setOffice($0, in: folder) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.mini)
                         .disabled(isDisabled)
+                        .help("Cicero keeps a copy of active fonts and updates it while Cicero is open")
                 }
                 .fixedSize()
             }
         }
+        .padding(.vertical, 2)
+        .padding(.leading, 2.5)
+        .padding(.trailing, 1)
         .tag(folder.id)
-        .task(id: "\(folder.path) \(String(describing: model.availability(ofFolder: folder.id)))") {
-            let engine = model.engine
-            takesOffice = AppModel.officeInstalled ? await engine.takesOffice(folder) : false
-        }
     }
 
     private var isInOffice: Bool {

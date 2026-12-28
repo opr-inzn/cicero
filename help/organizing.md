@@ -81,7 +81,7 @@ Choose **File → Add Location** (⇧⌘O), click **+** next to **Locations**, o
 
 Its fonts stay off, unless you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**.
 
-To use a location’s fonts in Word and other Microsoft Office apps, turn on **Use in Office** next to it in **Preferences → Locations** (see [Fonts in Microsoft Office](activating.md#fonts-in-microsoft-office)).
+Fonts you turn on in a new location also work in Word and other Microsoft Office apps. You can turn that off for each location under **Use active fonts in Microsoft Office** in **Preferences → Locations** (see [Fonts in Microsoft Office](activating.md#fonts-in-microsoft-office)).
 
 A folder called “Fonts” is shown with the name of the folder it’s in, like “Projects Fonts”.
 

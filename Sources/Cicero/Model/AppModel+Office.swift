@@ -1,10 +1,32 @@
 import AppKit
+import CiceroCommands
 import CiceroCore
 
 extension AppModel {
-    static var officeInstalled: Bool {
-        ["Word", "Excel", "Powerpoint", "Outlook"].contains {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft." + $0) != nil
+    static var officeInstalled: Bool { OfficeApps.isInstalled }
+
+    func officePaths(among urls: [URL]) async -> Set<String> {
+        let engine = engine
+        guard await Task.detached(operation: { OfficeApps.isInstalled }).value else { return [] }
+        return await engine.takingOffice(urls.map(\.standardizedFileURL.path))
+    }
+
+    var officeFoldersKey: [String] { data.folders.map { "\($0.id) \($0.path) \(String(describing: availability(ofFolder: $0.id)))" } }
+
+    func checkOfficeFolders() {
+        let folders = data.folders, engine = engine
+        checkedOfficeFolders = officeFoldersKey
+        officeFolders.formIntersection(folders.map(\.id))
+        officeFolderCheck?.cancel()
+        officeFolderCheck = Task {
+            let isInstalled = await Task.detached { OfficeApps.isInstalled }.value
+            // One disk that is slow to answer must not hold up the others.
+            await withTaskGroup(of: (UUID, Bool).self) { group in
+                for folder in folders { group.addTask { (folder.id, isInstalled ? await engine.takesOffice(folder) : false) } }
+                for await (id, takes) in group where !Task.isCancelled && takes != officeFolders.contains(id) {
+                    if takes { officeFolders.insert(id) } else { officeFolders.remove(id) }
+                }
+            }
         }
     }
 
