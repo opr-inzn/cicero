@@ -206,7 +206,7 @@ extension AppModel {
                                               current: { self.data }, publish: publishActivation, temporarily: temporarily)
     }
 
-    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?) async -> ActivationResult {
+    func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?, engine: ActivationEngine) async -> ActivationResult {
         await ActivationRunner.install(paths, moving: moving, first: first, intent: intent, store: store, engine: engine,
                                        progress: { done, total in
             self.fileStage = done == total ? .activating : .copying(done, total)
@@ -990,10 +990,38 @@ extension AppModel {
         return replaced.count == 1 ? String(localized: "Replaces the file \(files)") : String(localized: "Replaces \(count) files: \(files)")
     }
 
-    struct ImportStart {
+    struct ImportStart: Sendable {
+        let id = UUID()
         var engine: ActivationEngine
         var plan: ActivationEngine.CopyPlan?
         var first: String?
+    }
+
+    func recheckImport(_ id: UUID, final: Bool = false) async {
+        await enqueued { model in
+            await model.engine.checkImportedFonts(id, records: model.data.records, final: final)
+        }
+    }
+
+    func watchImport(_ start: ImportStart, settle: Bool) {
+        guard !start.engine.importsIntoLibrary else { return }
+        let id = start.id
+        enqueue { model in
+            if settle {
+                let paths = await model.engine.importedOffPaths(id, records: model.data.records)
+                if !paths.isEmpty { _ = await model.applyWanted(UnsettledEntry.capture(paths, wantOn: false)) }
+            }
+            await model.engine.checkImportedFonts(id, records: model.data.records)
+        }
+        Task { [weak self] in
+            let end = ContinuousClock.now + .seconds(180)
+            while self != nil {
+                try? await Task.sleep(for: .seconds(10))
+                let final = ContinuousClock.now >= end
+                await self?.recheckImport(id, final: final)
+                if final { break }
+            }
+        }
     }
 
     func firstLibraryFolder(_ proposed: URL, folders: [WatchedFolder]) async -> URL? {
@@ -1018,18 +1046,18 @@ extension AppModel {
     }
 
     func prepareLibraryForImport(_ files: [String], bulk: Bool = false, plan: ActivationEngine.CopyPlan? = nil,
-                                 proposedFolder: URL? = nil) async -> ImportStart? {
+                                 proposedFolder: URL? = nil, intoLibrary: Bool? = nil) async -> ImportStart? {
         guard !awaitingPrivateLibrary else {
             showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
             return nil
         }
-        var start = ImportStart(engine: incomingEngine, plan: plan)
+        var start = ImportStart(engine: incomingEngine(intoLibrary: intoLibrary ?? importsIntoLibrary), plan: plan)
         if bulk {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
         guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
         let folders = data.scannedFolders(), locations = locations
-        let proposed = proposedFolder ?? incomingEngine.fontLibrary ?? locations.defaultFontLibrary
+        let proposed = proposedFolder ?? start.engine.fontLibrary ?? locations.defaultFontLibrary
         guard let destination = await firstLibraryFolder(proposed, folders: folders) else { return nil }
         func canContinue() -> Bool {
             guard !Task.isCancelled else { return false }
@@ -1057,7 +1085,7 @@ extension AppModel {
             guard free, !Task.isCancelled, !syncBusy, data.fontLibrary == nil, data.scannedFolders() == folders else {
                 await incoming.discardFirstImport(first)
                 guard canContinue() else { return nil }
-                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination)
+                return await prepareLibraryForImport(files, bulk: bulk, plan: plan, proposedFolder: destination, intoLibrary: intoLibrary)
             }
             start.first = try await ActivationRunner.publishFirst(first, destination: destination, store: store, engine: incoming,
                                                                   current: { self.data }, publish: publishActivation)

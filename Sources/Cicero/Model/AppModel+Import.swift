@@ -354,19 +354,24 @@ extension AppModel {
         #if CICERO_MEASURE
         let copyMeasure = Measurements.begin("import.copy")
         #endif
-        let installed = await engine.installOff(prepared.sources, plan: start.plan, first: start.first) { done, total in
+        let installed = await engine.installOff(prepared.sources, plan: start.plan, first: start.first, importID: start.id,
+                                                recheck: { await self.recheckImport(start.id) }) { done, total in
             stage(.copying(done: done, total: total))
         }
         #if CICERO_MEASURE
         copyMeasure.end(detail: "\(installed.new.count) copied")
         #endif
         if syncOn { await noteOrigins(Set(installed.new)) }
-        let installedOff = engine.importsIntoLibrary ? Set<String>() : Set(installed.new)
+        var settled = false
+        defer { watchImport(start, settle: !settled) }
         if Task.isCancelled {
-            if !installedOff.isEmpty {
-                let targets = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(installedOff) : []
-                let plan = await ActivationRunner.importPlan(targets: targets, outgoing: [], placed: installed.placed, installedOff: installedOff)
-                _ = await Task { await self.applyWanted(plan.wishes, intent: intent) }.value
+            if !engine.importsIntoLibrary {
+                await enqueued { model in
+                    let off = await model.engine.importedOffPaths(start.id, records: model.data.records)
+                    let targets = keepOn ? Set(on.compactMap { installed.placed[$0] }).intersection(off) : []
+                    let plan = await ActivationRunner.importPlan(targets: targets, outgoing: [], placed: installed.placed, installedOff: off)
+                    settled = await model.applyWanted(plan.wishes, intent: intent)?.saved == true
+                }
             }
             let onCount = keepOn ? await Task.detached {
                 Set(on.compactMap { installed.placed[$0] }).intersection(installed.new).count { engine.isOn($0) }
@@ -453,6 +458,7 @@ extension AppModel {
                 }
                 let targets = Set(applied.faces.map(\.face.path))
                 let leftovers = choices.removeCopies && scanned != nil ? imported.leftoverCopyOrigins : [:]
+                let installedOff = engine.importsIntoLibrary ? [] : await model.engine.importedOffPaths(start.id, records: model.data.records)
                 let plan = await ActivationRunner.importPlan(targets: targets, outgoing: activeOutgoing, placed: placed, installedOff: installedOff, leftovers: leftovers, known: Set(prepared.read), library: scanned)
                 guard var updated = await ActivationRunner.prepareImport(plan.wishes, in: applied.updated, store: model.store, engine: model.engine, intent: intent) else {
                     model.showToast(String(localized: "Couldn’t back up the setup. Check disk space and permissions."))
@@ -482,6 +488,8 @@ extension AppModel {
                 }
                 #endif
                 if !outcome.result.message.isEmpty { result.activationWarnings.append(outcome.result.message.withFullStop) }
+                settled = outcome.saved
+                result.copiedIntoLibrary = engine.importsIntoLibrary
                 result.activated = outcome.activatedByImport
                 result.removedCopies = outcome.cleaned.count
                 summary = result

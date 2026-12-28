@@ -6688,38 +6688,6 @@
         }
       }
     },
-    "Cicero’s copies of %@ in your Fonts folder will be moved to the Trash, since the new copies in Cicero’s Library take over.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Kopien von %@ in Ihrem Schriften-Ordner werden in den Papierkorb bewegt, da die neuen Kopien in Ciceros Bibliothek an ihre Stelle treten."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero’s copies of %@ in your Fonts folder will be moved to the Bin, since the new copies in Cicero’s Library takes over."
-          }
-        }
-      }
-    },
-    "Cicero’s copy of %@ in your Fonts folder will be moved to the Trash, since the new copy in Cicero’s Library takes over.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ciceros Kopie von %@ in Ihrem Schriften-Ordner wird in den Papierkorb bewegt, da die neue Kopie in Ciceros Bibliothek an ihre Stelle tritt."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero’s copy of %@ in your Fonts folder will be moved to the Bin, since the new copy in Cicero’s Library takes over."
-          }
-        }
-      }
-    },
     "Circled Figures": {
       "localizations": {
         "de": {
@@ -17932,76 +17900,12 @@
         }
       }
     },
-    "Replaces %@ files: %@, and Cicero’s copies %@ go to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt %@ Dateien: %@, und Ciceros Kopien %@ gehen in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces %@ files: %@, and Cicero’s copies %@ go to the Bin"
-          }
-        }
-      }
-    },
-    "Replaces %@ files: %@, and Cicero’s copy %@ goes to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt %@ Dateien: %@, und Ciceros Kopie %@ geht in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces %@ files: %@, and Cicero’s copy %@ goes to the Bin"
-          }
-        }
-      }
-    },
     "Replaces the file %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Ersetzt die Datei %@"
-          }
-        }
-      }
-    },
-    "Replaces the file %@, and Cicero’s copies %@ go to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt die Datei %@, und Ciceros Kopien %@ gehen in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces the file %@, and Cicero’s copies %@ go to the Bin"
-          }
-        }
-      }
-    },
-    "Replaces the file %@, and Cicero’s copy %@ goes to the Trash": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt die Datei %@, und Ciceros Kopie %@ geht in den Papierkorb"
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replaces the file %@, and Cicero’s copy %@ goes to the Bin"
           }
         }
       }

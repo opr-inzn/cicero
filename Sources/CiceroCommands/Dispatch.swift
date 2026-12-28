@@ -207,6 +207,7 @@ final class ClosedAppWriter: Writer {
     private var engine: ActivationEngine {
         var engine = baseEngine
         engine.configureLibrary(data)
+        if SyncStore.isOn(support: environment.locations.support, data: data) { engine.importsIntoLibrary = true }
         return engine
     }
 

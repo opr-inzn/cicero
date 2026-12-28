@@ -52,7 +52,8 @@ struct GeneralSettings: View {
                                     selection: $model.data.importsIntoLibrary)
                     }
                     .formRowCentered()
-                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.job != nil || model.fileStage != nil)
+                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.job != nil || model.currentFileStage != nil
+                              || model.installPrompt != nil || model.importing != nil || model.earlierImportPrompt != nil)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
                 }
                 if officeInstalled || model.officeProgress != nil { OfficeAvailabilityRow(candidates: candidates) }

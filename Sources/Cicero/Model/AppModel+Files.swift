@@ -320,8 +320,9 @@ extension AppModel {
             if files.isEmpty, added.count == 1 { selection = .folder(added[0].id) }
         }
         guard !files.isEmpty else { return }
+        let destination = installDestination
         let add = { [self] in
-            addCheckingDuplicates(files, method: method, into: location) { model, paths, note in
+            addCheckingDuplicates(files, method: method, into: location, destination: destination) { model, paths, note in
                 model.awaitingScan.append(OpenedFiles(scan: model.rescan(), paths: paths, target: target, note: note))
             }
         }
@@ -332,12 +333,17 @@ extension AppModel {
         }
     }
 
+    var installDestination: InstallDestination {
+        InstallDestination(intoLibrary: importsIntoLibrary, syncOn: syncOn, path: data.fontLibraryPath)
+    }
+
     func addCheckingDuplicates(_ paths: [String], method: InstallMethod? = nil, into location: DropLocation? = nil,
-                               then: @escaping (AppModel, Set<String>, AddNote) -> Void) {
+                               destination: InstallDestination? = nil, then: @escaping (AppModel, Set<String>, AddNote) -> Void) {
+        let destination = destination ?? installDestination
         let originalRoot = data.fontLibrary?.path
         let lookup = pathLookup()
         let new = paths.filter { !lookup.isListed($0) }
-        guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then) }
+        guard !new.isEmpty, data.duplicateHandling != .addCopy else { return addFontFiles(paths, method: method, into: location, then: then, destination: destination) }
         // Duplicates are found by reading the files, and one online only reads as empty: it's down first unless it surely stays where it is.
         let reads = (method ?? data.installMethod) != .inPlace
         Task {
@@ -375,8 +381,8 @@ extension AppModel {
                 AddedDuplicates.find(in: added, library: target, sharedRoot: sharedRoot)
             }.value
             guard originalRoot == data.fontLibrary?.path else { return sharingChanged() }
-            guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then) }
-            let prompt = DuplicatePrompt(libraryRoot: originalRoot, paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
+            guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then, destination: destination) }
+            let prompt = DuplicatePrompt(destination: destination, libraryRoot: originalRoot, paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
                                          location: location, then: then, sharedRoot: sharedRoot)
             let handling = data.duplicateHandling
             let chosen = duplicates.map { $0.choice(for: handling) }
@@ -387,7 +393,7 @@ extension AppModel {
                 return ask { $0.replacePrompt = prompt }
             }
             addFontFiles(paths, resolving: duplicates, choices: Dictionary(zip(duplicates.map(\.id), chosen.compactMap(\.self)), uniquingKeysWith: { first, _ in first }),
-                         method: method, into: location, then: then)
+                         method: method, into: location, then: then, destination: destination)
         }
     }
 
@@ -401,14 +407,15 @@ extension AppModel {
         guard prompt.libraryRoot == data.fontLibrary?.path else { return sharingChanged() }
         let choices = Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first })
         addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method, into: prompt.location,
-                     then: prompt.then, approvedRoot: prompt.sharedRoot)
+                     then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
     }
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
-                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false) {
+                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false, destination: InstallDestination? = nil) {
+        let destination = destination ?? installDestination
         let originalRoot = data.fontLibrary?.path
         let skipped = duplicates.filter { choices[$0.id] == .skip }
         let replacements = duplicates.filter { choices[$0.id] == .replace && $0.canReplace }.flatMap(\.replacements)
@@ -416,7 +423,7 @@ extension AppModel {
             let prompt = OpenAppsReplacePrompt(apps: apps) { model in
                 guard originalRoot == model.data.fontLibrary?.path else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   approvedRoot: approvedRoot, askedAboutOpenApps: true)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination)
             }
             return ask(next: true) { $0.openAppsReplacePrompt = prompt }
         }
@@ -478,8 +485,13 @@ extension AppModel {
                 model.fileStage = .preparing
                 defer { model.fileStage = nil }
                 var first: String?
+                var installer = model.engine
                 if !installing.isEmpty, location == nil {
-                    guard let start = await model.prepareLibraryForImport(installing) else { return }
+                    guard destination.syncOn == model.syncOn, !destination.intoLibrary || destination.path == model.data.fontLibraryPath else {
+                        return model.sharingChanged()
+                    }
+                    guard let start = await model.prepareLibraryForImport(installing, intoLibrary: destination.intoLibrary) else { return }
+                    installer = start.engine
                     first = start.first
                 }
                 let sources = installing + replacements.map(\.added)
@@ -496,10 +508,11 @@ extension AppModel {
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
                     model.fileStage = .copying(0, location == nil ? Set(installing).count : 0)
+                    guard location != nil || destination.syncOn == model.syncOn else { return model.sharingChanged() }
                     let result = if let location {
                         await model.engine.place(installing, into: location.folder, named: location.name, moving: moveFiles, records: model.data.records)
                     } else {
-                        await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent)
+                        await model.runWantedInstall(installing, moving: moveFiles, first: first, intent: intent, engine: installer)
                     }
                     model.fileStage = .finishing
                     if location != nil { model.data.records = result.records }

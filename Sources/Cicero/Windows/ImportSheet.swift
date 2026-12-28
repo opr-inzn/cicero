@@ -10,7 +10,6 @@ struct ImportSheet: View {
     @State private var progress: Progress?
     @State private var task: Task<Void, Never>?
     @State private var summary: ImportSummary?
-    @State private var copiedIntoLibrary = false
     @State private var appIsOpen = false
     @State private var isRereading = false
     @State private var rereading: Task<Void, Never>?
@@ -317,7 +316,6 @@ struct ImportSheet: View {
 
     private func start() {
         let choices = choices
-        copiedIntoLibrary = model.importsIntoLibrary
         let precomputed = copySummary?.reusablePlan
         let progress = Progress()
         self.progress = progress
@@ -608,7 +606,7 @@ struct ImportSheet: View {
         if !made.isEmpty { lines.append(made.listed() + ".") }
         if summary.fonts > 0 {
             let one = summary.fonts == 1
-            if copiedIntoLibrary {
+            if summary.copiedIntoLibrary {
                 lines.append(one ? String(localized: "1 font file copied into Cicero’s Library.") : String(localized: "\(summary.fonts.plain) font files copied into Cicero’s Library."))
             } else {
                 lines.append(one ? String(localized: "1 font file copied into ~/Library/Fonts.") : String(localized: "\(summary.fonts.plain) font files copied into ~/Library/Fonts."))

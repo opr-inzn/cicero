@@ -56,22 +56,22 @@ struct EarlierImportSheet: View {
         let total = prompt.files.count
         let files = switch copying {
         case total where total == 1:
-            model.importsIntoLibrary ? String(localized: "Cicero copies its font file into Cicero’s Library.")
+            prompt.intoLibrary ? String(localized: "Cicero copies its font file into Cicero’s Library.")
                 : String(localized: "Cicero copies its font file into ~/Library/Fonts.")
         case total:
-            model.importsIntoLibrary ? String(localized: "Cicero copies its \(total.plain) font files into Cicero’s Library.")
+            prompt.intoLibrary ? String(localized: "Cicero copies its \(total.plain) font files into Cicero’s Library.")
                 : String(localized: "Cicero copies its \(total.plain) font files into ~/Library/Fonts.")
         case 0 where total == 1:
-            model.importsIntoLibrary ? String(localized: "Its font file is in Cicero’s Library already.")
+            prompt.intoLibrary ? String(localized: "Its font file is in Cicero’s Library already.")
                 : String(localized: "Its font file is in ~/Library/Fonts already.")
         case 0:
-            model.importsIntoLibrary ? String(localized: "Its \(total.plain) font files are in Cicero’s Library already.")
+            prompt.intoLibrary ? String(localized: "Its \(total.plain) font files are in Cicero’s Library already.")
                 : String(localized: "Its \(total.plain) font files are in ~/Library/Fonts already.")
         case total - 1:
-            model.importsIntoLibrary ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The other one is there already.")
+            prompt.intoLibrary ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The other one is there already.")
                 : String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into ~/Library/Fonts. The other one is there already.")
         default:
-            model.importsIntoLibrary ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The others are there already.")
+            prompt.intoLibrary ? String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into Cicero’s Library. The others are there already.")
                 : String(localized: "Cicero copies \(copying.plain) of its \(total.plain) font files into ~/Library/Fonts. The others are there already.")
         }
         let state = switch prompt.onCount {
@@ -100,13 +100,13 @@ struct EarlierImportSheet: View {
             if let (copied, warnings) = copied {
                 let message = switch copied {
                 case 0:
-                    model.importsIntoLibrary ? String(localized: "FontExplorer X’s fonts were in Cicero’s Library already")
+                    prompt.intoLibrary ? String(localized: "FontExplorer X’s fonts were in Cicero’s Library already")
                         : String(localized: "FontExplorer X’s fonts were in ~/Library/Fonts already")
                 case 1:
-                    model.importsIntoLibrary ? String(localized: "Copied 1 font file into Cicero’s Library")
+                    prompt.intoLibrary ? String(localized: "Copied 1 font file into Cicero’s Library")
                         : String(localized: "Copied 1 font file into ~/Library/Fonts")
                 default:
-                    model.importsIntoLibrary ? String(localized: "Copied \(copied.plain) font files into Cicero’s Library")
+                    prompt.intoLibrary ? String(localized: "Copied \(copied.plain) font files into Cicero’s Library")
                         : String(localized: "Copied \(copied.plain) font files into ~/Library/Fonts")
                 }
                 model.showToast(([message] + warnings).map(\.withFullStop).joined(separator: " "))

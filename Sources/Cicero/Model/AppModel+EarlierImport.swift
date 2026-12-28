@@ -7,6 +7,7 @@ struct EarlierImportPrompt: Identifiable {
     let name: String
     let files: [String]
     let copying: Int
+    let intoLibrary: Bool
     let onCount: Int
     let styleCount: Int
     let smartSets: [String]
@@ -41,10 +42,11 @@ extension AppModel {
             guard !files.isEmpty, job == nil, importing == nil, FontExplorerImport.earlierImportLocation(in: data)?.id == folder.id else { return }
             let styles = library.faces(inFiles: Set(files))
             let prompt = EarlierImportPrompt(folder: folder, name: data.folderNames[folder.id.uuidString] ?? folder.localizedDisplayName,
-                                             files: files, copying: copying,
+                                             files: files, copying: copying, intoLibrary: engine.importsIntoLibrary,
                                              onCount: styles.count { isOnWhereItIs($0) }, styleCount: styles.count, smartSets: smartSets)
             ask { model in
                 guard model.job == nil else { return }
+                guard model.importsIntoLibrary == prompt.intoLibrary else { return model.offerEarlierImportCopy() }
                 model.earlierImportPrompt = prompt
             }
         }
@@ -103,8 +105,14 @@ extension AppModel {
         }
         holdScans()
         defer { releaseScans() }
+        guard importsIntoLibrary == prompt.intoLibrary else { sharingChanged(); return nil }
         guard let start = await prepareLibraryForImport(files, bulk: true) else { return nil }
-        let installed = await start.engine.installOff(files, plan: start.plan, first: start.first) { done, total in stage(.copying(done: done, total: total)) }
+        let installed = await start.engine.installOff(files, plan: start.plan, first: start.first, importID: start.id,
+                                                       recheck: { await self.recheckImport(start.id) }) { done, total in
+            stage(.copying(done: done, total: total))
+        }
+        var settled = false
+        defer { watchImport(start, settle: !settled) }
         if syncOn { await noteOrigins(Set(installed.new)) }
         if Task.isCancelled {
             if !installed.new.isEmpty { showToast(Self.stoppedCopying(installed.new.count, again: String(localized: "Cicero will offer the rest on the next launch"))) }
@@ -147,9 +155,11 @@ extension AppModel {
                 model.showToast(String(localized: "Cicero couldn’t verify some copies, so it kept the previous location."))
                 return
             }
+            let off = prompt.intoLibrary ? [] : await model.engine.importedOffPaths(start.id, records: model.data.records)
             let plan = await ActivationRunner.importPlan(targets: wantedOn, outgoing: outgoing, placed: installed.placed,
-                                                         installedOff: start.engine.importsIntoLibrary ? [] : Set(installed.new))
+                                                         installedOff: off)
             let outcome = await model.applyWanted(plan.wishes, cleanup: plan.cleanup, intent: intent)
+            settled = outcome?.saved == true
             let allVerified = await model.engine.verifiedImport(installed.placed, active: outgoing, outcome: outcome)
             var note = outcome?.result.message ?? ""
             if plan.skipped.isEmpty && allVerified {

@@ -53,9 +53,12 @@ final class AppModel {
 
     var importsIntoLibrary: Bool { syncOn || data.importsIntoLibrary }
 
-    var incomingEngine: ActivationEngine {
+    var incomingEngine: ActivationEngine { incomingEngine(intoLibrary: importsIntoLibrary) }
+
+    func incomingEngine(intoLibrary: Bool) -> ActivationEngine {
         var engine = engine
-        if importsIntoLibrary, engine.fontLibrary == nil, !awaitingPrivateLibrary {
+        engine.importsIntoLibrary = intoLibrary
+        if intoLibrary, engine.fontLibrary == nil, !awaitingPrivateLibrary {
             engine.fontLibrary = URL(fileURLWithPath: data.fontLibraryPath, isDirectory: true)
             engine.installsIntoFontLibrary = true
         }
@@ -2593,7 +2596,14 @@ struct OpenAppsReplacePrompt: Identifiable {
     var replace: (AppModel) -> Void
 }
 
+struct InstallDestination {
+    let intoLibrary: Bool
+    let syncOn: Bool
+    let path: String
+}
+
 struct DuplicatePrompt: Identifiable {
+    let destination: InstallDestination
     let libraryRoot: String?
     let id = UUID()
     var paths: [String]

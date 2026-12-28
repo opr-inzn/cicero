@@ -605,7 +605,9 @@ public struct ActivationEngine: Sendable {
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
         let chosen = Array(zip(faces.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
-        await cancelTurningOff(targets.map(\.face.path))
+        guard await cancelTurningOff(targets.map(\.face.path)) else {
+            return (ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path), message: UserData.unreadableMessage), [])
+        }
         // A session registration of the same file would shadow the permanent one. One of a file in a Fonts folder ends only once the file is on there (below), as ending it first would take the file off macOS's list of fonts it has off, and leave it off.
         let temporary = targets.map(\.face.path).filter { records.temporary[$0] != nil }
         let sessionOnly = temporary.filter { !isInsideFontsFolder($0) }
@@ -656,7 +658,10 @@ public struct ActivationEngine: Sendable {
             }
         }
         let inFontsFolders = (toRegister.map(\.path) + copies.filter { !$0.isNew }.map(\.destination)).filter(isInsideFontsFolder)
-        var stillOff = inFontsFolders.isEmpty ? [] : await registrar.setEnabled(inFontsFolders.map(Self.url), true)
+        let blocked = await cancelTurningOff(copies.filter { !$0.isNew }.map(\.destination)) ? Set<String>() : Set(copies.filter { !$0.isNew }.map(\.destination))
+        let enabling = inFontsFolders.filter { !blocked.contains($0) }
+        var stillOff = enabling.isEmpty ? Set<String>() : await registrar.setEnabled(enabling.map(Self.url), true)
+        stillOff.formUnion(blocked)
         // One that was on for a while seems on either way. With its session registration ended, it's on only if it went on.
         let wereTemporary = temporary.filter { isInsideFontsFolder($0) && !stillOff.contains($0) }
         var stuckSession: Set<String> = []
@@ -674,8 +679,9 @@ public struct ActivationEngine: Sendable {
             let candidates = allRegistering.filter { isInFontLibrary($0) && records.office[$0] == nil && records.temporary[$0] == nil }
             if !candidates.isEmpty { officeDeferred = Set(candidates) }
         }
-        let registering = officeDeferred.isEmpty ? allRegistering : allRegistering.filter { !officeDeferred.contains($0) }
+        let registering = allRegistering.filter { !officeDeferred.contains($0) && !blocked.contains($0) }
         var stuck = registering.isEmpty ? Set<String>() : await registerAndConfirm(registering, scope: .persistent)
+        stuck.formUnion(blocked)
         stuck.formUnion(stuckSession)
         for path in temporary where isInsideFontsFolder(path) && !stuck.contains(path) {
             records.temporary[path] = nil

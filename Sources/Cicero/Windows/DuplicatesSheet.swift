@@ -54,7 +54,7 @@ struct DuplicatesSheet: View {
                         return model.sharingChanged()
                     }
                     model.addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method,
-                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot)
+                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
