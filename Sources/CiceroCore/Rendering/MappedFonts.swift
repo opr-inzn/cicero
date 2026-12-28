@@ -80,6 +80,8 @@ public enum MappedFonts {
         state.withLock { $0.reads[volume] != nil || $0.volumes.contains(volume) }
     }
 
+    public static func mapsFiles(on volume: String) -> Bool { !paths(on: volume).isEmpty }
+
     public static func leave(_ volume: String) { state.withLock { _ = $0.leaving.insert(volume) } }
     public static func stay(_ volume: String) { state.withLock { _ = $0.leaving.remove(volume) } }
 

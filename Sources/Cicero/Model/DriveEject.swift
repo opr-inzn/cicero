@@ -25,7 +25,8 @@ nonisolated final class DriveEject: Sendable {
     }
 
     private func letGo(of volume: String) {
-        guard MappedFonts.holdsFonts(on: volume) else { return }
+        // A removed location is no longer known, but its files can still be mapped.
+        guard MappedFonts.holdsFonts(on: volume) || MappedFonts.mapsFiles(on: volume) else { return }
         let deadline = ContinuousClock.now + Self.longest, done = DispatchSemaphore(value: 0)
         // A silent server holds up whatever asks it anything, but never the answer.
         Task.detached(priority: .userInitiated) { [leave] in
