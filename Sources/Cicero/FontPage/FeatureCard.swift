@@ -29,7 +29,7 @@ final class FeatureCard {
     private(set) var subject: Subject?
     private(set) var details: FeatureDetails?
     private(set) var isPinned = false
-    var tab = Tab.preview { didSet { if tab != oldValue { fit() } } }
+    private(set) var tab = Tab.preview
     var isOverlaid = false
     var usesSampleText = false
     var filter = ""
@@ -95,12 +95,14 @@ final class FeatureCard {
         }
     }
 
+    private var isTyping: Bool { window?.isKeyWindow == true && window?.firstResponder is NSTextView }
+
     private func closeSoon() {
-        guard window != nil, !isPinned, !isInside else { return }
+        guard window != nil, !isPinned, !isInside, !isTyping else { return }
         closing?.cancel()
         closing = Task {
             try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled, !isPinned, !isInside else { return }
+            guard !Task.isCancelled, !isPinned, !isInside, !isTyping else { return }
             close()
         }
     }
@@ -131,7 +133,19 @@ final class FeatureCard {
         close()
     }
 
-    func pin() { isPinned = true }
+    func choose(_ tab: Tab) {
+        guard tab != self.tab else { return }
+        self.tab = tab
+        fit()
+    }
+
+    func pick(_ pair: FeatureDetails.Pair) {
+        picked = pair
+        // No fit(): a smaller window would leave the pointer outside, and close.
+        tab = .preview
+    }
+
+    private func pin() { isPinned = true }
 
     func togglePin() {
         isPinned.toggle()
@@ -237,6 +251,9 @@ final class FeatureCard {
                     self.pin()
                 }
             },
+            center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closeSoon() }
+            },
             center.addObserver(forName: NSWindow.willMoveNotification, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.pin() }
             },
@@ -278,10 +295,7 @@ private struct FeatureCardView: View {
             if let subject = card.subject, let details = card.details {
                 header(subject, details)
                 if card.tabs.count > 1 {
-                    Picker("Show", selection: Binding { card.shownTab } set: {
-                        card.pin()
-                        card.tab = $0
-                    }) {
+                    Picker("Show", selection: Binding { card.shownTab } set: { card.choose($0) }) {
                         Text("Preview").tag(FeatureCard.Tab.preview)
                         if card.tabs.contains(.glyphs) { Text("Glyphs").tag(FeatureCard.Tab.glyphs) }
                         if card.tabs.contains(.rules) { Text("Rules").tag(FeatureCard.Tab.rules) }
@@ -312,16 +326,21 @@ private struct FeatureCardView: View {
             }
             .contentShape(.rect)
             .gesture(WindowDragGesture())
-            Button(card.isPinned ? "Unpin" : "Pin", systemImage: card.isPinned ? "pin.fill" : "pin") { card.togglePin() }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .foregroundStyle(card.isPinned ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                .help(card.isPinned ? "Let this window close by itself" : "Keep this window open")
-            if card.isPinned {
-                Button("Close", systemImage: "xmark") { card.close() }.closeButtonStyle()
+            HStack(spacing: 2) {
+                Button { card.togglePin() } label: { icon(card.isPinned ? "Unpin" : "Pin", card.isPinned ? "pin.fill" : "pin").offset(y: 0.5) }
+                    .foregroundStyle(card.isPinned ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .help(card.isPinned ? "Let this window close by itself" : "Keep this window open")
+                if card.isPinned {
+                    Button { card.close() } label: { icon("Close", "xmark") }.foregroundStyle(.secondary)
+                }
             }
+            .buttonStyle(.plain)
         }
         .frame(height: 20)
+    }
+
+    private func icon(_ title: LocalizedStringKey, _ name: String) -> some View {
+        Label(title, systemImage: name).labelStyle(.iconOnly).imageScale(.small).frame(width: 20, height: 20).contentShape(.rect)
     }
 }
 
@@ -670,11 +689,7 @@ private struct FeatureGlyphsTab: View {
     }
 
     private func cell(_ pair: FeatureDetails.Pair, font: CTFont) -> some View {
-        Button {
-            card.pin()
-            card.picked = pair
-            card.tab = .preview
-        } label: {
+        Button { card.pick(pair) } label: {
             let before = FeaturePiece(pair.glyphs, font: font, isRightToLeft: pair.isRightToLeft)
             let after = pair.results.prefix(Self.mostResults).map { FeaturePiece($0, font: font, isRightToLeft: pair.isRightToLeft) }
             VStack(spacing: 4) {
