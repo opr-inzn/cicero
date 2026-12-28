@@ -10795,16 +10795,6 @@
         }
       }
     },
-    "Fonts Folder": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften-Ordner"
-          }
-        }
-      }
-    },
     "Fonts in other folders": {
       "localizations": {
         "de": {
@@ -11477,12 +11467,12 @@
         }
       }
     },
-    "Install new fonts in": {
+    "Install fonts into Cicero’s Library": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Installationsort für neue Schriften"
+            "value": "Schriften in Ciceros Bibliothek installieren"
           }
         }
       }

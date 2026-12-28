@@ -46,13 +46,8 @@ struct GeneralSettings: View {
             }
             Section("Installation") {
                 if !model.syncOn {
-                    LabeledContent("Install new fonts in") {
-                        PopUpPicker(options: [(title: String(localized: "Cicero’s Library"), value: true),
-                                              (title: String(localized: "Fonts Folder"), value: false)],
-                                    selection: $model.data.importsIntoLibrary)
-                    }
-                    .formRowCentered()
-                    .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
+                    Toggle("Install fonts into Cicero’s Library", isOn: $model.data.importsIntoLibrary)
+                        .disabled(!model.librarySettingsAvailable || !model.syncControlsAvailable || model.installationBusy)
                     if model.data.fontLibrary != nil || model.importsIntoLibrary { LibrarySettingsRow() }
                 }
                 if officeInstalled || model.officeWork?.folder == nil && model.officeWork?.progress != nil { OfficeAvailabilityRow(candidates: candidates) }
