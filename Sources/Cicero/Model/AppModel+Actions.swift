@@ -999,7 +999,7 @@ extension AppModel {
 
     func recheckImport() async {
         guard !store.isReadOnly else { engine.stopImportWatch(); return }
-        let missing = await engine.missingImportedFonts()
+        let missing = await engine.missingImportedFonts(records: data.records)
         guard !missing.isEmpty, !store.isReadOnly else { return }
         await enqueued { model in
             guard !model.store.isReadOnly else { return }
@@ -1007,10 +1007,11 @@ extension AppModel {
         }
     }
 
-    func finishImport(_ start: ImportStart, outcome: ActivationOutcome?) async -> Bool {
+    func finishImport(_ start: ImportStart, wishes: [String: UnsettledEntry] = [:], outcome: ActivationOutcome?) async -> Bool {
         guard !start.engine.importsIntoLibrary else { return true }
         guard let outcome, outcome.saved else { return false }
-        await start.engine.finishImport(start.id, confirmedOn: outcome.result.confirmedOn, records: data.records)
+        let wanted = Set(wishes.compactMap { $0.value.wantOn ? $0.key : nil })
+        await start.engine.finishImport(start.id, confirmedOn: outcome.result.confirmedOn, wantedOn: wanted, records: data.records)
         startImportWatch()
         return true
     }

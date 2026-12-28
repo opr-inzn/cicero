@@ -218,7 +218,8 @@ extension ActivationEngine {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
                     if let importID, let entry {
-                        importWatch.files.withLock { $0[to] = ImportWatch.File(id: importID, entry: entry) }
+                        let file = ImportWatch.File(id: importID, entry: entry, attributes: SharedFontStamp.Attributes(to))
+                        importWatch.files.withLock { $0[to] = file }
                     }
                     continue
                 }
@@ -226,8 +227,9 @@ extension ActivationEngine {
                 if let entry, fm.fileExists(atPath: to) { unsettledAll.append(entry) }
                 failed.append(from)
             }
+            let acceptedOn = on.subtracting(untaken)
+            (registrar as? ImportWaiting)?.confirmed(on: acceptedOn, off: Set(paths).subtracting(acceptedOn))
             if importID != nil { continue }
-            (registrar as? ImportWaiting)?.confirmed(on: on, off: Set(paths).subtracting(on))
             if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
             else { try? noteTurningOff(unsettledAll, in: list) }
         }
@@ -748,17 +750,20 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func finishImport(_ id: UUID, confirmedOn: Set<String>, records: ActivationRecords) async {
-        limitImportWatch(id, confirmedOn: confirmedOn, records: records)
+    public func finishImport(_ id: UUID, confirmedOn: Set<String>, wantedOn: Set<String> = [], records: ActivationRecords) async {
+        limitImportWatch(id, confirmedOn: confirmedOn.union(wantedOn), records: records)
         for list in importLists(id) { removeImportList(list) }
     }
 
     public func limitImportWatch(_ id: UUID, confirmedOn: Set<String> = [], records: ActivationRecords = ActivationRecords()) {
-        let until = ContinuousClock.now + .seconds(180)
+        let now = ContinuousClock.now
         importWatch.files.withLock { files in
             for path in Array(files.keys) where files[path]?.id == id {
                 if confirmedOn.contains(path) || records.wantsImportedFontOn(path) { files[path] = nil }
-                else { files[path]?.until = until }
+                else if files[path]?.until == nil {
+                    files[path]?.until = now + .seconds(180)
+                    files[path]?.next = now + .seconds(10)
+                }
             }
         }
     }
@@ -774,11 +779,30 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func missingImportedFonts() async -> [String] {
+    public func missingImportedFonts(records: ActivationRecords = ActivationRecords()) async -> [String] {
         let now = ContinuousClock.now
-        let paths = importWatch.files.withLock { files in
-            files = files.filter { $0.value.until.map { $0 > now } ?? true }
-            return Array(files.keys)
+        let due = importWatch.files.withLock { files in
+            files = files.filter { !records.wantsImportedFontOn($0.key) && ($0.value.until.map { $0 > now } ?? true) }
+            return files.filter { $0.value.next <= now }
+        }
+        var paths: [String] = []
+        for (path, file) in due {
+            guard let attributes = SharedFontStamp.Attributes(path), attributes.inode == file.entry.inode,
+                  attributes.volume == file.entry.volume else {
+                importWatch.remove(path, id: file.id)
+                continue
+            }
+            if attributes != file.attributes {
+                importHashHook?()
+                guard file.entry.diskMatch() == .matches else {
+                    importWatch.remove(path, id: file.id)
+                    continue
+                }
+                importWatch.files.withLock { files in
+                    if files[path]?.id == file.id { files[path]?.attributes = attributes }
+                }
+            }
+            paths.append(path)
         }
         guard !paths.isEmpty else { return [] }
         let off = registrar.offFontPaths()
@@ -794,22 +818,30 @@ extension ActivationEngine {
     public func disableImportedFonts(_ paths: [String], records: ActivationRecords) async {
         var active: [String] = [], missing: [String] = []
         for path in paths {
-            guard !records.wantsImportedFontOn(path), let file = importWatch.files.withLock({ $0[path] }),
-                  file.until.map({ $0 > .now }) ?? true else { continue }
+            guard let file = importWatch.files.withLock({ $0[path] }), file.next <= .now else { continue }
             let entry = file.entry
-            guard let attributes = SharedFontStamp.Attributes(path), attributes.inode == entry.inode,
-                  attributes.volume == entry.volume else { continue }
+            guard !records.wantsImportedFontOn(path), file.until.map({ $0 > .now }) ?? true,
+                  let attributes = SharedFontStamp.Attributes(path), attributes.inode == entry.inode,
+                  attributes.volume == entry.volume else {
+                importWatch.remove(path, id: file.id)
+                continue
+            }
             importHashHook?()
-            guard entry.diskMatch() == .matches else { continue }
+            guard entry.diskMatch() == .matches else {
+                importWatch.remove(path, id: file.id)
+                continue
+            }
             if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
             else { missing.append(path) }
         }
         let failed = missing.isEmpty ? Set<String>() : await registerAndConfirm(missing, scope: .persistent)
         let ready = importWatch.files.withLock { files in
             let ready = (active + missing).filter { files[$0] != nil && !failed.contains($0) }
-            for path in paths where files[path]?.until == nil {
-                files[path]?.tries += 1
-                if files[path]?.tries == 3 { files[path] = nil }
+            for path in active + missing {
+                guard var file = files[path] else { continue }
+                file.tries += 1
+                file.next = .now + .seconds(file.tries == 1 ? 20 : 60)
+                files[path] = file.tries < 3 ? file : nil
             }
             return ready
         }
@@ -854,6 +886,8 @@ extension ActivationEngine {
                 }
                 let toDisable = partition(active + registeredNow)
                 let stillOn = toDisable.isEmpty ? Set<String>() : await registrar.setEnabled(toDisable.map { Self.url($0.path) }, false)
+                let attempted = regFailed.union(registeredNow.map(\.path)).union(toDisable.map(\.path))
+                (registrar as? ImportWaiting)?.confirmed(on: [], off: attempted)
                 let offAfter = toDisable.isEmpty && regFailed.isEmpty ? offBefore : registrar.offFontPaths()
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
@@ -865,13 +899,11 @@ extension ActivationEngine {
                 for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
                     || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
                 if imported {
-                    let attempted = regFailed.union(toDisable.map(\.path))
-                    (registrar as? ImportWaiting)?.confirmed(on: [], off: attempted)
-                    let id = UUID(), until = ContinuousClock.now + .seconds(180)
-                    importWatch.files.withLock { files in
-                        for entry in remaining where attempted.contains(entry.path) {
-                            files[entry.path] = ImportWatch.File(id: id, entry: entry, until: until)
-                        }
+                    let id = UUID(), now = ContinuousClock.now
+                    for entry in remaining where attempted.contains(entry.path) {
+                        let file = ImportWatch.File(id: id, entry: entry, attributes: SharedFontStamp.Attributes(entry.path),
+                                                    until: now + .seconds(180), next: now + .seconds(10))
+                        importWatch.files.withLock { $0[entry.path] = file }
                     }
                     continue
                 }
@@ -1232,11 +1264,19 @@ final class ImportWatch: Sendable {
     struct File: Sendable {
         let id: UUID
         let entry: ActivationEngine.TurningOffEntry
+        var attributes: SharedFontStamp.Attributes?
         var until: ContinuousClock.Instant?
+        var next = ContinuousClock.now
         var tries = 0
     }
 
     let files = Mutex<[String: File]>([:])
+
+    func remove(_ path: String, id: UUID) {
+        files.withLock { files in
+            if files[path]?.id == id { files[path] = nil }
+        }
+    }
 }
 
 private extension ActivationRecords {
