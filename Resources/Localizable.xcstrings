@@ -2647,8 +2647,26 @@
         }
       }
     },
-    "%@ font files copied into ~/Library/Fonts.": {},
-    "1 font file copied into ~/Library/Fonts.": {},
+    "%@ font files copied into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in ~/Library/Fonts kopiert."
+          }
+        }
+      }
+    },
+    "1 font file copied into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in ~/Library/Fonts kopiert."
+          }
+        }
+      }
+    },
     "1 font file copied into Cicero’s Library.": {
       "localizations": {
         "de": {
@@ -5211,7 +5229,16 @@
         }
       }
     },
-    "Cicero asks whether to copy them into ~/Library/Fonts, move them there or leave them where they are.": {},
+    "Cicero asks whether to copy them into ~/Library/Fonts, move them there or leave them where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero fragt, ob sie in ~/Library/Fonts kopiert, dorthin bewegt oder an ihrem Ort belassen werden sollen."
+          }
+        }
+      }
+    },
     "Cicero can’t reach the shared folder, so it can’t copy your fonts. Sync stops on this Mac only.": {
       "localizations": {
         "de": {
@@ -5222,10 +5249,46 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The other one is there already.": {},
-    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The others are there already.": {},
-    "Cicero copies its %@ font files into ~/Library/Fonts.": {},
-    "Cicero copies its font file into ~/Library/Fonts.": {},
+    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The other one is there already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die andere befindet sich bereits dort."
+          }
+        }
+      }
+    },
+    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The others are there already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die anderen befinden sich bereits dort."
+          }
+        }
+      }
+    },
+    "Cicero copies its %@ font files into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert die %@ Schriftdateien in ~/Library/Fonts."
+          }
+        }
+      }
+    },
+    "Cicero copies its font file into ~/Library/Fonts.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kopiert die Schriftdatei in ~/Library/Fonts."
+          }
+        }
+      }
+    },
     "Cicero copies your %@ fonts to %@ and stops syncing here. The shared folder and your other Macs stay as they are.": {
       "localizations": {
         "de": {
@@ -7094,7 +7157,16 @@
         }
       }
     },
-    "Copied %@ font files into ~/Library/Fonts": {},
+    "Copied %@ font files into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien in ~/Library/Fonts kopiert"
+          }
+        }
+      }
+    },
     "Copied %@. The original couldn’t be moved.": {
       "localizations": {
         "de": {
@@ -7125,7 +7197,16 @@
         }
       }
     },
-    "Copied 1 font file into ~/Library/Fonts": {},
+    "Copied 1 font file into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei in ~/Library/Fonts kopiert"
+          }
+        }
+      }
+    },
     "Copied Cicero’s Library to %@": {
       "localizations": {
         "de": {
@@ -7186,7 +7267,16 @@
         }
       }
     },
-    "Copies the file into ~/Library/Fonts and activates it. The original stays where it is.": {},
+    "Copies the file into ~/Library/Fonts and activates it. The original stays where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Datei in ~/Library/Fonts und aktiviert sie. Das Original bleibt an seinem Ort."
+          }
+        }
+      }
+    },
     "Copies the file into “%@” and activates it. The original stays where it is.": {
       "localizations": {
         "de": {
@@ -7237,7 +7327,16 @@
         }
       }
     },
-    "Copies the files into ~/Library/Fonts and activates them. Originals stay where they are.": {},
+    "Copies the files into ~/Library/Fonts and activates them. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert die Dateien in ~/Library/Fonts und aktiviert sie. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
     "Copies the files into “%@” and activates them. Originals stay where they are.": {
       "localizations": {
         "de": {
@@ -7388,7 +7487,16 @@
         }
       }
     },
-    "Copy Into ~/Library/Fonts": {},
+    "Copy Into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts kopieren"
+          }
+        }
+      }
+    },
     "Copy Into “%@”": {
       "localizations": {
         "de": {
@@ -7429,7 +7537,16 @@
         }
       }
     },
-    "Copy to ~/Library/Fonts": {},
+    "Copy to ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts kopieren"
+          }
+        }
+      }
+    },
     "Copy Unicode": {
       "localizations": {
         "de": {
@@ -10628,7 +10745,16 @@
         }
       }
     },
-    "FontExplorer X’s fonts were in ~/Library/Fonts already": {},
+    "FontExplorer X’s fonts were in ~/Library/Fonts already": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften aus FontExplorer X waren bereits in ~/Library/Fonts"
+          }
+        }
+      }
+    },
     "FontExplorer X’s library on this Mac": {
       "localizations": {
         "de": {
@@ -10669,7 +10795,16 @@
         }
       }
     },
-    "Fonts Folder": {},
+    "Fonts Folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften-Ordner"
+          }
+        }
+      }
+    },
     "Fonts in other folders": {
       "localizations": {
         "de": {
@@ -11342,7 +11477,16 @@
         }
       }
     },
-    "Install new fonts in": {},
+    "Install new fonts in": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installationsort für neue Schriften"
+          }
+        }
+      }
+    },
     "IPA": {
       "localizations": {
         "de": {
@@ -11945,7 +12089,16 @@
         }
       }
     },
-    "Its %@ font files are in ~/Library/Fonts already.": {},
+    "Its %@ font files are in ~/Library/Fonts already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die %@ Schriftdateien befinden sich bereits in ~/Library/Fonts."
+          }
+        }
+      }
+    },
     "Its font file is in Cicero’s Library already.": {
       "localizations": {
         "de": {
@@ -11956,7 +12109,16 @@
         }
       }
     },
-    "Its font file is in ~/Library/Fonts already.": {},
+    "Its font file is in ~/Library/Fonts already.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriftdatei befindet sich bereits in ~/Library/Fonts."
+          }
+        }
+      }
+    },
     "It’s online only, so it isn’t on this Mac. So the apps can use it, Cicero downloads %@.": {
       "localizations": {
         "de": {
@@ -13175,7 +13337,16 @@
         }
       }
     },
-    "Move Into ~/Library/Fonts": {},
+    "Move Into ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts bewegen"
+          }
+        }
+      }
+    },
     "Move Into “%@”": {
       "localizations": {
         "de": {
@@ -13314,7 +13485,16 @@
         }
       }
     },
-    "Move to ~/Library/Fonts": {},
+    "Move to ~/Library/Fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In ~/Library/Fonts bewegen"
+          }
+        }
+      }
+    },
     "Moved": {
       "localizations": {
         "de": {
@@ -13461,7 +13641,16 @@
         }
       }
     },
-    "Moves the file into ~/Library/Fonts and activates it. The folder it was in stays.": {},
+    "Moves the file into ~/Library/Fonts and activates it. The folder it was in stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegt die Datei in ~/Library/Fonts und aktiviert sie. Der bisherige Ordner bleibt erhalten."
+          }
+        }
+      }
+    },
     "Moves the file into “%@” and activates it. The folder it was in stays.": {
       "localizations": {
         "de": {
@@ -13512,7 +13701,16 @@
         }
       }
     },
-    "Moves the files into ~/Library/Fonts and activates them. The folders they were in stay.": {},
+    "Moves the files into ~/Library/Fonts and activates them. The folders they were in stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewegt die Dateien in ~/Library/Fonts und aktiviert sie. Die bisherigen Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
     "Moves the files into “%@” and activates them. The folders they were in stay.": {
       "localizations": {
         "de": {
@@ -16117,9 +16315,36 @@
         }
       }
     },
-    "They’re copied into ~/Library/Fonts and activated. Originals stay where they are.": {},
-    "They’re copied into ~/Library/Fonts. %@’s own files stay where they are.": {},
-    "They’re moved into ~/Library/Fonts and activated.": {},
+    "They’re copied into ~/Library/Fonts and activated. Originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts kopiert und aktiviert. Die Originale bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "They’re copied into ~/Library/Fonts. %@’s own files stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts kopiert. Die eigenen Dateien von %@ bleiben an ihrem Ort."
+          }
+        }
+      }
+    },
+    "They’re moved into ~/Library/Fonts and activated.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie werden in ~/Library/Fonts bewegt und aktiviert."
+          }
+        }
+      }
+    },
     "This Mac": {
       "localizations": {
         "de": {
