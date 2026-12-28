@@ -145,7 +145,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   chosen version is unavailable or an open app prevents a switch. Cleanup checks the retained version and
   upload status. An explicit incomplete upload blocks cleanup. Without a provider answer the acceptance
   delay applies. Keep Both leaves the versions available.
-- **Departure.** Turn Off preserves the record and leaves the shared folder intact. With the folder
+- **Departure.** Turning sync off preserves the record and leaves the shared folder intact. With the folder
   available, copy to a private Library. Replace in Restore must stop sync before replacing the setup.
   Remove verifies the peer and records its removal under `removed/<device>`. On receipt, the departing
   Mac records the receipt first. `LibraryDeparture` stages a private Library. Save the private root and
