@@ -194,7 +194,7 @@ Many fonts have optional features, like small caps, old-style figures or stylist
 
 To see what a feature does, hold the pointer over its checkbox. A window next to the list shows the feature off and on, with the one in use marked **Current**:
 
-- **Preview:** letters or figures the feature changes. **Overlay** draws both on top of each other, off in blue and on in red. **Sample Text** tries the feature on the text of the font page.
+- **Preview:** letters or figures the feature changes. Click **Off** or **On** to turn the feature off or on. **Overlay** draws both on top of each other, off in blue and on in red. **Sample Text** tries the feature on the text of the font page.
 - **Glyphs:** every glyph the feature replaces and what replaces it. To find one, type a character, a code like U+00E9 or part of a glyph name. Click one to see it large in **Preview**.
 - **Rules:** the feature as code, in the format font editors use, rebuilt from the rules in the font. **Copy** puts it on the clipboard.
 

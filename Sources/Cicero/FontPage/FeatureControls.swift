@@ -95,6 +95,10 @@ struct FeatureChoices {
         if on { change(to: choosingOverSearch(control.choices[1], in: control, over: search)) } else { toDefault(control) }
     }
 
+    func turnOff(_ control: FontFeatureGroup.Control) {
+        if !control.isSwitch, control.choices[0].setting != nil { choose(control.choices[0], in: control) } else { toDefault(control) }
+    }
+
     func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }
 
     func choose(id: String, in control: FontFeatureGroup.Control) {
@@ -192,19 +196,12 @@ private struct FeatureList: View {
                 }
                 ForEach(control.choices.dropFirst().sorted { $0.id == control.defaultChoice && $1.id != control.defaultChoice }) { choice in
                     let isDefault = choice.id == control.defaultChoice
-                    let hasOff = control.choices[0].setting != nil
                     let sample = otherFigure.flatMap { figureSample(for: choice, in: control, other: $0, choices: choices, found: found) }
                         ?? samples[FeatureSamples.key(control, choice)]
                     Toggle(isOn: Binding {
                         choices.shown(control) == choice.id
                     } set: {
-                        if $0 {
-                            choices.select(choice, in: control)
-                        } else if hasOff {
-                            choices.choose(control.choices[0], in: control)
-                        } else {
-                            choices.toDefault(control)
-                        }
+                        if $0 { choices.select(choice, in: control) } else { choices.turnOff(control) }
                     }) {
                         label(choice.checkboxName, tag: choice.tag, sample: sample, column: control.isFigurePair ? figureColumn : column, isDefault: isDefault)
                     }

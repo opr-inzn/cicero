@@ -407,7 +407,8 @@ private struct FeaturePreviewTab: View {
         let off = card.picked.map { [FeaturePiece($0.glyphs, font: fonts.plain, isRightToLeft: $0.isRightToLeft)] } ?? texts.map { FeaturePiece($0, font: fonts.off) }
         let on = card.picked.map { pair in pair.results.map { FeaturePiece($0, font: fonts.plain, isRightToLeft: pair.isRightToLeft) } }
             ?? texts.map { FeaturePiece($0, font: fonts.on) }
-        let shown = FeatureChoices(model: model, family: subject.family, face: subject.face).shown(subject.control)
+        let choices = FeatureChoices(model: model, family: subject.family, face: subject.face)
+        let shown = choices.shown(subject.control)
         let isOn = shown == subject.choice.id
         let isOff = !isOn && (shown == nil || shown == details.off.id || isPlainOff && shown == subject.control.defaultChoice)
         VStack(alignment: .leading, spacing: 8) {
@@ -438,16 +439,30 @@ private struct FeaturePreviewTab: View {
                     FeatureFigure(off: off, on: on, layers: .both)
                 }
             } else {
-                FeatureBox(isCurrent: isOff) {
-                    Text(offName).foregroundStyle(.secondary)
-                } content: {
-                    FeatureFigure(off: off, on: on, layers: .off)
+                Button {
+                    if isOff { return }
+                    if isPlainOff { choices.turnOff(subject.control) } else { choices.select(details.off, in: subject.control) }
+                } label: {
+                    FeatureBox(isCurrent: isOff) {
+                        Text(offName).foregroundStyle(.secondary)
+                    } content: {
+                        FeatureFigure(off: off, on: on, layers: .off)
+                    }
                 }
-                FeatureBox(isCurrent: isOn) {
-                    Text(onName).foregroundStyle(.secondary)
-                } content: {
-                    FeatureFigure(off: off, on: on, layers: .on)
+                .buttonStyle(.plain)
+                .disabled(!isPlainOff && choices.isDisabled(details.off, in: subject.control))
+                Button {
+                    if isOn { return }
+                    if subject.control.isSwitch { choices.set(subject.control, on: true) } else { choices.select(subject.choice, in: subject.control) }
+                } label: {
+                    FeatureBox(isCurrent: isOn) {
+                        Text(onName).foregroundStyle(.secondary)
+                    } content: {
+                        FeatureFigure(off: off, on: on, layers: .on)
+                    }
                 }
+                .buttonStyle(.plain)
+                .disabled(choices.isDisabled(subject.choice, in: subject.control))
             }
         }
         .task(id: wanted) {
@@ -488,6 +503,7 @@ private struct FeatureBox<Label: View, Content: View>: View {
             }
             .font(.caption)
             .background(isCurrent ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.background.opacity(0.6)), in: .rect(cornerRadius: 8))
+            .contentShape(.rect(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(isCurrent ? AnyShapeStyle(.tint.opacity(0.6)) : AnyShapeStyle(.separator)) }
     }
 }
