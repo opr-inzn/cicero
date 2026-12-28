@@ -33,7 +33,7 @@ struct ToolsSettings: View {
                         if let copied {
                             Text(copied.explanation)
                         } else {
-                            Text("[How it works](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)")
+                            Text("[How it works ↗](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)")
                         }
                     }
                 }
