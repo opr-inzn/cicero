@@ -441,33 +441,29 @@ extension ActivationEngine {
     @concurrent
     public func publishFirstImport(_ first: FirstImport) async throws -> String {
         try firstImportHook?(.saved)
-        do { return try publish(first) }
-        catch let stop as SettleHookAbort { throw stop }
-        catch {
+        do {
+            guard usesLibraryForImports, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            let folder = installFolder(for: first.source, family: nil)
+            try FileManager.default.createDirectory(at: fontLibrary, withIntermediateDirectories: true)
+            let created = mkdir(folder.path, 0o755) == 0
+            if !created && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let destination = Self.uniqueURL(for: Self.libraryName(Self.url(first.source).lastPathComponent), in: folder)
+            removexattr(first.file.path, "com.apple.quarantine", 0)
+            do { try move(first.file, to: destination, preservingDateAdded: false) }
+            catch {
+                if created { _ = rmdir(folder.path) }
+                throw error
+            }
+            try firstImportHook?(.published)
+            removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
+            try? FileManager.default.removeItem(at: first.note)
+            return destination.path
+        } catch let stop as SettleHookAbort { throw stop } catch {
             await discardFirstImport(first)
             throw error
         }
-    }
-
-    private func publish(_ first: FirstImport) throws -> String {
-        guard usesLibraryForImports, let fontLibrary, Self.isIdenticalCopy(first.file.path, of: first.source) else {
-            throw CocoaError(.fileReadUnknown)
-        }
-        let folder = installFolder(for: first.source, family: nil)
-        try FileManager.default.createDirectory(at: fontLibrary, withIntermediateDirectories: true)
-        let created = mkdir(folder.path, 0o755) == 0
-        if !created && errno != EEXIST { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let destination = Self.uniqueURL(for: Self.libraryName(Self.url(first.source).lastPathComponent), in: folder)
-        removexattr(first.file.path, "com.apple.quarantine", 0)
-        do { try move(first.file, to: destination, preservingDateAdded: false) }
-        catch {
-            if created { _ = rmdir(folder.path) }
-            throw error
-        }
-        try firstImportHook?(.published)
-        removexattr(destination.path, Self.stagingSourceAttribute, XATTR_NOFOLLOW)
-        try? FileManager.default.removeItem(at: first.note)
-        return destination.path
     }
 
     private func copyIntoFontsFolder(sources: ArraySlice<String>, importID: UUID) async -> [String: String] {
@@ -932,17 +928,8 @@ extension ActivationEngine {
             guard let attributes = SharedFontStamp.Attributes(stage.path),
                   shared?.path != stage.deletingLastPathComponent().path || attributes.changed < cutoff,
                   let stamp = SharedFontStamp(stage.path), stamp.attributes == attributes, !hasTransfer else { continue }
-            if let source = OfficeCopy.recover(stage.path, support: locations.support)?.origin?.path,
-               roots.contains(where: { root in
-                   source.hasPrefix(root.path + "/") && LibraryScanner.realPath(source).hasPrefix(LibraryScanner.realPath(root.path) + "/") &&
-                       !source.dropFirst(root.path.count).split(separator: "/").contains(where: { $0.hasPrefix(".") })
-               }), (try? Self.url(source).resourceValues(forKeys: [.isHiddenKey]).isHidden) == false,
-               Self.isIdenticalCopy(source, of: stage.path), SharedFontStamp.Attributes(stage.path) == stamp.attributes {
-                try? fm.removeItem(at: stage)
-            } else {
-                let title = (FontFileReader.faces(atPath: stage.path).first?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
-                if SharedFontStamp.Attributes(stage.path) == stamp.attributes { try? recoverFont(stage.path, named: title + "." + ext) }
-            }
+            let title = (FontFileReader.faces(atPath: stage.path).first?.postScriptName ?? "Font").replacingOccurrences(of: "/", with: "-")
+            if SharedFontStamp.Attributes(stage.path) == stamp.attributes { try? recoverFont(stage.path, named: title + "." + ext) }
         }
     }
 
