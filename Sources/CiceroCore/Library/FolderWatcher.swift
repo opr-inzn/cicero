@@ -188,9 +188,9 @@ public final class FolderWatcher {
 
     public func followLearned() -> Set<String> {
         guard FolderPath.revision != revision else { return [] }
-        let former = Dictionary(aliases.map { ($0.given, $0.resolved) }, uniquingKeysWith: { first, _ in first })
+        let former = Dictionary(aliases.map { ($0.given, $0.resolved) }, uniquingKeysWith: { first, _ in first }), formerFiles = files
         resolve(self)
-        return Set(aliases.filter { former[$0.given] != $0.resolved }.map { String($0.given.dropLast()) })
+        return Set(aliases.filter { former[$0.given] != $0.resolved }.map { String($0.given.dropLast()) } + (files == formerFiles ? [] : rawFiles))
     }
 
     private func stop() {

@@ -193,11 +193,13 @@ public enum FolderPath {
         return learned
     }
 
-    @concurrent public static func learnUnknown(_ paths: [String]) async -> Bool { learn(paths) }
+    @concurrent public static func lookUp(_ paths: Set<String>) async -> Bool { learn(paths) }
 
-    public static func unknown(among paths: some Sequence<String>) -> [String] {
+    public static var mounts: Int { servers.withLock { $0?.mounts ?? 0 } }
+
+    public static func onServers(_ paths: some Sequence<String>, unknown: Bool = false) -> Set<String> {
         guard let known = servers.withLock({ $0?.known }) else { return [] }
-        return Set(paths).filter { Reachability.serverPath(of: $0).map { known[$0] == nil } == true }.sorted()
+        return Set(paths).filter { Reachability.serverPath(of: $0).map { !unknown || known[$0] == nil } == true }
     }
 
     static func forget(_ volume: String) {
