@@ -1071,6 +1071,7 @@ extension AppModel {
             start.engine.appFontFolders = await Task.detached(priority: .userInitiated) { [library] in library.appFontFolders }.value
         }
         guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
+        let expected = installDestination
         if let url = data.formerFontLibrary, await data.canResumeFontLibrary(at: url, locations: locations) {
             guard !Task.isCancelled, await prepareActivation() else { return nil }
             var resumed = data
@@ -1079,11 +1080,14 @@ extension AppModel {
                 data = resumed
                 watchSync()
                 rescanQuietly()
-                let appFolders = start.engine.appFontFolders
-                start.engine = incomingEngine(intoLibrary: true)
-                start.engine.appFontFolders = appFolders
-                return start
+            } else if data.fontLibrary == nil || !keepsLibrary(nil, for: expected) {
+                showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+                return nil
             }
+            let appFolders = start.engine.appFontFolders
+            start.engine = incomingEngine(intoLibrary: true)
+            start.engine.appFontFolders = appFolders
+            return start
         }
         let folders = data.scannedFolders(), locations = locations
         let proposed = proposedFolder ?? start.engine.fontLibrary ?? locations.defaultFontLibrary
