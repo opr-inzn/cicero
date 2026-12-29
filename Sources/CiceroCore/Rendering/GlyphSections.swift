@@ -775,19 +775,15 @@ public struct GlyphSection: Identifiable, Sendable {
         }
         if group.isLocalizedForms {
             var runs: [[GlyphCell]] = []
-            for (index, glyph) in glyphs.enumerated() {
-                if index == 0 || glyph.languages != glyphs[index - 1].languages { runs.append([]) }
-                runs[runs.count - 1].append(.feature(glyph))
-            }
-            for ligature in ligatures {
-                let name = ligature.languages.isEmpty ? nil : ligature.localizedFormName
-                if let index = runs.firstIndex(where: { Self.languageLabel(of: $0) == name }) {
-                    runs[index].append(.ligature(ligature))
+            for cell in glyphs.map(GlyphCell.feature) + ligatures.map(GlyphCell.ligature) {
+                let label = Self.languageLabel(of: cell)
+                if let index = runs.firstIndex(where: { Self.languageLabel(of: $0[0]) == label }) {
+                    runs[index].append(cell)
                 } else {
-                    runs.append([.ligature(ligature)])
+                    runs.append([cell])
                 }
             }
-            return runs.sorted { (Self.languageLabel(of: $0) ?? "") < (Self.languageLabel(of: $1) ?? "") }
+            return runs.sorted { (Self.languageLabel(of: $0[0]) ?? "") < (Self.languageLabel(of: $1[0]) ?? "") }
         }
         switch group {
         case .circledFigures:
@@ -880,11 +876,11 @@ public struct GlyphSection: Identifiable, Sendable {
     public func labeledRuns(alternates: (UInt32) -> [FeatureAlternate]) -> [(label: String?, cells: [GlyphCell])] {
         let runs = runs(alternates: alternates)
         guard group.isLocalizedForms else { return runs.map { (nil, $0) } }
-        return runs.map { (Self.languageLabel(of: $0), $0) }
+        return runs.map { (Self.languageLabel(of: $0[0]), $0) }
     }
 
-    private static func languageLabel(of run: [GlyphCell]) -> String? {
-        switch run.first {
+    private static func languageLabel(of cell: GlyphCell) -> String? {
+        switch cell {
         case .feature(let glyph): glyph.featureName
         case .ligature(let ligature): ligature.languages.isEmpty ? nil : ligature.localizedFormName
         default: nil
