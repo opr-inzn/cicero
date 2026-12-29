@@ -4,6 +4,7 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
+- **Copy a location to Cicero’s Library:** right-click a location and choose **Copy to Cicero’s Library…** to copy all its fonts into the Library. Fonts that are on stay on, now from the Library. Your original files stay where they are, and you can choose to remove the location from Cicero afterwards.
 - **Your own fonts in Microsoft Office:** active fonts from the locations you add now work in Word, Excel and PowerPoint too. For locations you already have, turn it on in **Preferences → Locations**. You can turn it off for each location there.
 - **Sync across Macs:** in **Preferences → Sync**, choose a folder in a cloud service such as iCloud Drive or Dropbox, or on a network drive. Your Macs then share the same fonts, folders, tags, ratings and notes. Turn a font on or off on one Mac and the others follow, unless you switch that off in **Preferences → Sync**. Moving a shared font to the Trash removes it on all your Macs. Sync is off until you turn it on.
 - **Filters in search:** click the search field to build rules under the toolbar with **All** or **Any**, or keep them with **Save as Smart Folder**. Type a sidebar item to pick it from suggestions (start with **!** to exclude), or right-click it while the rules show and choose **Add “…” to Search** or **Remove “…” from Search**.
@@ -29,7 +30,6 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Find temporary fonts again:** **Temporary** in the sidebar now has **Last 7 Days**, with the fonts you had on temporarily, and a **Last Active** column in the list. Click **Activate Last Session** to turn on what was still on when Cicero last quit.
 - **Export several locations:** exporting several locations includes all their styles.
 - Performance improvements and bug fixes.
-- **Usage statistics** now also count whether new fonts go into your Fonts folder or Cicero’s Library, whether that Library is set up, and whether sync is on. Nothing about your fonts is sent.
 
 ## 0.14.0
 
