@@ -14,6 +14,10 @@ public struct Ligature: Hashable, Sendable, Identifiable {
 
     public var id: Ligature { self }
 
+    public var localizedFormName: String {
+        languages.isEmpty ? String(localized: "Localized Forms") : OpenTypeLanguages.names(of: languages)
+    }
+
     public var text: String {
         String(String.UnicodeScalarView(characters.compactMap(Unicode.Scalar.init)))
     }
@@ -53,10 +57,6 @@ public struct LigatureGroup: Identifiable, Sendable {
         ]
 
     public var name: String { Self.features.first { $0.tag == tag }?.name ?? tag }
-
-    public func name(of ligature: Ligature) -> String {
-        tag == "locl" && !ligature.languages.isEmpty ? OpenTypeLanguages.names(of: ligature.languages) : name
-    }
 
     public static func read(_ face: FontFace) -> [LigatureGroup] {
         guard let font = FontLoader.shared.ownFont(face, size: 12),

@@ -39,7 +39,8 @@ nonisolated struct PageContent: Sendable {
         }
         let sections = listed.isEmpty ? glyphs : glyphs.compactMap { section in
             let left = section.scalars.filter { !listed.contains($0) }
-            return left.isEmpty && section.glyphs.isEmpty ? nil : GlyphSection(group: section.group, scalars: left, glyphs: section.glyphs)
+            return left.isEmpty && section.glyphs.isEmpty && section.ligatures.isEmpty ? nil
+                : GlyphSection(group: section.group, scalars: left, glyphs: section.glyphs, ligatures: section.ligatures)
         }
         ligatureCharacters = characters
         var shown = Set(self.ligatures.flatMap { $0.ligatures.map(\.glyph) }), choices = 0
@@ -55,6 +56,8 @@ nonisolated struct PageContent: Sendable {
                     case .alternate(let alternate):
                         shown.insert(alternate.glyph)
                         if alternate.allFeatures.contains(where: Self.isChoice) { choices += 1 }
+                    case .ligature(let ligature):
+                        shown.insert(ligature.glyph)
                     }
                 }
             }
@@ -158,10 +161,10 @@ final class PageContents {
             let left = group.ligatures.filter { !empty.contains($0.glyph) }
             return left.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: left, script: group.script)
         }
-        let sections = GlyphSection.sections(for: scalars, features: featureGlyphs,
+        let sections = GlyphSection.sections(for: scalars, features: featureGlyphs, localizedLigatures: drawn.filter { $0.tag == "locl" },
                                              privateUse: substitutions.privateUse,
                                              leavingOut: { smallCaps.contains($0) || EmptyGlyphs.isInvisible($0) && empty.drawsNothing(for: $0) })
-        return PageContent(ligatures: drawn, glyphs: sections, alternates: listed, font: font, isOwnFont: ownFont != nil, generation: version)
+        return PageContent(ligatures: drawn.filter { $0.tag != "locl" }, glyphs: sections, alternates: listed, font: font, isOwnFont: ownFont != nil, generation: version)
     }
 }
 

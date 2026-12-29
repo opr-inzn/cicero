@@ -353,10 +353,11 @@ public enum GlyphCell: Hashable, Sendable {
     case character(UInt32)
     case feature(FeatureGlyph)
     case alternate(FeatureAlternate)
+    case ligature(Ligature)
 
     public var isAlternate: Bool {
         switch self {
-        case .character: false
+        case .character, .ligature: false
         case .feature(let glyph): glyph.isAlternate
         case .alternate(let alternate): !alternate.isFigureStyle
         }
@@ -367,6 +368,7 @@ public enum GlyphCell: Hashable, Sendable {
         case .character(let value): value
         case .feature(let glyph): glyph.character
         case .alternate(let alternate): alternate.character
+        case .ligature(let ligature): ligature.characters.first ?? 0
         }
     }
 }
@@ -384,18 +386,20 @@ public struct GlyphSection: Identifiable, Sendable {
     public let group: GlyphGroup
     public let scalars: [UInt32]
     public let glyphs: [FeatureGlyph]
+    public let ligatures: [Ligature]
     public var category: String { group.category }
     public var name: String { group.name }
     public var kind: String? { group.kind }
     public var id: GlyphGroup { group }
 
-    public init(group: GlyphGroup, scalars: [UInt32], glyphs: [FeatureGlyph] = []) {
+    public init(group: GlyphGroup, scalars: [UInt32], glyphs: [FeatureGlyph] = [], ligatures: [Ligature] = []) {
         self.group = group
         self.scalars = scalars
         self.glyphs = glyphs
+        self.ligatures = ligatures
     }
 
-    public static func sections(for coverage: ScalarRanges, features: [FeatureGlyph] = [], privateUse: PrivateUseNames = .none,
+    public static func sections(for coverage: ScalarRanges, features: [FeatureGlyph] = [], localizedLigatures: [LigatureGroup] = [], privateUse: PrivateUseNames = .none,
                                 leavingOut isEmpty: (UInt32) -> Bool = { _ in false }) -> [GlyphSection] {
         var buckets: [GlyphGroup: [UInt32]] = [:]
         let scripts = GlyphGroup.scripts(of: coverage)
@@ -472,7 +476,10 @@ public struct GlyphSection: Identifiable, Sendable {
             case let group: group
             }
         }
-        var groups = Set(buckets.keys).union(glyphs.keys).sorted()
+        let ligatures = Dictionary(localizedLigatures.map { group in
+            (group.script.map { GlyphGroup.scriptPart($0, .localizedForms) } ?? .localizedForms, group.ligatures)
+        }, uniquingKeysWith: +)
+        var groups = Set(buckets.keys).union(glyphs.keys).union(ligatures.keys).sorted()
         if !groups.contains(where: { $0 < .smallCaps }) {
             var sizes: [String: Int] = [:]
             for group in groups { if let script = group.scriptName { sizes[script, default: 0] += buckets[group]?.count ?? 0 } }
@@ -481,8 +488,9 @@ public struct GlyphSection: Identifiable, Sendable {
             groups = scripts.filter { $0.scriptName == main } + scripts.filter { $0.scriptName != main } + groups.filter { !$0.isScript }
         }
         return groups.compactMap { group in
-            let scalars = buckets[group] ?? [], featured = glyphs[group] ?? []
-            return scalars.isEmpty && featured.isEmpty ? nil : GlyphSection(group: group, scalars: scalars, glyphs: featured)
+            let scalars = buckets[group] ?? [], featured = glyphs[group] ?? [], ligatures = ligatures[group] ?? []
+            return scalars.isEmpty && featured.isEmpty && ligatures.isEmpty ? nil
+                : GlyphSection(group: group, scalars: scalars, glyphs: featured, ligatures: ligatures)
         }
     }
 
@@ -771,6 +779,15 @@ public struct GlyphSection: Identifiable, Sendable {
                 if index == 0 || glyph.languages != glyphs[index - 1].languages { runs.append([]) }
                 runs[runs.count - 1].append(.feature(glyph))
             }
+            for ligature in ligatures {
+                let name = ligature.languages.isEmpty ? nil : ligature.localizedFormName
+                if let index = runs.firstIndex(where: { Self.languageLabel(of: $0) == name }) {
+                    runs[index].append(.ligature(ligature))
+                } else {
+                    let index = name.flatMap { name in runs.firstIndex { Self.languageLabel(of: $0).map { $0 > name } ?? false } }
+                    runs.insert([.ligature(ligature)], at: name == nil ? 0 : index ?? runs.count)
+                }
+            }
             return runs
         }
         switch group {
@@ -864,9 +881,14 @@ public struct GlyphSection: Identifiable, Sendable {
     public func labeledRuns(alternates: (UInt32) -> [FeatureAlternate]) -> [(label: String?, cells: [GlyphCell])] {
         let runs = runs(alternates: alternates)
         guard group.isLocalizedForms else { return runs.map { (nil, $0) } }
-        return runs.map { run in
-            guard case .feature(let glyph) = run.first else { return (nil, run) }
-            return (glyph.featureName, run)
+        return runs.map { (Self.languageLabel(of: $0), $0) }
+    }
+
+    private static func languageLabel(of run: [GlyphCell]) -> String? {
+        switch run.first {
+        case .feature(let glyph): glyph.featureName
+        case .ligature(let ligature): ligature.languages.isEmpty ? nil : ligature.localizedFormName
+        default: nil
         }
     }
 
