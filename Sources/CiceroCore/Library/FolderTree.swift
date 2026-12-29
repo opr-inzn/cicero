@@ -191,7 +191,7 @@ public enum FolderPath {
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
         if (pathOnServer(directory.path) == nil) != (pathOnServer(item.path) == nil) {
             let outer = realPath(directory.path), inner = realPath(item.path)
-            return inner == outer ? .same : inner.hasPrefix(outer + "/") ? .contains : .other
+            return inner == outer ? .same : inner.hasPrefix(outer + "/") || item.path.hasPrefix(directory.path + "/") ? .contains : .other
         }
         var relationship: FileManager.URLRelationship = .other
         do {
