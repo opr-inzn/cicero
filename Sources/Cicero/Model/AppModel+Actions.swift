@@ -1838,7 +1838,7 @@ extension AppModel {
             }
             let undo = { [weak self] in
                 let ids = Set(added.map(\.id))
-                guard let self, foldersLeaving.isDisjoint(with: ids) else { return }
+                guard let self, foldersLeaving.isDisjoint(with: ids), !refusesRemoval(of: ids) else { return }
                 if !after.activatesLocationFonts || placesToLookUp(removing: ids, bringingBack: before.folders).isEmpty { return takeOut(self) }
                 enqueueRemoval(of: ids, bringingBack: before.folders) { takeOut($0) }
             }
@@ -1872,12 +1872,16 @@ extension AppModel {
 
     func removeFolders(_ ids: Set<UUID>) {
         let ids = ids.subtracting(foldersLeaving)
-        if !ids.isEmpty { enqueueRemoval(of: ids) { await $0.removeLocations(ids) } }
+        guard !ids.isEmpty, !refusesRemoval(of: ids) else { return }
+        enqueueRemoval(of: ids) { await $0.removeLocations(ids) }
     }
 
     func removeLocations(_ ids: Set<UUID>, after note: String = "") async {
         let removed = data.folders.filter { ids.contains($0.id) }
-        guard !removed.isEmpty else { return }
+        guard !removed.isEmpty else {
+            if !note.isEmpty { showToast(note) }
+            return
+        }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         guard let (before, bringBack) = await removingFolders(ids) else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
@@ -3253,7 +3257,9 @@ extension AppModel {
 
     func dragOutOfSidebar(_ rows: [SidebarRow]) {
         let rows = rows.filter { row in row.folderID.map(foldersLeaving.contains) != true }
-        enqueueRemoval(of: Set(rows.compactMap(\.folderID)).filter(isRemovableFolder)) { await $0.removeSidebarRows(rows) }
+        let ids = Set(rows.compactMap(\.folderID)).filter(isRemovableFolder)
+        guard !refusesRemoval(of: ids) else { return }
+        enqueueRemoval(of: ids) { await $0.removeSidebarRows(rows) }
     }
 
     private func removeSidebarRows(_ rows: [SidebarRow]) async {

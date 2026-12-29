@@ -799,7 +799,7 @@ private struct SidebarRowMenu: View {
                     if model.data.folders.first(where: { $0.id == id })?.appName == nil, model.data.fontLibraryLocation?.id != id {
                         Divider()
                         Button("Copy to Cicero’s Library…", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
-                            .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)
+                            .disabled(model.syncBusy || model.isWorking || !model.syncReady || !model.canCopyLocation)
                     }
                 }
             }
