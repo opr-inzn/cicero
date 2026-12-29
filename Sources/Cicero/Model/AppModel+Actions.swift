@@ -104,9 +104,9 @@ extension AppModel {
         let isGone = turningOn ? gonePaths() : { _ in false }
         unlisted = unlisted.filter { !isGone($0) }
         if unlisted.isEmpty, families.allSatisfy({ $0.faces.allSatisfy(\.isMissingFile) }) { return }
-        var listed = families.flatMap(\.faces).filter { !$0.isMissingFile && !isGone($0.face.path) }.map(\.face.path)
+        let faces = turningOn ? firstCopies(families.flatMap(\.faces), in: places) : families.flatMap(\.faces)
+        var listed = faces.filter { !$0.isMissingFile && !isGone($0.face.path) }.map(\.face.path)
         if turningOn, replaced == nil {
-            let faces = families.flatMap(\.faces)
             return choosingVersions(of: faces, in: places) { [self] versions in
                 afterDownloadingOnlineStyles(of: families, in: places, to: reason, usingCopies: usingCopies, turningOn: true, replaced: versions.map { replacedPaths(faces, by: $0) } ?? [], then: work)
             }
@@ -145,7 +145,7 @@ extension AppModel {
     func activate(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil, source: String? = nil, intent: ActiveIntent? = nil, waited: Bool = false) {
         let places = places ?? clickedPlaces(inShownLocation)
         guard !refusesWhileReading(faces) else { return }
-        let targets = faces.filter(\.canActivate)
+        let targets = firstCopies(faces.filter(\.canActivate), in: places)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         guard !refusesGone(targets, in: places, silently: waited) else { return }
         let source = inShownLocation ? source ?? locationName(of: places) : ""
@@ -274,6 +274,12 @@ extension AppModel {
         Task { work(await engine.lastActiveVersions(of: faces)) }
     }
 
+    private func firstCopies(_ faces: [LibraryFace], in places: Set<SidebarItem>) -> [LibraryFace] {
+        guard faces.contains(where: \.isPreferred) else { return faces }
+        let matches = places.allSatisfy { $0.location != nil } ? copyMatcher(for: places) : nil
+        return faces.map { $0.first(where: matches ?? { _ in true }) }
+    }
+
     private func keptVersions(_ faces: [LibraryFace], as chosen: [LibraryFace]?, in places: Set<SidebarItem>) -> (faces: [LibraryFace], versions: [LibraryFace]) {
         guard !goneFolders.isEmpty else { return (faces, chosen ?? faces) }
         guard let chosen else {
@@ -344,6 +350,7 @@ extension AppModel {
     }
 
     private func refusesGone(_ faces: [LibraryFace], in places: Set<SidebarItem>, silently: Bool = false) -> Bool {
+        let faces = firstCopies(faces, in: places)
         guard !faces.isEmpty, stillKept(faces).isEmpty, places.contains(where: { $0 == .temporary || isGone($0) }) || !engine.remembersVersions || stillKept(faces.flatMap(\.copies).map(\.libraryFace)).isEmpty else { return false }
         if !silently { showGone(one: Set(faces.map(\.face.familyName)).count == 1) }
         return true
@@ -431,7 +438,7 @@ extension AppModel {
     func activateTemporarily(_ faces: [LibraryFace], confirmed: Bool = false, inShownLocation: Bool = false, places: Set<SidebarItem>? = nil, waited: Bool = false) {
         let places = places ?? clickedPlaces(inShownLocation)
         guard !refusesWhileReading(faces) else { return }
-        let targets = faces.filter(\.canActivateTemporarily)
+        let targets = firstCopies(faces.filter(\.canActivateTemporarily), in: places)
         guard !targets.isEmpty else { return showToast(String(localized: "Already active")) }
         guard !refusesGone(targets, in: places, silently: waited) else { return }
         if !confirmed, let prompt = manyActivationPrompt(for: targets, temporarily: true) {
@@ -850,7 +857,7 @@ extension AppModel {
         let names = Set(earlier.map(\.face.postScriptName))
         var byID: [FaceID: LibraryFace] = [:]
         var byName: [String: [LibraryFace]] = [:]
-        for face in library.families.lazy.flatMap(\.faces) where names.contains(face.face.postScriptName) {
+        for face in library.families.lazy.flatMap(\.rows) where names.contains(face.face.postScriptName) {
             byID[face.id] = face
             for copy in face.everyCopy.dropFirst() where byID[copy.id] == nil { byID[copy.id] = copy }
             byName[face.face.familyName + "\u{0}" + face.face.postScriptName, default: []].append(face)
@@ -1617,7 +1624,7 @@ extension AppModel {
                     model.rescan()
                     return model.showToast(String(localized: "Cicero put the files back but couldn’t check which fonts were on."))
                 }
-                let faces = library.families.flatMap(\.faces).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
+                let faces = library.families.flatMap(\.rows).flatMap { [$0] + $0.copies.map(\.libraryFace) }.filter { back.contains($0.face.path) }
                 let listed = Set(faces.map(\.face.path))
                 let gone = model.goneFolders
                 let on = back.intersection(before.on).filter { path in listed.contains(path) || !gone.contains(where: path.hasPrefix) }
@@ -2208,7 +2215,7 @@ extension AppModel {
     func faces(in folders: [WatchedFolder], of listed: [LibraryFace]? = nil) -> [LibraryFace] {
         let prefixes = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !prefixes.isEmpty else { return [] }
-        return (listed ?? library.families.flatMap(\.faces)).filter { face in
+        return (listed ?? library.families.flatMap(\.rows)).filter { face in
             prefixes.contains { face.face.path.hasPrefix($0) } && !locations.isInInactiveFolder(face.face.path)
         }
     }
@@ -2519,7 +2526,7 @@ extension AppModel {
         var seen = Set<FaceID>()
         var claimed = Set<FaceID>()
         return items.flatMap { item in
-            guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return faces(in: item) }
+            guard case .folder(let id) = item, let folder = data.folders.first(where: { $0.id == id }) else { return turningOn ? firstCopies(faces(in: item), in: [item]) : faces(in: item) }
             return ownCopies(in: folder, turningOn: turningOn)
         }.filter { face in
             guard seen.insert(face.id).inserted else { return false }
@@ -2533,7 +2540,7 @@ extension AppModel {
 
     func ownCopies(in folder: WatchedFolder, turningOn: Bool, forApps: Bool = false) -> [LibraryFace] {
         families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
-            let own = face.copies(inside: folder.path, records: data.records, locations: locations)
+            let own = face.first().copies(inside: folder.path, records: data.records, locations: locations)
             guard turningOn else { return own }
             let paths = Set(own.map(\.face.path))
             let onElsewhere = face.everyCopy.contains { copy in

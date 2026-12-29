@@ -118,11 +118,13 @@ enum LibraryCache {
         return writer.data
     }
 
-    static func decode(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState = { state, _, _ in state }) -> Library? {
-        decodeFull(data, current: current)?.library
+    static func decode(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState = { state, _, _ in state },
+                       first: @escaping @Sendable (FontFace) -> String? = { _ in nil }) -> Library? {
+        decodeFull(data, current: current, first: first)?.library
     }
 
-    static func decodeFull(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState) -> Decoded? {
+    static func decodeFull(_ data: Data, current: @escaping @Sendable (FaceState, String, String?) -> FaceState,
+                           first: @escaping @Sendable (FontFace) -> String? = { _ in nil }) -> Decoded? {
         data.withUnsafeBytes { buffer -> Decoded? in
             var reader = ByteReader(buffer: buffer)
             do {
@@ -146,7 +148,7 @@ enum LibraryCache {
                     let parts = chunks.concurrentMap { chunk in
                         var reader = ByteReader(buffer: chunk.bytes)
                         reader.faceVersion = facesVersion
-                        return try? decodeFamilies(&reader, legacy: false, withLabels: savedVersion == version, current: current)
+                        return try? decodeFamilies(&reader, legacy: false, withLabels: savedVersion == version, current: current, first: first)
                     }.compactMap { $0 }
                     guard parts.count == chunkCount else { return nil }
                     anyStateChanged = parts.contains(where: \.changed)
@@ -155,7 +157,7 @@ enum LibraryCache {
                     for part in parts { combined.append(contentsOf: part.families) }
                     families = combined
                 } else {
-                    (families, anyStateChanged) = try decodeFamilies(&reader, legacy: true, current: current)
+                    (families, anyStateChanged) = try decodeFamilies(&reader, legacy: true, current: current, first: first)
                 }
                 let unreadable = try reader.strings()
                 var activePaths = Set(try reader.strings())
@@ -222,16 +224,18 @@ enum LibraryCache {
     }
 
     private static func rankedFace(face: FontFace, state: FaceState, app: String?, copies: [FaceCopy], dateAdded: Date?,
-                                   folderIDs: Set<UUID>, rerank: Bool) -> LibraryFace {
+                                   folderIDs: Set<UUID>, rerank: Bool, first: (FontFace) -> String?) -> LibraryFace {
         guard rerank, !copies.isEmpty else {
-            return LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: folderIDs)
+            return LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: folderIDs, isRow: true)
         }
-        let all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted(by: LibraryFace.precedes)
+        var all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted(by: LibraryFace.precedes)
+        if all[0].state == .inactive, all.allSatisfy({ $0.app == nil }), let path = first(all[0].face), let index = all.firstIndex(where: { $0.face.path == path }) { all.insert(all.remove(at: index), at: 0) }
         let winner = all[0]
-        return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
+        return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs, isRow: true)
     }
 
-    private static func decodeFamilies(_ reader: inout ByteReader, legacy: Bool, withLabels: Bool = false, current: (FaceState, String, String?) -> FaceState) throws -> (families: [Family], changed: Bool) {
+    private static func decodeFamilies(_ reader: inout ByteReader, legacy: Bool, withLabels: Bool = false, current: (FaceState, String, String?) -> FaceState,
+                                       first: (FontFace) -> String?) throws -> (families: [Family], changed: Bool) {
         let count = Int(try reader.u32())
         var anyChanged = false
         var singleFolderCache: [UUID: Set<UUID>] = [:]
@@ -279,7 +283,7 @@ enum LibraryCache {
                 }
                 if faceChanged { anyChanged = true }
                 faces.append(rankedFace(face: face, state: state, app: app, copies: copies, dateAdded: dateAdded,
-                                        folderIDs: faceFolderIDs, rerank: faceChanged))
+                                        folderIDs: faceFolderIDs, rerank: faceChanged, first: first))
             }
             return faces
         }

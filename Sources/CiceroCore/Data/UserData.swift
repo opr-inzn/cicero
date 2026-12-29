@@ -320,7 +320,7 @@ extension Library {
         let isBack = isBack(old)
         return families.compactMap { family in
             guard family.hasActive, family.state != .system, !old.offlineFamilies.contains(family.id),
-                  old.family(family.id)?.hasActive != true, !family.faces.contains(where: { isBack($0.face.path) }) else { return nil }
+                  old.family(family.id)?.hasActive != true, !family.rows.contains(where: { isBack($0.face.path) }) else { return nil }
             return family.id
         }
     }
@@ -332,12 +332,12 @@ extension Library {
         for family in families {
             let previous = old.family(family.id)
             if let previous, previous.isIdentical(to: family) { continue }
-            let former = Set(previous?.faces.map(\.face.path) ?? [])
-            added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
+            let former = Set(previous?.rows.map(\.face.path) ?? [])
+            added.append(contentsOf: family.rows.filter { !former.contains($0.face.path) })
         }
         away.formUnion(added.map(\.face.path).filter(isBack(old)))
         if !added.isEmpty {
-            let rows = old.families.flatMap(\.faces), known = Set(rows.map(\.face.path))
+            let rows = old.families.flatMap(\.rows), known = Set(rows.map(\.face.path))
             let shown = Dictionary(rows.flatMap { row in row.otherCopies.map { ($0, row.face.path) } }, uniquingKeysWith: { first, _ in first })
             added.removeAll { face in
                 let path = face.face.path

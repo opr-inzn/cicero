@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 
@@ -39,16 +40,39 @@ final class VersionStamps: Sendable {
     }
 }
 
+struct RememberedVersions: Sendable {
+    var signature: UInt64 = 0
+    var entries = [FaceKey: VersionCapture.Entry]()
+
+    func path(for face: FontFace, attributes: (String) -> SharedFontStamp.Attributes?) -> String? {
+        guard let entry = entries[FaceKey(face)], !ActiveSource.isAdobeFonts(entry.path), entry.matches(attributes(entry.path)) else { return nil }
+        return entry.path
+    }
+}
+
 struct LastActiveVersions: @unchecked Sendable {
     private static let key = "lastActiveVersions"
+    private static let read = Mutex((data: Data(), versions: RememberedVersions()))
     private static let lock = NSLock()
     let defaults: UserDefaults
 
     var isEmpty: Bool { defaults.object(forKey: Self.key) == nil }
 
-    var entries: [VersionCapture.Entry] {
-        guard let data = defaults.data(forKey: Self.key) else { return [] }
-        return (try? PropertyListDecoder().decode([VersionCapture.Entry].self, from: data)) ?? []
+    var entries: [VersionCapture.Entry] { defaults.data(forKey: Self.key).map(Self.entries) ?? [] }
+
+    private static func entries(in data: Data) -> [VersionCapture.Entry] {
+        (try? PropertyListDecoder().decode([VersionCapture.Entry].self, from: data)) ?? []
+    }
+
+    var remembered: RememberedVersions {
+        guard let data = defaults.data(forKey: Self.key) else { return RememberedVersions() }
+        return Self.read.withLock { read in
+            if read.data != data {
+                let signature = SHA256.hash(data: data).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+                read = (data, RememberedVersions(signature: signature, entries: Dictionary(Self.entries(in: data).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })))
+            }
+            return read.versions
+        }
     }
 
     func update(_ change: (inout [VersionCapture.Entry]) -> Void) {
@@ -166,6 +190,7 @@ extension ActivationEngine {
     }
 
     func preferredVersions(_ faces: [LibraryFace]) -> [LibraryFace] {
+        let faces = faces.map { $0.first { allowedVersionPaths?.contains($0.face.path) != false } }
         guard choosesVersions(of: faces) else { return faces }
         let saved = Dictionary((lastActive?.entries ?? []).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })
         var invalid = [FaceKey: VersionCapture.Entry]()

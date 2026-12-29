@@ -272,7 +272,7 @@ final class AppSetWatcher {
             let lookup = model.data.lookup(ofSetSubtree: set.id)
             for name in model.data.members(ofSet: set.id).families {
                 guard let family = model.library.family(name) else { continue }
-                for face in family.faces where lookup.contains(style: face.face.postScriptName, of: name) { want(face, for: apps) }
+                for face in family.rows where lookup.contains(style: face.face.postScriptName, of: name) { want(face, for: apps) }
             }
         }
         let linked = model.data.folders.filter { !$0.apps.isEmpty }.compactMap { folder -> (apps: Set<String>, faces: [LibraryFace])? in
@@ -285,7 +285,7 @@ final class AppSetWatcher {
             }
         }
         if !requested.isEmpty {
-            for face in model.library.families.lazy.flatMap(\.faces) {
+            for face in model.library.families.lazy.flatMap(\.rows) {
                 let apps = Set(requested.filter { $0.value.contains(face.face.postScriptName) }.keys).intersection(running)
                 if !apps.isEmpty { want(face, for: apps) }
             }

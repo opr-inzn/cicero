@@ -188,7 +188,8 @@ final class AppRequestWriter: Writer {
         await model.activationEngine(for: faces, in: []).lastActiveVersions(of: faces)
     }
 
-    func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
+    func activate(_ rows: [LibraryFace], untilQuit: Bool, checked: Set<String>) async throws -> ActivationResult {
+        let faces = rows.map { $0.first() }
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let operation = model.expect(faces, at: .on)
@@ -213,6 +214,7 @@ final class AppRequestWriter: Writer {
                 }
                 let scan = model.finish(result, operation: operation, undo: undo)
                 result.follow(kept, as: used)
+                result.follow(rows, as: faces)
                 continuation.resume(returning: (result, scan))
             }
             if !queued { continuation.resume(throwing: CommandRequests.readOnly) }

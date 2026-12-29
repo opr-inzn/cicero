@@ -59,12 +59,12 @@ extension AppModel {
                     off.insert(newest.id)
                     latest = max(latest, newest.activated)
                 }
-                guard let whole = family.only(where: { active.contains($0.face.id) || off.contains($0.face.id) }) else { continue }
-                if let family = family.only(where: { active.contains($0.face.id) }) {
+                guard let whole = family.only(exact: true, where: { active.contains($0.face.id) || off.contains($0.face.id) }) else { continue }
+                if let family = family.only(exact: true, where: { active.contains($0.face.id) }) {
                     on.append(family)
                     all.append(whole)
                 }
-                if let family = family.only(where: { off.contains($0.face.id) }) { earlier.append((family, whole, latest)) }
+                if let family = family.only(exact: true, where: { off.contains($0.face.id) }) { earlier.append((family, whole, latest)) }
             }
         }
         let onByID = Dictionary(on.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
