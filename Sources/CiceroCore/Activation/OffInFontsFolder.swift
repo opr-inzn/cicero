@@ -1240,10 +1240,15 @@ extension ActivationEngine {
         lchflags(url.path, info.st_flags & ~locked)
     }
 
-    static func fileMoves(_ from: URL, to: URL) -> [(from: URL, to: URL)] {
+    static func fileMoves(_ from: URL, to: URL, unread: (URL) -> Void = { _ in }) -> [(from: URL, to: URL)] {
         guard isFolder(from.path) else { return [(from, to)] }
-        let names = ((try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: from.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
-        return names.flatMap { fileMoves(from.appendingPathComponent($0), to: to.appendingPathComponent($0)) }
+        guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: from.path) }) else {
+            unread(from)
+            return []
+        }
+        return names.filter { $0 != ".DS_Store" }.sorted().flatMap {
+            fileMoves(from.appendingPathComponent($0), to: to.appendingPathComponent($0), unread: unread)
+        }
     }
 
     static func isFolder(_ path: String) -> Bool {
