@@ -220,10 +220,10 @@ struct SamplePlaceholder: View {
     }
 }
 
-struct ReadingFonts<Content: View>: View {
+struct ReadingFonts<Content: View, Waiting: View>: View {
     let paths: [String]
-    var showsUnread = false
     @ViewBuilder let content: () -> Content
+    @ViewBuilder let waiting: () -> Waiting
     @State private var read: [String: Int] = [:]
 
     var body: some View {
@@ -234,13 +234,19 @@ struct ReadingFonts<Content: View>: View {
         if waiting.isEmpty {
             content()
         } else {
-            Color.clear
+            self.waiting()
                 .task(id: waiting) {
                     await FontLoader.shared.read(Array(waiting.keys))
                     guard !Task.isCancelled else { return }
-                    for (path, version) in waiting where showsUnread || FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
+                    for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
                 }
         }
+    }
+}
+
+extension ReadingFonts where Waiting == Color {
+    init(paths: [String], @ViewBuilder content: @escaping () -> Content) {
+        self.init(paths: paths, content: content) { Color.clear }
     }
 }
 
