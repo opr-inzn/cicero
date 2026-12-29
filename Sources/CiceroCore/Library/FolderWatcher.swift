@@ -5,7 +5,14 @@ import Foundation
 public final class FolderWatcher {
     private let syncFiles: Bool
     private let onChange: (Set<String>?) -> Void
+    @MainActor private final class Listener {
+        weak var watcher: FolderWatcher?
+        init(_ watcher: FolderWatcher) { self.watcher = watcher }
+    }
+
     private var stream: FSEventStreamRef?
+    private var queue: DispatchQueue?
+    private var listener: Listener?
     private var watched: [String] = []
     private var folders: [String] = []
     private var syncDirectory: String?
@@ -16,6 +23,8 @@ public final class FolderWatcher {
     private var hiddenFolders: [String] = []
     private var aliases: [(resolved: String, given: String)] = []
     private var generation = 0
+    private var revision = 0
+    private var resolve: (FolderWatcher) -> Void = { _ in }
     private let mountSearch = SyncSearch<String>()
     private static let creating = DispatchQueue(label: "Cicero folder watching")
 
@@ -90,43 +99,52 @@ public final class FolderWatcher {
     }
 
     public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {
-        syncDirectory = sharedLibrary.map { LibraryScanner.realPath($0) + "/" + SyncFolder.name }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }
-        let watched = paths + hidden + parents.sorted()
-        // Every symlink resolved, as FSEvents reports paths (e.g. /private/var for /var).
-        if files != rawFiles {
-            rawFiles = files
-            self.files = Set(files.map(LibraryScanner.realPath))
+        let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }.sorted()
+        let watched = paths + hidden + parents
+        resolve = { watcher in
+            watcher.syncDirectory = sharedLibrary.map { FolderPath.realPath($0) + "/" + SyncFolder.name }
+            // Every symlink resolved, as FSEvents reports paths (e.g. /private/var for /var).
+            let learned = FolderPath.revision
+            if files != watcher.rawFiles || learned != watcher.revision {
+                watcher.rawFiles = files
+                watcher.files = Set(files.map(FolderPath.realPath))
+            }
+            watcher.revision = learned
+            if hidden != watcher.rawHidden {
+                watcher.rawHidden = hidden
+                watcher.hiddenFolders = hidden.map { FolderPath.realPath($0) + "/" }
+            }
+            watcher.folders = (paths + hidden).map { FolderPath.realPath($0) + "/" }
+            watcher.fileFolders = parents.map { FolderPath.realPath($0) + "/" }
+            watcher.aliases = Set(watched).map { (FolderPath.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         }
-        if hidden != rawHidden {
-            rawHidden = hidden
-            hiddenFolders = hidden.map { LibraryScanner.realPath($0) + "/" }
-        }
-        folders = (paths + hidden).map { LibraryScanner.realPath($0) + "/" }
-        fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
-        aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
+        resolve(self)
         guard watched != self.watched else { return }
         let since = FSEventsGetCurrentEventId()
         stop()
         self.watched = watched
         guard !watched.isEmpty else { return }
         let generation = generation
-        nonisolated(unsafe) let info = Unmanaged.passUnretained(self).toOpaque()
+        let listener = Listener(self)
+        // Its own queue: a stopped stream closes its folders there, which a server that stopped answering holds up.
+        let queue = DispatchQueue(label: "Cicero folder events", qos: .userInitiated)
         let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in
             guard let info else { return }
             let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String] ?? []
             let flags = Array(UnsafeBufferPointer(start: eventFlags, count: count))
-            // On the main queue, which FSEventStreamSetDispatchQueue below sets.
-            MainActor.assumeIsolated {
-                let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
-                var changed: Set<String>? = []
-                var matters = false
-                for (path, flag) in zip(paths, flags) where watcher.matters(path, flag) {
-                    matters = true
-                    if let given = watcher.followed(path, flag) { changed?.insert(given) } else { changed = nil }
+            let listener = Unmanaged<Listener>.fromOpaque(info).takeUnretainedValue()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let watcher = listener.watcher else { return }
+                    var changed: Set<String>? = []
+                    var matters = false
+                    for (path, flag) in zip(paths, flags) where watcher.matters(path, flag) {
+                        matters = true
+                        if let given = watcher.followed(path, flag) { changed?.insert(given) } else { changed = nil }
+                    }
+                    if matters { watcher.onChange(changed) }
                 }
-                if matters { watcher.onChange(changed) }
             }
         }
         let flags = FSEventStreamCreateFlags(
@@ -135,7 +153,11 @@ public final class FolderWatcher {
         // Made off the main thread: FSEventStreamCreate opens every watched folder, and that open waits while macOS asks the user for access to one, like Downloads or iCloud Drive.
         let started = ContinuousClock.now
         Self.creating.async { [weak self] in
-            var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
+            var context = FSEventStreamContext(
+                version: 0, info: Unmanaged.passUnretained(listener).toOpaque(),
+                retain: { info in info.map { UnsafeRawPointer(Unmanaged<Listener>.fromOpaque($0).retain().toOpaque()) } },
+                release: { info in if let info { Unmanaged<Listener>.fromOpaque(info).release() } }, copyDescription: nil
+            )
             nonisolated(unsafe) let stream = FSEventStreamCreate(
                 nil, callback, &context, watched as CFArray, since, 0.5, flags
             )
@@ -146,9 +168,12 @@ public final class FolderWatcher {
                         if let self, self.generation == generation { self.watched = [] }
                         return
                     }
-                    guard let self, self.generation == generation, self.stream == nil else { return FSEventStreamRelease(stream) }
-                    self.stream = stream
-                    FSEventStreamSetDispatchQueue(stream, .main)
+                    guard let self, self.generation == generation, self.stream == nil else {
+                        nonisolated(unsafe) let late = stream
+                        return queue.async { FSEventStreamRelease(late) }
+                    }
+                    (self.stream, self.queue, self.listener) = (stream, queue, listener)
+                    FSEventStreamSetDispatchQueue(stream, queue)
                     guard FSEventStreamStart(stream) else {
                         self.stop()
                         self.watched = []
@@ -161,13 +186,24 @@ public final class FolderWatcher {
         }
     }
 
+    public func followLearned() -> Set<String> {
+        guard FolderPath.revision != revision else { return [] }
+        let former = Dictionary(aliases.map { ($0.given, $0.resolved) }, uniquingKeysWith: { first, _ in first }), formerFiles = files
+        resolve(self)
+        return Set(aliases.filter { former[$0.given] != $0.resolved }.map { String($0.given.dropLast()) } + (files == formerFiles ? [] : rawFiles))
+    }
+
     private func stop() {
         generation += 1
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-        self.stream = nil
+        guard let stream, let queue else { return }
+        listener?.watcher = nil
+        (self.stream, self.queue, listener) = (nil, nil, nil)
+        nonisolated(unsafe) let stopped = stream
+        queue.async {
+            FSEventStreamStop(stopped)
+            FSEventStreamInvalidate(stopped)
+            FSEventStreamRelease(stopped)
+        }
     }
 
     func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {

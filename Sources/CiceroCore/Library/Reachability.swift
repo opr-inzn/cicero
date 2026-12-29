@@ -177,7 +177,7 @@ public enum Reachability {
 
     private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
         // Put together again: /Volumes//Server is /Volumes/Server too.
-        let path = path.split(separator: "/").reduce(into: "/") { $0 += $1 + "/" }, lowercased = path.lowercased()
+        let path = path.split(separator: "/").reduce(into: "/") { if $1 != "." { $0 += $1 + "/" } }, lowercased = path.lowercased()
         // Small letters too: /Volumes/server is /Volumes/Server, as a typed path may have it.
         return mounts().filter { lowercased.hasPrefix($0.lowercased) }.map { ($0, path.hasPrefix($0.point)) }
     }
@@ -200,6 +200,12 @@ public enum Reachability {
         return place(of: path).mount?.isLocal != false
     }
 
+    static func serverPath(of path: String) -> String? {
+        guard hasNetworkVolume else { return nil }
+        let place = place(of: path)
+        return place.mount?.isNetwork == true ? place.path : nil
+    }
+
     static func drive(of path: String) -> String {
         let place = place(of: path)
         if let mount = place.mount, mount.lowercased.hasPrefix("/volumes/") { return String(mount.point.dropLast()) }
@@ -208,16 +214,23 @@ public enum Reachability {
         return parts.count > 1 && parts[0] == "Volumes" ? "/Volumes/" + parts[1] : ""
     }
 
-    public static func mountsChanged() { mountList.withLock { $0 = nil } }
+    public static func mountsChanged(_ volume: String) {
+        mountList.withLock { $0 = nil }
+        FolderPath.forget(volume)
+    }
 
     private static func place(of path: String) -> (mount: Mount?, path: String) {
-        var current = path
-        for _ in 0..<16 {
+        var current = path.contains("/./") || path.hasSuffix("/.") ? "/" + path.split(separator: "/").filter { $0 != "." }.joined(separator: "/") : path
+        for _ in 0..<32 {
             let components = (current as NSString).pathComponents, mounts = mounts(above: current)
             if let mount = closest(mounts), !mount.isLocal { return (mount, current) }
             var prefix = ""
             var expanded: String?
             for (index, part) in components.enumerated() {
+                if part == ".." {
+                    expanded = components[(index + 1)...].reduce((prefix as NSString).deletingLastPathComponent) { ($0 as NSString).appendingPathComponent($1) }
+                    break
+                }
                 prefix = prefix.isEmpty ? part : (prefix as NSString).appendingPathComponent(part)
                 if let mount = closest(mounts, depth: index + 1), !mount.isLocal { return (mount, current) }
                 var info = stat()
@@ -227,9 +240,9 @@ public enum Reachability {
                 guard count > 0 else { return (nil, current) }
                 target[count] = 0
                 let linked = String(decoding: target.prefix(count).map(UInt8.init(bitPattern:)), as: UTF8.self)
-                let base = linked.hasPrefix("/") ? linked : ((prefix as NSString).deletingLastPathComponent as NSString).appendingPathComponent(linked)
-                let rest = components[(index + 1)...].reduce(base) { ($0 as NSString).appendingPathComponent($1) }
-                expanded = (rest as NSString).standardizingPath
+                let base = linked.hasPrefix("/") ? "/" : (prefix as NSString).deletingLastPathComponent
+                // Not standardizingPath: with a “..” in the path it asks the disk about each folder.
+                expanded = ((linked as NSString).pathComponents + components[(index + 1)...]).filter { $0 != "." }.reduce(base) { ($0 as NSString).appendingPathComponent($1) }
                 break
             }
             guard let next = expanded else { return (closest(mounts), current) }

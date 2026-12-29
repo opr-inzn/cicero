@@ -157,6 +157,7 @@ final class AppModel {
     @ObservationIgnored var fetchingStyles: Set<String> = []
     @ObservationIgnored var filesGoingOff: [Int: Set<String>] = [:]
     @ObservationIgnored var facesLeaving: [Int: [LibraryFace]] = [:]
+    @ObservationIgnored var foldersLeaving = Set<UUID>()
     @ObservationIgnored var facesReturning: [UUID: [LibraryFace]] = [:]
     @ObservationIgnored var readingKnown: Set<String> = []
     @ObservationIgnored var afterManyConfirmed: [UUID: () -> Void] = [:]
@@ -645,6 +646,7 @@ final class AppModel {
         refreshTagDots()
         restoreGroups()
         MappedFonts.copyFromDrives()
+        FolderPath.stopAskingServers()
         restoreLibrary()
         if appLock != nil, !store.isReadOnly, hasSync {
             openSync(modified: modified, whole: whole)
@@ -1214,6 +1216,8 @@ final class AppModel {
     private func finishScan(_ id: Int) {
         guard runningScan?.id == id else { return }
         runningScan = nil
+        let moved = folderWatcher.followLearned()
+        if !moved.isEmpty { fontsChanged(.fontd(except: moved)) }
         if !changedDuringScan.isEmpty || fontdChangedDuringScan { scheduleRescan(after: 0) }
     }
 
@@ -1583,7 +1587,7 @@ final class AppModel {
 
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
-        Reachability.mountsChanged()
+        Reachability.mountsChanged(volume)
         if !mounted {
             volumeChanged(volume, mounted: false)
             // macOS says nothing of a font that is on through its copy when the original’s drive goes.
@@ -1596,7 +1600,7 @@ final class AppModel {
             guard !Task.isCancelled, let self else { return }
             defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
-            Reachability.mountsChanged()
+            Reachability.mountsChanged(volume)
             let places = self.scanInput
             await Task.detached(priority: .userInitiated) { MappedFonts.learn(folders: places.folders.map(\.path), files: places.files) }.value
             guard !Task.isCancelled else { return }

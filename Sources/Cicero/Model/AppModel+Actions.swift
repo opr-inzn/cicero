@@ -253,7 +253,7 @@ extension AppModel {
                         result.message += ". " + note
                     }
                     var undo = model.undo(restoring: shown, result: result, records: records, syncActive: !automatic)
-                    if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in !model.foldersLeaving.contains(folder.id) && model.data.folders.contains { $0.id == folder.id } }) {
                         result.message = added.message.withFullStop + " " + result.message
                         undo = { _ in added.undo() }
                     }
@@ -365,6 +365,38 @@ extension AppModel {
     private func stillInLibrary(_ faces: [LibraryFace], without leaving: Set<UUID> = []) -> [LibraryFace] {
         let isListed = libraryPaths(without: leaving)
         return faces.filter { $0.app != nil || isListed($0.face.path) }
+    }
+
+    private func serverPlaces(of faces: [LibraryFace], without leaving: Set<UUID>) -> Set<String> {
+        guard !faces.isEmpty else { return [] }
+        return FolderPath.onServers(data.scannedFolders().filter { !leaving.contains($0.id) }.map(\.path) + data.fontFiles + faces.map(\.face.path))
+    }
+
+    // Outside the queue, where a server that never answers holds up neither other changes nor a quit.
+    private func enqueue(lookingUp places: @escaping (AppModel) -> Set<String>, then work: @escaping (AppModel, _ found: Bool) async -> Void) {
+        let looked = places(self), mounts = FolderPath.mounts
+        func queue(_ found: Bool) {
+            enqueue { model in
+                guard !found || mounts == FolderPath.mounts && places(model).isSubset(of: looked) else { return model.enqueue(lookingUp: places, then: work) }
+                await work(model, found)
+            }
+        }
+        if looked.isEmpty { queue(true) } else { Task { queue(await FolderPath.lookUp(looked)) } }
+    }
+
+    private func placesToLookUp(removing ids: Set<UUID>, bringingBack folders: [WatchedFolder] = []) -> Set<String> {
+        let places = serverPlaces(of: keptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil }, leavingOutStaying: false), without: ids)
+        return places.isEmpty ? [] : places.union(FolderPath.onServers(folders.map(\.path)))
+    }
+
+    private func enqueueRemoval(of ids: Set<UUID>, bringingBack folders: [WatchedFolder] = [], then work: @escaping (AppModel) async -> Void) {
+        if !store.isReadOnly { foldersLeaving.formUnion(ids) }
+        enqueue(lookingUp: { $0.placesToLookUp(removing: ids, bringingBack: folders) }) { model, found in
+            model.foldersLeaving.subtract(ids)
+            if found { return await work(model) }
+            model.rescan()
+            model.showToast(String(localized: "Some fonts couldn’t be turned off, so the locations were kept."))
+        }
     }
 
     private func libraryPaths(without leaving: Set<UUID> = []) -> (String) -> Bool {
@@ -1743,25 +1775,23 @@ extension AppModel {
                 continue
             }
             var newFolder = WatchedFolder(path: path)
-            let contained = data.folders.filter {
-                $0.id != libraryID && $0.isSwitched(like: newFolder) && FolderPath.relationship(between: url, and: $0.url) == .contains
+            let contained = data.folders.compactMap { inner in
+                inner.id != libraryID && inner.isSwitched(like: newFolder) ? FolderPath.relativePath(of: inner.url, inside: url).map { (folder: inner, path: $0) } : nil
             }
             if contained.isEmpty, inOffice.contains(path) { newFolder.inOffice = true }
             data.folders.append(newFolder)
             let outerIndex = data.folders.count - 1
             if !contained.isEmpty {
-                let firstKey = "folder.\(contained[0].id)"
-                for inner in contained {
-                    if let rel = FolderPath.relativePath(of: inner.url, inside: url) {
-                        data.absorb(inner, into: outerIndex, relativePath: rel)
-                        absorbedNames.append(data.named(inner).localizedDisplayName)
-                    }
+                let firstKey = "folder.\(contained[0].folder.id)"
+                for (inner, rel) in contained {
+                    data.absorb(inner, into: outerIndex, relativePath: rel)
+                    absorbedNames.append(data.named(inner).localizedDisplayName)
                 }
                 if var order = data.sidebar.order["folders"], let pos = order.firstIndex(of: firstKey) {
                     order[pos] = "folder.\(newFolder.id)"
                     data.sidebar.order["folders"] = order
                 }
-                let removedIDs = Set(contained.map(\.id))
+                let removedIDs = Set(contained.map(\.folder.id))
                 data.folders.removeAll { removedIDs.contains($0.id) }
                 for id in removedIDs {
                     data.folderNames[id.uuidString] = nil
@@ -1794,13 +1824,18 @@ extension AppModel {
             let leaving = facesLeaving.values.joined().filter { face in prefixes.contains(where: face.face.path.hasPrefix) }
             let onBefore = before.records.inPlace.subtracting(leaving.map(\.face.path))
             let after = data
+            let takeOut = { (model: AppModel) in
+                model.data.undoChange(from: before, to: after)
+                let gone = added.filter { folder in !model.data.folders.contains { $0.id == folder.id } }
+                if after.activatesLocationFonts { _ = model.keptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
+                model.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
+                model.rescan()
+            }
             let undo = { [weak self] in
-                guard let self else { return }
-                self.data.undoChange(from: before, to: after)
-                let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
-                if after.activatesLocationFonts { _ = self.keptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
-                self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
-                self.rescan()
+                let ids = Set(added.map(\.id))
+                guard let self, foldersLeaving.isDisjoint(with: ids) else { return }
+                if !after.activatesLocationFonts || placesToLookUp(removing: ids, bringingBack: before.folders).isEmpty { return takeOut(self) }
+                enqueueRemoval(of: ids, bringingBack: before.folders) { takeOut($0) }
             }
             let locations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
             addedLocations = locations
@@ -1831,7 +1866,8 @@ extension AppModel {
     }
 
     func removeFolders(_ ids: Set<UUID>) {
-        enqueue { await $0.removeLocations(ids) }
+        let ids = ids.subtracting(foldersLeaving)
+        if !ids.isEmpty { enqueueRemoval(of: ids) { await $0.removeLocations(ids) } }
     }
 
     private func removeLocations(_ ids: Set<UUID>) async {
@@ -1926,7 +1962,7 @@ extension AppModel {
                 _ = model.leaveOutGoingOff(on, from: &result, records: model.data.records)
                 if isUndone(model) { result.message = "" }
                 var undo: ((Int) -> Void)?
-                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in !model.foldersLeaving.contains(folder.id) && model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
                     undo = { _ in added.undo() }
                 }
@@ -2022,7 +2058,7 @@ extension AppModel {
             guard !online.paths.isEmpty else { return work() }
             Task { if await download(online, to: reason) { work() } else { otherwise?() } }
         }
-        guard paths.count > 20 || paths.contains(where: { copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
+        guard paths.count > 20 || paths.contains(where: { !Reachability.isOnLocalDisk($0) || copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
             return go(Reachability.onlineOnly(among: paths))
         }
         let folder = locations.userFonts
@@ -2183,7 +2219,7 @@ extension AppModel {
         performActivation(targets, automatic: true, added: added)
     }
 
-    private func keptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil, turningOn: [LibraryFace] = []) -> [LibraryFace] {
+    private func keptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil, turningOn: [LibraryFace] = [], leavingOutStaying: Bool = true) -> [LibraryFace] {
         let removed = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !removed.isEmpty else { return [] }
         let inRemoved = { (path: String) in previous?.contains(path) != true && removed.contains(where: path.hasPrefix) }
@@ -2195,7 +2231,7 @@ extension AppModel {
         let candidates = (on + turningOn + facesReturning.values.flatMap(\.self))
             .filter { $0.app == nil && inRemoved($0.face.path) && !locations.isInInactiveFolder($0.face.path) && seen.insert($0.id).inserted }
             .map { LibraryFace(face: $0.face, state: .active(.inPlace)) }
-        guard !candidates.isEmpty else { return [] }
+        guard !candidates.isEmpty, leavingOutStaying else { return candidates }
         let staying = Set(stillInLibrary(candidates, without: Set(folders.map(\.id))).map(\.id))
         let targets = candidates.filter { !staying.contains($0.id) }
         guard !targets.isEmpty else { return [] }
@@ -3233,7 +3269,8 @@ extension AppModel {
     }
 
     func dragOutOfSidebar(_ rows: [SidebarRow]) {
-        enqueue { await $0.removeSidebarRows(rows) }
+        let rows = rows.filter { row in row.folderID.map(foldersLeaving.contains) != true }
+        enqueueRemoval(of: Set(rows.compactMap(\.folderID)).filter(isRemovableFolder)) { await $0.removeSidebarRows(rows) }
     }
 
     private func removeSidebarRows(_ rows: [SidebarRow]) async {
