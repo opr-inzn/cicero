@@ -23059,6 +23059,16 @@
         }
       }
     },
+    "%@ files couldn’t be checked and stay in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Dateien konnten nicht geprüft werden und bleiben in Ciceros Bibliothek"
+          }
+        }
+      }
+    },
     "%@ fonts weren’t copied": {
       "localizations": {
         "de": {
@@ -23105,6 +23115,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Ersetzungen"
+          }
+        }
+      }
+    },
+    "1 file couldn’t be checked and stays in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Datei konnte nicht geprüft werden und bleibt in Ciceros Bibliothek"
           }
         }
       }
@@ -23375,6 +23395,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Funktion mit dem Text der Schriftseite testen"
+          }
+        }
+      }
+    },
+    "“%@” becomes Cicero’s Library again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ wird wieder zu Ciceros Bibliothek."
           }
         }
       }

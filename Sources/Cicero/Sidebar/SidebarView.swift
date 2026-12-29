@@ -796,7 +796,7 @@ private struct SidebarRowMenu: View {
                 Button("Deactivate", systemImage: "xmark.seal") { model.deactivateFonts(in: own.map(\.item)) }
                 if rows.count == 1, case .folder(let id) = own[0].item {
                     Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
-                    if model.data.folders.first(where: { $0.id == id })?.appName == nil {
+                    if model.data.folders.first(where: { $0.id == id })?.appName == nil, model.data.fontLibraryLocation?.id != id {
                         Divider()
                         Button("Copy to Cicero’s Library…", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
                             .disabled(model.job != nil || model.syncBusy || model.isWorking || !model.syncReady)

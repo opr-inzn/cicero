@@ -1974,7 +1974,7 @@ public final class LibraryScanner: Sendable {
                 opened = false
                 return false
             }
-            while walk?.nextObject() != nil {}
+            while !Task.isCancelled, walk?.nextObject() != nil {}
             return opened && walk != nil
         }
     }
