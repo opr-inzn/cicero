@@ -367,6 +367,14 @@ extension AppModel {
         return faces.filter { $0.app != nil || isListed($0.face.path) }
     }
 
+    // Places on servers nobody has looked up yet: until then, a font can still be in the library through a link there.
+    private func unknownPlaces(of faces: [LibraryFace], without leaving: Set<UUID>) -> [String] {
+        let paths = faces.map(\.face.path)
+        guard !paths.isEmpty else { return [] }
+        let folders = data.scannedFolders().filter { !leaving.contains($0.id) }
+        return FolderPath.unknown(among: folders.map(\.path) + data.fontFiles + paths)
+    }
+
     private func libraryPaths(without leaving: Set<UUID> = []) -> (String) -> Bool {
         let prefixes = data.scannedFolders().filter { !leaving.contains($0.id) }.flatMap { FolderPath.prefixes(of: $0) }
             + [locations.userFonts.path + "/", locations.allUsersFonts.path + "/"]
@@ -1849,9 +1857,20 @@ extension AppModel {
     }
 
     private func removingFolders(_ ids: Set<UUID>) async -> (before: UserData, bringBack: () -> Void)? {
-        let records = data.records
-        let removed = data.folders.filter { ids.contains($0.id) }
-        let keptOn = keptFonts(in: removed.filter { $0.appName == nil })
+        var (records, removed, keptOn) = (data.records, [WatchedFolder](), [LibraryFace]())
+        // Again after each wait: what a server answers late can meet other locations and records.
+        while true {
+            records = data.records
+            removed = data.folders.filter { ids.contains($0.id) }
+            keptOn = keptFonts(in: removed.filter { $0.appName == nil })
+            let unknown = unknownPlaces(of: keptOn, without: ids)
+            guard !unknown.isEmpty else { break }
+            guard await FolderPath.learnUnknown(unknown) else {
+                rescan()
+                showToast(String(localized: "Some fonts couldn’t be turned off, so the locations were kept."))
+                return nil
+            }
+        }
         let paths = Set(keptOn.map(\.face.path)).intersection(records.inPlace)
         if !paths.isEmpty {
             let on = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { paths.contains($0.face.path) }
@@ -2207,7 +2226,14 @@ extension AppModel {
             let operation = expect(rowsOff, at: .off)
             if enqueue({ model in
                 model.filesGoingOff[operation] = nil
-                let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
+                let leaving = Set(folders.map(\.id))
+                var targets = targets, unknown = model.unknownPlaces(of: targets, without: leaving)
+                while !unknown.isEmpty {
+                    if await !FolderPath.learnUnknown(unknown) { targets = [] }
+                    unknown = model.unknownPlaces(of: targets, without: leaving)
+                }
+                let staying = Set(model.stillInLibrary(targets, without: leaving).map(\.id))
+                targets = targets.filter { model.data.records.inPlace.contains($0.face.path) && !staying.contains($0.id) }
                 var result = await model.runWantedDeactivation(targets, intent: nil, removingLocation: true)
                 if result.failed.isEmpty { result.message = "" }
                 let scan = model.finish(result, operation: operation)
