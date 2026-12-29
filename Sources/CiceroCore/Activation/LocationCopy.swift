@@ -88,9 +88,9 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func partlyOffCollections(_ paths: Set<String>, records: ActivationRecords) async -> Set<String> {
-        let used = paths.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.map { ($0, records.office[$0]?.path ?? $0) }
-        let off = listedOff(used.flatMap { [$0, $1] })
+    public func partlyOff(_ paths: Set<String>, records: ActivationRecords) async -> Set<String> {
+        let used = paths.map { ($0, records.office[$0]?.path ?? $0) }
+        let off = listedOff(used.flatMap { [$0, $1] }).filter(isOn)
         return Set(used.filter { off.contains($0) || off.contains($1) }.map(\.0))
     }
 

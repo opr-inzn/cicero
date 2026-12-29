@@ -12669,12 +12669,82 @@
         }
       }
     },
-    "Left out, because the Library has another version: %@. The location stays in Cicero.": {
+    "Left out, because the Library has another version: %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Ausgelassen, weil die Bibliothek eine andere Version enthält: %@. Der Speicherort bleibt in Cicero."
+            "value": "Ausgelassen, weil die Bibliothek eine andere Version enthält: %@."
+          }
+        }
+      }
+    },
+    "1 file Cicero can’t read is left out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Datei, die Cicero nicht lesen kann, wird ausgelassen."
+          }
+        }
+      }
+    },
+    "%@ files Cicero can’t read are left out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Dateien, die Cicero nicht lesen kann, werden ausgelassen."
+          }
+        }
+      }
+    },
+    "The location stays in Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Speicherort bleibt in Cicero."
+          }
+        }
+      }
+    },
+    "“%@” isn’t available, so nothing was copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ ist nicht verfügbar, daher wurde nichts kopiert"
+          }
+        }
+      }
+    },
+    "This font is already in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Diese Schrift ist bereits in Ciceros Bibliothek"
+          }
+        }
+      }
+    },
+    "This font was already in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Diese Schrift war bereits in Ciceros Bibliothek"
+          }
+        }
+      }
+    },
+    "It’s already in the Library and won’t be copied again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Sie ist bereits in der Bibliothek und wird nicht noch einmal kopiert."
           }
         }
       }
@@ -23184,7 +23254,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "1 ist bereits in der Bibliothek und wird nicht noch einmal kopiert."
+            "value": "1 davon ist bereits in der Bibliothek und wird nicht noch einmal kopiert."
           }
         }
       }

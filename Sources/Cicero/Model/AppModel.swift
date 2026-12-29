@@ -196,8 +196,9 @@ final class AppModel {
 
     var checkingAdditions = 0
     var fileStage: FileStage?
-    @ObservationIgnored var locationCopy: Task<Void, Never>?
-    @ObservationIgnored var switchingCopies: Set<String> = []
+    var locationCopy: Task<Void, Never>?
+    @ObservationIgnored var copiedLocation: WatchedFolder?
+    var switchingCopies: Set<String> = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }
