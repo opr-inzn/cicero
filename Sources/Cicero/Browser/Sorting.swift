@@ -138,11 +138,10 @@ struct FamilyGroup: Identifiable {
 struct FamilyGroupHeader: View {
     let group: FamilyGroup
     var isFirst = false
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !isFirst || !model.showsTemporary { Divider() }
+            Divider()
             FamilyGroupTitle(group: group)
                 .padding(.leading, 2)
         }
