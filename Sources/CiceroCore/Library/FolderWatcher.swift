@@ -5,7 +5,14 @@ import Foundation
 public final class FolderWatcher {
     private let syncFiles: Bool
     private let onChange: (Set<String>?) -> Void
+    @MainActor private final class Listener {
+        weak var watcher: FolderWatcher?
+        init(_ watcher: FolderWatcher) { self.watcher = watcher }
+    }
+
     private var stream: FSEventStreamRef?
+    private var queue: DispatchQueue?
+    private var listener: Listener?
     private var watched: [String] = []
     private var folders: [String] = []
     private var syncDirectory: String?
@@ -119,21 +126,25 @@ public final class FolderWatcher {
         self.watched = watched
         guard !watched.isEmpty else { return }
         let generation = generation
-        nonisolated(unsafe) let info = Unmanaged.passUnretained(self).toOpaque()
+        let listener = Listener(self)
+        // Its own queue: a stopped stream closes its folders there, which a server that stopped answering holds up.
+        let queue = DispatchQueue(label: "Cicero folder events", qos: .userInitiated)
         let callback: FSEventStreamCallback = { _, info, count, eventPaths, eventFlags, _ in
             guard let info else { return }
             let paths = Unmanaged<CFArray>.fromOpaque(eventPaths).takeUnretainedValue() as? [String] ?? []
             let flags = Array(UnsafeBufferPointer(start: eventFlags, count: count))
-            // On the main queue, which FSEventStreamSetDispatchQueue below sets.
-            MainActor.assumeIsolated {
-                let watcher = Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue()
-                var changed: Set<String>? = []
-                var matters = false
-                for (path, flag) in zip(paths, flags) where watcher.matters(path, flag) {
-                    matters = true
-                    if let given = watcher.followed(path, flag) { changed?.insert(given) } else { changed = nil }
+            let listener = Unmanaged<Listener>.fromOpaque(info).takeUnretainedValue()
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let watcher = listener.watcher else { return }
+                    var changed: Set<String>? = []
+                    var matters = false
+                    for (path, flag) in zip(paths, flags) where watcher.matters(path, flag) {
+                        matters = true
+                        if let given = watcher.followed(path, flag) { changed?.insert(given) } else { changed = nil }
+                    }
+                    if matters { watcher.onChange(changed) }
                 }
-                if matters { watcher.onChange(changed) }
             }
         }
         let flags = FSEventStreamCreateFlags(
@@ -142,7 +153,11 @@ public final class FolderWatcher {
         // Made off the main thread: FSEventStreamCreate opens every watched folder, and that open waits while macOS asks the user for access to one, like Downloads or iCloud Drive.
         let started = ContinuousClock.now
         Self.creating.async { [weak self] in
-            var context = FSEventStreamContext(version: 0, info: info, retain: nil, release: nil, copyDescription: nil)
+            var context = FSEventStreamContext(
+                version: 0, info: Unmanaged.passUnretained(listener).toOpaque(),
+                retain: { info in info.map { UnsafeRawPointer(Unmanaged<Listener>.fromOpaque($0).retain().toOpaque()) } },
+                release: { info in if let info { Unmanaged<Listener>.fromOpaque(info).release() } }, copyDescription: nil
+            )
             nonisolated(unsafe) let stream = FSEventStreamCreate(
                 nil, callback, &context, watched as CFArray, since, 0.5, flags
             )
@@ -153,9 +168,12 @@ public final class FolderWatcher {
                         if let self, self.generation == generation { self.watched = [] }
                         return
                     }
-                    guard let self, self.generation == generation, self.stream == nil else { return FSEventStreamRelease(stream) }
-                    self.stream = stream
-                    FSEventStreamSetDispatchQueue(stream, .main)
+                    guard let self, self.generation == generation, self.stream == nil else {
+                        nonisolated(unsafe) let late = stream
+                        return queue.async { FSEventStreamRelease(late) }
+                    }
+                    (self.stream, self.queue, self.listener) = (stream, queue, listener)
+                    FSEventStreamSetDispatchQueue(stream, queue)
                     guard FSEventStreamStart(stream) else {
                         self.stop()
                         self.watched = []
@@ -177,11 +195,15 @@ public final class FolderWatcher {
 
     private func stop() {
         generation += 1
-        guard let stream else { return }
-        FSEventStreamStop(stream)
-        FSEventStreamInvalidate(stream)
-        FSEventStreamRelease(stream)
-        self.stream = nil
+        guard let stream, let queue else { return }
+        listener?.watcher = nil
+        (self.stream, self.queue, listener) = (nil, nil, nil)
+        nonisolated(unsafe) let stopped = stream
+        queue.async {
+            FSEventStreamStop(stopped)
+            FSEventStreamInvalidate(stopped)
+            FSEventStreamRelease(stopped)
+        }
     }
 
     func matters(_ path: String, _ flags: FSEventStreamEventFlags) -> Bool {
