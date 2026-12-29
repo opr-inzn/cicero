@@ -784,11 +784,10 @@ public struct GlyphSection: Identifiable, Sendable {
                 if let index = runs.firstIndex(where: { Self.languageLabel(of: $0) == name }) {
                     runs[index].append(.ligature(ligature))
                 } else {
-                    let index = name.flatMap { name in runs.firstIndex { Self.languageLabel(of: $0).map { $0 > name } ?? false } }
-                    runs.insert([.ligature(ligature)], at: name == nil ? 0 : index ?? runs.count)
+                    runs.append([.ligature(ligature)])
                 }
             }
-            return runs
+            return runs.sorted { (Self.languageLabel(of: $0) ?? "") < (Self.languageLabel(of: $1) ?? "") }
         }
         switch group {
         case .circledFigures:
