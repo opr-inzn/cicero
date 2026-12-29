@@ -11,6 +11,7 @@ struct LocationCopy {
     let readable: [String]
     let leftOut: Set<String>
     let leftOutNames: [String]
+    let unreadable: Int
     let identical: [String: String]
     let bytes: Int64
     var removes = false
@@ -18,8 +19,11 @@ struct LocationCopy {
 
 extension AppModel {
     func requestLocationCopy(_ id: UUID) {
-        guard !refusesWhileReading(), job == nil, currentFileStage == nil, locationCopy == nil, switchingCopies.isEmpty else { return }
+        guard !refusesWhileReading(), canCopyLocation else { return }
         afterSharingCheck { model in
+            guard !model.refusesWhileReading(), model.canCopyLocation, !model.foldersLeaving.contains(id),
+                  let folder = model.data.folders.first(where: { $0.id == id }) else { return }
+            model.copiedLocation = folder
             model.locationCopy = Task {
                 let read = await model.readLocation(id), cancelled = Task.isCancelled
                 model.locationCopy = nil
@@ -28,6 +32,15 @@ extension AppModel {
                 model.startLocationCopy(copy)
             }
         }
+    }
+
+    var canCopyLocation: Bool { job == nil && locationCopy == nil && switchingCopies.isEmpty && currentFileStage == nil }
+
+    func refusesRemoval(of ids: Set<UUID>) -> Bool {
+        guard locationCopy != nil, let copied = copiedLocation?.path,
+              data.folders.contains(where: { ids.contains($0.id) && (copied + "/").hasPrefix($0.path + "/") }) else { return false }
+        showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done."))
+        return true
     }
 
     func isSwitchingCopies(of faces: [LibraryFace]) -> Bool {
@@ -44,7 +57,7 @@ extension AppModel {
             return nil
         }
         guard availability(ofFolder: id) == nil else {
-            showToast(String(localized: "“\(name)” isn’t available, so nothing was added"))
+            showToast(String(localized: "“\(name)” isn’t available, so nothing was copied"))
             return nil
         }
         let former = await usableFormerLibrary()
@@ -90,15 +103,17 @@ extension AppModel {
         guard !Task.isCancelled else { return nil }
         leftOut.formUnion(identical.filter { leftOut.contains($0.value) }.keys)
         let names = Set(leftOut.flatMap { faces[$0]?.map(\.familyName) ?? [] }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let unreadable = Set(files.keys).subtracting(faces.keys)
+        leftOut.formUnion(unreadable)
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
         guard readable.contains(where: { identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
-            showToast(names.isEmpty ? String(localized: "These fonts are already in Cicero’s Library")
+            showToast(names.isEmpty ? readable.count == 1 ? String(localized: "This font is already in Cicero’s Library") : String(localized: "These fonts are already in Cicero’s Library")
                 : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
             return nil
         }
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
         return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, library: inLibrary, readable: readable, leftOut: leftOut,
-                            leftOutNames: names, identical: identical, bytes: bytes)
+                            leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes)
     }
 
     private func usableFormerLibrary() async -> URL? {
@@ -127,7 +142,8 @@ extension AppModel {
         let inLibrary = copy.readable.count { copy.identical[$0].map { copy.library[$0] != nil } == true }
         var detail = [count == 1 ? String(localized: "1 font, \(size).") : String(localized: "\(count.plain) fonts, \(size).")]
         if inLibrary > 0 {
-            detail.append(inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
+            detail.append(count == 1 ? String(localized: "It’s already in the Library and won’t be copied again.")
+                : inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
                 : String(localized: "\(inLibrary.plain) are already in the Library and won’t be copied again."))
         }
         detail.append(String(localized: "The originals stay where they are."))
@@ -146,7 +162,16 @@ extension AppModel {
             alert.showCheckbox()
             alert.suppressionButton?.title = String(localized: "Remove the location from Cicero afterwards")
         } else {
-            alert.informativeText += "\n\n" + String(localized: "Left out, because the Library has another version: \(Self.fewNames(copy.leftOutNames)). The location stays in Cicero.")
+            var leftOut: [String] = []
+            if !copy.leftOutNames.isEmpty {
+                leftOut.append(String(localized: "Left out, because the Library has another version: \(Self.fewNames(copy.leftOutNames))."))
+            }
+            if copy.unreadable > 0 {
+                leftOut.append(copy.unreadable == 1 ? String(localized: "1 file Cicero can’t read is left out.")
+                    : String(localized: "\(copy.unreadable.plain) files Cicero can’t read are left out."))
+            }
+            leftOut.append(String(localized: "The location stays in Cicero."))
+            alert.informativeText += "\n\n" + leftOut.joined(separator: " ")
         }
         alert.addButton(withTitle: String(localized: "Copy"))
         alert.addButton(withTitle: String(localized: "Cancel"))
@@ -238,7 +263,7 @@ extension AppModel {
                     && engine.isOn(before.office[path]?.path ?? path)
             })
         }.value
-        let partlyOff = await engine.partlyOffCollections(found.union(found.compactMap { kept[$0] }), records: before)
+        let partlyOff = await engine.partlyOff(found.union(found.compactMap { kept[$0] }), records: before)
         let on = found.filter { !partlyOff.contains($0) && !partlyOff.contains(kept[$0] ?? $0) }
         var links = data.records.installedCopies
         for (original, path) in kept.sorted(by: { $0.key < $1.key }) where links[path] == nil { links[path] = original }
@@ -248,7 +273,7 @@ extension AppModel {
         let stillOn = await engine.stillOn(on.subtracting(result.confirmedOff), in: checked, records: data.records)
         let back = Set(stillOn.compactMap { kept[$0] }).subtracting(on.subtracting(stillOn).compactMap { kept[$0] })
             .filter { result.confirmedOn.contains($0) && !before.inPlace.contains($0) }
-        let turnedBack = back.isEmpty ? back : await applyWanted(UnsettledEntry.capture(back, wantOn: false))?.result.confirmedOff ?? []
+        guard let turnedBack = back.isEmpty ? back : await applyWanted(UnsettledEntry.capture(back, wantOn: false))?.result.confirmedOff else { return }
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
@@ -256,7 +281,8 @@ extension AppModel {
         if copied > 0 {
             messages.append(copied == 1 ? String(localized: "Copied 1 font to Cicero’s Library") : String(localized: "Copied \(copied.plain) fonts to Cicero’s Library"))
         } else if left == 0 {
-            messages.append(String(localized: "These fonts were already in Cicero’s Library"))
+            messages.append(copy.readable.count == 1 ? String(localized: "This font was already in Cicero’s Library")
+                : String(localized: "These fonts were already in Cicero’s Library"))
         }
         if left > 0 { messages.append(left == 1 ? String(localized: "1 font wasn’t copied") : String(localized: "\(left.plain) fonts weren’t copied")) }
         if unchecked > 0 {
