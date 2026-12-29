@@ -145,21 +145,3 @@ struct LigaturesSection: View {
         ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: "_")
     }
 }
-
-struct GlyphImage: View {
-    let face: FontFace
-    let glyph: CGGlyph
-    let size: CGFloat
-    var weight: Double = 400
-    var variations: [String: Double] = [:]
-
-    var body: some View {
-        Canvas { context, area in
-            let font = FontLoader.shared.font(face, size: size, weight: weight, variations: variations)
-            let color = Color.ink.resolve(in: context.environment).cgColor
-            context.withCGContext { cg in
-                GlyphDrawing.draw(glyph, font: font, in: CGRect(origin: .zero, size: area), color: color, into: cg)
-            }
-        }
-    }
-}

@@ -104,9 +104,6 @@ struct FontPage: View {
             }
             // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
-            .task(id: FileFace(family.regular.face)) {
-                model.pageFeatures.prepare(family.regular.face)
-            }
             // Here, not on a row of the lazy stack, which wouldn't see a change of style while scrolled out of view.
             .task(id: file) {
                 guard !online else { loaded = nil; return }
@@ -805,7 +802,6 @@ private enum StyleChoice: Hashable {
 
 private struct AxesButton: View {
     @Environment(AppModel.self) private var model
-    @Environment(PreviewSettings.self) private var preview
     let family: Family
     @ObservedObject var panel: PopoverPanel
 
@@ -831,8 +827,7 @@ private struct AxesButton: View {
             .frame(width: width)
             .frame(maxHeight: 460)
             .fixedSize(horizontal: false, vertical: true)
-            .environment(model)
-            .environment(preview))
+            .environment(model))
     }
 
     private var width: CGFloat {
@@ -1397,7 +1392,7 @@ private struct StyleRows: View {
                             Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
                         } else {
                             FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
-                                     weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                                     weight: style.face.styleWeight, height: rowHeight - 16)
                         }
                     } style: {
                         Text(style.face.styleName)

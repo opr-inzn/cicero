@@ -214,10 +214,6 @@ final class ClosedAppWriter: Writer {
     }
 
     func activate(_ faces: [LibraryFace], untilQuit: Bool, checked: Set<String> = []) async throws -> ActivationResult {
-        if untilQuit {
-            let result = await engine.activateTemporarily(faces, records: data.records)
-            return await finish(result)
-        }
         let versions = await versionsToTurnOn(faces)
         let online = await Reachability.onlineOnly(among: versions, except: checked, copies: data.records.office, in: environment.locations.userFonts)
         guard online.isEmpty else {
@@ -299,7 +295,6 @@ final class ClosedAppWriter: Writer {
         let result = change
         activated = true
         let hadMoves = result.records.appFolderOrigins != data.records.appFolderOrigins
-        if ProcessInfo.processInfo.environment["CICERO_STOP_BEFORE_RECORDS"] == "1" { exit(9) }
         update { data in
             data.records = result.records
             data.forgetInstalledAddedFiles()

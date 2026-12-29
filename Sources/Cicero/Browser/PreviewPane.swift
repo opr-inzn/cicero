@@ -52,12 +52,13 @@ extension AppModel {
         var styles: [SelectedStyle] = []
         var families: Set<String> = []
         for drag in drags {
-            if let name = drag.style, let id = drag.families.first {
-                if shown.contains(id), let face = family(id)?.faces.first(where: { $0.face.postScriptName == name }) {
-                    styles.append(SelectedStyle(familyID: id, faceID: face.id))
+            guard shown.contains(drag.family) else { continue }
+            if let name = drag.style {
+                if let face = family(drag.family)?.faces.first(where: { $0.face.postScriptName == name }) {
+                    styles.append(SelectedStyle(familyID: drag.family, faceID: face.id))
                 }
             } else {
-                families.formUnion(drag.families.filter(shown.contains))
+                families.insert(drag.family)
             }
         }
         if !styles.isEmpty {
@@ -312,7 +313,7 @@ private struct PreviewPaneItem: View {
             } else {
                 FontLine(
                     text: text, face: style.face, size: preview.paneSize, weight: style.face.styleWeight, variations: variations,
-                    features: model.searchFeatures, resolvesFigures: true, height: (preview.paneSize * 1.35).rounded(.up), showsPlaceholder: true
+                    features: model.searchFeatures, resolvesFigures: true, height: (preview.paneSize * 1.35).rounded(.up)
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

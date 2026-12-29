@@ -467,7 +467,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
     private enum Press {
         case cell(Int, CGPoint, wasOpen: Bool)
         case moved
-        case passedOn
     }
 
     // Nonisolated, as a drag of many items asks it from a background thread while it places them.
@@ -614,9 +613,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             // CellPopover closes the popover on a mouse down outside it before this view gets the event, so this cell's popover may be closed already.
             let wasOpen = !CellPopover.shared.showsOverlay && CellPopover.shared.index(shownFrom: self) == index || CellPopover.shared.closed(index, of: self, by: event)
             press = .cell(index, point, wasOpen: wasOpen)
-        } else {
-            press = .passedOn
-            super.mouseDown(with: event)
         }
     }
 
@@ -651,8 +647,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             guard !items.isEmpty else { return }
             let session = beginDraggingSession(with: items, event: event, source: self)
             if items.count > 1 { session.draggingFormation = .pile }
-        case .passedOn:
-            super.mouseDragged(with: event)
         case .moved, nil:
             break
         }
@@ -668,8 +662,6 @@ final class GridRowEventView: NSView, NSDraggingSource, NSViewToolTipOwner {
             } else if CellPopover.shared.index(shownFrom: self) == index {
                 CellPopover.shared.close()
             }
-        case .passedOn:
-            super.mouseUp(with: event)
         default:
             break
         }

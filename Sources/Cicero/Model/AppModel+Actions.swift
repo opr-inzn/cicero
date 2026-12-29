@@ -3010,28 +3010,27 @@ extension AppModel {
         }
     }
 
-    func handleDrop(_ drags: [FontDrag], on item: SidebarItem) -> Bool {
+    func handleDrop(_ drags: [FontDrag], on item: SidebarItem) {
         var seen = Set<String>()
-        let families = drags.flatMap(\.families).compactMap { family($0) }.filter { seen.insert($0.id).inserted }
-        guard !families.isEmpty else { return false }
+        let families = drags.compactMap { family($0.family) }.filter { seen.insert($0.id).inserted }
+        guard !families.isEmpty else { return }
         switch item {
         case .set(let id):
             var whole: [Family] = [], inWhole = Set<String>()
             for drag in drags {
-                let dragged = drag.families.compactMap { family($0) }
-                if let style = drag.style, let family = dragged.first, let face = family.faces.first(where: { $0.face.postScriptName == style }) {
+                guard let family = family(drag.family) else { continue }
+                if let style = drag.style, let face = family.faces.first(where: { $0.face.postScriptName == style }) {
                     setMembership(true, for: face, of: family, in: id)
-                } else {
-                    whole += dragged.filter { inWhole.insert($0.id).inserted }
+                } else if inWhole.insert(family.id).inserted {
+                    whole.append(family)
                 }
             }
             if !whole.isEmpty { setMembership(true, for: whole, in: id) }
         case .tag(let name): setTag(name, true, for: families)
         case .foundry(let name): setFoundry(name, for: families)
         case .classification(let name): setClassification(name, for: families)
-        default: return false
+        default: break
         }
-        return true
     }
 
     // MARK: Sidebar
@@ -3461,10 +3460,8 @@ extension AppModel {
     }
 
     func addToCompare(_ drags: [FontDrag]) {
-        addToCompare(drags.flatMap { drag in
-            drag.families.map { name in
-                (family: name, style: drag.style.flatMap { style in family(name)?.faces.first { $0.face.postScriptName == style }?.id })
-            }
+        addToCompare(drags.map { drag in
+            (family: drag.family, style: drag.style.flatMap { style in family(drag.family)?.faces.first { $0.face.postScriptName == style }?.id })
         })
     }
 
@@ -3590,7 +3587,7 @@ extension AppModel {
 
     // MARK: Problems
 
-    func apply(_ fix: ProblemFix, family: String? = nil) {
+    func apply(_ fix: ProblemFix) {
         switch fix {
         case .reveal(let paths):
             reveal(paths: paths)
@@ -3598,10 +3595,6 @@ extension AppModel {
             let ids = Set(ids)
             let faces = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { ids.contains($0.id) }
             if !faces.isEmpty { deactivate(faces) }
-        case .trash(let paths):
-            guard !refusesWhileReading() else { return }
-            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library, office: data.records.office) else { return }
-            ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
             enqueue { model in
                 model.data.records = await model.engine.forgetInPlace([path], records: model.data.records)

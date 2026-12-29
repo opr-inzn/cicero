@@ -4,17 +4,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 nonisolated struct FontDrag: Codable {
-    var families: [String]
+    var family: String
     var style: String?
-
-    init(families: [String]) {
-        self.families = families
-    }
-
-    init(family: String, style: String) {
-        families = [family]
-        self.style = style
-    }
 }
 
 extension UTType {
@@ -435,16 +426,10 @@ final class FontDragSource: NSObject, NSDraggingSource {
         }
         let mouse = NSEvent.mouseLocation
         let frame = Self.stageFrame(for: current.window, around: mouse)
-        let stage: Stage
-        if let existing = current.stage {
-            existing.resize(to: frame)
-            stage = existing
-            current.stage = nil
-            lift = current
-        } else {
-            stage = Stage.make(for: current.flock, frame: frame)
-            stage.panel.orderFront(nil)
-        }
+        guard let stage = current.stage else { return }
+        stage.resize(to: frame)
+        current.stage = nil
+        lift = current
         let pointer = current.window.convertPoint(fromScreen: mouse)
         let landingBaseX = current.flock.rowXRange.map { min(max(pointer.x, $0.lowerBound), $0.upperBound) } ?? pointer.x
         let shiftX = landingBaseX - current.flock.homeX
@@ -635,7 +620,7 @@ private struct FamilyDrag: ViewModifier {
         content.modifier(DragRow(key: grabbed)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let families = families(), isStillReading = families.contains { model.isStillReading($0.id) }
             let entries = families.map { family in
-                FontDragSource.Entry(key: family.id, drag: FontDrag(families: [family.id]), paths: { isStillReading ? [] : FontDragSource.paths(of: family) },
+                FontDragSource.Entry(key: family.id, drag: FontDrag(family: family.id), paths: { isStillReading ? [] : FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
             let model = model, places = places

@@ -58,17 +58,6 @@ public struct LigatureGroup: Identifiable, Sendable {
 
     public var name: String { Self.features.first { $0.tag == tag }?.name ?? tag }
 
-    public static func read(_ face: FontFace) -> [LigatureGroup] {
-        guard let font = FontLoader.shared.ownFont(face, size: 12),
-              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
-        // Only ligatures: a feature's lookups can substitute single glyphs too.
-        let classic = GSUBSubstitutions.read(table, features: Set(features.map(\.tag).filter { !isAlternate($0) }))
-        let found = classic.merging(GSUBSubstitutions.read(table, including: isAlternate)) { $1 }
-            .mapValues { $0.filter { $0.components.count >= 2 } }.filter { !$0.value.isEmpty }
-        guard !found.isEmpty else { return [] }
-        return resolve(found, characters: characterGlyphs(of: font, needed: neededGlyphs(found)))
-    }
-
     static func isAlternate(_ tag: String) -> Bool { tag == "calt" || tag == "locl" }
 
     static func neededGlyphs(_ found: [String: [GSUBSubstitutions.Entry]]) -> Set<CGGlyph> {
@@ -634,23 +623,6 @@ public struct FeatureGlyph: Hashable, Sendable {
     public var group: GlyphGroup {
         if let setName { return .featureSet(tag: feature, name: setName) }
         return Self.features.first { $0.tag == feature }?.group ?? .graphical
-    }
-
-    public static func read(_ face: FontFace) -> [FeatureGlyph] {
-        guard let font = FontLoader.shared.ownFont(face, size: 12),
-              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [] }
-        let tags = Set(features.map(\.tag)).union(figureStyles)
-        let found = GSUBSubstitutions.read(table) { tags.contains($0) || drawsGroupAlternates($0) }
-            .mapValues { $0.filter { $0.components.count == 1 } }
-        let glyphs = Set(found.values.flatMap { $0.flatMap { [$0.glyph] + $0.components } })
-        guard !glyphs.isEmpty else { return [] }
-        let localized = found["locl"] == nil ? [] : GSUBSubstitutions.readByLanguage(table, feature: "locl")
-            .map { (languages: $0.languages, entries: $0.entries.filter { $0.components.count == 1 }) }
-        let shared = localized.isEmpty ? [:] : LigatureGroup.allCharacters(of: font, needed: Set(localized.flatMap { $0.entries.compactMap(\.components.first) }))
-        let characters = LigatureGroup.characterGlyphs(of: font, needed: glyphs)
-        let names = FeatureAlternates.names(in: font)
-        return resolve(found, characters: characters, names: names, localized: localized, shared: shared,
-                       sets: featureSets(in: found, names: names))
     }
 
     static func featureSets(in found: [String: [GSUBSubstitutions.Entry]], names: [String: String]) -> [(tag: String, name: String)] {

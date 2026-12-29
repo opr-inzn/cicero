@@ -3,7 +3,6 @@ import SwiftUI
 
 struct AxisControls: View {
     @Environment(AppModel.self) private var model
-    @Environment(PreviewSettings.self) private var preview
     let family: Family
 
     var body: some View {
@@ -18,7 +17,7 @@ struct AxisControls: View {
 
     private func columns(_ axes: [AxisRange], style: LibraryFace, weight: Double) -> some View {
         let moved = model.variations(for: family, face: style.id)
-        let drawn = FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight, variations: moved))
+        let drawn = FontLoader.variation(of: FontLoader.shared.font(style.face, size: 12, weight: weight, variations: moved))
         let shown = axes.filter { !$0.isHidden }
         let hidden = axes.filter(\.isHidden)
         return VStack(alignment: .leading, spacing: 8) {
@@ -80,7 +79,7 @@ struct AxisControls: View {
         let shown = StyleTesterStore.shared.shown(in: family, whole: whole)
         let taken = shown.isEmpty ? [] : Set(shown.dropFirst().compactMap { family.face(matching: $0.style)?.id })
             .union(Set(family.faces.filter { whole.face(matching: $0.id) == nil }.map(\.id)))
-        if model.openFamilyID == family.id, let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
+        if let other = otherStyle(at: position, axes: axes, besides: style, taken: taken) {
             model.pageStyleID = other.id
             model.familyAxes[family.id] = nil
             return
@@ -89,7 +88,7 @@ struct AxisControls: View {
     }
 
     private func place(of style: LibraryFace, weight: Double) -> [String: Double] {
-        FontLoader.variation(of: FontLoader.shared.font(style.face, size: preview.size, weight: weight))
+        FontLoader.variation(of: FontLoader.shared.font(style.face, size: 12, weight: weight))
     }
 
     private func otherStyle(at position: [String: Double], axes: [AxisRange], besides style: LibraryFace, taken: Set<FaceID>) -> LibraryFace? {

@@ -134,9 +134,8 @@ public enum LibraryImport {
             if let existing = setIDs[id] { return existing }
             let chain = folderChain(id)
             guard !chain.isEmpty else { return nil }
-            let direct = chain.prefix(UserData.folderLevels - 1)
             var parent: UUID?
-            for folder in direct {
+            for folder in chain {
                 if let existing = setIDs[folder.id] {
                     parent = existing
                     continue
@@ -151,17 +150,6 @@ public enum LibraryImport {
                     parent = created.id
                 }
             }
-            if chain.count >= UserData.folderLevels {
-                let tail = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
-                if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == tail && $0.apps.isEmpty }) {
-                    setIDs[id] = existing.id
-                    return existing.id
-                }
-                let created = FontSet(name: tail, parentID: parent)
-                data.sets.append(created)
-                setIDs[id] = created.id
-                return created.id
-            }
             return parent
         }
         func placed(_ name: String, under parentID: String?) -> (parent: UUID?, name: String) {
@@ -172,25 +160,6 @@ public enum LibraryImport {
                 return (keptParent, "\(prefix) / \(name)")
             }
             return (ensureFolder(parentID), name)
-        }
-        func existingSpot(_ name: String, under parentID: String?) -> (parent: UUID?, name: String)? {
-            let chain = folderChain(parentID)
-            let direct = chain.prefix(UserData.folderLevels - 1)
-            var parent: UUID?
-            for folder in direct {
-                if let known = setIDs[folder.id] {
-                    parent = known
-                } else if let existing = data.sets.first(where: { $0.parentID == parent && $0.name == folder.name && $0.apps.isEmpty }) {
-                    parent = existing.id
-                } else {
-                    return nil
-                }
-            }
-            if chain.count >= UserData.folderLevels {
-                let prefix = chain.dropFirst(UserData.folderLevels - 1).map(\.name).joined(separator: " / ")
-                return (parent, "\(prefix) / \(name)")
-            }
-            return (parent, name)
         }
 
         var cachedApps: AppFinder?
@@ -325,10 +294,6 @@ public enum LibraryImport {
             }
             guard complete else {
                 summary.skippedSmartSets.append(smart.path ?? smart.name)
-                continue
-            }
-            if let spot = existingSpot(smart.name, under: smart.parentID),
-               data.smartSets.contains(where: { $0.parentID == spot.parent && $0.name == spot.name }) {
                 continue
             }
             let spot = placed(smart.name, under: smart.parentID)

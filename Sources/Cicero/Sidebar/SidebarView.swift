@@ -633,7 +633,7 @@ private struct SidebarContent: View {
                         model.dropFiles(urls, on: row.item)
                     }) { drags in
                         clearDropTarget(for: row)
-                        _ = model.handleDrop(drags, on: row.item)
+                        model.handleDrop(drags, on: row.item)
                     }
                 }
         } else if model.takesFamilies(row.item) {
@@ -645,7 +645,7 @@ private struct SidebarContent: View {
                     model.openOnSidebar(urls)
                 }) { drags in
                     clearDropTarget(for: row)
-                    _ = model.handleDrop(drags, on: row.item)
+                    model.handleDrop(drags, on: row.item)
                 })
         } else {
             content

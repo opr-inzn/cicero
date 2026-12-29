@@ -53,16 +53,6 @@ public enum FeatureAlternates {
         return ["salt": 2, "swsh": 3, "cswh": 4][tag]
     }
 
-    public static func read(_ face: FontFace) -> [UInt32: [FeatureAlternate]] {
-        guard let font = FontLoader.shared.ownFont(face, size: 12),
-              let table = CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data? else { return [:] }
-        let found = GSUBSubstitutions.read(table) { rank(of: $0) != nil }.mapValues { $0.filter { $0.components.count == 1 } }
-        let glyphs = Set(found.values.flatMap { $0.flatMap { [$0.glyph] + $0.components } })
-        guard !glyphs.isEmpty else { return [:] }
-        return resolve(found, characters: LigatureGroup.characterGlyphs(of: font, needed: glyphs),
-                       names: names(in: font))
-    }
-
     public static let figureStyles: Set<String> = ["onum", "lnum", "pnum"]
 
     public static func listed(features: [FeatureGlyph], alternates: [UInt32: [FeatureAlternate]], leavingOut isEmpty: (CGGlyph) -> Bool)
