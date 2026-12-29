@@ -22771,6 +22771,16 @@
         }
       }
     },
+    "“%@” changed. Try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ hat sich geändert. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "“%@” contains fonts Cicero uses, so it wasn’t replaced. Choose another name or location.": {
       "localizations": {
         "de": {

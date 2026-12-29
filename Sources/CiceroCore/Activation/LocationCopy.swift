@@ -95,9 +95,18 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public static func everyFontFile(in folder: URL) async -> [String]? { everyFontFile(folder) }
+    public static func versions(of files: [String]) async -> [String: [Int64]] {
+        // Without the change time: a cloud service moves it when it only touches attributes.
+        files.reduce(into: [:]) { $0[$1] = (SharedFontStamp.Attributes($1) ?? SharedFontStamp.Attributes($1, online: true))?.version }
+    }
 
-    private static func everyFontFile(_ folder: URL) -> [String]? {
+    @concurrent
+    public static func everyFontFile(in folder: URL) async -> [String: [Int64]]? {
+        guard let paths = list(folder), case let files = await versions(of: paths), files.count == paths.count else { return nil }
+        return files
+    }
+
+    private static func list(_ folder: URL) -> [String]? {
         let resolved = LibraryScanner.realPath(folder.path)
         return Reachability.listing {
             var isWhole = true, paths: [String] = []
@@ -112,7 +121,7 @@ extension ActivationEngine {
                 guard isRegular else { continue }
                 paths.append(folder.path + url.path(percentEncoded: false).dropFirst(resolved.count))
             }
-            return walk != nil && isWhole && !Task.isCancelled ? paths.sorted() : nil
+            return walk != nil && isWhole && !Task.isCancelled ? paths : nil
         }
     }
 }
