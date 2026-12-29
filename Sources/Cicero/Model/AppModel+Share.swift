@@ -164,10 +164,7 @@ extension AppModel {
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard syncOptions.click.confirm({ alert.runModal() }) == .alertFirstButtonReturn else { return false }
         offer.approved = alert.suppressionButton?.state == .on
-        if offer.approved {
-            if let named = await shareChoices(offer)?.namedOffer() { offer = named }
-            offer.beginSharing()
-        }
+        if offer.approved { offer.beginSharing() }
         keepCache = offer.approved
         syncOptions.offer = offer
         return true
@@ -356,9 +353,11 @@ extension AppModel {
                 model.data.pendingShare = pending
                 return
             }
-            let support = model.locations.support
+            let support = model.locations.support, library = model.library
             let (shared, failures) = await Task.detached(priority: .utility) {
                 pending.forgetCache(in: support)
+                var pending = pending
+                pending.nameLeftOut(in: library)
                 return (pending.sharedFamilies, pending.failures)
             }.value
             model.syncOptions.shareFailures = failures
