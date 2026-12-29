@@ -150,23 +150,72 @@ public struct FolderTree: Equatable, Sendable {
 }
 
 public enum FolderPath {
-    private static let servers = Mutex<[String: String]?>(nil)
+    private struct Servers {
+        var known: [String: String] = [:]
+        var mounts = 0
+        var revision = 0
+    }
+
+    private static let servers = Mutex<Servers?>(nil)
+
+    static var revision: Int { servers.withLock { $0?.revision ?? 0 } }
 
     // A server that stopped answering holds up whatever asks it anything, and the app needs these paths on the main thread.
-    public static func stopAskingServers() { servers.withLock { $0 = $0 ?? [:] } }
+    public static func stopAskingServers() { servers.withLock { $0 = $0 ?? Servers() } }
 
-    static func learn(_ folders: some Sequence<String>) {
-        guard servers.withLock({ $0 != nil }) else { return }
-        for folder in folders {
-            if let onServer = Reachability.serverPath(of: folder), let real = LibraryScanner.resolved(folder) { servers.withLock { $0?[onServer] = real } }
+    @discardableResult
+    static func learn(_ paths: some Sequence<String>) -> Bool {
+        var learned = true
+        for path in paths {
+            var wasOnServer = false
+            while let mounts = servers.withLock({ $0?.mounts }) {
+                guard let onServer = Reachability.serverPath(of: path) else {
+                    // Its drive went while it was asked, which says nothing about where the path leads.
+                    if wasOnServer { learned = false }
+                    break
+                }
+                wasOnServer = true
+                let real = LibraryScanner.resolved(path), error = errno
+                let isGone = real == nil && (error == ENOENT || error == ENOTDIR) && Reachability.disconnectedVolume(of: onServer) == nil
+                let isCurrent = servers.withLock { servers in
+                    guard servers?.mounts == mounts else { return false }
+                    guard real != nil || isGone else { return true }
+                    let former = servers?.known[onServer] ?? onServer
+                    servers?.known[onServer] = real ?? ""
+                    if former != real { servers?.revision += 1 }
+                    return true
+                }
+                guard isCurrent else { continue }
+                if real == nil, !isGone { learned = false }
+                break
+            }
+        }
+        return learned
+    }
+
+    @concurrent public static func learnUnknown(_ paths: [String]) async -> Bool { learn(paths) }
+
+    public static func unknown(among paths: some Sequence<String>) -> [String] {
+        guard let known = servers.withLock({ $0?.known }) else { return [] }
+        return Set(paths).filter { Reachability.serverPath(of: $0).map { known[$0] == nil } == true }.sorted()
+    }
+
+    static func forget(_ volume: String) {
+        let prefixes = [volume, "/private" + volume].map { $0.lowercased() + "/" }
+        func isOn(_ path: String) -> Bool { prefixes.contains(where: (path.lowercased() + "/").hasPrefix) }
+        servers.withLock { servers in
+            servers?.mounts += 1
+            // An empty one led nowhere: the new disk may be where its link leads.
+            let known = servers?.known.filter { !$1.isEmpty && !isOn($0) && !isOn($1) } ?? [:]
+            servers?.known = known
         }
     }
 
     private static func pathOnServer(_ path: String) -> String? {
-        guard let known = servers.withLock({ $0 }), let onServer = Reachability.serverPath(of: path) else { return nil }
+        guard let known = servers.withLock({ $0?.known }), let onServer = Reachability.serverPath(of: path) else { return nil }
         var folder = onServer
         while folder.count > 1 {
-            if let real = known[folder] { return real + onServer.dropFirst(folder.count) }
+            if let real = known[folder], !real.isEmpty { return real + onServer.dropFirst(folder.count) }
             folder = (folder as NSString).deletingLastPathComponent
         }
         return onServer
@@ -189,7 +238,8 @@ public enum FolderPath {
     }
 
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
-        if (pathOnServer(directory.path) == nil) != (pathOnServer(item.path) == nil) {
+        let servers = [directory, item].map { pathOnServer($0.path).map(Reachability.mountPoint(of:)) }
+        if servers[0] != servers[1] {
             let outer = realPath(directory.path), inner = realPath(item.path)
             return inner == outer ? .same : inner.hasPrefix(outer + "/") || item.path.hasPrefix(directory.path + "/") ? .contains : .other
         }

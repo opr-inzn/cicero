@@ -177,7 +177,7 @@ public enum Reachability {
 
     private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
         // Put together again: /Volumes//Server is /Volumes/Server too.
-        let path = path.split(separator: "/").reduce(into: "/") { $0 += $1 + "/" }, lowercased = path.lowercased()
+        let path = path.split(separator: "/").reduce(into: "/") { if $1 != "." { $0 += $1 + "/" } }, lowercased = path.lowercased()
         // Small letters too: /Volumes/server is /Volumes/Server, as a typed path may have it.
         return mounts().filter { lowercased.hasPrefix($0.lowercased) }.map { ($0, path.hasPrefix($0.point)) }
     }
@@ -214,10 +214,13 @@ public enum Reachability {
         return parts.count > 1 && parts[0] == "Volumes" ? "/Volumes/" + parts[1] : ""
     }
 
-    public static func mountsChanged() { mountList.withLock { $0 = nil } }
+    public static func mountsChanged(_ volume: String) {
+        mountList.withLock { $0 = nil }
+        FolderPath.forget(volume)
+    }
 
     private static func place(of path: String) -> (mount: Mount?, path: String) {
-        var current = path
+        var current = path.contains("/./") || path.hasSuffix("/.") ? "/" + path.split(separator: "/").filter { $0 != "." }.joined(separator: "/") : path
         for _ in 0..<32 {
             let components = (current as NSString).pathComponents, mounts = mounts(above: current)
             if let mount = closest(mounts), !mount.isLocal { return (mount, current) }

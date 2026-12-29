@@ -16,6 +16,8 @@ public final class FolderWatcher {
     private var hiddenFolders: [String] = []
     private var aliases: [(resolved: String, given: String)] = []
     private var generation = 0
+    private var revision = 0
+    private var resolve: (FolderWatcher) -> Void = { _ in }
     private let mountSearch = SyncSearch<String>()
     private static let creating = DispatchQueue(label: "Cicero folder watching")
 
@@ -90,23 +92,27 @@ public final class FolderWatcher {
     }
 
     public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {
-        syncDirectory = sharedLibrary.map { FolderPath.realPath($0) + "/" + SyncFolder.name }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }
-        let watched = paths + hidden + parents.sorted()
-        // Every symlink resolved, as FSEvents reports paths (e.g. /private/var for /var).
-        let fileFolders = parents.sorted().map { FolderPath.realPath($0) + "/" }
-        if files != rawFiles || fileFolders != self.fileFolders {
-            rawFiles = files
-            self.files = Set(files.map(FolderPath.realPath))
+        let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }.sorted()
+        let watched = paths + hidden + parents
+        resolve = { watcher in
+            watcher.syncDirectory = sharedLibrary.map { FolderPath.realPath($0) + "/" + SyncFolder.name }
+            // Every symlink resolved, as FSEvents reports paths (e.g. /private/var for /var).
+            let learned = FolderPath.revision
+            if files != watcher.rawFiles || learned != watcher.revision {
+                watcher.rawFiles = files
+                watcher.files = Set(files.map(FolderPath.realPath))
+            }
+            watcher.revision = learned
+            if hidden != watcher.rawHidden {
+                watcher.rawHidden = hidden
+                watcher.hiddenFolders = hidden.map { FolderPath.realPath($0) + "/" }
+            }
+            watcher.folders = (paths + hidden).map { FolderPath.realPath($0) + "/" }
+            watcher.fileFolders = parents.map { FolderPath.realPath($0) + "/" }
+            watcher.aliases = Set(watched).map { (FolderPath.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         }
-        self.fileFolders = fileFolders
-        if hidden != rawHidden {
-            rawHidden = hidden
-            hiddenFolders = hidden.map { FolderPath.realPath($0) + "/" }
-        }
-        folders = (paths + hidden).map { FolderPath.realPath($0) + "/" }
-        aliases = Set(watched).map { (FolderPath.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
+        resolve(self)
         guard watched != self.watched else { return }
         let since = FSEventsGetCurrentEventId()
         stop()
@@ -160,6 +166,13 @@ public final class FolderWatcher {
                 }
             }
         }
+    }
+
+    public func followLearned() -> Set<String> {
+        guard FolderPath.revision != revision else { return [] }
+        let former = Dictionary(aliases.map { ($0.given, $0.resolved) }, uniquingKeysWith: { first, _ in first })
+        resolve(self)
+        return Set(aliases.filter { former[$0.given] != $0.resolved }.map { String($0.given.dropLast()) })
     }
 
     private func stop() {
