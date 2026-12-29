@@ -97,8 +97,8 @@ extension AppModel {
                 : String(localized: "\(copy.inLibrary.plain) are already in the Library and won’t be copied again."))
         }
         detail.append(String(localized: "The originals stay where they are."))
-        if copy.former != nil, let location = data.fontLibraryLocation {
-            detail.append(String(localized: "“\(folderName(location.id))” becomes Cicero’s Library again."))
+        if let former = copy.former {
+            detail.append(String(localized: "The folder “\(SyncPlace.displayPath(former.path))” becomes Cicero’s Library again."))
         }
         if syncOn {
             detail.append(String(localized: "The copies are off on your other Macs at first."))

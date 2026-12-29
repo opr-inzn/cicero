@@ -23369,6 +23369,16 @@
         }
       }
     },
+    "The folder “%@” becomes Cicero’s Library again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der Ordner „%@“ wird wieder zu Ciceros Bibliothek."
+          }
+        }
+      }
+    },
     "The originals stay where they are.": {
       "localizations": {
         "de": {
@@ -23395,16 +23405,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Funktion mit dem Text der Schriftseite testen"
-          }
-        }
-      }
-    },
-    "“%@” becomes Cicero’s Library again.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "„%@“ wird wieder zu Ciceros Bibliothek."
           }
         }
       }
