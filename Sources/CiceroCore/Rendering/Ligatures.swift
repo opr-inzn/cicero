@@ -438,7 +438,7 @@ enum GSUBSubstitutions {
                 for ligature in 0..<(reader.u16(set) ?? 0) {
                     guard step() else { break }
                     guard let offset = reader.u16(set + 2 + ligature * 2), let glyph = reader.u16(set + offset),
-                          let count = reader.u16(set + offset + 2), count >= 2
+                          let count = reader.u16(set + offset + 2), count >= 1
                     else { continue }
                     let rest = (0..<count - 1).compactMap { reader.u16(set + offset + 4 + $0 * 2) }
                     guard rest.count == count - 1 else { continue }
