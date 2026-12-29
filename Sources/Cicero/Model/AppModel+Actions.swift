@@ -384,11 +384,14 @@ extension AppModel {
         if looked.isEmpty { queue(true) } else { Task { queue(await FolderPath.lookUp(looked)) } }
     }
 
-    private func enqueueRemoval(of ids: Set<UUID>, then work: @escaping (AppModel) async -> Void) {
+    private func placesToLookUp(removing ids: Set<UUID>, bringingBack folders: [WatchedFolder] = []) -> Set<String> {
+        let places = serverPlaces(of: keptFonts(in: data.folders.filter { ids.contains($0.id) && $0.appName == nil }, leavingOutStaying: false), without: ids)
+        return places.isEmpty ? [] : places.union(FolderPath.onServers(folders.map(\.path)))
+    }
+
+    private func enqueueRemoval(of ids: Set<UUID>, bringingBack folders: [WatchedFolder] = [], then work: @escaping (AppModel) async -> Void) {
         if !store.isReadOnly { foldersLeaving.formUnion(ids) }
-        enqueue(lookingUp: { model in
-            model.serverPlaces(of: model.keptFonts(in: model.data.folders.filter { ids.contains($0.id) && $0.appName == nil }, leavingOutStaying: false), without: ids)
-        }) { model, found in
+        enqueue(lookingUp: { $0.placesToLookUp(removing: ids, bringingBack: folders) }) { model, found in
             model.foldersLeaving.subtract(ids)
             if found { return await work(model) }
             model.rescan()
@@ -1821,13 +1824,18 @@ extension AppModel {
             let leaving = facesLeaving.values.joined().filter { face in prefixes.contains(where: face.face.path.hasPrefix) }
             let onBefore = before.records.inPlace.subtracting(leaving.map(\.face.path))
             let after = data
+            let takeOut = { (model: AppModel) in
+                model.data.undoChange(from: before, to: after)
+                let gone = added.filter { folder in !model.data.folders.contains { $0.id == folder.id } }
+                if after.activatesLocationFonts { _ = model.keptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
+                model.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
+                model.rescan()
+            }
             let undo = { [weak self] in
-                guard let self else { return }
-                self.data.undoChange(from: before, to: after)
-                let gone = added.filter { folder in !self.data.folders.contains { $0.id == folder.id } }
-                if after.activatesLocationFonts { _ = self.keptFonts(in: gone, preserving: onBefore, turningOn: leaving) }
-                self.deselect { item in item.location.map { location in gone.contains { $0.id == location.id } } ?? false }
-                self.rescan()
+                let ids = Set(added.map(\.id))
+                guard let self, foldersLeaving.isDisjoint(with: ids) else { return }
+                if !after.activatesLocationFonts || placesToLookUp(removing: ids, bringingBack: before.folders).isEmpty { return takeOut(self) }
+                enqueueRemoval(of: ids, bringingBack: before.folders) { takeOut($0) }
             }
             let locations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
             addedLocations = locations
@@ -2233,13 +2241,9 @@ extension AppModel {
                 goingOff.contains(row.id) && !row.everyCopy.contains { $0.state != .inactive && !goingOff.contains($0.id) }
             }
             let operation = expect(rowsOff, at: .off)
-            let leaving = Set(folders.map(\.id))
-            filesGoingOff[operation] = Set(targets.map(\.face.path))
-            facesLeaving[operation] = targets
-            enqueue(lookingUp: { $0.serverPlaces(of: targets, without: leaving) }) { model, found in
+            if enqueue({ model in
                 model.filesGoingOff[operation] = nil
-                let staying = Set(model.stillInLibrary(targets, without: leaving).map(\.id))
-                let targets = targets.filter { found && model.data.records.inPlace.contains($0.face.path) && !staying.contains($0.id) }
+                let targets = targets.filter { model.data.records.inPlace.contains($0.face.path) }
                 var result = await model.runWantedDeactivation(targets, intent: nil, removingLocation: true)
                 if result.failed.isEmpty { result.message = "" }
                 let scan = model.finish(result, operation: operation)
@@ -2247,6 +2251,9 @@ extension AppModel {
                     await model.waitForScan(scan)
                     model.facesLeaving[operation] = nil
                 }
+            }) {
+                filesGoingOff[operation] = Set(targets.map(\.face.path))
+                facesLeaving[operation] = targets
             }
         }
         return targets
