@@ -152,48 +152,36 @@ public struct SyncPlace: Hashable, Sendable {
         return Self.googleFolder(url).map { Self(name: name, url: $0) }
     }
 
-    public static func services(home: URL = FileManager.default.homeDirectoryForCurrentUser, containing library: URL? = nil) -> [Self] {
-        var places: [Self] = []
-        for root in serviceRoots(home: home, containing: library) {
-            guard let place = root.serviceFolder() else { continue }
-            let duplicate = place.name == "Dropbox" && places.contains { $0.name == place.name }
-            places.append(duplicate ? Self(name: place.url.lastPathComponent, url: place.url) : place)
-        }
-        return places
-    }
-
-    public static func libraries(in places: [Self], depth: Int = 2, limit: Int = .max, local: Bool = false) -> [Self] {
+    public static func libraries(in place: Self, limit: Int, local: Bool = false) -> [Self] {
         var found: [Self] = []
+        guard !local || Reachability.isOnLocalDisk(place.url.path) else { return found }
         var visited = [String: Int]()
-        for place in places {
-            if local && !Reachability.isOnLocalDisk(place.url.path) { continue }
-            var level = [place.url]
-            let parent = place.url.deletingLastPathComponent()
-            if parent.lastPathComponent.hasPrefix("GoogleDrive-"), parent.deletingLastPathComponent().lastPathComponent == "CloudStorage" {
-                level += directories(parent, local: local).filter { shared.contains($0.lastPathComponent.lowercased()) }
-            }
-            var left = depth
-            while !level.isEmpty && !Task.isCancelled {
-                var next = [URL]()
-                for folder in level {
-                    if Task.isCancelled { break }
-                    guard visited[folder.path, default: -1] < left else { continue }
-                    visited[folder.path] = left
-                    if hasMarker(folder) {
-                        visited[folder.path] = .max
-                        found.append(Self(name: place.name, url: folder))
-                    } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
-                        if left == depth {
-                            let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
-                            if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
-                        }
-                        let count = left == depth || limit == .max ? limit : min(limit, 16)
-                        next += directories(folder, limit: count, local: local)
+        var level = [place.url]
+        let parent = place.url.deletingLastPathComponent()
+        if parent.lastPathComponent.hasPrefix("GoogleDrive-"), parent.deletingLastPathComponent().lastPathComponent == "CloudStorage" {
+            level += directories(parent, local: local).filter { shared.contains($0.lastPathComponent.lowercased()) }
+        }
+        let depth = 2
+        var left = depth
+        while !level.isEmpty && !Task.isCancelled {
+            var next = [URL]()
+            for folder in level {
+                if Task.isCancelled { break }
+                guard visited[folder.path, default: -1] < left else { continue }
+                visited[folder.path] = left
+                if hasMarker(folder) {
+                    visited[folder.path] = .max
+                    found.append(Self(name: place.name, url: folder))
+                } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
+                    if left == depth {
+                        let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
+                        if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
                     }
+                    next += directories(folder, limit: left == depth ? limit : min(limit, 16), local: local)
                 }
-                level = next
-                left -= 1
             }
+            level = next
+            left -= 1
         }
         return found.sorted { $0.url.path < $1.url.path }
     }
@@ -206,11 +194,11 @@ public struct SyncPlace: Hashable, Sendable {
     public static func arriving(in root: URL, search: Bool, waitForDownloads: Bool = true) async -> LibraryArrival {
         var url = root.resolvingSymlinksInPath()
         if search {
-            let places = libraries(in: [Self(name: "", url: url)], limit: 600)
+            let places = libraries(in: Self(name: "", url: url), limit: 600)
             if places.count > 1 { return .ambiguous }
             if let match = places.first { url = match.url }
         }
-        let arrival = ActivationEngine.libraryArrival(in: url, fetch: true)
+        let arrival = ActivationEngine.libraryArrival(in: url)
         guard waitForDownloads, arrival == .problem(.notDownloaded) else { return arrival }
         let folder = SyncFolder(library: ActivationEngine.sharedLibrary(in: url) ?? url)
         guard let names = try? folder.names() else { return arrival }
@@ -218,7 +206,7 @@ public struct SyncPlace: Hashable, Sendable {
             if Task.isCancelled { return .waiting }
             _ = await folder.read(name)
         }
-        return ActivationEngine.libraryArrival(in: url, fetch: true)
+        return ActivationEngine.libraryArrival(in: url)
     }
 
     public func startFolder(current: URL?, service: Bool, resolvingLinks: Bool = true) -> URL {
@@ -252,11 +240,6 @@ public struct SyncPlace: Hashable, Sendable {
         fileprivate let stable: Bool
         public let macs: [String]
         fileprivate let stamps: [String: SyncFolder.Stamp]
-    }
-
-    @concurrent
-    public func details(reusing previous: Details? = nil, countFonts: Bool = true) async -> Details {
-        localDetails(reusing: previous, countFonts: countFonts)
     }
 
     public func localDetails(reusing previous: Details?, countFonts: Bool) -> Details {

@@ -146,8 +146,8 @@ extension ActivationEngine {
 
     }
 
-    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false, staysOn: Set<String> = [],
-                                       preservingDateAdded: Bool = true, cancellable: Bool = false, importID: UUID? = nil)
+    public func moveIntoFontsFolderOff(_ moves: [String: String], exactly: Bool = false,
+                                       preservingDateAdded: Bool = true, importID: UUID? = nil)
         async -> (placed: [String: String], failed: [String]) {
         guard !moves.isEmpty else { return ([:], []) }
         let fm = FileManager.default
@@ -158,9 +158,8 @@ extension ActivationEngine {
         var unsettledAll: [TurningOffEntry] = []
         var createdFolders = Set<String>()
         for start in stride(from: 0, to: all.count, by: Self.offBatchSize) {
-            if cancellable && Task.isCancelled { break }
             let list = importID == nil ? recoveryList : newTurningOffList(importID: importID)
-            var planned: [(from: String, to: URL, entry: TurningOffEntry?)] = []
+            var planned: [(from: String, to: URL, entry: TurningOffEntry)] = []
             var reserved = Set<String>()
             for (from, to) in all[start..<min(start + Self.offBatchSize, all.count)] {
                 let target = Self.url(to), parent = target.deletingLastPathComponent()
@@ -170,31 +169,25 @@ extension ActivationEngine {
                     guard (try? fm.createDirectory(at: parent, withIntermediateDirectories: true)) != nil else { failed.append(from); continue }
                     createdFolders.insert(parent.path)
                 }
-                let entry: TurningOffEntry?
-                if !staysOn.contains(from) {
-                    guard let stamp = SharedFontStamp(from) else { failed.append(from); continue }
-                    let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
-                    let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
-                    guard let destinationDisk = Self.disk(of: parent.path) else { failed.append(from); continue }
-                    entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: Int64(destinationDisk),
+                guard let stamp = SharedFontStamp(from) else { failed.append(from); continue }
+                let fromUUID = TurningOffEntry.volumeUUID(for: from), destUUID = TurningOffEntry.volumeUUID(for: parent.path)
+                let crosses = fromUUID != nil && destUUID != nil ? fromUUID != destUUID : Self.disk(of: from) != Self.disk(of: parent.path)
+                guard let destinationDisk = Self.disk(of: parent.path) else { failed.append(from); continue }
+                let entry = TurningOffEntry(path: destination.path, inode: stamp.attributes.inode, volume: Int64(destinationDisk),
                                             volumeUUID: crosses ? destUUID : fromUUID, digest: stamp.digest, crossVolume: crosses)
-                } else { entry = nil }
                 reserved.insert(destination.path.lowercased())
                 planned.append((from, destination, entry))
             }
             guard !planned.isEmpty else { continue }
-            let goingOff = planned.compactMap(\.entry)
-            if !goingOff.isEmpty {
-                do {
-                    // Written down before any file in the batch moves in, so a stop halfway leaves none of them on.
-                    try noteTurningOff(unsettledAll + goingOff, in: list)
-                } catch { failed.append(contentsOf: planned.map(\.from)); continue }
-            }
-            var moved: [(from: String, to: String, entry: TurningOffEntry?)] = []
+            do {
+                // Written down before any file in the batch moves in, so a stop halfway leaves none of them on.
+                try noteTurningOff(unsettledAll + planned.map(\.entry), in: list)
+            } catch { failed.append(contentsOf: planned.map(\.from)); continue }
+            var moved: [(from: String, to: String, entry: TurningOffEntry)] = []
             for (from, destination, entry) in planned {
                 do {
                     try move(Self.url(from), to: destination, preservingDateAdded: preservingDateAdded)
-                    moved.append((from, destination.path, entry != nil ? (TurningOffEntry.capture(destination.path) ?? entry) : nil))
+                    moved.append((from, destination.path, TurningOffEntry.capture(destination.path) ?? entry))
                 } catch { failed.append(from) }
             }
             guard !moved.isEmpty else {
@@ -202,10 +195,9 @@ extension ActivationEngine {
                 continue
             }
             let paths = moved.map(\.to)
-            let on = Set(moved.filter { staysOn.contains($0.from) }.map(\.to))
             // Turned off only once macOS shows it on: before that, turning it off wouldn't stick.
             let untaken = await registerAndConfirm(paths, scope: .persistent)
-            let disabling = paths.filter { !untaken.contains($0) && !on.contains($0) }
+            let disabling = paths.filter { !untaken.contains($0) }
             var stillOn = await registrar.setEnabled(disabling.map(Self.url), false)
             let disabled = registrar.offFontPaths()
             let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
@@ -217,18 +209,17 @@ extension ActivationEngine {
             for (from, to, entry) in moved {
                 guard untaken.contains(to) || stillOn.contains(to) else {
                     placed[from] = to
-                    if let importID, let entry {
+                    if let importID {
                         let file = ImportWatch.File(id: importID, entry: entry, attributes: SharedFontStamp.Attributes(to))
                         importWatch.files.withLock { $0[to] = file }
                     }
                     continue
                 }
                 try? move(Self.url(to), to: Self.url(from), preservingDateAdded: preservingDateAdded)
-                if let entry, fm.fileExists(atPath: to) { unsettledAll.append(entry) }
+                if fm.fileExists(atPath: to) { unsettledAll.append(entry) }
                 failed.append(from)
             }
-            let acceptedOn = on.subtracting(untaken)
-            (registrar as? ImportWaiting)?.confirmed(on: acceptedOn, off: Set(paths).subtracting(acceptedOn))
+            (registrar as? ImportWaiting)?.confirmed(on: [], off: Set(paths))
             if importID != nil { continue }
             if unsettledAll.isEmpty { try? fm.removeItem(at: list) }
             else { try? noteTurningOff(unsettledAll, in: list) }
@@ -973,15 +964,9 @@ extension ActivationEngine {
 
     public var hasInactiveFolderMoves: Bool { Self.exists(inactiveFolderMovesList.path) }
 
-    public var hasFormerInactiveFolders: Bool {
-        let fm = FileManager.default
-        return fm.fileExists(atPath: inactiveFolderMovesList.path) || locations.formerInactiveFolders.contains { fm.fileExists(atPath: $0.path) }
-    }
-
     @concurrent
-    public func moveFormerInactiveFolders(_ records: ActivationRecords, recoveringOnly: Bool = false) async -> (records: ActivationRecords, moves: [String: String]) {
+    public func finishInactiveFolderMoves(_ records: ActivationRecords) async -> (records: ActivationRecords, moves: [String: String]) {
         let fm = FileManager.default
-        let folder = locations.inactiveFolder
         var moves: [String: String] = [:]
         if let data = try? Data(contentsOf: inactiveFolderMovesList), let listed = try? JSONDecoder().decode([String: String].self, from: data) {
             for (from, to) in listed where Self.exists(to) {
@@ -989,64 +974,11 @@ extension ActivationEngine {
                 moves[from] = to
             }
         }
-        if recoveringOnly { return (Self.records(records, following: moves), moves) }
-        Self.removeHalfCopies(in: folder.path, except: [])
-        for former in locations.formerInactiveFolders where Self.exists(former.path) {
-            let names = ((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: former.path) })) ?? []).filter { $0 != ".DS_Store" }.sorted()
-            let staying = Set(names.filter { name in
-                let path = former.appendingPathComponent(name).path
-                return records.temporary.keys.contains { $0 == path || $0.hasPrefix(path + "/") }
-                    || FontFormat.isFontFile(name) && registrar.isActive(Self.url(path))
-            })
-            let movable = names.filter { !staying.contains($0) }
-            if movable.isEmpty {
-                if names.isEmpty { _ = Self.removeIfEmpty(former.path) }
-                continue
-            }
-            if staying.isEmpty, !Self.exists(folder.path) || Self.removeIfEmpty(folder.path),
-               (try? fm.createDirectory(at: folder.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil {
-                let planned = Dictionary(uniqueKeysWithValues: names.map { (former.appendingPathComponent($0).path, folder.appendingPathComponent($0).path) })
-                if (try? noteInactiveFolderMoves(moves.merging(planned) { first, _ in first })) != nil,
-                   Self.renameExclusively(former.path, to: folder.path) {
-                    moves.merge(planned) { first, _ in first }
-                    continue
-                }
-            }
-            guard (try? fm.createDirectory(at: folder, withIntermediateDirectories: true)) != nil else { continue }
-            var taken = Set(((try? Reachability.listing({ try fm.contentsOfDirectory(atPath: folder.path) })) ?? []).map(Self.nameKey))
-            let otherDisk = Self.disk(of: folder.path) != Self.disk(of: former.path)
-            var items: [(from: URL, to: URL)] = []
-            for name in movable {
-                let unique = Self.uniqueName(for: name, taken: &taken)
-                items.append((former.appendingPathComponent(name), folder.appendingPathComponent(unique)))
-            }
-            let planned = otherDisk ? items.flatMap { Self.fileMoves($0.from, to: $0.to) } : items
-            let all = moves.merging(planned.map { ($0.from.path, $0.to.path) }) { first, _ in first }
-            guard (try? noteInactiveFolderMoves(all)) != nil else { continue }
-            for (from, to) in planned {
-                guard (try? fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil,
-                      (try? move(from, to: to)) != nil
-                else { continue }
-                moves[from.path] = to.path
-            }
-            for item in items {
-                Self.removeEmptyFolders(item.from.path)
-                Self.removeEmptyFolders(item.to.path)
-            }
-            _ = Self.removeIfEmpty(former.path)
-        }
         return (Self.records(records, following: moves), moves)
     }
 
     public func forgetInactiveFolderMoves() {
         try? FileManager.default.removeItem(at: inactiveFolderMovesList)
-    }
-
-    private func noteInactiveFolderMoves(_ moves: [String: String]) throws {
-        try FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
-        try JSONEncoder().encode(moves).write(to: inactiveFolderMovesList, options: .atomic)
-        // On the disk itself before anything moves, so a power cut can't leave the moves without it.
-        guard UserDataStore.syncToDisk(inactiveFolderMovesList) else { throw POSIXError(.EIO) }
     }
 
     static func records(_ records: ActivationRecords, following moves: [String: String]) -> ActivationRecords {
@@ -1080,17 +1012,6 @@ extension ActivationEngine {
 
     // Letter case ignored, as on the Mac's own disk. Swift's strings already count every Unicode form of a name as one.
     private static func nameKey(_ name: String) -> String { name.lowercased() }
-
-    static func uniqueName(for name: String, taken: inout Set<String>) -> String {
-        let base = (name as NSString).deletingPathExtension, ext = (name as NSString).pathExtension
-        var candidate = name, number = 2
-        while taken.contains(nameKey(candidate)) {
-            candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
-            number += 1
-        }
-        taken.insert(nameKey(candidate))
-        return candidate
-    }
 
     static let movingPrefix = ".cicero-moving-"
     static let stagingTokenAttribute = "com.maximilianinzinger.Cicero.staging"

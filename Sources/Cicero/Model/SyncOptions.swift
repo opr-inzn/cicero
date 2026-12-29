@@ -333,7 +333,7 @@ import CiceroCore
                         }
                         let resume = recorded && current?.path == place.url.path && SyncPlace.hasMarker(place.url)
                         if resume { return [Row(place: place, library: false, service: service, resuming: true)] }
-                        let found = SyncPlace.libraries(in: [place], limit: 100, local: local)
+                        let found = SyncPlace.libraries(in: place, limit: 100, local: local)
                         if !found.isEmpty {
                             return found.compactMap { library in
                                 let same = library.url.path == current?.path
@@ -526,7 +526,7 @@ import CiceroCore
                           selected?.id == row.id, selected?.unavailable == false else { return }
                     let verified: ([SyncPlace], URL)? = await check {
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
-                        return (SyncPlace.libraries(in: [place], limit: 600), place.library(current: old, service: row.service))
+                        return (SyncPlace.libraries(in: place, limit: 600), place.library(current: old, service: row.service))
                     }
                     guard let (found, destination) = verified else { return }
                     if found.count == 1, let match = found.first { return offer(match.url, name: place.name) }

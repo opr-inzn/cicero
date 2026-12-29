@@ -423,7 +423,7 @@ extension ActivationEngine {
                     stagedRecords.unsettled[item.path]?.allowInPlace = nil
                 }
             }
-            let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true) { _, _ in }
+            let officeResult = try await updateOfficeThrowing(useCopy, records: stagedRecords, only: Set(ready.map(\.path)), anyLocation: true)
             let officeFailed = Set(officeResult.failed), userFonts = locations.userFonts
             let retry = ready.filter {
                 $0.entry.allowInPlace == true && officeFailed.contains($0.path) && officeResult.records.office[$0.path] == nil

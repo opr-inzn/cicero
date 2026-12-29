@@ -225,7 +225,7 @@ extension ActivationEngine {
     }
 
     @concurrent public func releaseActive(_ path: String, records: ActivationRecords) async -> SettleResult {
-        guard records.pendingOffice == nil, records.temporary[path] == nil, records.unsettled[path] == nil else {
+        guard records.temporary[path] == nil, records.unsettled[path] == nil else {
             return SettleResult(records: records, failed: [path])
         }
         var copy = records

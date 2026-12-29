@@ -602,8 +602,6 @@ extension UserData {
         copy.records.office = [:]
         copy.records.transfer = nil
         copy.records.unsettled = [:]
-        copy.records.pendingOffice = nil
-        copy.records.officePreference = nil
         return copy
     }
 }

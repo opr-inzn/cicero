@@ -157,7 +157,7 @@ extension WriteDispatcher {
                 SyncStore.publishActive(edits, at: date, stamp: stamp, data: snapshot, support: support)
             }
             let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
-                                                     defaults: environment.defaults, recovering: true, intent: intent)
+                                                     recovering: true, intent: intent)
             guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }

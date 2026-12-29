@@ -86,7 +86,6 @@ extension ActivationEngine {
                               leaving: @escaping @Sendable () async -> Bool = { false },
                               progress: @escaping @Sendable (Int, Int) -> Void) async throws -> ActivationResult {
         guard let fontLibrary, await finishTransfer(records: records), await cancelTurningOff(paths.union(returning.values)) else { throw CocoaError(.fileWriteUnknown) }
-        try? FileManager.default.removeItem(at: locations.support.appendingPathComponent("office.json"))
         let owner = try OfficeCopy.identity(locations.support)
         let fm = FileManager.default
         let folder = intoLibrary ? fontLibrary : locations.userFonts

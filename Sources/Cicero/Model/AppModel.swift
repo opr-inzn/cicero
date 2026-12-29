@@ -786,7 +786,7 @@ final class AppModel {
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             let endedTemporary = model.data.records.temporary != temporary
             model.engine.clearTemporaryCopies(model.data)
-            if renaming { await model.moveFormerInactiveFolders() }
+            if renaming { await model.finishInactiveFolderMoves() }
             await model.engine.finishInterruptedImports(model.data.records)
             var settled = false
             if model.data.records.needsActivationRecovery {
@@ -801,8 +801,8 @@ final class AppModel {
         if !renaming && !reassembling { rescan(check: true) }
     }
 
-    private func moveFormerInactiveFolders() async {
-        let moved = await engine.moveFormerInactiveFolders(data.records, recoveringOnly: true)
+    private func finishInactiveFolderMoves() async {
+        let moved = await engine.finishInactiveFolderMoves(data.records)
         var data = self.data
         data.records = moved.records
         data.fontFiles = ActivationEngine.paths(data.fontFiles, following: moved.moves)

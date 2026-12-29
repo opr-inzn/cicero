@@ -16,8 +16,7 @@ public struct ActivationOutcome: Sendable {
 
 extension ActivationRecords {
     public var needsActivationRecovery: Bool {
-        !unsettled.isEmpty || pendingOffice != nil || officePreference != nil
-            || office.contains { path, copy in copy.origin.map { $0.path != path } == true }
+        !unsettled.isEmpty || office.contains { path, copy in copy.origin.map { $0.path != path } == true }
     }
 
     func canMakeAvailable(_ path: String) -> Bool {
@@ -99,7 +98,6 @@ public enum ActivationRunner {
                     data.records.temporary[path] = previous.temporary[path]
                     data.records.unsettled[path] = previous.unsettled[path]
                 }
-                if sessions.isEmpty { data.records.pendingOffice = previous.pendingOffice }
                 publish(data)
             }
             store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
@@ -180,17 +178,16 @@ public enum ActivationRunner {
         return failed.subtracting(candidates)
     }
 
-    private static func stage(_ wishes: [String: UnsettledEntry], in data: inout UserData, engine: ActivationEngine, office: Bool?, sources: Set<String>) {
+    private static func stage(_ wishes: [String: UnsettledEntry], in data: inout UserData, engine: ActivationEngine, sources: Set<String>) {
         let previous = data.records
         data.records.unsettled.merge(wishes) { _, latest in latest }
-        if let office { data.records.pendingOffice = office }
         for path in wishes.keys where data.records.unsettled[path]?.wantOn == true {
             let copied = previous.office[path] != nil
             let new = !previous.inPlace.contains(path) && !copied
             let wantsCopy = engine.forcedOffice ?? (copied && engine.officeChoice(path) != false || new && sources.contains(path))
-            let useCopy = wishes[path]?.useCopy.map { $0 && (copied || engine.officeChoice(path) == nil || sources.contains(path)) } ?? office ?? wantsCopy
+            let useCopy = wishes[path]?.useCopy.map { $0 && (copied || engine.officeChoice(path) == nil || sources.contains(path)) } ?? wantsCopy
             data.records.unsettled[path]?.useCopy = useCopy
-            if new, useCopy, office == nil, engine.forcedOffice == nil {
+            if new, useCopy, engine.forcedOffice == nil {
                 data.records.unsettled[path]?.allowInPlace = true
             }
         }
@@ -205,15 +202,14 @@ public enum ActivationRunner {
         target.identityFolders = imported.folders
         let sources = await target.officeSources(among: Set(wishes.keys)).fit
         let captured = await intent?.capture(wishes, records: data.records, engine: engine) ?? wishes
-        stage(captured, in: &data, engine: target, office: nil, sources: sources)
+        stage(captured, in: &data, engine: target, sources: sources)
         return data
     }
 
     @MainActor
     public static func run(_ wishes: [String: UnsettledEntry], store: UserDataStore, engine: ActivationEngine,
                            current: () -> UserData, publish: (UserData) -> Void,
-                           office: Bool? = nil, cleanup: [ActivationCleanup] = [],
-                           defaults: UserDefaults? = nil, recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false, sources: Set<String>? = nil,
+                           cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, staleOfficeOrigins: Set<String> = [], onlyInPlace: Bool = false, sources: Set<String>? = nil,
                            progress: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationOutcome {
         var wishes = wishes
         var data = current()
@@ -242,18 +238,12 @@ public enum ActivationRunner {
                 data = current()
             }
         }
-        if let preference = data.records.officePreference, let defaults {
-            defaults.set(preference, forKey: "office.enabled")
-            data.records.officePreference = nil
-            guard await save(data) else { return failure() }
-            data = current()
-        }
         if publishedImport {
             guard await store.flushDurably() else {
                 store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
                 return failure()
             }
-        } else if !wishes.isEmpty || office != nil {
+        } else if !wishes.isEmpty {
             guard await store.prepareForActivation() else { return failure() }
             data = current()
             if onlyInPlace {
@@ -268,11 +258,11 @@ public enum ActivationRunner {
             let sources = if let sources { sources } else { await engine.officeSources(among: Set(turningOn.keys)).fit }
             data = current()
             let previous = data.records
-            stage(wishes, in: &data, engine: engine, office: office, sources: sources)
+            stage(wishes, in: &data, engine: engine, sources: sources)
             guard await save(data, previous: previous) else { return failure() }
         }
         let pending = recovering ? data.records.unsettled : data.records.unsettled.filter { wishes[$0.key] != nil }
-        guard !pending.isEmpty || data.records.pendingOffice != nil else {
+        guard !pending.isEmpty else {
             return ActivationOutcome(result: SettleResult(records: data.records), saved: true)
         }
         var settling = data.records
@@ -296,19 +286,11 @@ public enum ActivationRunner {
             merged.records.temporary[path] = result.records.temporary[path]
             merged.records.unsettled[path] = result.records.unsettled[path]
         }
-        if let office = data.records.pendingOffice {
-            merged.records.officePreference = Task.isCancelled ? nil : office
-            merged.records.pendingOffice = nil
-        }
         merged.forgetInstalledAddedFiles()
         result.records = merged.records
         guard await save(merged) else { return failure() }
         let cleaned = await engine.cleanConfirmed(cleanup, result: result, pending: pending)
         var latest = current()
-        if let preference = latest.records.officePreference, let defaults {
-            defaults.set(preference, forKey: "office.enabled")
-            latest.records.officePreference = nil
-        }
         for case let .installed(path, origin) in cleaned where latest.records.installedCopies[path] == origin {
             latest.records.installedCopies[path] = nil
         }

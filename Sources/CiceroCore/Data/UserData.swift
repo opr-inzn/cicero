@@ -11,7 +11,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     var needsLibraryBackup: Bool {
         syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
-            departure != nil || records.officePreference != nil || records.pendingOffice != nil ||
+            departure != nil || 
             !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
             folders.contains { $0.inOffice != nil }
     }
@@ -914,7 +914,7 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
 
 public struct ActivationRecords: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
-        case installedCopies, office, transfer, sharedActivations, inPlace, copiedSources, temporary, appFolderOrigins, unsettled, officePreference, pendingOffice
+        case installedCopies, office, transfer, sharedActivations, inPlace, copiedSources, temporary, appFolderOrigins, unsettled
     }
 
     public var installedCopies: [String: String] = [:]
@@ -925,8 +925,6 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
     public var sharedActivations: [String: SharedActivation] = [:]
     public var temporary: [String: TemporaryRecord] = [:]
     public var appFolderOrigins: [String: String] = [:]
-    public var officePreference: Bool?
-    public var pendingOffice: Bool?
     public var unsettled: [String: UnsettledEntry] = [:]
 
     public init() {}
@@ -941,8 +939,6 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         sharedActivations = try c.decodeIfPresent([String: SharedActivation].self, forKey: .sharedActivations) ?? [:]
         temporary = try c.decodeIfPresent([String: TemporaryRecord].self, forKey: .temporary) ?? [:]
         appFolderOrigins = try c.decodeIfPresent([String: String].self, forKey: .appFolderOrigins) ?? [:]
-        officePreference = try c.decodeIfPresent(Bool.self, forKey: .officePreference)
-        pendingOffice = try c.decodeIfPresent(Bool.self, forKey: .pendingOffice)
         unsettled = try c.decodeIfPresent([String: UnsettledEntry].self, forKey: .unsettled) ?? [:]
     }
 
@@ -956,8 +952,6 @@ public struct ActivationRecords: Codable, Equatable, Sendable {
         if !sharedActivations.isEmpty { try c.encode(sharedActivations, forKey: .sharedActivations) }
         try c.encode(temporary, forKey: .temporary)
         try c.encode(appFolderOrigins, forKey: .appFolderOrigins)
-        try c.encodeIfPresent(officePreference, forKey: .officePreference)
-        try c.encodeIfPresent(pendingOffice, forKey: .pendingOffice)
         if !unsettled.isEmpty { try c.encode(unsettled, forKey: .unsettled) }
     }
 }

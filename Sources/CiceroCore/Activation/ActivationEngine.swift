@@ -1368,22 +1368,6 @@ public struct ActivationEngine: Sendable {
         return stillOn
     }
 
-    @concurrent
-    public func tidyInactiveFolder(_ records: ActivationRecords) async -> (records: ActivationRecords, removed: Int) {
-        var records = records
-        var removed = 0
-        let copiesOf = Dictionary(grouping: records.installedCopies.values, by: { $0 }).mapValues(\.count)
-        for (copy, original) in records.installedCopies where isInInactiveFolder(original) && copiesOf[original] == 1 {
-            // The original is deleted only once the copy has the same contents and no other copy was made from it.
-            guard isInsideUserFonts(copy) || isInFontLibrary(copy), Self.isIdenticalCopy(copy, of: original),
-                  (try? FileManager.default.removeItem(atPath: original)) != nil
-            else { continue }
-            if !isInFontLibrary(copy) { records.installedCopies[copy] = nil }
-            removed += 1
-        }
-        return (records, removed)
-    }
-
     public func endUntilQuit(_ records: ActivationRecords) -> ActivationRecords {
         var records = records
         let paths = records.temporary.filter { $0.value.scope == .untilQuit }.map(\.key)

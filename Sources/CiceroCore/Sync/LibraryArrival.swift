@@ -5,7 +5,7 @@ public enum LibraryArrival: Equatable, Sendable {
 }
 
 extension ActivationEngine {
-    public static func libraryArrival(in folder: URL, fetch: Bool = false, onlineOnly: (String) -> Bool = Reachability.isOnlineOnly) -> LibraryArrival {
+    public static func libraryArrival(in folder: URL, onlineOnly: (String) -> Bool = Reachability.isOnlineOnly) -> LibraryArrival {
         let fm = FileManager.default
         func children(_ url: URL) -> [URL]? {
             guard isFolder(url.path), !onlineOnly(url.path) else { return nil }
@@ -17,12 +17,12 @@ extension ActivationEngine {
             for file in files where file.lastPathComponent.hasPrefix(".") && file.lastPathComponent.hasSuffix(".cicerosync.icloud") {
                 downloading = true
                 let name = String(file.deletingPathExtension().lastPathComponent.dropFirst())
-                if fetch { try? fm.startDownloadingUbiquitousItem(at: file.deletingLastPathComponent().appendingPathComponent(name)) }
+                try? fm.startDownloadingUbiquitousItem(at: file.deletingLastPathComponent().appendingPathComponent(name))
             }
             for file in files where file.pathExtension == SyncFolder.fileExtension && !file.lastPathComponent.hasPrefix(".") {
                 if onlineOnly(file.path) {
                     downloading = true
-                    if fetch { try? fm.startDownloadingUbiquitousItem(at: file) }
+                    try? fm.startDownloadingUbiquitousItem(at: file)
                     continue
                 }
                 var info = stat()
@@ -42,7 +42,7 @@ extension ActivationEngine {
             }
             if downloading { return .problem(.notDownloaded) }
             if valid { return .ready(root) }
-            if damaged && fetch { return .problem(.damagedFile) }
+            if damaged { return .problem(.damagedFile) }
             return .waiting
         }
         func hasMarker(_ url: URL) -> Bool { SyncPlace.hasMarker(url) }

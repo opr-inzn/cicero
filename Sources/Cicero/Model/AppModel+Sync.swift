@@ -344,7 +344,7 @@ extension AppModel: SyncHost {
 
     private func applySharedReplacement(_ wishes: [String: UnsettledEntry]) async -> Set<String> {
         let paths = Set(wishes.keys), records = data.records
-        guard paths.count == 1, paths.isDisjoint(with: records.unsettled.keys), records.pendingOffice == nil else { return paths }
+        guard paths.count == 1, paths.isDisjoint(with: records.unsettled.keys) else { return paths }
         var copy = records
         for (path, entry) in wishes { copy.unsettled[path] = entry }
         // A restart must check open apps again before replacing a font.

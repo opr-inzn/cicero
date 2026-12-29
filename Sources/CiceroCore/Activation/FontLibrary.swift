@@ -595,18 +595,6 @@ extension ActivationEngine {
         return disk != Self.disk(of: "/Volumes")
     }
 
-    @concurrent
-    public func moveFromFormerPlace(records: ActivationRecords) async -> ActivationResult? {
-        let former = locations.formerDefaultFontLibrary.standardizedFileURL, new = locations.defaultFontLibrary.standardizedFileURL
-        guard let fontLibrary, fontLibrary.standardizedFileURL.path == former.path, former.path != new.path else { return nil }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: new.path) {
-            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new.path) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
-        }
-        let result = await moveFontLibrary(to: new, records: records)
-        return result.succeeded > 0 || result.failed.isEmpty ? result : nil
-    }
-
     public static func canStartLibrary(at folder: URL, folders: [WatchedFolder], locations: Locations) -> Bool {
         let path = folder.standardizedFileURL.path
         let root = folder.resolvingSymlinksInPath().path

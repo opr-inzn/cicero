@@ -175,12 +175,4 @@ struct SyncFolder {
               stamp(name) == expected, unlink(file) == 0 else { return }
         _ = rmdir(url.path)
     }
-
-    func write(_ file: SyncFile, as name: String, create: Bool = true) -> Bool {
-        guard let contents = try? file.encoded() else { return false }
-        if create { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
-        guard (try? contents.write(to: URL(fileURLWithPath: path(name)), options: .atomic)) != nil else { return false }
-        if create { hide() }
-        return true
-    }
 }
