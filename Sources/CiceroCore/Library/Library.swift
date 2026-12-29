@@ -595,7 +595,7 @@ public final class LibraryScanner: Sendable {
             for path in found.keys where ActiveSource.isAdobeFonts(path) { found[path]!.folderIDs.append(WatchedFolder.adobeFontsID) }
             try confirmFontsFolders(&found, listed: !activeURLs.isEmpty)
             confirmRegistered(&found, records: input.records)
-            leaveOutWhatWent(input, found: &found, reach: &reach)
+            leaveOutWhatWent(input, changes: nil, found: &found, reach: &reach)
             reach.leaveOut(found)
             find = Find(input: input, found: found, reach: reach, listed: !activeURLs.isEmpty, walks: walks)
         }
@@ -797,7 +797,7 @@ public final class LibraryScanner: Sendable {
         }
         try Task.checkCancellation()
         var went = false
-        if leaveOutWhatWent(input, found: &found, reach: &reach) {
+        if leaveOutWhatWent(input, changes: incremental, found: &found, reach: &reach) {
             went = true
             reach.leaveOut(found)
             parsed = parsed.filter { found[$0.key] != nil }
@@ -1320,9 +1320,12 @@ public final class LibraryScanner: Sendable {
     }
 
     @discardableResult
-    private func leaveOutWhatWent(_ input: ScanInput, found: inout [String: FoundFile], reach: inout OutOfReach) -> Bool {
+    private func leaveOutWhatWent(_ input: ScanInput, changes: Set<String>?, found: inout [String: FoundFile], reach: inout OutOfReach) -> Bool {
+        let unasked = changes.map { changes in
+            FolderPath.onServers(input.folders.map(\.path) + input.files).filter { place in !changes.contains { $0 == place || $0.hasPrefix(place + "/") } }
+        } ?? []
         var went: [String] = [], unread = Set<String>()
-        for folder in input.folders where folder.id != WatchedFolder.adobeAppsID && reach.folders[folder.id] == nil {
+        for folder in input.folders where folder.id != WatchedFolder.adobeAppsID && reach.folders[folder.id] == nil && !unasked.contains(folder.path) {
             guard let availability = FolderAvailability.of(folder.path),
                   folder.id != WatchedFolder.fontLibraryID || availability != .notFound
             else { continue }
@@ -1335,7 +1338,7 @@ public final class LibraryScanner: Sendable {
             found = found.filter { path, _ in !went.contains(where: path.hasPrefix) && !OutOfReach.isUnread(path, unread: unread, read: reach.read) }
         }
         var disconnected = false
-        for path in input.files where found[path] != nil && Reachability.disconnectedVolume(of: path) != nil {
+        for path in input.files where found[path] != nil && !unasked.contains(path) && Reachability.disconnectedVolume(of: path) != nil {
             found[path] = nil
             reach.disconnectedFiles.insert(path)
             disconnected = true
@@ -1345,7 +1348,7 @@ public final class LibraryScanner: Sendable {
 
     private static func holds(_ path: String, any paths: Set<String>) -> Bool {
         guard !paths.isEmpty else { return false }
-        let resolved = realPath(path)
+        let resolved = FolderPath.realPath(path)
         let given = path + "/", resolvedPrefix = resolved + "/"
         return paths.contains { $0 == path || $0 == resolved || $0.hasPrefix(given) || $0.hasPrefix(resolvedPrefix) }
     }
