@@ -39,7 +39,7 @@ enum ApplicationsFolder {
         alert.addButton(withTitle: String(localized: "Move to Applications Folder"))
         alert.addButton(withTitle: String(localized: "Don’t Move"))
         if !forOpenAtLogin {
-            alert.showsSuppressionButton = true
+            alert.showCheckbox()
             alert.suppressionButton?.title = String(localized: "Don’t ask again")
         }
         let response = alert.runModal()

@@ -114,7 +114,7 @@ extension AppModel {
         alert.messageText = String(localized: "Copy “\(copy.name)” to Cicero’s Library?")
         alert.informativeText = detail.joined(separator: " ")
         if copy.leftOut.isEmpty {
-            alert.showsSuppressionButton = true
+            alert.showCheckbox()
             alert.suppressionButton?.title = String(localized: "Remove the location from Cicero afterwards")
         } else {
             alert.informativeText += "\n\n" + String(localized: "Left out, because the Library has another version: \(Self.fewNames(copy.leftOutNames)). The location stays in Cicero.")
