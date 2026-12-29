@@ -56,7 +56,18 @@ extension AppModel {
             showToast(String(localized: "No access to “\(name)”"))
             return nil
         }
-        guard await downloadFirst(files, to: .copy) else { return nil }
+        var inLibrary: [String] = [], unlisted: [String] = []
+        if let folder = engine.fontLibrary {
+            let list = await ActivationEngine.everyFontFile(in: folder)
+            guard !Task.isCancelled else { return nil }
+            guard let list else {
+                showToast(String(localized: "No access to “\(SyncPlace.displayPath(folder.path))”"))
+                return nil
+            }
+            inLibrary = list.filter(engine.isInFontLibrary)
+            if root == nil, data.fontLibraryLocation == nil { unlisted = inLibrary }
+        }
+        guard await downloadFirst(files, to: .copy), await downloadFirst(unlisted, to: .checkAdded) else { return nil }
         let faces = await engine.readFonts(files)
         guard !Task.isCancelled else { return nil }
         guard !faces.isEmpty else {
@@ -68,9 +79,10 @@ extension AppModel {
             guard await downloadFirst(offline, to: .checkAdded) else { return nil }
             await waitForScan(rescanQuietly())
         }
-        let identical = await engine.identicalFiles(to: faces.keys.sorted(), records: data.records)
+        let identical = await engine.identicalFiles(to: faces.keys.sorted(), in: inLibrary, records: data.records)
         guard !Task.isCancelled else { return nil }
-        var leftOut = await engine.filesWithOtherVersions(faces.filter { identical[$0.key] == nil }, library: library)
+        var leftOut = await engine.filesWithOtherVersions(faces.filter { identical[$0.key] == nil }, library: library, unlisted: engine.readFonts(unlisted))
+        guard !Task.isCancelled else { return nil }
         leftOut.formUnion(identical.filter { leftOut.contains($0.value) }.keys)
         let names = Set(leftOut.flatMap { faces[$0]?.map(\.familyName) ?? [] }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
@@ -195,10 +207,12 @@ extension AppModel {
 
     private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
         let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
-        func isOn(_ paths: Set<String>, _ records: ActivationRecords) async -> Set<String> {
-            await Task.detached(priority: .userInitiated) { paths.filter { engine.isOn(records.office[$0]?.path ?? $0) } }.value
-        }
-        let found = await isOn(Set(kept.keys.filter { before.inPlace.contains($0) && before.temporary[$0] == nil && WatchedFolder.detectAppName(forPath: $0) == nil }), before)
+        let found = await Task.detached(priority: .userInitiated) {
+            Set(kept.keys.filter { path in
+                before.inPlace.contains(path) && before.temporary[path] == nil && WatchedFolder.detectAppName(forPath: path) == nil
+                    && engine.isOn(before.office[path]?.path ?? path)
+            })
+        }.value
         let partlyOff = await engine.partlyOffCollections(found.union(found.compactMap { kept[$0] }), records: before)
         let on = found.filter { !partlyOff.contains($0) && !partlyOff.contains(kept[$0] ?? $0) }
         var links = data.records.installedCopies
@@ -206,12 +220,13 @@ extension AppModel {
         data.records.installedCopies = links
         let plan = await ActivationRunner.importPlan(targets: Set(on.compactMap { kept[$0] }), outgoing: on, placed: kept)
         guard let result = await applyWanted(plan.wishes)?.result else { return }
-        let stillOn = await isOn(on.subtracting(result.confirmedOff), data.records)
+        let stillOn = await engine.stillOn(on.subtracting(result.confirmedOff), in: checked, records: data.records)
         let back = Set(stillOn.compactMap { kept[$0] }).subtracting(on.subtracting(stillOn).compactMap { kept[$0] })
             .filter { result.confirmedOn.contains($0) && !before.inPlace.contains($0) }
         let turnedBack = back.isEmpty ? back : await applyWanted(UnsettledEntry.capture(back, wantOn: false))?.result.confirmedOff ?? []
         let left = Set(copy.files).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
-        let switched = result.failed.isEmpty && on == found
+        let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
+        let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
         var messages: [String] = []
         if copied > 0 {
             messages.append(copied == 1 ? String(localized: "Copied 1 font to Cicero’s Library") : String(localized: "Copied \(copied.plain) fonts to Cicero’s Library"))
@@ -223,8 +238,9 @@ extension AppModel {
             messages.append(unchecked == 1 ? String(localized: "1 file couldn’t be checked and stays in Cicero’s Library")
                 : String(localized: "\(unchecked.plain) files couldn’t be checked and stay in Cicero’s Library"))
         }
-        messages.append(switched ? result.message : String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
-        if turnedBack != back { messages.append(String(localized: "Some fonts are active from both places, because Cicero couldn’t turn one of them off")) }
+        if switched { messages.append(result.message) }
+        if originalsKept { messages.append(String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept.")) }
+        if !fromBoth.isEmpty { messages.append(String(localized: "Some fonts are active from Cicero’s Library now, but their originals may be active too")) }
         func message() -> String { messages.filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
         if copy.removes {
             if left == 0, switched, await isUnused(copy, checked) { return await removeLocations([copy.folder.id], after: message()) }

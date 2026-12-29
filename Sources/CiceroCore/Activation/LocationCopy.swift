@@ -21,10 +21,8 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func identicalFiles(to files: [String], records: ActivationRecords) async -> [String: String] {
-        let on = records.inPlace
-        let inLibrary = (fontLibrary.flatMap(Self.everyFontFile) ?? []).filter(isInFontLibrary)
-            .sorted { on.contains($0) != on.contains($1) ? on.contains($0) : $0 < $1 }
+    public func identicalFiles(to files: [String], in library: [String], records: ActivationRecords) async -> [String: String] {
+        let on = records.inPlace, inLibrary = library.sorted { on.contains($0) != on.contains($1) ? on.contains($0) : $0 < $1 }
         let wanted = Set(files), bySize = Dictionary(grouping: inLibrary + files) { SharedFontStamp.Attributes($0)?.size ?? -1 }.values
         let read = Self.inParts(bySize.filter { $0.count > 1 && $0.contains(where: wanted.contains) }.flatMap(\.self)) { SharedFontStamp($0)?.digest }
         var known: [Data: String] = [:], found: [String: String] = [:]
@@ -37,8 +35,9 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func filesWithOtherVersions(_ added: [String: [FontFace]], library: Library) async -> Set<String> {
-        let there = Set(library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { isInFontLibrary($0.face.path) }.map { FaceKey($0.face) })
+    public func filesWithOtherVersions(_ added: [String: [FontFace]], library: Library, unlisted: [String: [FontFace]]) async -> Set<String> {
+        let listed = library.families.flatMap(\.faces).flatMap(\.everyCopy).map(\.face).filter { isInFontLibrary($0.path) }
+        let there = Set((listed + unlisted.values.joined()).map { FaceKey($0) })
         return Set(added.filter { $0.value.contains { there.contains(FaceKey($0)) } }.keys)
     }
 
@@ -52,6 +51,15 @@ extension ActivationEngine {
     @concurrent
     public func unchangedCopies(_ checked: CheckedCopies) async -> [String: String] {
         checked.copies.filter { [$0.key, $0.value].allSatisfy { checked.stamps[$0]?.unchanged(at: $0) == true } }
+    }
+
+    @concurrent
+    public func stillOn(_ originals: Set<String>, in checked: CheckedCopies, records: ActivationRecords) async -> Set<String> {
+        originals.filter { path in
+            guard let stamp = checked.stamps[path] else { return false }
+            if let copy = records.office[path]?.path, registrar.isActive(Self.url(copy), scope: .persistent) { return SharedFontStamp(copy)?.digest == stamp.digest }
+            return registrar.isActive(Self.url(path), scope: .persistent) && stamp.unchanged(at: path)
+        }
     }
 
     // Data loss: another Mac can have put its own file at a new copy’s path, and the original can be gone.
@@ -90,7 +98,9 @@ extension ActivationEngine {
                 return false
             }
             while !Task.isCancelled, let url = walk?.nextObject() as? URL {
-                guard FontFormat.isFontFile(url.path), (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                guard FontFormat.isFontFile(url.path) else { continue }
+                guard let isRegular = try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile else { return nil }
+                guard isRegular else { continue }
                 paths.append(folder.path + url.path(percentEncoded: false).dropFirst(resolved.count))
             }
             return walk != nil && isWhole && !Task.isCancelled ? paths.sorted() : nil

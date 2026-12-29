@@ -19107,12 +19107,12 @@
         }
       }
     },
-    "Some fonts are active from both places, because Cicero couldn’t turn one of them off": {
+    "Some fonts are active from Cicero’s Library now, but their originals may be active too": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Einige Schriften sind von beiden Orten aktiv, weil Cicero eine davon nicht deaktivieren konnte"
+            "value": "Einige Schriften sind jetzt aus Ciceros Bibliothek aktiv, aber ihre Originale sind möglicherweise auch noch aktiv"
           }
         }
       }
@@ -23304,7 +23304,7 @@
         "de": {
           "stringUnit": {
             "state": "needs_review",
-            "value": "Nichts zu kopieren. Ciceros Bibliothek enthält eine andere Version von %@"
+            "value": "Nichts zu kopieren. Ciceros Bibliothek enthält eine andere Version: %@"
           }
         }
       }
