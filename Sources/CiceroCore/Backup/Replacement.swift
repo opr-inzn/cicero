@@ -55,7 +55,8 @@ struct ItemReplacement {
         do {
             try fm.moveItem(at: staged, to: destination)
         } catch {
-            if let trashed, (try? Trash.restore(trashed, to: destination)) == nil {
+            if let trashed, (try? Trash.restore(trashed, to: destination)) == nil,
+               FontFormat.fileExtensions.contains(destination.pathExtension.lowercased()) {
                 throw KeptItemError(name: destination.lastPathComponent, isFolder: false, inTrash: true)
             }
             throw error

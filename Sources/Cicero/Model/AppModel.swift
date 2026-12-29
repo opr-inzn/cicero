@@ -66,12 +66,6 @@ final class AppModel {
         return engine
     }
 
-    var importEngine: ActivationEngine {
-        var engine = incomingEngine
-        engine.appFontFolders = library.appFontFolders
-        return engine
-    }
-
     // MARK: Library
 
     private(set) var library: Library {

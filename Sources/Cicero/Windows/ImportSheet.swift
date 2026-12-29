@@ -310,7 +310,7 @@ struct ImportSheet: View {
         let progress: Progress
 
         var body: some View {
-            ImportProgress(stage: progress.stage, starting: String(localized: "Importing…"), estimate: progress.estimate, stacked: false)
+            ImportProgress(stage: progress.stage, starting: String(localized: "Importing…"), estimate: progress.estimate)
         }
     }
 

@@ -8403,16 +8403,6 @@
         }
       }
     },
-    "Couldn’t save the current setup first, so nothing was copied": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die aktuellen Einstellungen konnten nicht zuerst gesichert werden, daher wurde nichts kopiert"
-          }
-        }
-      }
-    },
     "Couldn’t save the current setup first, so nothing was imported": {
       "localizations": {
         "de": {

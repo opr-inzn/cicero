@@ -140,7 +140,6 @@ extension AppModel {
             let message = switch done {
             case "restored": String(localized: "Couldn’t save the current setup first, so nothing was restored")
             case "imported": String(localized: "Couldn’t save the current setup first, so nothing was imported")
-            case "copied": String(localized: "Couldn’t save the current setup first, so nothing was copied")
             case "changed": String(localized: "Couldn’t save the current setup first, so nothing was changed")
             default: String(localized: "Couldn’t save the current setup first, so nothing was \(done)")
             }
