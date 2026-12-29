@@ -2022,7 +2022,7 @@ extension AppModel {
             guard !online.paths.isEmpty else { return work() }
             Task { if await download(online, to: reason) { work() } else { otherwise?() } }
         }
-        guard paths.count > 20 || paths.contains(where: { copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
+        guard paths.count > 20 || paths.contains(where: { !Reachability.isOnLocalDisk($0) || copies[$0] != nil && Reachability.isOnlineOnly($0) }) else {
             return go(Reachability.onlineOnly(among: paths))
         }
         let folder = locations.userFonts
