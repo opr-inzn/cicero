@@ -301,16 +301,18 @@ public enum ProblemDetector {
         for family in context.library.families {
             var paths: [String] = []
             var copies: [[String]] = []
+            var deactivatable: Set<String> = []
             for face in family.faces {
                 let active = ([face.face.path] + face.otherCopies).filter { context.library.activePaths.contains($0) }
                 guard active.count >= 2 else { continue }
                 copies.append(active)
                 for path in active where !paths.contains(path) { paths.append(path) }
+                for copy in [face] + face.copies.map(\.libraryFace) where copy.canDeactivate { deactivatable.insert(copy.face.path) }
             }
             guard !paths.isEmpty, !paths.allSatisfy(ActivationEngine.isProtected) else { continue }
             paths.sort()
             let fileFixes = Dictionary(uniqueKeysWithValues: paths.map { path in
-                (path, ActiveSource.isAdobeFonts(path) ? [ProblemFix.reveal([path]), .removeFromAdobeFonts([path])] : [.reveal([path])])
+                (path, ActiveSource.isAdobeFonts(path) && !deactivatable.contains(path) ? [ProblemFix.reveal([path]), .removeFromAdobeFonts([path])] : [.reveal([path])])
             })
             let files = paths.map { context.file($0) }
             let trashable = paths.filter { !ActivationEngine.isProtected($0) && context.copies.areSpare([$0]) }
