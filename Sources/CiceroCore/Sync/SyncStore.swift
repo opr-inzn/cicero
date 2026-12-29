@@ -178,8 +178,8 @@ public enum SyncStore {
     }
 
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {
-        let saved = read(fileName, support: support)
         let next = read(pendingName, support: support)
+        let saved = read(fileName, support: support)
         if case .newer = saved { return false }
         if case .newer = next { return false }
         if case .session(_, let pending) = next,

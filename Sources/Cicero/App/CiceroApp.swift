@@ -420,7 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if model == nil { model = Self.launchModel }
-        UsageStatistics.sendLaunch()
+        UsageStatistics.sendLaunch(model)
         ProblemReports.shared.start()
         PreferencesItem.keepNamed()
         WindowList.start()

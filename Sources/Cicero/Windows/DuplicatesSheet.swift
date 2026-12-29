@@ -49,7 +49,7 @@ struct DuplicatesSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
                 Button("Add") {
-                    guard prompt.libraryRoot == model.data.fontLibrary?.path else {
+                    guard model.keepsLibrary(prompt.libraryRoot, for: prompt.destination, into: prompt.location) else {
                         dismiss()
                         return model.sharingChanged()
                     }
