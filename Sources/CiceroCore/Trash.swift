@@ -325,8 +325,6 @@ public enum Trash {
         }
     }
 
-    private struct MetadataChanged: Error {}
-
     static func copyBack(_ source: URL, to destination: URL,
                          copy: (URL, URL) throws -> Void = FileManager.default.copyItem(at:to:),
                          checkpoint: (Step) throws -> Void = { _ in }) throws {
@@ -350,17 +348,12 @@ public enum Trash {
                 guard staged == original, original.unchanged(at: source.path) else { throw CocoaError(.fileWriteUnknown) }
                 try checkpoint(.verified)
                 phase = "file attributes"
-                guard staged.unchanged(at: stage.path) else {
-                    let current = try SharedFontStamp(reading: stage.path)
-                    guard current.sameSource(as: staged) else { throw CocoaError(.fileWriteUnknown) }
-                    throw MetadataChanged()
-                }
+                guard staged.unchanged(at: stage.path) else { throw CocoaError(.fileWriteUnknown) }
                 phase = "exclusive rename"
                 try exclusive(stage, destination)
                 break
             } catch {
                 guard retries < 2, !Task.isCancelled,
-                      error is MetadataChanged ||
                       Batch.diskError(error as NSError).map(Batch.connectionError) == true else { throw error }
                 retries += 1
                 Thread.sleep(forTimeInterval: Double(retries) * 0.5)
