@@ -22909,16 +22909,6 @@
         }
       }
     },
-    "Copy to Cicero’s Library…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "In Ciceros Bibliothek kopieren…"
-          }
-        }
-      }
-    },
     "Copy “%@” to Cicero’s Library?": {
       "localizations": {
         "de": {
@@ -23165,6 +23155,86 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "„%@“ bleibt in Cicero, da nicht alle Schriften kopiert oder umgestellt wurden"
+          }
+        }
+      }
+    },
+    "Nothing to move. Cicero’s Library has another version of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nichts zu bewegen. Ciceros Bibliothek enthält eine andere Version: %@"
+          }
+        }
+      }
+    },
+    "The original files go to the Trash. Their folders stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Originaldateien werden in den Papierkorb bewegt. Ihre Ordner bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Move the fonts in “%@” to Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Möchten Sie die Schriften in „%@“ in Ciceros Bibliothek bewegen?"
+          }
+        }
+      }
+    },
+    "Moved 1 font to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Schrift in Ciceros Bibliothek bewegt"
+          }
+        }
+      }
+    },
+    "Moved %@ fonts to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Schriften in Ciceros Bibliothek bewegt"
+          }
+        }
+      }
+    },
+    "1 original wasn’t moved to the Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Original wurde nicht in den Papierkorb bewegt"
+          }
+        }
+      }
+    },
+    "%@ originals weren’t moved to the Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Originale wurden nicht in den Papierkorb bewegt"
+          }
+        }
+      }
+    },
+    "“%@” stays in Cicero, because not all its fonts were moved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ bleibt in Cicero, da nicht alle Schriften bewegt wurden"
           }
         }
       }

@@ -87,6 +87,18 @@ extension ActivationEngine {
         return stayed
     }
 
+    // Data loss: an original goes to the Trash only while its copy in the Library is a separate file with the same contents.
+    @concurrent
+    public func trashOriginals(_ checked: CheckedCopies, records: ActivationRecords) async -> Set<String> {
+        let unused = await unchangedCopies(checked).filter { path, _ in
+            !isInFontLibrary(path) && !records.inPlace.contains(path) && records.temporary[path] == nil && records.office[path] == nil && !isOn(path)
+        }
+        guard await cancelTurningOff(unused.keys) else { return [] }
+        return Set(unused.filter { path, copy in
+            checked.stamps[path]?.unchanged(at: path) == true && Self.isIdenticalCopy(path, of: copy) && didTrash(Self.url(path))
+        }.keys)
+    }
+
     @concurrent
     public func partlyOff(_ paths: Set<String>, records: ActivationRecords) async -> Set<String> {
         let used = paths.map { ($0, records.office[$0]?.path ?? $0) }

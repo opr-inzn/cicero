@@ -14,18 +14,19 @@ struct LocationCopy {
     let unreadable: Int
     let identical: [String: String]
     let bytes: Int64
+    let moves: Bool
     var removes = false
 }
 
 extension AppModel {
-    func requestLocationCopy(_ id: UUID) {
+    func requestLocationCopy(_ id: UUID, moving: Bool = false) {
         guard !refusesWhileReading(), canCopyLocation else { return }
         afterSharingCheck { model in
             guard !model.refusesWhileReading(), model.canCopyLocation, !model.foldersLeaving.contains(id),
                   let folder = model.data.folders.first(where: { $0.id == id }) else { return }
             model.copiedLocation = folder
             model.locationCopy = Task {
-                let read = await model.readLocation(id), cancelled = Task.isCancelled
+                let read = await model.readLocation(id, moving: moving), cancelled = Task.isCancelled
                 model.locationCopy = nil
                 guard var copy = read, !cancelled, model.confirmLocationCopy(&copy) else { return }
                 guard model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
@@ -47,7 +48,7 @@ extension AppModel {
         !switchingCopies.isEmpty && faces.contains { switchingCopies.contains($0.face.path) }
     }
 
-    private func readLocation(_ id: UUID) async -> LocationCopy? {
+    private func readLocation(_ id: UUID, moving: Bool) async -> LocationCopy? {
         guard let folder = data.folders.first(where: { $0.id == id }), data.fontLibraryLocation?.id != id else { return nil }
         checkingAdditions += 1
         defer { checkingAdditions -= 1 }
@@ -106,14 +107,15 @@ extension AppModel {
         let unreadable = Set(files.keys).subtracting(faces.keys)
         leftOut.formUnion(unreadable)
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
-        guard readable.contains(where: { identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
+        guard readable.contains(where: { moving || identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
             showToast(names.isEmpty ? readable.count == 1 ? String(localized: "This font is already in Cicero’s Library") : String(localized: "These fonts are already in Cicero’s Library")
+                : moving ? String(localized: "Nothing to move. Cicero’s Library has another version of \(Self.fewNames(names))")
                 : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
             return nil
         }
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
         return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, library: inLibrary, readable: readable, leftOut: leftOut,
-                            leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes)
+                            leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes, moves: moving)
     }
 
     private func usableFormerLibrary() async -> URL? {
@@ -146,7 +148,7 @@ extension AppModel {
                 : inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
                 : String(localized: "\(inLibrary.plain) are already in the Library and won’t be copied again."))
         }
-        detail.append(String(localized: "The originals stay where they are."))
+        detail.append(copy.moves ? String(localized: "The original files go to the Trash. Their folders stay.") : String(localized: "The originals stay where they are."))
         if let former = copy.former {
             detail.append(String(localized: "The folder “\(SyncPlace.displayPath(former.path))” becomes Cicero’s Library again."))
         }
@@ -156,7 +158,7 @@ extension AppModel {
             detail.append(String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files."))
         }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Copy “\(copy.name)” to Cicero’s Library?")
+        alert.messageText = copy.moves ? String(localized: "Move the fonts in “\(copy.name)” to Cicero’s Library?") : String(localized: "Copy “\(copy.name)” to Cicero’s Library?")
         alert.informativeText = detail.joined(separator: " ")
         if copy.leftOut.isEmpty {
             alert.showCheckbox()
@@ -173,7 +175,7 @@ extension AppModel {
             leftOut.append(String(localized: "The location stays in Cicero."))
             alert.informativeText += "\n\n" + leftOut.joined(separator: " ")
         }
-        alert.addButton(withTitle: String(localized: "Copy"))
+        alert.addButton(withTitle: copy.moves ? String(localized: "Move") : String(localized: "Copy"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
         copy.removes = copy.leftOut.isEmpty && alert.suppressionButton?.state == .on
@@ -277,14 +279,21 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
+        let moved = copy.moves ? await trashOriginals(checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
-        if copied > 0 {
+        if !moved.isEmpty {
+            messages.append(moved.count == 1 ? String(localized: "Moved 1 font to Cicero’s Library") : String(localized: "Moved \(moved.count.plain) fonts to Cicero’s Library"))
+        } else if copied > 0 {
             messages.append(copied == 1 ? String(localized: "Copied 1 font to Cicero’s Library") : String(localized: "Copied \(copied.plain) fonts to Cicero’s Library"))
         } else if left == 0 {
             messages.append(copy.readable.count == 1 ? String(localized: "This font was already in Cicero’s Library")
                 : String(localized: "These fonts were already in Cicero’s Library"))
         }
         if left > 0 { messages.append(left == 1 ? String(localized: "1 font wasn’t copied") : String(localized: "\(left.plain) fonts weren’t copied")) }
+        if stayed > 0 {
+            messages.append(stayed == 1 ? String(localized: "1 original wasn’t moved to the Trash")
+                : String(localized: "\(stayed.plain) originals weren’t moved to the Trash"))
+        }
         if unchecked > 0 {
             messages.append(unchecked == 1 ? String(localized: "1 file couldn’t be checked and stays in Cicero’s Library")
                 : String(localized: "\(unchecked.plain) files couldn’t be checked and stay in Cicero’s Library"))
@@ -294,10 +303,28 @@ extension AppModel {
         if !fromBoth.isEmpty { messages.append(String(localized: "Some fonts are active from Cicero’s Library now, but their originals may be active too")) }
         func message() -> String { messages.filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
         if copy.removes {
-            if left == 0, switched, await isUnused(copy, checked, new: new) { return await removeLocations([copy.folder.id], after: message()) }
-            messages.append(String(localized: "“\(copy.name)” stays in Cicero, because not all its fonts were copied or switched"))
+            if left == 0, switched, copy.moves ? await isEmptied(copy, moved: moved) : await isUnused(copy, checked, new: new) { return await removeLocations([copy.folder.id], after: message()) }
+            messages.append(copy.moves ? String(localized: "“\(copy.name)” stays in Cicero, because not all its fonts were moved")
+                : String(localized: "“\(copy.name)” stays in Cicero, because not all its fonts were copied or switched"))
         }
         showToast(message())
+    }
+
+    private func trashOriginals(_ checked: CheckedCopies) async -> Set<String> {
+        fileStage = .trashing
+        let moved = await engine.trashOriginals(checked, records: data.records)
+        guard !moved.isEmpty else { return [] }
+        data.records.installedCopies = data.records.installedCopies.filter { !moved.contains($0.key) && !moved.contains($0.value) }
+        data.fontFiles.removeAll(where: moved.contains)
+        setTemporaryHistory { $0.move { moved.contains($0) ? checked.copies[$0] ?? $0 : $0 } }
+        return moved
+    }
+
+    private func isEmptied(_ copy: LocationCopy, moved: Set<String>) async -> Bool {
+        let prefixes = FolderPath.prefixes(of: copy.folder)
+        guard moved == Set(copy.files.keys),
+              !data.records.inPlace.union(data.records.temporary.keys).contains(where: { path in prefixes.contains(where: path.hasPrefix) }) else { return false }
+        return await fontFiles(in: copy.folder, engine: engine)?.isEmpty == true
     }
 
     private func isUnused(_ copy: LocationCopy, _ checked: CheckedCopies, new: Set<String>) async -> Bool {

@@ -798,8 +798,11 @@ private struct SidebarRowMenu: View {
                     Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
                     if model.data.folders.first(where: { $0.id == id })?.appName == nil, model.data.fontLibraryLocation?.id != id {
                         Divider()
-                        Button("Copy to Cicero’s Library…", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
-                            .disabled(model.syncBusy || model.isWorking || !model.syncReady || !model.canCopyLocation)
+                        let isBusy = model.syncBusy || model.isWorking || !model.syncReady || !model.canCopyLocation
+                        Button("Copy to Cicero’s Library", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
+                            .disabled(isBusy)
+                        Button("Move to Cicero’s Library", systemImage: "folder") { model.requestLocationCopy(id, moving: true) }
+                            .disabled(isBusy)
                     }
                 }
             }
