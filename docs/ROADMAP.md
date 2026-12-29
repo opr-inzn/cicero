@@ -64,14 +64,6 @@ Keep the column choices so a long list needs no extra clicks.
 - Which version is chosen for each row at first.
 - Whether it is worth it: the question normally comes once per Mac, and single ratings and notes can be changed later.
 
-### Preview the version that will turn on
-
-**What.** When a font with several versions is off, Cicero shows the first one, but turns on the one that was last on.
-The list, the grid, the font page and `cicero status` should show that one too.
-
-**Open.**
-- How to do this without slowing down the list in a large library.
-
 ### Cases to check
 
 - Importing a single face from a collection can select the entire file. Decide how to represent that choice.
