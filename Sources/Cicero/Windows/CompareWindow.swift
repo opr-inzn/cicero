@@ -268,12 +268,8 @@ private struct CompareSample: Identifiable {
         samples.map(\.letterAscent).max() ?? 0
     }
 
-    static func chosenStyle(of entry: CompareEntry, in family: Family) -> LibraryFace? {
-        entry.style.flatMap { family.face(matching: $0) }
-    }
-
     static func face(for entry: CompareEntry, in family: Family) -> LibraryFace {
-        entry.style.flatMap { style in family.faces.first { $0.id == style } } ?? family.regular
+        entry.style.flatMap { family.face(matching: $0) } ?? family.regular
     }
 }
 

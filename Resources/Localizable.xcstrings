@@ -8101,6 +8101,16 @@
         }
       }
     },
+    "Couldn’t move Cicero’s Library: “%@” can’t be read. Check its permissions and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ciceros Bibliothek konnte nicht bewegt werden: „%@“ kann nicht gelesen werden. Prüfen Sie die Zugriffsrechte und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t move the file to the Trash": {
       "localizations": {
         "en-GB": {

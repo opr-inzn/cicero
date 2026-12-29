@@ -565,10 +565,16 @@ extension AppModel {
     private func offerInstall(_ prompt: InstallPrompt) {
         ask(overActivationSheets: true) { model in
             guard let shown = model.installPrompt else { return model.installPrompt = prompt }
+            guard shown.location == prompt.location else {
+                return model.ask { model in
+                    let method = model.data.installMethod
+                    if method == .ask { model.offerInstall(prompt) } else { prompt.add(model, method) }
+                }
+            }
             guard shown.destination == prompt.destination else { return model.sharingChanged() }
             model.installPrompt = InstallPrompt(destination: shown.destination, files: shown.files + prompt.files.filter { !shown.files.contains($0) },
                                                 offersMove: shown.offersMove || prompt.offersMove,
-                                                location: shown.location == prompt.location ? shown.location : nil) { model, method in
+                                                location: shown.location) { model, method in
                 shown.add(model, method)
                 prompt.add(model, method)
             }

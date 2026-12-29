@@ -1205,6 +1205,7 @@ final class AppModel {
             adoptFontRowDetails(prepared.rows)
             if syncOn, data.fontLibrary != nil { scannedShared = true }
             apply(scanned, scan: id, changes: changes, preparedGroups: prepared.groups, preparedVersions: versions)
+            if hasGroupChange { applyGroups(prepared.groups) }
         } else {
             if hasGroupChange { refreshGroups() }
             rescan()
