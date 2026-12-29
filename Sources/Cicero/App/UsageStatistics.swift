@@ -27,9 +27,11 @@ enum UsageStatistics {
         DispatchQueue.global(qos: .utility).async { [signals] in
             var signals = signals
             if let (data, support) = library {
+                let hasLibrary = data.fontLibrary != nil
+                let syncs = hasLibrary && SyncStore.isOn(support: support, data: data)
                 signals[signals.count - 1].parameters = [
-                    "Cicero.newFontsGoTo": SyncStore.isOn(support: support, data: data) ? "sync" : data.importsIntoLibrary ? "library" : "fontsFolder",
-                    "Cicero.hasLibrary": "\(data.fontLibrary != nil)",
+                    "Cicero.newFontsGoTo": syncs ? "sync" : data.importsIntoLibrary ? "library" : "fontsFolder",
+                    "Cicero.hasLibrary": "\(hasLibrary)",
                 ]
             }
             send(signals, id: id, version: version, build: build) {

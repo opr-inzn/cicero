@@ -29,7 +29,7 @@ Each version’s notes here become its release notes on the [releases page](http
 - **Find temporary fonts again:** **Temporary** in the sidebar now has **Last 7 Days**, with the fonts you had on temporarily, and a **Last Active** column in the list. Click **Activate Last Session** to turn on what was still on when Cicero last quit.
 - **Export several locations:** exporting several locations includes all their styles.
 - Performance improvements and bug fixes.
-- **Usage statistics** now also count whether new fonts go into your Fonts folder or Cicero’s Library, and whether sync is on. Nothing about your fonts is sent.
+- **Usage statistics** now also count whether new fonts go into your Fonts folder or Cicero’s Library, whether that Library is set up, and whether sync is on. Nothing about your fonts is sent.
 
 ## 0.14.0
 

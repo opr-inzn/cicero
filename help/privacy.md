@@ -38,7 +38,7 @@ Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com), a G
 
 The first time, it also sends a second note saying your Mac is new, with that day’s date, to count how many people start using Cicero.
 
-When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information, the build number of the version that had the problem, and where in Cicero’s code it went wrong: the type of crash, or for how many seconds Cicero stopped responding, and up to 6 places in Cicero’s own code, as numbers. The note doesn’t include the error message, or anything about your files or fonts. It goes even if you don’t send the [problem report](#problem-reports).
+When Cicero quit unexpectedly or stopped responding for 2 seconds or more, it sends one more note for each time, with the same information except about sync and Cicero’s Library, the build number of the version that had the problem, and where in Cicero’s code it went wrong: the type of crash, or for how many seconds Cicero stopped responding, and up to 6 places in Cicero’s own code, as numbers. The note doesn’t include the error message, or anything about your files or fonts. It goes even if you don’t send the [problem report](#problem-reports).
 
 That’s all: not your name, your Mac’s name, where you are, which fonts or how many you have, or where your folders are. TelemetryDeck sees your IP address, as any website does, but doesn’t store it, and hashes the number again before it keeps it. The code that sends the note is in [UsageStatistics.swift](https://github.com/opr-inzn/cicero/blob/main/Sources/Cicero/App/UsageStatistics.swift).
 
