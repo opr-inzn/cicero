@@ -262,15 +262,19 @@ extension ActivationEngine {
         return Set(records.office.keys.filter { officeChoice($0) == false }).subtracting(library.unavailableOfficeSources).subtracting(library.missingOfficeSources)
     }
 
-    @concurrent func offWithoutCopies(among paths: Set<String>, records: ActivationRecords) async -> Set<String> {
-        let off = paths.filter { path in
+    @concurrent func lostCopies(among paths: Set<String>, records: ActivationRecords) async -> Set<String> {
+        let lost = paths.filter { path in
             guard let copy = records.office[path], records.unsettled[path] == nil, SharedFontStamp.Attributes(path) != nil,
                   let volume = copy.sourceVolumeUUID, OfficeCopy.volumeUUID(for: path) == volume,
-                  Self.isAbsent(copy.path) || SharedFontStamp(copy.path) != nil else { return false }
-            return !copy.owns(copy.path, in: locations.userFonts) && !isOn(path)
+                  Self.isAbsent(copy.path) || Self.isNoFile(copy.path) || SharedFontStamp(copy.path) != nil else { return false }
+            return !copy.owns(copy.path, in: locations.userFonts) && !registrar.isActive(Self.url(path), scope: .persistent)
         }
-        let renamed = untrackedOfficeCopies(for: off, records: records)
-        return off.subtracting(renamed.published.keys).subtracting(renamed.temp.keys)
+        return lost.subtracting(untrackedOfficeCopies(for: lost, records: records).published.keys)
+    }
+
+    private static func isNoFile(_ path: String) -> Bool {
+        var info = stat()
+        return lstat(path, &info) == 0 && info.st_mode & S_IFMT != S_IFREG
     }
 
     @concurrent public func followMoved(_ moved: [String: String], records: ActivationRecords) async -> ActivationRecords {

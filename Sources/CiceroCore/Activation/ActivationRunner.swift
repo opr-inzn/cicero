@@ -36,11 +36,16 @@ public enum ActivationRunner {
         for start in stride(from: 0, to: paths.count, by: batchSize) {
             guard !cancelled(), !Task.isCancelled else { break }
             let end = min(start + batchSize, paths.count)
-            let batch = Set(paths[start..<end]), records = current().records
-            let off = removing ? await engine.offWithoutCopies(among: batch, records: records) : []
-            let on = batch.intersection(records.inPlace).subtracting(off)
+            var batch = Set(paths[start..<end])
             var wishes: [String: UnsettledEntry]
             if removing {
+                let lost = await engine.lostCopies(among: batch, records: current().records)
+                guard await dropLostCopies(lost, store: store, engine: engine, current: current, publish: publish) else {
+                    return (failed.union(lost), mixed, full, false)
+                }
+                failed.formUnion(lost.filter { current().records.office[$0] != nil })
+                batch.subtract(lost)
+                let on = batch.intersection(current().records.inPlace)
                 wishes = await UnsettledEntry.capture(on, wantOn: true)
                 wishes.merge(await UnsettledEntry.capture(batch.subtracting(on), wantOn: false)) { first, _ in first }
             } else {
@@ -59,6 +64,21 @@ public enum ActivationRunner {
             progress(end)
         }
         return (failed, mixed, full, true)
+    }
+
+    @MainActor
+    private static func dropLostCopies(_ lost: Set<String>, store: UserDataStore, engine: ActivationEngine,
+                                       current: () -> UserData, publish: (UserData) -> Void) async -> Bool {
+        guard !lost.isEmpty else { return true }
+        guard await store.prepareForActivation() else { return false }
+        let before = current().records
+        let dropped = await engine.dropCopies(lost, records: before)
+        var data = current()
+        for path in lost where dropped.office[path] == nil && data.records.office[path] == before.office[path] && data.records.unsettled[path] == nil {
+            data.records.office[path] = nil
+            data.records.inPlace.remove(path)
+        }
+        return await persist(data, store: store, current: current, publish: publish)
     }
 
     @MainActor
