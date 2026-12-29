@@ -164,7 +164,10 @@ extension AppModel {
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard syncOptions.click.confirm({ alert.runModal() }) == .alertFirstButtonReturn else { return false }
         offer.approved = alert.suppressionButton?.state == .on
-        if offer.approved { offer.beginSharing() }
+        if offer.approved {
+            if let named = await shareChoices(offer)?.namedOffer() { offer = named }
+            offer.beginSharing()
+        }
         keepCache = offer.approved
         syncOptions.offer = offer
         return true
