@@ -92,6 +92,8 @@ extension AppModel {
         if !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
     }
 
+    func finishAllRenames() async { await finishRenames(only: Set(renames.values.map(\.path))) }
+
     func finishRenames(only shown: Set<String>? = nil) async {
         let due = renames.filter { shown?.contains($0.value.path) ?? $0.value.since.map { $0 + Self.renameWait <= .now } == true }.mapValues(\.path)
         guard !due.isEmpty else { return }
