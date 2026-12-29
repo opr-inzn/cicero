@@ -824,7 +824,11 @@ extension ActivationEngine {
             importHashHook?()
             let match = entry.diskMatch()
             guard match == .matches else {
-                if match != .unreadable { importWatch.remove(path, id: file.id) }
+                if match == .unreadable {
+                    importWatch.files.withLock { files in
+                        if files[path]?.id == file.id { files[path]?.attributes = nil }
+                    }
+                } else { importWatch.remove(path, id: file.id) }
                 continue
             }
             if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
@@ -888,6 +892,7 @@ extension ActivationEngine {
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
                     let match = entry.diskMatch()
+                    if match == .unreadable { unreadable.append(entry) }
                     if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {
                         remaining.append(entry)
                     }
@@ -895,9 +900,10 @@ extension ActivationEngine {
                 for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
                     || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
                 if imported {
-                    let id = UUID(), now = ContinuousClock.now
+                    let id = UUID(), now = ContinuousClock.now, unverified = Set(unreadable.map(\.path))
                     for entry in remaining where !records.wantsImportedFontOn(entry.path) {
-                        let file = ImportWatch.File(id: id, entry: entry, attributes: SharedFontStamp.Attributes(entry.path),
+                        let attributes = unverified.contains(entry.path) ? nil : SharedFontStamp.Attributes(entry.path)
+                        let file = ImportWatch.File(id: id, entry: entry, attributes: attributes,
                                                     until: now + .seconds(180), next: now + .seconds(10))
                         importWatch.files.withLock { $0[entry.path] = file }
                     }
