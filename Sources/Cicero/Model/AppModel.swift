@@ -645,6 +645,7 @@ final class AppModel {
         refreshTagDots()
         restoreGroups()
         MappedFonts.copyFromDrives()
+        FolderPath.stopAskingServers()
         restoreLibrary()
         if appLock != nil, !store.isReadOnly, hasSync {
             openSync(modified: modified, whole: whole)

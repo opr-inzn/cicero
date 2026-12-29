@@ -606,10 +606,10 @@ extension AppModel: SyncHost {
     }
 
     func watchSyncDirectory(_ url: URL, resolvedPath: String? = nil) {
-        let resolved = resolvedPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? url.resolvingSymlinksInPath()
+        let resolved = resolvedPath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? FolderPath.resolvingLinks(url)
         resolvedLibrary = resolved.path
         checkSharing()
-        syncWatcher?.watch([resolved.appendingPathComponent("Cicero Sync").path])
+        syncWatcher?.watch([resolved.appendingPathComponent("Cicero Sync", isDirectory: true).path])
     }
 
     func checkSharing() {

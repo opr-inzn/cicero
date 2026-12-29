@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 public struct FolderTree: Equatable, Sendable {
     public struct Node: Hashable, Sendable {
@@ -149,17 +150,49 @@ public struct FolderTree: Equatable, Sendable {
 }
 
 public enum FolderPath {
+    private static let servers = Mutex<[String: String]?>(nil)
+
+    // A server that stopped answering holds up whatever asks it anything, and the app needs these paths on the main thread.
+    public static func stopAskingServers() { servers.withLock { $0 = $0 ?? [:] } }
+
+    static func learn(_ folders: some Sequence<String>) {
+        guard servers.withLock({ $0 != nil }) else { return }
+        for folder in folders {
+            if let onServer = Reachability.serverPath(of: folder), let real = LibraryScanner.resolved(folder) { servers.withLock { $0?[onServer] = real } }
+        }
+    }
+
+    private static func pathOnServer(_ path: String) -> String? {
+        guard let known = servers.withLock({ $0 }), let onServer = Reachability.serverPath(of: path) else { return nil }
+        var folder = onServer
+        while folder.count > 1 {
+            if let real = known[folder] { return real + onServer.dropFirst(folder.count) }
+            folder = (folder as NSString).deletingLastPathComponent
+        }
+        return onServer
+    }
+
+    static func realPath(_ path: String) -> String { pathOnServer(path) ?? LibraryScanner.realPath(path) }
+
+    public static func resolvingLinks(_ folder: URL) -> URL {
+        pathOnServer(folder.path).map { URL(fileURLWithPath: $0, isDirectory: true) } ?? folder.resolvingSymlinksInPath()
+    }
+
     public static func spellings(of path: String) -> Set<String> {
-        LibraryScanner.linkedPaths(path).union([path])
+        pathOnServer(path).map { [path, $0] } ?? LibraryScanner.linkedPaths(path).union([path])
     }
 
     public static func prefixes(of folder: WatchedFolder, relativePath: String? = nil) -> [String] {
         let base = relativePath.map { folder.path + "/" + $0 } ?? folder.path
-        let real = LibraryScanner.realPath(base)
+        let real = realPath(base)
         return real == base ? [base + "/"] : [base + "/", real + "/"]
     }
 
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
+        if (pathOnServer(directory.path) == nil) != (pathOnServer(item.path) == nil) {
+            let outer = realPath(directory.path), inner = realPath(item.path)
+            return inner == outer ? .same : inner.hasPrefix(outer + "/") ? .contains : .other
+        }
         var relationship: FileManager.URLRelationship = .other
         do {
             try FileManager.default.getRelationship(&relationship, ofDirectoryAt: directory.standardizedFileURL, toItemAt: item.standardizedFileURL)
@@ -184,7 +217,7 @@ public enum FolderPath {
     final class Place {
         private let url: URL
         private(set) lazy var path = url.standardizedFileURL.path
-        private(set) lazy var realPath = LibraryScanner.realPath(path)
+        private(set) lazy var realPath = FolderPath.realPath(path)
         private(set) lazy var parts = path.split(separator: "/").map(String.init)
 
         init(_ url: URL) {

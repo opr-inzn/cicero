@@ -1434,6 +1434,7 @@ public final class LibraryScanner: Sendable {
         // fontd names the files it has active by their paths with every symlink resolved.
         let folders = Set([locations.userFonts.path, locations.allUsersFonts.path] + input.folders.map(\.path)
             + input.files.map { ($0 as NSString).deletingLastPathComponent })
+        FolderPath.learn(folders)
         return folders.flatMap { folder in
             Self.linkedPaths(folder).map { ($0 + "/", folder + "/") }
         }.sorted { $0.real.count > $1.real.count }
@@ -1878,7 +1879,11 @@ public final class LibraryScanner: Sendable {
     }
 
     static func realPath(_ path: String) -> String {
-        guard let resolved = realpath(path, nil) else { return path }
+        resolved(path) ?? path
+    }
+
+    static func resolved(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
         defer { free(resolved) }
         return String(cString: resolved)
     }

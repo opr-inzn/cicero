@@ -90,22 +90,23 @@ public final class FolderWatcher {
     }
 
     public func watch(_ paths: [String], files: [String] = [], hidden: [String] = [], sharedLibrary: String? = nil) {
-        syncDirectory = sharedLibrary.map { LibraryScanner.realPath($0) + "/" + SyncFolder.name }
+        syncDirectory = sharedLibrary.map { FolderPath.realPath($0) + "/" + SyncFolder.name }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let parents = Set(files.map { ($0 as NSString).deletingLastPathComponent }).filter { !(home + "/").hasPrefix($0 + "/") }
         let watched = paths + hidden + parents.sorted()
         // Every symlink resolved, as FSEvents reports paths (e.g. /private/var for /var).
-        if files != rawFiles {
+        let fileFolders = parents.sorted().map { FolderPath.realPath($0) + "/" }
+        if files != rawFiles || fileFolders != self.fileFolders {
             rawFiles = files
-            self.files = Set(files.map(LibraryScanner.realPath))
+            self.files = Set(files.map(FolderPath.realPath))
         }
+        self.fileFolders = fileFolders
         if hidden != rawHidden {
             rawHidden = hidden
-            hiddenFolders = hidden.map { LibraryScanner.realPath($0) + "/" }
+            hiddenFolders = hidden.map { FolderPath.realPath($0) + "/" }
         }
-        folders = (paths + hidden).map { LibraryScanner.realPath($0) + "/" }
-        fileFolders = parents.map { LibraryScanner.realPath($0) + "/" }
-        aliases = Set(watched).map { (LibraryScanner.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
+        folders = (paths + hidden).map { FolderPath.realPath($0) + "/" }
+        aliases = Set(watched).map { (FolderPath.realPath($0) + "/", $0 + "/") }.sorted { $0.resolved.count > $1.resolved.count }
         guard watched != self.watched else { return }
         let since = FSEventsGetCurrentEventId()
         stop()

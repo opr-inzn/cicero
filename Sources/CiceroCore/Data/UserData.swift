@@ -240,8 +240,9 @@ public struct UserData: Codable, Equatable, Sendable {
 
     public var fontLibraryLocation: WatchedFolder? {
         guard !fontLibraryPath.isEmpty else { return nil }
-        let path = URL(fileURLWithPath: fontLibraryPath).standardizedFileURL.path
-        return folders.first { URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }
+        // Without isDirectory, URL asks the disk, and a server that stopped answering holds up the launch.
+        let path = URL(fileURLWithPath: fontLibraryPath, isDirectory: true).standardizedFileURL.path
+        return folders.first { $0.url.standardizedFileURL.path == path }
     }
 
     @discardableResult
