@@ -17,6 +17,7 @@ public final class UserDataStore: Sendable {
 
     static let coalescingDelay: TimeInterval = 0.25
 
+    private let publishedVersion = Mutex<Int?>(nil)
     private let publications = Mutex(0)
     var publicationCount: Int { publications.withLock { $0 } }
 
@@ -211,26 +212,42 @@ public final class UserDataStore: Sendable {
     private func write(_ data: UserData, durably: Bool, prepared: Data? = nil) -> Bool {
         guard !isReadOnly else { return false }
         var data = data
-        guard !data.needsLibraryBackup || backUpBeforeUpdateIfNeeded() else { return false }
         data.version = data.savedVersion
+        guard data.version < 6 || backUpBeforeUpdateIfNeeded() else { return false }
         guard let encoded = prepared ?? (try? Self.encoded(data)) else { return false }
+        markNewSetup()
         do {
             try saveHook?(data, false)
-            guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably, published: { publications.withLock { $0 &+= 1 } }) else { return false }
+            guard Self.writeAtomically(encoded, to: fileURL, in: supportURL, syncDirectory: durably, published: {
+                publishedVersion.withLock { $0 = data.version }
+                publications.withLock { $0 &+= 1 }
+            }) else { return false }
             try saveHook?(data, true)
             return true
         } catch { return false }
     }
 
+    private static let newSetup = "new"
+    private var backupMarker: URL { supportURL.appendingPathComponent("before-library-copies.backup", isDirectory: false) }
+
+    private func markNewSetup() {
+        var info = stat()
+        guard lstat(fileURL.path, &info) != 0, errno == ENOENT, lstat(backupMarker.path, &info) != 0, errno == ENOENT else { return }
+        _ = Self.writeAtomically(Data(Self.newSetup.utf8), to: backupMarker, in: supportURL, syncDirectory: false)
+    }
+
     private func backUpBeforeUpdateIfNeeded() -> Bool {
+        if publishedVersion.withLock({ ($0 ?? 0) >= 6 }) { return true }
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
-        let marker = supportURL.appendingPathComponent("before-library-copies.backup", isDirectory: false)
-        if let saved = try? String(contentsOf: marker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),
+        if let saved = try? String(contentsOf: backupMarker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),
            saved != ".", saved != "..",
-           FileManager.default.fileExists(atPath: backups.appendingPathComponent(saved, isDirectory: false).path) { return true }
+           saved == Self.newSetup || FileManager.default.fileExists(atPath: backups.appendingPathComponent(saved, isDirectory: false).path) { return true }
         var info = stat()
         if lstat(fileURL.path, &info) != 0 { return errno == ENOENT }
         guard let raw = try? Data(contentsOf: fileURL) else { return false }
+        let version = UserData.version(of: raw)
+        publishedVersion.withLock { $0 = version }
+        if version >= 6 { return true }
         guard (try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)) != nil else { return false }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -244,7 +261,7 @@ public final class UserDataStore: Sendable {
             let wrote = Self.writeAll(raw, to: fd) && Self.syncDescriptor(fd)
             let closed = close(fd) == 0
             guard wrote && closed && Self.syncDirectory(backups) else { unlink(candidate.path); return false }
-            return Self.writeAtomically(Data(name.utf8), to: marker, in: supportURL, syncDirectory: true)
+            return Self.writeAtomically(Data(name.utf8), to: backupMarker, in: supportURL, syncDirectory: true)
         }
         return false
     }

@@ -781,6 +781,7 @@ final class AppModel {
                 settled = await model.settlePendingOnLaunch()
                 guard !model.store.isReadOnly else { return }
             }
+            model.startImportWatch()
             let renames = model.engine.renamesLater
             if !renames.isEmpty { model.renameBackLater(renames) }
             if renaming || reassembling || settled || repairedLegacy || endedTemporary { model.rescan(check: true) }
