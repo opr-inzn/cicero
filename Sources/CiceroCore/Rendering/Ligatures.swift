@@ -438,7 +438,7 @@ enum GSUBSubstitutions {
                 for ligature in 0..<(reader.u16(set) ?? 0) {
                     guard step() else { break }
                     guard let offset = reader.u16(set + 2 + ligature * 2), let glyph = reader.u16(set + offset),
-                          let count = reader.u16(set + offset + 2), count >= 2
+                          let count = reader.u16(set + offset + 2), count >= 1
                     else { continue }
                     let rest = (0..<count - 1).compactMap { reader.u16(set + offset + 4 + $0 * 2) }
                     guard rest.count == count - 1 else { continue }
@@ -868,7 +868,7 @@ public struct FeatureGlyph: Hashable, Sendable {
             }
         }
         let glyphs = order.map { FeatureGlyph(glyph: $0, character: forms[$0]!.character, feature: "locl", languages: forms[$0]!.languages) }
-        let runs = Dictionary(grouping: glyphs, by: \.languages).values.map { run in
+        let runs = Dictionary(grouping: glyphs, by: \.featureName).values.map { run in
             let sorted = run.map { (order: letterOrder(of: $0.character), glyph: $0) }
                 .sorted { $0.order != $1.order ? $0.order < $1.order : $0.glyph.glyph < $1.glyph.glyph }.map(\.glyph)
             return (script: letterOrder(of: sorted[0].character).0, name: OpenTypeLanguages.names(of: sorted[0].languages), glyphs: sorted)
