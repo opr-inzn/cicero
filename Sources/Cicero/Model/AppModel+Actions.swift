@@ -181,7 +181,10 @@ extension AppModel {
 
     func runWantedActivation(_ faces: [LibraryFace], intent: ActiveIntent?) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
-        return await ActivationRunner.change(faces, on: true, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        let result = await ActivationRunner.change(faces, on: true, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
+        let failed = Set(result.failed)
+        await scanner.forgetGone(faces.filter { failed.contains($0.face.path) && expectedFacePositions[$0.id] != .off }.map(\.face.path))
+        return result
     }
 
     private func removalInProgress(_ faces: [LibraryFace]) -> ActivationResult {
@@ -191,6 +194,7 @@ extension AppModel {
 
     func runWantedDeactivation(_ faces: [LibraryFace], intent: ActiveIntent?, removingLocation: Bool = false) async -> ActivationResult {
         if awaitingPrivateLibrary { return removalInProgress(faces) }
+        await finishRenames(only: Set(faces.map(\.face.path)))
         if !removingLocation, !data.records.sharedActivations.isEmpty {
             let keys = Set(faces.map { SharedActivation.key($0.face) })
             data.records.sharedActivations = data.records.sharedActivations.filter { $0.value.faces.isDisjoint(with: keys) }
@@ -1074,6 +1078,8 @@ extension AppModel {
         let expected = installDestination
         if let url = data.formerFontLibrary, await data.canResumeFontLibrary(at: url, locations: locations) {
             guard !Task.isCancelled, await prepareActivation() else { return nil }
+            if bulk { await enqueued { await $0.waitForRenames(in: url.path) } } else { await waitForRenames(in: url.path) }
+            guard !Task.isCancelled else { return nil }
             var resumed = data
             if !syncBusy, resumed.formerFontLibrary == url, resumed.resumeFontLibrary(at: url, locations: locations) == nil {
                 if let taken = data.fontLibraryLocation { deselect { $0 == .folder(taken.id) } }
@@ -1200,6 +1206,7 @@ extension AppModel {
 
     private func resumeFontLibrary(_ url: URL, automatic: Bool) async {
         guard await prepareActivation() else { return }
+        await waitForRenames(in: url.path)
         guard !syncOn, !syncBusy, job == nil, data.formerFontLibrary == url,
               !automatic || data.importsIntoLibrary else {
             if !automatic { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
@@ -1523,6 +1530,7 @@ extension AppModel {
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
             model.fileStage = .trashing
             defer { model.fileStage = nil }
+            await model.finishRenames(only: Set(plan.paths))
             let before = TrashUndo(plan: plan, data: model.data, library: model.library, shared: model.syncOn ? shared : nil)
             let paths = Set(plan.paths)
             model.pageContents.forget(paths: paths)

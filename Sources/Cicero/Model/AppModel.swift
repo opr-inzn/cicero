@@ -181,6 +181,7 @@ final class AppModel {
     @ObservationIgnored var checkedOfficeFolders: [String]?
     @ObservationIgnored var officeFolderCheck: Task<Void, Never>?
     @ObservationIgnored var officeFailed = Set<String>()
+    @ObservationIgnored var renames: [String: (path: String, since: SuspendingClock.Instant?)] = [:]
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
@@ -1410,6 +1411,7 @@ final class AppModel {
             }
         }
         endCopies(in: new, returned: returned)
+        followRenamed(new.movedFiles)
         defer { if checkedOfficeFolders != officeFoldersKey { checkOfficeFolders() } }
         guard first || rebuilding || !switched.isEmpty || new.fingerprint != library.fingerprint else { return endScan(id) }
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
@@ -1428,7 +1430,7 @@ final class AppModel {
         library = new
         if searchText.isEmpty { suggestedFamiliesCache = nil }
         applyingScan = id
-        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded()) }
+        if !store.isReadOnly { activateAddedFonts(changes, since: previous, turnedOn: turnOnDownloaded().union(new.movedFiles.values).union(new.renamedFiles)) }
         applyingScan = nil
         fixGoneSubfolderSelection(in: new)
         endScan(id)

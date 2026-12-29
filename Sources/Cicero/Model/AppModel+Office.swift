@@ -60,9 +60,6 @@ extension AppModel {
         let engine = engine, ended = engine.copiesToEnd(in: new, records: data.records).subtracting(officeFailed)
         if ended.isEmpty { endOfficeChoices() }
         else if job == nil, startJob(.movingFonts) { updateOffice(OfficeWork(removing: true)) { _ in (ended, [], []) } }
-        if !new.movedOfficeSources.isEmpty {
-            changeCopies { await $0.followMoved(new.movedOfficeSources, records: $1) }
-        }
         let away = data.folders.filter { new.unavailableFolders[$0.id] != nil }.map { $0.path + "/" }
         let missing = new.missingOfficeSources.union(new.invalidOfficeCopies).filter { path in engine.officeChoice(path) != nil && !away.contains(where: path.hasPrefix) }
         let deleted = officeWait.confirmed(missing)
@@ -76,13 +73,55 @@ extension AppModel {
         if !deleted.isEmpty { enqueue { await $0.dropCopies(deleted, onlyDeleted: true) } }
     }
 
-    private func changeCopies(_ change: @escaping (ActivationEngine, ActivationRecords) async -> ActivationRecords) {
-        enqueue { model in
-            let records = await change(model.engine, model.data.records)
-            guard records != model.data.records else { return }
-            model.data.records = records
-            model.rescanQuietly()
+    func followRenamed(_ moved: [String: String]) {
+        renames = moved.reduce(into: [:]) { next, move in
+            next[move.key] = renames[move.key].flatMap { $0.path == move.value ? $0 : nil } ?? (move.value, .now)
         }
+        guard renames.values.contains(where: { $0.since != nil }) else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.renameWait, clock: .suspending)
+            self?.enqueue { await $0.finishRenames() }
+        }
+    }
+
+    // Many apps save by moving the old file aside before the new one is there, so a rename counts only once it has lasted.
+    static let renameWait = Duration.seconds(3)
+
+    func finishRenamesToQuit() {
+        let paths = Set(renames.values.filter { $0.since.map { $0 + .seconds(1) <= .now } == true }.map(\.path))
+        if !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
+    }
+
+    func waitForRenames(in folder: String) async {
+        let prefix = folder + "/"
+        while let last = renames.filter({ $0.key.hasPrefix(prefix) || $0.value.path.hasPrefix(prefix) }).compactMap(\.value.since).max() {
+            guard (try? await Task.sleep(until: last + Self.renameWait, clock: .suspending)) != nil else { return }
+            await finishRenames()
+        }
+    }
+
+    func finishRenames(only shown: Set<String>? = nil) async {
+        let due = renames.filter { shown?.contains($0.value.path) ?? $0.value.since.map { $0 + Self.renameWait <= .now } == true }.mapValues(\.path)
+        guard !due.isEmpty else { return }
+        for old in due.keys { renames[old] = nil }
+        let office = data.records.office, copied = due.filter { office[$0.key] != nil }
+        defer { if copied.count < due.count || data.records.office != office { rescan() } }
+        let wishes = await UnsettledEntry.capture(Set(due.values), wantOn: true), taken = await scanner.takeMoved(Array(due.keys))
+        guard !sync.removing, !store.isReadOnly else { return }
+        let engine = engine, records = await engine.followMoved(due, records: data.records)
+        if records != data.records { data.records = records }
+        for (old, new) in copied where records.office[old] != nil && records.unsettled[old] == nil { renames[old] = (new, nil) }
+        let moved = taken.filter { engine.officeFolder($0.value) != nil && records.inPlace.contains($0.key) && records.office[$0.key] == nil && records.unsettled[$0.key] == nil }
+        let paths = Set(moved.values)
+        guard !moved.isEmpty, let outcome = await applyWanted(wishes.filter { paths.contains($0.key) }) else { return }
+        let gone = await engine.letGo(moved.filter { outcome.result.confirmedOn.contains($0.value) }.map(\.key))
+        data.records.inPlace.subtract(gone)
+        let undone = moved.filter { !gone.contains($0.key) }, back = await engine.present(Array(undone.keys))
+        if !back.isEmpty {
+            let on = await UnsettledEntry.capture(back, wantOn: true), off = await UnsettledEntry.capture(Set(back.compactMap { undone[$0] }), wantOn: false)
+            _ = await applyWanted(on.merging(off) { first, _ in first })
+        }
+        _ = await engine.letGo(Array(undone.values))
     }
 
     func dropCopies(_ paths: Set<String>, onlyDeleted: Bool = false) async {

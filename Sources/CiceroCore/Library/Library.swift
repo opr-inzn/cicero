@@ -144,7 +144,8 @@ public struct Library: Sendable {
     public var invalidOfficeCopies: Set<String> = []
     public var missingOfficeSources: Set<String> = []
     public var changedOfficeSources: Set<String> = []
-    public var movedOfficeSources: [String: String] = [:]
+    public var movedFiles: [String: String] = [:]
+    public var renamedFiles: Set<String> = []
     public var unavailableOfficeSources: Set<String> = []
     public var changedPaths: Set<String>
     public let unavailableFolders: [UUID: FolderAvailability]
@@ -398,6 +399,11 @@ public final class LibraryScanner: Sendable {
         var ranks: [String: Int] = [:]
         var last: (inputs: Int, library: Library)?
         var lastStamps: [String: FaceStamp] = [:]
+        var onInPlace: [String: (stamp: FaceStamp, version: [Int64]?)] = [:]
+        var movedInPlace: [String: (path: String, version: [Int64])] = [:]
+        var renamedFiles = Set<String>()
+        var off: [String: FileID] = [:]
+        var gone: [String: (file: FileID?, since: SuspendingClock.Instant)] = [:]
         var shared: [String: SharedFontStamp] = [:]
         var loadedShared = false
         var sharedDirty = false
@@ -430,6 +436,10 @@ public final class LibraryScanner: Sendable {
         var walks: [WalkKey: Walk] = [:]
     }
 
+    private struct FileID: Hashable {
+        let mark: FileMark, size: Int64
+    }
+
     struct WalkKey: Hashable, Sendable {
         var path: String
         var includingHidden: Bool
@@ -437,7 +447,7 @@ public final class LibraryScanner: Sendable {
     }
 
     struct Walk: Sendable {
-        var files: [(path: String, stamp: FaceStamp, exactModified: Double)] = []
+        var files: [(path: String, stamp: FaceStamp, mark: FileMark)] = []
         var onlineOnly: [String] = []
     }
 
@@ -593,7 +603,7 @@ public final class LibraryScanner: Sendable {
         var missingOfficeSources = Set<String>()
         var changedOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
-        var movedOfficeSources = [String: String](), inodes: [UInt64: [String]]?
+        var movedFiles = [String: String](), inodes: [UInt64: [String]]?
         let chosen = input.folders.filter { $0.inOffice != nil && reach.folders[$0.id] == nil }.map { $0.path + "/" }
         for (source, copy) in input.records.office {
             guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
@@ -609,7 +619,8 @@ public final class LibraryScanner: Sendable {
                         .compactMap { path in SharedFontStamp.Attributes(path).map { ($0.inode, [path]) } }, uniquingKeysWith: +)
                     inodes = files
                     if let new = copy.sourceInode.flatMap({ files[$0] })?.first(where: { OfficeCopy.volumeUUID(for: $0) == volume }), lstat(new, &info) == 0, !copy.isOlder(than: info) {
-                        movedOfficeSources[source] = new
+                        movedFiles[source] = new
+                        unavailableOfficeSources.insert(source)
                         if active { found[new]?.isActive = true }
                         found[copy.path] = nil
                         continue
@@ -629,6 +640,10 @@ public final class LibraryScanner: Sendable {
             }
             if active { found[source]?.isActive = true }
             if found[source] != nil { found[copy.path] = nil }
+        }
+        for (old, new) in movedInPlace(input, found: found, reach: reach) {
+            movedFiles[old] = new
+            found[new]?.isActive = true
         }
         var unreadShared = Set<String>()
         var onlineShared = [String: SharedFontStamp]()
@@ -734,12 +749,13 @@ public final class LibraryScanner: Sendable {
                 library.invalidOfficeCopies = invalidOfficeCopies
                 library.missingOfficeSources = missingOfficeSources
                 library.changedOfficeSources = changedOfficeSources
-                library.movedOfficeSources = movedOfficeSources
+                library.movedFiles = movedFiles
                 library.unavailableOfficeSources = unavailableOfficeSources
                 library.sharedStamps = shared
                 markUnavailable(&library, files: cached)
                 state.built = true
                 state.lastStamps = found.mapValues(\.stamp)
+                state.off = Self.off(found)
                 state.exactStamps = Self.coverageStamps(from: found)
                 state.lastBuiltScan = number
                 state.savedFingerprint = library.fingerprint
@@ -788,12 +804,13 @@ public final class LibraryScanner: Sendable {
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.changedOfficeSources = changedOfficeSources
-            library.movedOfficeSources = movedOfficeSources
+            library.movedFiles = movedFiles
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             library.unreadShared = unreadShared.union(last.library.unreadableFiles.filter { path in input.syncing && input.folders.contains { $0.id == WatchedFolder.fontLibraryID && path.hasPrefix($0.path + "/") } })
             return library
         }
+        let renamedFiles = renamed(input, found: found, reach: reach)
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
         let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
@@ -822,13 +839,14 @@ public final class LibraryScanner: Sendable {
             state.onlineBeforeRebuild = nil
             state.offlineKnown = offlineKnown
             var library = built
+            library.renamedFiles = renamedFiles
             library.changedAtLaunch = launch
             library.changedPaths = changed
             library.staleOfficeOrigins = staleOfficeOrigins
             library.invalidOfficeCopies = invalidOfficeCopies
             library.missingOfficeSources = missingOfficeSources
             library.changedOfficeSources = changedOfficeSources
-            library.movedOfficeSources = movedOfficeSources
+            library.movedFiles = movedFiles
             library.unavailableOfficeSources = unavailableOfficeSources
             library.sharedStamps = shared
             markUnavailable(&library, files: files)
@@ -900,7 +918,7 @@ public final class LibraryScanner: Sendable {
                 continue
             }
             let previous = found[path]
-            var file = FoundFile(stamp: stamp.face, exactModified: stamp.exactModified, isActive: false)
+            var file = FoundFile(stamp: stamp.face, mark: stamp.mark, isActive: false)
             var listed = added
             if let fontsFolder, Self.isListed(path, in: fontsFolder, includingHidden: false) {
                 file.inFontsFolder = true
@@ -974,6 +992,24 @@ public final class LibraryScanner: Sendable {
     public func tookChanges(_ paths: Set<String>) {
         guard !paths.isEmpty else { return }
         state.withLock { $0.changedSinceTaken.subtract(paths) }
+    }
+
+    @concurrent public func forgetGone(_ paths: [String]) async {
+        let gone = paths.filter(ActivationEngine.isAbsent)
+        state.withLock { state in for path in gone { state.off[path] = nil } }
+    }
+
+    @concurrent public func takeMoved(_ paths: [String]) async -> [String: String] {
+        let moved = state.withLock { state in
+            paths.compactMap { path in
+                guard let new = state.movedInPlace.removeValue(forKey: path) else { return nil as (String, (path: String, version: [Int64]))? }
+                state.onInPlace[new.path] = state.onInPlace[path]
+                return (path, new)
+            }
+        }
+        return Dictionary(uniqueKeysWithValues: moved.filter { old, new in
+            ActivationEngine.isAbsent(old) && SharedFontStamp.Attributes(new.path)?.version == new.version
+        }.map { ($0, $1.path) })
     }
 
     private func clearSharedCache(keepVersions: Bool = false) {
@@ -1196,19 +1232,25 @@ public final class LibraryScanner: Sendable {
     private static func coverageStamps(from found: [String: FoundFile]) -> [String: CoverageStamp] {
         var stamps: [String: CoverageStamp] = [:]
         stamps.reserveCapacity(found.count)
-        for (path, file) in found where file.exactModified != 0 {
-            stamps[path] = CoverageStamp(modified: file.exactModified, size: file.stamp.size)
+        for (path, file) in found where file.mark.modified != 0 {
+            stamps[path] = CoverageStamp(modified: file.mark.modified, size: file.stamp.size)
         }
         return stamps
     }
 
     // MARK: Finding
 
+    struct FileMark: Hashable, Sendable {
+        var modified = 0.0
+        var volume: dev_t = 0
+        var inode: UInt64 = 0
+    }
+
     struct FoundFile: Sendable {
         var shared = false
         var officePath: String?
         var stamp: FaceStamp
-        var exactModified: Double = 0
+        var mark = FileMark()
         var isActive: Bool
         var folderIDs: [UUID] = []
         var appName: String?
@@ -1279,11 +1321,11 @@ public final class LibraryScanner: Sendable {
         var walks: [WalkKey: Walk] = [:]
         var replayed = 0
         func walk(_ folder: URL, includingHidden: Bool = false, skipping: [String] = [], onlineOnly: ((String) -> Void)? = nil,
-                  _ body: (String, FaceStamp, Double) -> Void) {
+                  _ body: (String, FaceStamp, FileMark) -> Void) {
             let key = WalkKey(path: folder.path, includingHidden: includingHidden, skipping: skipping)
             // Never replayed on a server: FSEvents doesn't hear of other Macs' changes there.
             if let kept = replaying?[key], Reachability.isOnLocalDisk(folder.path), !Self.holds(folder.path, any: excluded) {
-                for file in kept.files { body(file.path, file.stamp, file.exactModified) }
+                for file in kept.files { body(file.path, file.stamp, file.mark) }
                 if let onlineOnly { kept.onlineOnly.forEach(onlineOnly) }
                 walks[key] = kept
                 replayed += 1
@@ -1294,21 +1336,21 @@ public final class LibraryScanner: Sendable {
                 walked.onlineOnly.append(path)
                 report(path)
             } }
-            Self.enumerate(folder, includingHidden: includingHidden, skipping: skipping, onlineOnly: report) { path, stamp, exactModified in
-                walked.files.append((path, stamp, exactModified))
-                body(path, stamp, exactModified)
+            Self.enumerate(folder, includingHidden: includingHidden, skipping: skipping, onlineOnly: report) { path, stamp, mark in
+                walked.files.append((path, stamp, mark))
+                body(path, stamp, mark)
             }
             walks[key] = walked
         }
         for folder in [locations.userFonts, locations.allUsersFonts] {
-            walk(folder) { path, stamp, exactModified in
-                found[path] = FoundFile(stamp: stamp, exactModified: exactModified, isActive: false, inFontsFolder: true)
+            walk(folder) { path, stamp, mark in
+                found[path] = FoundFile(stamp: stamp, mark: mark, isActive: false, inFontsFolder: true)
             }
         }
         // macOS's own fonts are on, whether or not CoreText's list has them. Its hidden ones (".SFNS") have names starting with a dot, which the library leaves out.
         for folder in locations.systemFonts {
-            walk(folder) { path, stamp, exactModified in
-                found[path] = FoundFile(stamp: stamp, exactModified: exactModified, isActive: true)
+            walk(folder) { path, stamp, mark in
+                found[path] = FoundFile(stamp: stamp, mark: mark, isActive: true)
             }
         }
         let inactive = locations.inactiveFolders.map { WatchedFolder(id: WatchedFolder.inactiveFolderID, path: $0.path) }
@@ -1325,9 +1367,9 @@ public final class LibraryScanner: Sendable {
             }
             let skipped = folder.id == WatchedFolder.inactiveFolderID ? []
                 : folder.id == WatchedFolder.fontLibraryID ? inactivePaths : inactivePaths + fontLibraryPaths
-            let add = { (path: String, stamp: FaceStamp, exactModified: Double) in
+            let add = { (path: String, stamp: FaceStamp, mark: FileMark) in
                 if found[path] == nil {
-                    found[path] = FoundFile(stamp: stamp, exactModified: exactModified, isActive: false)
+                    found[path] = FoundFile(stamp: stamp, mark: mark, isActive: false)
                 }
                 found[path]!.folderIDs.append(folder.id)
                 if found[path]!.appName == nil { found[path]!.appName = folder.appName }
@@ -1340,8 +1382,8 @@ public final class LibraryScanner: Sendable {
             }
         }
         if let folder = locations.adobeFontsInAdobeApps {
-            walk(folder, includingHidden: true) { path, stamp, exactModified in
-                if found[path] == nil { found[path] = FoundFile(stamp: stamp, exactModified: exactModified, isActive: false) }
+            walk(folder, includingHidden: true) { path, stamp, mark in
+                if found[path] == nil { found[path] = FoundFile(stamp: stamp, mark: mark, isActive: false) }
                 found[path]!.appName = "Adobe"
             }
         }
@@ -1359,7 +1401,7 @@ public final class LibraryScanner: Sendable {
                 reach.onlineOnly[WatchedFolder.addedFilesID, default: []].append(path)
                 continue
             }
-            if found[path] == nil { found[path] = FoundFile(stamp: stamp.face, exactModified: stamp.exactModified, isActive: false) }
+            if found[path] == nil { found[path] = FoundFile(stamp: stamp.face, mark: stamp.mark, isActive: false) }
             found[path]!.folderIDs.append(WatchedFolder.addedFilesID)
         }
         for (path, origin) in input.records.appFolderOrigins where found[path] != nil {
@@ -1383,7 +1425,7 @@ public final class LibraryScanner: Sendable {
             if found[path] != nil {
                 found[path]!.isActive = true
             } else if FontFormat.isFontFile(path), let stamp = Self.fileStamp(ofPath: path) {
-                found[path] = FoundFile(stamp: stamp.face, exactModified: stamp.exactModified, isActive: true)
+                found[path] = FoundFile(stamp: stamp.face, mark: stamp.mark, isActive: true)
             }
         }
     }
@@ -1411,6 +1453,56 @@ public final class LibraryScanner: Sendable {
         }
     }
 
+    private func movedInPlace(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach) -> [String: String] {
+        let records = input.records, (before, stamps, earlier) = state.withLock { ($0.onInPlace, $0.lastStamps, $0.movedInPlace) }
+        lazy var places = Set(input.folders.filter {
+            !WatchedFolder.builtInIDs.contains($0.id) && $0.appName == nil && $0.apps.isEmpty && reach.folders[$0.id] == nil && Reachability.isOnLocalDisk($0.path)
+        }.map(\.id))
+        func isPlain(_ file: FoundFile) -> Bool {
+            !file.inFontsFolder && file.appName == nil && !file.folderIDs.isEmpty && places.isSuperset(of: file.folderIDs)
+        }
+        var on: [String: (stamp: FaceStamp, version: [Int64]?)] = [:]
+        for path in records.inPlace where records.office[path] == nil {
+            guard let file = found[path], file.isActive else { continue }
+            if let known = before[path], known.stamp == file.stamp { on[path] = known }
+            else { on[path] = (file.stamp, isPlain(file) ? SharedFontStamp.Attributes(path)?.version : nil) }
+        }
+        var moved = earlier.filter { found[$0.key] == nil && found[$0.value.path] != nil && records.inPlace.contains($0.key) && !records.inPlace.contains($0.value.path) }
+        let gone = Dictionary(before.filter { path, known in
+            found[path] == nil && records.inPlace.contains(path) && records.office[path] == nil && ActivationEngine.isAbsent(path)
+                && ActivationEngine.disk(of: ActivationEngine.folderLeft(of: path)).map { Int64($0) } == known.version?.first
+        }.map { ($0.value.version, $0.key) }, uniquingKeysWith: { first, _ in first })
+        for (path, file) in gone.isEmpty ? [:] : found where stamps[path] == nil && isPlain(file) && !records.inPlace.contains(path)
+            && records.temporary[path] == nil && records.unsettled[path] == nil {
+            if let version = SharedFontStamp.Attributes(path)?.version, let old = gone[version] { moved[old] = (path, version) }
+        }
+        for path in moved.keys { on[path] = before[path] }
+        state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
+        return moved.mapValues(\.path)
+    }
+
+    private static func off(_ found: [String: FoundFile]) -> [String: FileID] {
+        found.filter { !$0.value.isActive && $0.value.mark.inode != 0 }.mapValues { FileID(mark: $0.mark, size: $0.stamp.size) }
+    }
+
+    private func renamed(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach) -> Set<String> {
+        let (stamps, before, earlier, went) = state.withLock { ($0.lastStamps, $0.off, $0.renamedFiles, $0.gone) }
+        let off = Self.off(found), new = stamps.isEmpty ? [:] : off.filter { stamps[$0.key] == nil }, files = Set(new.values)
+        let folders = input.folders.map { $0.path + "/" }, now = SuspendingClock.now
+        var gone = went.filter { now - $0.value.since < .seconds(3) }
+        for (path, file) in before where off[path] != file || files.contains(file) && ActivationEngine.isAbsent(path) {
+            if found[path]?.isActive != true, !reach.keeps(path), folders.contains(where: path.hasPrefix) { gone[path] = (file, now) }
+        }
+        let names = Dictionary(gone.compactMap { path, went in went.file.map { ($0, path) } }, uniquingKeysWith: { first, _ in first })
+        var renamed = earlier.filter { found[$0] != nil }
+        for (path, file) in new {
+            if gone[path] != nil { renamed.insert(path) }
+            else if let old = names[file], gone[old]?.file != nil { renamed.insert(path); gone[old]?.file = nil }
+        }
+        state.withLock { [renamed, gone] in ($0.off, $0.renamedFiles, $0.gone) = (off, renamed, gone) }
+        return renamed
+    }
+
     private func confirmRegistered(_ found: inout [String: FoundFile], records: ActivationRecords) {
         // CoreText's list hides some fonts though they're on, as copies of the macOS fonts it hides (Iowan Old Style, Times).
         for path in records.inPlace.union(records.temporary.keys) where found[path]?.isActive == false {
@@ -1419,12 +1511,12 @@ public final class LibraryScanner: Sendable {
     }
 
     private static func enumerate(_ folder: URL, includingHidden: Bool = false, skipping: [String] = [], onlineOnly: ((String) -> Void)? = nil,
-                                  _ body: (String, FaceStamp, Double) -> Void) {
+                                  _ body: (String, FaceStamp, FileMark) -> Void) {
         let chosen = folder.path + "/"
         let resolved = realPath(folder.path) + "/"
         let checkOnline = onlineOnly != nil, sameRoot = resolved == chosen
         var rootSubdirs: [(resolved: String, chosen: String)] = []
-        var rootFiles: [(String, FaceStamp, Double)] = []
+        var rootFiles: [(String, FaceStamp, FileMark)] = []
         var rootOnline: [String] = []
         let slots = Reachability.isOnLocalDisk(folder.path) ? nil : serverSlots(of: resolved)
         let supported: Bool? = withSlot(slots) {
@@ -1477,7 +1569,7 @@ public final class LibraryScanner: Sendable {
             return
         }
         struct LaneResult: Sendable {
-            var files: [(String, FaceStamp, Double)] = []
+            var files: [(String, FaceStamp, FileMark)] = []
             var onlineOnly: [String] = []
             var fallback: [(resolved: String, chosen: String)] = []
         }
@@ -1519,7 +1611,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private struct ServerFolder: Sendable {
-        var files: [(String, FaceStamp, Double)] = []
+        var files: [(String, FaceStamp, FileMark)] = []
         var onlineOnly: [String] = []
         var subdirs: [(resolved: String, chosen: String)] = []
         var isSupported = true
@@ -1619,7 +1711,7 @@ public final class LibraryScanner: Sendable {
         dirPath: String, chosenDirPath: String, sameRoot: Bool,
         includingHidden: Bool, skipping: [String], checkOnlineOnly: Bool,
         buffer: inout [UInt8], subdirs: inout [(resolved: String, chosen: String)],
-        files: inout [(String, FaceStamp, Double)], onlineOnly: inout [String]
+        files: inout [(String, FaceStamp, FileMark)], onlineOnly: inout [String]
     ) -> Bool {
         var fd = open(dirPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         while fd < 0, errno == EINTR { fd = open(dirPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC) }
@@ -1630,6 +1722,7 @@ public final class LibraryScanner: Sendable {
         attrList.commonattr = attrgroup_t(ATTR_CMN_RETURNED_ATTRS) | attrgroup_t(ATTR_CMN_NAME)
             | attrgroup_t(ATTR_CMN_OBJTYPE) | attrgroup_t(ATTR_CMN_MODTIME)
             | attrgroup_t(ATTR_CMN_FNDRINFO) | attrgroup_t(ATTR_CMN_FLAGS)
+            | attrgroup_t(ATTR_CMN_DEVID) | attrgroup_t(ATTR_CMN_FILEID)
         attrList.fileattr = attrgroup_t(ATTR_FILE_DATALENGTH)
         let hasSkipping = !skipping.isEmpty
         let subdirsStart = subdirs.count
@@ -1669,6 +1762,11 @@ public final class LibraryScanner: Sendable {
                         nameMaxLen = Int(ref.attr_length)
                         pos += MemoryLayout<attrreference_t>.size
                     }
+                    var volume: dev_t = 0
+                    if returned.commonattr & attrgroup_t(ATTR_CMN_DEVID) != 0 {
+                        volume = rawBuffer.loadUnaligned(fromByteOffset: pos, as: dev_t.self)
+                        pos += MemoryLayout<dev_t>.size
+                    }
                     var objType: UInt32 = 0
                     if returned.commonattr & attrgroup_t(ATTR_CMN_OBJTYPE) != 0 {
                         objType = rawBuffer.loadUnaligned(fromByteOffset: pos, as: UInt32.self)
@@ -1688,6 +1786,11 @@ public final class LibraryScanner: Sendable {
                     if returned.commonattr & attrgroup_t(ATTR_CMN_FLAGS) != 0 {
                         flags = rawBuffer.loadUnaligned(fromByteOffset: pos, as: UInt32.self)
                         pos += MemoryLayout<UInt32>.size
+                    }
+                    var inode: UInt64 = 0
+                    if returned.commonattr & attrgroup_t(ATTR_CMN_FILEID) != 0 {
+                        inode = rawBuffer.loadUnaligned(fromByteOffset: pos, as: UInt64.self)
+                        pos += MemoryLayout<UInt64>.size
                     }
                     var fileSize: Int64 = 0
                     if returned.fileattr & attrgroup_t(ATTR_FILE_DATALENGTH) != 0 {
@@ -1718,7 +1821,7 @@ public final class LibraryScanner: Sendable {
                         }
                         let seconds = Double(modTime.tv_sec) + Double(modTime.tv_nsec) / 1e9
                         let stamp = FaceStamp(modified: Int64((seconds * 1000).rounded(.down)), size: fileSize)
-                        files.append((path, stamp, seconds))
+                        files.append((path, stamp, FileMark(modified: seconds, volume: volume, inode: inode)))
                     } else if objType == VDIR.rawValue {
                         let name = String(decoding: nameBytes, as: UTF8.self)
                         let childResolved = dirPath + name + "/"
@@ -1739,7 +1842,7 @@ public final class LibraryScanner: Sendable {
 
     private static func enumerateWithFileManager(chosen: String, resolved: String, includingHidden: Bool,
                                                  skipping: [String], onlineOnly: ((String) -> Void)?,
-                                                 _ body: (String, FaceStamp, Double) -> Void) {
+                                                 _ body: (String, FaceStamp, FileMark) -> Void) {
         // Downloads are on in here for listing, so nothing in it may read a file, only names and stamps.
         Reachability.listing {
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
@@ -1763,7 +1866,7 @@ public final class LibraryScanner: Sendable {
                     onlineOnly(path)
                     continue
                 }
-                body(path, FaceStamp(modified: modified, size: Int64(size)), 0)
+                body(path, FaceStamp(modified: modified, size: Int64(size)), FileMark())
             }
         }
     }
@@ -1785,11 +1888,11 @@ public final class LibraryScanner: Sendable {
         Set([realPath(path), (path as NSString).resolvingSymlinksInPath]).subtracting([path])
     }
 
-    private static func fileStamp(ofPath path: String) -> (face: FaceStamp, exactModified: Double)? {
+    private static func fileStamp(ofPath path: String) -> (face: FaceStamp, mark: FileMark)? {
         var info = stat()
         guard stat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
         let seconds = Double(info.st_mtimespec.tv_sec) + Double(info.st_mtimespec.tv_nsec) / 1e9
-        return (FaceStamp(modified: Date(timeIntervalSince1970: seconds), size: Int64(info.st_size)), seconds)
+        return (FaceStamp(modified: Date(timeIntervalSince1970: seconds), size: Int64(info.st_size)), FileMark(modified: seconds, volume: info.st_dev, inode: info.st_ino))
     }
 
     // MARK: Reading
@@ -2364,7 +2467,8 @@ extension Library {
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
         result.missingOfficeSources = missingOfficeSources
         result.changedOfficeSources = changedOfficeSources
-        result.movedOfficeSources = movedOfficeSources
+        result.movedFiles = movedFiles
+        result.renamedFiles = renamedFiles
         result.unavailableOfficeSources = unavailableOfficeSources
         result.onlineShared = onlineShared
         result.unavailableStyles = unavailableStyles
