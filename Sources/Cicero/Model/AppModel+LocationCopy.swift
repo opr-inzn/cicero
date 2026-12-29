@@ -46,8 +46,7 @@ extension AppModel {
             showToast(String(localized: "“\(name)” isn’t available, so nothing was added"))
             return nil
         }
-        var former = data.formerFontLibrary
-        if let url = former, !(await data.canResumeFontLibrary(at: url, locations: locations)) { former = nil }
+        let former = await usableFormerLibrary()
         var engine = engine
         if root == nil { engine.fontLibrary = former }
         let list = await fontFiles(in: folder, engine: engine)
@@ -65,9 +64,15 @@ extension AppModel {
                 return nil
             }
             inLibrary = list.filter(engine.isInFontLibrary)
-            if root == nil, data.fontLibraryLocation == nil { unlisted = inLibrary }
+            unlisted = await engine.unlistedFiles(inLibrary, in: library)
         }
         guard await downloadFirst(files, to: .copy), await downloadFirst(unlisted, to: .checkAdded) else { return nil }
+        let others = await engine.readFonts(unlisted)
+        guard !Task.isCancelled else { return nil }
+        if let path = await engine.firstUnreadable(unlisted.filter { others[$0] == nil }) {
+            showToast(String(localized: "No access to “\(SyncPlace.displayPath(path))”"))
+            return nil
+        }
         let faces = await engine.readFonts(files)
         guard !Task.isCancelled else { return nil }
         guard !faces.isEmpty else {
@@ -81,7 +86,7 @@ extension AppModel {
         }
         let identical = await engine.identicalFiles(to: faces.keys.sorted(), in: inLibrary, records: data.records)
         guard !Task.isCancelled else { return nil }
-        var leftOut = await engine.filesWithOtherVersions(faces.filter { identical[$0.key] == nil }, library: library, unlisted: engine.readFonts(unlisted))
+        var leftOut = await engine.filesWithOtherVersions(faces.filter { identical[$0.key] == nil }, library: library, unlisted: others)
         guard !Task.isCancelled else { return nil }
         leftOut.formUnion(identical.filter { leftOut.contains($0.value) }.keys)
         let names = Set(leftOut.flatMap { faces[$0]?.map(\.familyName) ?? [] }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -92,8 +97,13 @@ extension AppModel {
             return nil
         }
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
-        return LocationCopy(folder: folder, name: name, root: root, former: root == nil ? former : nil, files: files, readable: readable, leftOut: leftOut,
+        return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, readable: readable, leftOut: leftOut,
                             leftOutNames: names, identical: identical, bytes: bytes)
+    }
+
+    private func usableFormerLibrary() async -> URL? {
+        guard data.fontLibrary == nil, let former = data.formerFontLibrary, await data.canResumeFontLibrary(at: former, locations: locations) else { return nil }
+        return former
     }
 
     private static func fewNames(_ names: [String]) -> String {
@@ -162,7 +172,14 @@ extension AppModel {
         await enqueued { model in
             guard model.locationCopy?.isCancelled == false else { return }
             guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
-            prepared = await model.prepareLibraryForImport(files.isEmpty ? copy.readable : files, intoLibrary: true)
+            let changed = String(localized: "The font library changed. Try again.")
+            guard await model.usableFormerLibrary() == copy.former else { return model.showToast(changed) }
+            guard let start = await model.prepareLibraryForImport(files.isEmpty ? copy.readable : files, intoLibrary: true) else { return }
+            guard (copy.root ?? copy.former?.path).map({ $0 == start.engine.fontLibrary?.path }) ?? (start.first != nil) else {
+                if let first = start.first, let original = files.first { _ = await start.engine.removeCopies([first: original]) }
+                return model.showToast(changed)
+            }
+            prepared = start
         }
         guard let start = prepared else {
             if Task.isCancelled { showToast(String(localized: "Stopped. No fonts were copied")) }

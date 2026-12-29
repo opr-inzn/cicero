@@ -11,6 +11,15 @@ extension ActivationEngine {
         Self.inParts(files) { FontFileReader.faces(atPath: $0) }.filter { !$0.value.isEmpty }
     }
 
+    @concurrent
+    public func unlistedFiles(_ files: [String], in library: Library) async -> [String] {
+        let known = Set(library.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies } + library.onlineOnlyFamilies.values.joined())
+        return files.filter { !known.contains($0) }
+    }
+
+    @concurrent
+    public func firstUnreadable(_ files: [String]) async -> String? { files.first { SharedFontStamp($0) == nil } }
+
     private static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
         var found: [String: T] = [:]
         for start in stride(from: 0, to: paths.count, by: 16) where !Task.isCancelled {
