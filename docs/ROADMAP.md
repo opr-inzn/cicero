@@ -64,10 +64,6 @@ Keep the column choices so a long list needs no extra clicks.
 - Which version is chosen for each row at first.
 - Whether it is worth it: the question normally comes once per Mac, and single ratings and notes can be changed later.
 
-### Cases to check
-
-- Preserve unknown fields when reading and saving version 4 user data.
-
 ### Vertical text and vertical OpenType features
 
 **What.** Let people view and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on vertical OpenType and AAT features (`vert`, `vrt2`, `vkna`, `vhal`, `vpal`, `valt`, `vkrn`, `vrtr`, `vchw`, vertical kana alternates, and vertical Roman placement) that Cicero hides today because samples are horizontal only.
