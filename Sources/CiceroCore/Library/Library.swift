@@ -752,12 +752,12 @@ public final class LibraryScanner: Sendable {
         }
 
         let remembered = lastActive?.remembered ?? RememberedVersions()
-        let digest = Self.scanDigest(found: found, input: input, reach: reach, versions: remembered.signature)
+        let digest = Self.scanDigest(found: found, input: input, reach: reach, versions: remembered)
         if !rereadAll, FaceCache.hasCurrentHeader(at: cacheURL, requireNonEmpty: !found.isEmpty) {
             let cached = input.syncing && state.withLock({ $0.last == nil && $0.restoredDigest == digest }) ? loadCache() : [:]
             let reused: Library? = state.withLock { state in
                 guard state.last == nil, let restored = state.restored, state.restoredDigest == digest, number > state.lastBuiltScan else { return nil }
-                let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing, versions: remembered.signature)
+                let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing, versions: remembered)
                 var library = restored.withWatchedFolders(input.folders)
                 // library.cache doesn't hold the gone added files, so without this a warm launch restarts their grace each time.
                 library.goneFiles = reach.goneFiles
@@ -812,7 +812,7 @@ public final class LibraryScanner: Sendable {
 
         let files = updateCache(found: found, parsed: parsed, keeping: reach, scan: number)
         if rereadAll { state.withLock { $0.rereadsDone = max($0.rereadsDone, rereads) } }
-        let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing, versions: remembered.signature)
+        let inputs = Self.inputHash(found: found, records: input.records, reach: reach, syncing: input.syncing, versions: remembered)
         if parsed.isEmpty, let last = state.withLock({ $0.last }), last.inputs == inputs {
             state.withLock { $0.exactStamps = Self.coverageStamps(from: found) }
             var library = last.library
@@ -829,7 +829,7 @@ public final class LibraryScanner: Sendable {
         }
         let renamedFiles = renamed(input, found: found, reach: reach)
         let allRead = found.allSatisfy { files[$0.key]?.stamp == $0.value.stamp }
-        let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach, versions: remembered.signature) : digest
+        let finalDigest = !allRead ? nil : went ? Self.scanDigest(found: found, input: input, reach: reach, versions: remembered) : digest
         let (built, offlineKnown) = signposter.withIntervalSignpost("Build") {
             build(found: found, files: files, parsed: Set(parsed.keys), input: input, reach: reach, remembered: remembered)
         }
@@ -892,7 +892,7 @@ public final class LibraryScanner: Sendable {
                 continue
             }
             let building = ContinuousClock.now
-            let (library, _) = build(found: find.found, files: files, parsed: [], input: find.input, reach: find.reach)
+            let (library, _) = build(found: find.found, files: files, parsed: [], input: find.input, reach: find.reach, remembered: lastActive?.remembered ?? RememberedVersions())
             guard !Task.isCancelled else { return }
             await show(library)
             let now = ContinuousClock.now
@@ -1063,7 +1063,7 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private static func inputHash(found: [String: FoundFile], records: ActivationRecords, reach: OutOfReach, syncing: Bool, versions: UInt64) -> Int {
+    private static func inputHash(found: [String: FoundFile], records: ActivationRecords, reach: OutOfReach, syncing: Bool, versions: RememberedVersions) -> Int {
         var sum: UInt64 = 0
         func add(_ hash: (inout Hasher) -> Void) {
             var hasher = Hasher()
@@ -1079,6 +1079,7 @@ public final class LibraryScanner: Sendable {
                 hasher.combine(file.appName)
             }
         }
+        for entry in versions.entries.values where entry.matches(found[entry.path].flatMap(attributes)) { add { $0.combine(["last on", entry.path]) } }
         for path in records.inPlace { add { $0.combine(path) } }
         for path in reach.unread { add { $0.combine(path) } }
         for (path, origin) in records.appFolderOrigins {
@@ -1095,7 +1096,7 @@ public final class LibraryScanner: Sendable {
         }
         add { hasher in
             hasher.combine(syncing)
-            hasher.combine(versions)
+            hasher.combine(versions.signature)
             hasher.combine(reach.folders)
             hasher.combine(reach.onlineOnly)
             hasher.combine(reach.disconnectedFiles)
@@ -1173,7 +1174,7 @@ public final class LibraryScanner: Sendable {
         return ""
     }()
 
-    private static func scanDigest(found: [String: FoundFile], input: ScanInput, reach: OutOfReach, versions: UInt64) -> ScanDigest {
+    private static func scanDigest(found: [String: FoundFile], input: ScanInput, reach: OutOfReach, versions: RememberedVersions) -> ScanDigest {
         var sumHigh: UInt64 = 0
         var sumLow: UInt64 = 0
         func add(_ body: (inout StableHasher) -> Void) {
@@ -1202,6 +1203,9 @@ public final class LibraryScanner: Sendable {
                 h.combine(folder.path)
                 h.combine(folder.appName)
             }
+        }
+        for entry in versions.entries.values where entry.matches(found[entry.path].flatMap(attributes)) {
+            add { h in h.mix(12); h.combine(entry.path) }
         }
         for path in input.records.inPlace {
             add { h in h.mix(3); h.combine(path) }
@@ -1244,7 +1248,7 @@ public final class LibraryScanner: Sendable {
         add { h in
             h.mix(10)
             h.combine(input.syncing)
-            h.combine(versions)
+            h.combine(versions.signature)
             h.combine(buildVersion)
             h.combine(executableID)
             h.combine(UInt64(LocalizedNames.preferredLanguages.count))
@@ -2175,7 +2179,7 @@ public final class LibraryScanner: Sendable {
         var app: String?
     }
 
-    private func build(found: [String: FoundFile], files: [String: CachedFile], parsed: Set<String>, input: ScanInput, reach: OutOfReach, remembered: RememberedVersions = RememberedVersions()) -> (Library, [String: Set<String>]) {
+    private func build(found: [String: FoundFile], files: [String: CachedFile], parsed: Set<String>, input: ScanInput, reach: OutOfReach, remembered: RememberedVersions) -> (Library, [String: Set<String>]) {
         var candidates: [FaceKey: [Candidate]] = [:]
         candidates.reserveCapacity(files.values.reduce(0) { $0 + $1.faces.count })
         var unreadable: [String] = []
@@ -2206,10 +2210,11 @@ public final class LibraryScanner: Sendable {
                 }
             }
         }
-        var byFamily: [String: [(LibraryFace, Set<UUID>, FaceStamp)]] = [:]
+        var byFamily: [String: [(LibraryFace, Set<UUID>, FaceStamp, first: FontFace)]] = [:]
         for (_, copies) in candidates {
             var sorted = copies.sorted { Self.precedes($0, $1) }
-            if sorted.count > 1, sorted[0].state == .inactive, let path = remembered.path(for: sorted[0].face, attributes: { found[$0].flatMap(Self.attributes) }),
+            let first = sorted[0].face
+            if sorted.count > 1, sorted[0].state == .inactive, sorted.allSatisfy({ $0.app == nil }), let path = remembered.path(for: sorted[0].face, attributes: { found[$0].flatMap(Self.attributes) }),
                let index = sorted.firstIndex(where: { $0.face.path == path }) {
                 sorted.insert(sorted.remove(at: index), at: 0)
             }
@@ -2221,12 +2226,12 @@ public final class LibraryScanner: Sendable {
             let folderIDs = Set(sorted.flatMap(\.folderIDs))
             let face = LibraryFace(face: winner.face, state: winner.state, copies: others, dateAdded: sorted.compactMap(\.dateAdded).min(), app: winner.app,
                                    folderIDs: folderIDs, isRow: true)
-            byFamily[winner.face.familyName, default: []].append((face, folderIDs, winner.stamp))
+            byFamily[winner.face.familyName, default: []].append((face, folderIDs, winner.stamp, first))
         }
 
         var stamps: [FaceID: FaceStamp] = [:]
         for members in byFamily.values {
-            for (face, _, stamp) in members { stamps[face.id] = stamp }
+            for (face, _, stamp, _) in members { stamps[face.id] = stamp }
         }
         let grouped = byFamily, read = stamps
         let (last, restored, before, reread) = state.withLock { ($0.last?.library, $0.restored, $0.lastStamps, $0.readBeforeBuilt) }
@@ -2241,8 +2246,8 @@ public final class LibraryScanner: Sendable {
         }
         var families = Array(byFamily.keys).concurrentMap { name in
             let members = grouped[name]!
-            let order = Self.axisOrder(of: members.map(\.0.face))
-            let faces = members.map(\.0).sorted { Self.stylePrecedes($0.face, $1.face, axisOrder: order) }
+            let order = Self.axisOrder(of: members.map(\.first))
+            let faces = members.sorted { Self.stylePrecedes($0.first, $1.first, axisOrder: order) }.map(\.0)
             let state = Self.familyState(of: faces)
             let folderIDs = members.reduce(into: Set<UUID>()) { $0.formUnion($1.1) }
             let manufacturer = faces.lazy.compactMap { Foundry.normalized($0.face.manufacturer) }.first

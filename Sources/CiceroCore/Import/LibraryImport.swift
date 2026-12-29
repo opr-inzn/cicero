@@ -410,7 +410,7 @@ public enum LibraryImport {
         if choices.activate {
             var seen = Set<FaceID>()
             activate = imported.active.flatMap { font -> [LibraryFace] in
-                guard let path = font.path, requestedCopies.contains(path) else { return faces([font]).map { $0.face.first() } }
+                guard let path = font.path, requestedCopies.contains(path) else { return faces([font]).map(\.face) }
                 guard let destination = paths[path] else { return [] }
                 return faces([font]).compactMap { match in
                     if match.face.face.path == destination { return match.face }

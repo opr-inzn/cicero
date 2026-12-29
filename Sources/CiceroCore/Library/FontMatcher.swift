@@ -10,7 +10,7 @@ public struct FontMatcher: Sendable {
         for family in library.families {
             let familyKey = Self.key(family.id)
             if byFamily[familyKey] == nil { byFamily[familyKey] = family }
-            for face in family.faces {
+            for face in family.rows {
                 for path in [face.face.path] + face.otherCopies { byPath[path, default: []].append((family, face)) }
                 let postScriptName = face.face.postScriptName.lowercased()
                 if byPostScriptName[postScriptName] == nil { byPostScriptName[postScriptName] = (family, face) }

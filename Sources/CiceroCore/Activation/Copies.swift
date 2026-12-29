@@ -296,22 +296,24 @@ extension Family {
         faces.first { $0.id == id } ?? faces.first { $0.copies.contains { $0.face.id == id } }
     }
 
-    public func only(where matches: (FaceCopy) -> Bool) -> Family? {
+    public func only(exact: Bool = false, where matches: (FaceCopy) -> Bool) -> Family? {
         var changed = false
         var projected: [LibraryFace] = []
         projected.reserveCapacity(faces.count)
         for face in faces {
-            guard let copy = face.isPreferred && matches(FaceCopy(face)) ? face : face.copy(where: matches) else {
+            guard let copy = !exact && face.isPreferred && matches(FaceCopy(face)) ? face : face.copy(where: matches) else {
                 changed = true
                 continue
             }
-            if copy.id != face.id { changed = true }
+            if copy.id != face.id || copy.isPreferred != face.isPreferred { changed = true }
             projected.append(copy)
         }
         guard !projected.isEmpty else { return nil }
         guard changed else { return self }
         return Family(name: id, faces: projected, state: LibraryScanner.familyState(of: projected), folderIDs: folderIDs, manufacturer: manufacturer)
     }
+
+    public var rows: [LibraryFace] { faces.map { $0.first() } }
 
     public func inactiveWithoutFile() -> Family {
         let projected = faces.map { face in
@@ -347,7 +349,7 @@ extension LibraryFace {
         if copies.isEmpty { return matches(own) ? self : nil }
         let all = [own] + copies
         guard let winner = all.filter(matches).min(by: Self.precedes) else { return nil }
-        if winner.face.path == face.path { return self }
+        if winner.face.path == face.path, !isPreferred { return self }
         let others = all.filter { $0.face.path != winner.face.path }
         return LibraryFace(face: winner.face, state: winner.state, copies: others, dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs)
     }

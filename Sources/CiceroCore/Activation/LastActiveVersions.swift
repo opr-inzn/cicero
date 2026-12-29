@@ -58,9 +58,10 @@ struct LastActiveVersions: @unchecked Sendable {
 
     var isEmpty: Bool { defaults.object(forKey: Self.key) == nil }
 
-    var entries: [VersionCapture.Entry] {
-        guard let data = defaults.data(forKey: Self.key) else { return [] }
-        return (try? PropertyListDecoder().decode([VersionCapture.Entry].self, from: data)) ?? []
+    var entries: [VersionCapture.Entry] { defaults.data(forKey: Self.key).map(Self.entries) ?? [] }
+
+    private static func entries(in data: Data) -> [VersionCapture.Entry] {
+        (try? PropertyListDecoder().decode([VersionCapture.Entry].self, from: data)) ?? []
     }
 
     var remembered: RememberedVersions {
@@ -68,7 +69,7 @@ struct LastActiveVersions: @unchecked Sendable {
         return Self.read.withLock { read in
             if read.data != data {
                 let signature = SHA256.hash(data: data).withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
-                read = (data, RememberedVersions(signature: signature, entries: Dictionary(entries.map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })))
+                read = (data, RememberedVersions(signature: signature, entries: Dictionary(Self.entries(in: data).map { ($0.key, $0) }, uniquingKeysWith: { _, latest in latest })))
             }
             return read.versions
         }

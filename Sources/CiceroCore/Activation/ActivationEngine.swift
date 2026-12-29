@@ -601,7 +601,8 @@ public struct ActivationEngine: Sendable {
                                       deferred: deferredOffice)
     }
 
-    private func turnOn(_ faces: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>) {
+    private func turnOn(_ rows: [LibraryFace], method: InstallMethod, records: ActivationRecords) async -> (ActivationResult, Set<String>) {
+        let faces = rows.map { $0.first() }
         let signpost = Signposts.activation.beginInterval("Activate", "\(faces.count) faces")
         defer { Signposts.activation.endInterval("Activate", signpost) }
         var records = records
@@ -610,7 +611,7 @@ public struct ActivationEngine: Sendable {
         var toCopy: [(path: String, family: String)] = []
         var toRegister: [(path: String, original: String, record: Bool)] = []
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
-        let chosen = Array(zip(faces.map(\.id), versions))
+        let chosen = Array(zip(rows.map(\.id), versions))
         let targets = Self.uniqueByPath(versions).filter(\.canActivate)
         guard await cancelTurningOff(targets.map(\.face.path)) else {
             return (ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path), message: UserData.unreadableMessage), [])
@@ -823,7 +824,8 @@ public struct ActivationEngine: Sendable {
     }
 
     @concurrent
-    public func activateTemporarily(_ faces: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
+    public func activateTemporarily(_ rows: [LibraryFace], records: ActivationRecords) async -> ActivationResult {
+        let faces = rows.map { $0.first() }
         var records = records
         followRenamedOrigins(of: faces, records: &records)
         var failed: [String] = []
@@ -832,7 +834,7 @@ public struct ActivationEngine: Sendable {
         var toRegister: [String] = []
         let session = Self.currentSession()
         let versions = versionsToTurnOn(faces, records: records)
-        let chosen = Array(zip(faces.map(\.id), versions))
+        let chosen = Array(zip(rows.map(\.id), versions))
         let targets = Self.uniqueByPath(versions)
         guard await cancelTurningOff(targets.map(\.face.path), untilQuit: true) else {
             return ActivationResult(records: records, succeeded: 0, failed: targets.map(\.face.path),
@@ -882,10 +884,11 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public func resolveActivationTargets(_ faces: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+    public func resolveActivationTargets(_ rows: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+        let faces = rows.map { $0.first() }
         followRenamedOrigins(of: faces, records: &records)
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
-        return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(faces.map(\.id), versions))))
+        return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(rows.map(\.id), versions))))
     }
 
     @concurrent
@@ -1060,7 +1063,7 @@ public struct ActivationEngine: Sendable {
         let removing = Set(families)
         let chosen = Set(faces.flatMap { [$0.id] + $0.copies.map(\.face.id) })
         var otherFamilies = library.families
-            .filter { !removing.contains($0.id) && $0.faces.contains { set.contains($0.face.path) && !chosen.contains($0.id) } }
+            .filter { !removing.contains($0.id) && $0.rows.contains { set.contains($0.face.path) && !chosen.contains($0.id) } }
             .map(\.id)
         if !onlineOnly.isEmpty {
             otherFamilies += library.onlineOnlyFamilies

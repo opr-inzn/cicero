@@ -287,7 +287,7 @@ final class ClosedAppWriter: Writer {
         guard data.activatesLocationFonts else { return [] }
         let prefixes = FolderPath.prefixes(of: folder)
         let linked = data.folders.filter { $0.appName != nil || !$0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) }
-        let faces = library.families.flatMap(\.faces).map { $0.first() }.filter { face in
+        let faces = library.families.flatMap(\.rows).filter { face in
             let path = face.face.path
             return face.canActivate && !known.contains(path) && prefixes.contains(where: path.hasPrefix) && !linked.contains(where: path.hasPrefix)
                 && WatchedFolder.detectAppName(forPath: path) == nil

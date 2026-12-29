@@ -1560,7 +1560,7 @@ final class AppModel {
         let isLinked = linkedToApps()
         let added = data.activatesLocationFonts ? data.folders.filter { $0.appName == nil && $0.apps.isEmpty }.flatMap { FolderPath.prefixes(of: $0) } : []
         let wasOn = data.records.inPlace, locations = locations
-        let faces = library.families.flatMap(\.faces).map { $0.first() }.filter { face in
+        let faces = library.families.flatMap(\.rows).filter { face in
             let path = face.face.path
             guard waiting.contains(path), !isLinked(path), !locations.isInInactiveFolder(path) else { return false }
             return wasOn.contains(path) || added.contains(where: path.hasPrefix)

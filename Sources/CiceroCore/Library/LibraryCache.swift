@@ -229,7 +229,7 @@ enum LibraryCache {
             return LibraryFace(face: face, state: state, copies: copies, dateAdded: dateAdded, app: app, folderIDs: folderIDs, isRow: true)
         }
         var all = ([FaceCopy(face: face, state: state, app: app)] + copies).sorted(by: LibraryFace.precedes)
-        if all[0].state == .inactive, let path = first(all[0].face), let index = all.firstIndex(where: { $0.face.path == path }) { all.insert(all.remove(at: index), at: 0) }
+        if all[0].state == .inactive, all.allSatisfy({ $0.app == nil }), let path = first(all[0].face), let index = all.firstIndex(where: { $0.face.path == path }) { all.insert(all.remove(at: index), at: 0) }
         let winner = all[0]
         return LibraryFace(face: winner.face, state: winner.state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: winner.app, folderIDs: folderIDs, isRow: true)
     }
