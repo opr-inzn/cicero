@@ -253,7 +253,7 @@ extension AppModel {
                         result.message += ". " + note
                     }
                     var undo = model.undo(restoring: shown, result: result, records: records, syncActive: !automatic)
-                    if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                    if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in !model.foldersLeaving.contains(folder.id) && model.data.folders.contains { $0.id == folder.id } }) {
                         result.message = added.message.withFullStop + " " + result.message
                         undo = { _ in added.undo() }
                     }
@@ -1962,7 +1962,7 @@ extension AppModel {
                 _ = model.leaveOutGoingOff(on, from: &result, records: model.data.records)
                 if isUndone(model) { result.message = "" }
                 var undo: ((Int) -> Void)?
-                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in model.data.folders.contains { $0.id == folder.id } }) {
+                if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in !model.foldersLeaving.contains(folder.id) && model.data.folders.contains { $0.id == folder.id } }) {
                     result.message = added.message.withFullStop + " " + result.message
                     undo = { _ in added.undo() }
                 }
