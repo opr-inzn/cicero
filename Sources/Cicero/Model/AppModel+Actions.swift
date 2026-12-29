@@ -1077,7 +1077,7 @@ extension AppModel {
         guard start.engine.importsIntoLibrary, data.fontLibrary == nil, !files.isEmpty else { return start }
         if let url = data.formerFontLibrary, await data.canResumeFontLibrary(at: url, locations: locations) {
             guard !Task.isCancelled, await prepareActivation() else { return nil }
-            if bulk { await enqueued { await $0.finishAllRenames() } } else { await finishAllRenames() }
+            if bulk { await enqueued { await $0.finishRenames(in: url.path) } } else { await finishRenames(in: url.path) }
             guard !Task.isCancelled else { return nil }
             var resumed = data
             if !syncBusy, resumed.formerFontLibrary == url, resumed.resumeFontLibrary(at: url, locations: locations) == nil {
@@ -1202,7 +1202,7 @@ extension AppModel {
 
     private func resumeFontLibrary(_ url: URL, automatic: Bool) async {
         guard await prepareActivation() else { return }
-        await finishAllRenames()
+        await finishRenames(in: url.path)
         guard !syncOn, !syncBusy, job == nil, data.formerFontLibrary == url,
               !automatic || data.importsIntoLibrary else {
             if !automatic { showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
