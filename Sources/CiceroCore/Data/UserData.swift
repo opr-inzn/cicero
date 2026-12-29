@@ -340,7 +340,7 @@ extension Library {
             let shown = Dictionary(rows.flatMap { row in row.otherCopies.map { ($0, row.face.path) } }, uniquingKeysWith: { first, _ in first })
             added.removeAll { face in
                 let path = face.face.path
-                let isKnownCopy = !away.contains(path) && shown[path].map(FileManager.default.fileExists) == true
+                let isKnownCopy = !away.contains(path) && shown[path].map { offlinePaths.contains($0) || FileManager.default.fileExists(atPath: $0) } == true
                 return known.contains(path) || isKnownCopy || locations.isInInactiveFolder(path) || WatchedFolder.detectAppName(forPath: path) != nil
             }
         }

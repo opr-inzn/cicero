@@ -165,8 +165,10 @@ public struct Library: Sendable {
         cache.hasSubfolders(in: folder, families: families, onlineOnlyFiles: onlineOnlyFiles)
     }
 
+    var neverRead: Set<String> { offlinePaths.filter { $0.hasSuffix("/") } }
+
     func isBack(_ old: Library) -> (String) -> Bool {
-        let unread = old.offlinePaths.filter { $0.hasSuffix("/") }, read = Set(cache.watchedFolders.map { $0.path + "/" })
+        let unread = old.neverRead, read = Set(cache.watchedFolders.map { $0.path + "/" })
         return { LibraryScanner.OutOfReach.isUnread($0, unread: unread, read: read) }
     }
 
@@ -609,6 +611,7 @@ public final class LibraryScanner: Sendable {
         var changedOfficeSources = Set<String>()
         var unavailableOfficeSources = Set<String>()
         var movedFiles = [String: String](), inodes: [UInt64: [String]]?
+        let disks = Set(reach.unread.map { ActivationEngine.disk(of: $0) })
         let chosen = input.folders.filter { $0.inOffice != nil && reach.folders[$0.id] == nil }.map { $0.path + "/" }
         for (source, copy) in input.records.office {
             guard copy.matchesForScan(onRelocated: { staleOfficeOrigins.insert(source) }) else {
@@ -632,7 +635,7 @@ public final class LibraryScanner: Sendable {
                     }
                 }
                 if failure == ENOENT {
-                    if reach.unread.isEmpty { missingOfficeSources.insert(source) } else { unavailableOfficeSources.insert(source) }
+                    if OutOfReach.mayHold(source, on: disks) { unavailableOfficeSources.insert(source) } else { missingOfficeSources.insert(source) }
                 }
             } else if copy.isOlder(than: info) { changedOfficeSources.insert(source) }
             if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
@@ -648,7 +651,7 @@ public final class LibraryScanner: Sendable {
             if active { found[source]?.isActive = true }
             if found[source] != nil { found[copy.path] = nil }
         }
-        for (old, new) in movedInPlace(input, found: found, reach: reach) {
+        for (old, new) in movedInPlace(input, found: found, reach: reach, disks: disks) {
             movedFiles[old] = new
             found[new]?.isActive = true
         }
@@ -1283,8 +1286,7 @@ public final class LibraryScanner: Sendable {
         var disconnectedFiles: Set<String> = []
         var goneFiles: Set<String> = []
 
-        var unread: Set<String> = []
-        var read: Set<String> = []
+        var unread: Set<String> = [], read: Set<String> = []
 
         func isUnread(_ path: String) -> Bool {
             Self.isUnread(path, unread: unread, read: read)
@@ -1298,6 +1300,10 @@ public final class LibraryScanner: Sendable {
                 place = place[...slash]
             }
             return true
+        }
+
+        static func mayHold(_ path: String, on disks: Set<dev_t?>) -> Bool {
+            !disks.isEmpty && (disks.contains(nil) || disks.contains(ActivationEngine.disk(of: ActivationEngine.folderLeft(of: path))))
         }
 
         func keeps(_ path: String) -> Bool {
@@ -1315,24 +1321,26 @@ public final class LibraryScanner: Sendable {
 
     @discardableResult
     private func leaveOutWhatWent(_ input: ScanInput, found: inout [String: FoundFile], reach: inout OutOfReach) -> Bool {
-        var went: [String] = []
+        var went: [String] = [], unread = Set<String>()
         for folder in input.folders where folder.id != WatchedFolder.adobeAppsID && reach.folders[folder.id] == nil {
             guard let availability = FolderAvailability.of(folder.path),
                   folder.id != WatchedFolder.fontLibraryID || availability != .notFound
             else { continue }
             reach.folders[folder.id] = availability
-            reach.folderPaths.append(folder.path + "/")
-            if availability == .notFound, !Reachability.isGone(folder.path + "/") { reach.unread.insert(folder.path + "/") }
-            went.append(folder.path + "/")
+            if availability == .notFound, !Reachability.isGone(folder.path + "/") { unread.insert(folder.path + "/") } else { went.append(folder.path + "/") }
         }
-        if !went.isEmpty { found = found.filter { path, _ in !went.contains(where: path.hasPrefix) } }
+        reach.unread.formUnion(unread)
+        reach.folderPaths += went
+        if !went.isEmpty || !unread.isEmpty {
+            found = found.filter { path, _ in !went.contains(where: path.hasPrefix) && !OutOfReach.isUnread(path, unread: unread, read: reach.read) }
+        }
         var disconnected = false
         for path in input.files where found[path] != nil && Reachability.disconnectedVolume(of: path) != nil {
             found[path] = nil
             reach.disconnectedFiles.insert(path)
             disconnected = true
         }
-        return !went.isEmpty || disconnected
+        return !went.isEmpty || !unread.isEmpty || disconnected
     }
 
     private static func holds(_ path: String, any paths: Set<String>) -> Bool {
@@ -1486,7 +1494,7 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private func movedInPlace(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach) -> [String: String] {
+    private func movedInPlace(_ input: ScanInput, found: [String: FoundFile], reach: OutOfReach, disks: Set<dev_t?>) -> [String: String] {
         let records = input.records, (before, stamps, earlier) = state.withLock { ($0.onInPlace, $0.lastStamps, $0.movedInPlace) }
         lazy var places = Set(input.folders.filter {
             !WatchedFolder.builtInIDs.contains($0.id) && $0.appName == nil && $0.apps.isEmpty && reach.folders[$0.id] == nil && Reachability.isOnLocalDisk($0.path)
@@ -1510,7 +1518,7 @@ public final class LibraryScanner: Sendable {
             if let version = SharedFontStamp.Attributes(path)?.version, let old = gone[version] { moved[old] = (path, version) }
         }
         for path in moved.keys { on[path] = before[path] }
-        for (path, known) in before where on[path] == nil && records.inPlace.contains(path) && !reach.unread.isEmpty { on[path] = known }
+        for (path, known) in before where on[path] == nil && records.inPlace.contains(path) && OutOfReach.mayHold(path, on: disks) { on[path] = known }
         state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
         return moved.mapValues(\.path)
     }
@@ -2256,7 +2264,10 @@ public final class LibraryScanner: Sendable {
             offlinePaths.insert(path)
             offlineKnown[path] = families
         }
-        offlinePaths.formUnion(reach.unread)
+        let listed = last ?? restored, neverRead = listed?.neverRead ?? []
+        offlinePaths.formUnion(neverRead.union(reach.unread).filter(reach.isUnread).filter { place in
+            listed == nil || OutOfReach.isUnread(place, unread: neverRead, read: []) || input.folders.contains { place.hasPrefix($0.path + "/") && listed?.hasRead($0.id) == false }
+        })
         var neverOnDisk = Set<String>()
         for path in reach.onlineOnlyPaths where files[path] == nil && offlineKnown[path] == nil {
             guard let previous, previous.neverOnDisk.contains(path) || !previous.seen.contains(path) else { continue }
