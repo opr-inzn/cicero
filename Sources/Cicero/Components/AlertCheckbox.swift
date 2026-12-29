@@ -1,22 +1,19 @@
 import AppKit
 
 private final class CenteredCheckboxCell: NSButtonCell {
+    private var shift: CGFloat = 0
+
     // Not imageRect(forBounds:), which AppKit never asks for here.
     override func drawImage(_ image: NSImage, withFrame frame: NSRect, in view: NSView) {
-        var frame = frame
-        frame.origin.y = view.bounds.midY - frame.height / 2
-        super.drawImage(image, withFrame: frame, in: view)
-    }
-
-    override func focusRingMaskBounds(forFrame frame: NSRect, in view: NSView) -> NSRect {
-        var ring = super.focusRingMaskBounds(forFrame: frame, in: view)
-        ring.origin.y = view.bounds.midY - ring.height / 2
-        return ring
+        shift = view.bounds.midY - frame.midY
+        super.drawImage(image, withFrame: frame.offsetBy(dx: 0, dy: shift), in: view)
     }
 
     override func drawFocusRingMask(withFrame frame: NSRect, in view: NSView) {
-        let ring = focusRingMaskBounds(forFrame: frame, in: view)
-        NSBezierPath(roundedRect: ring, xRadius: ring.height / 3, yRadius: ring.height / 3).fill()
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current?.cgContext.translateBy(x: 0, y: shift)
+        super.drawFocusRingMask(withFrame: frame, in: view)
     }
 
     // Without this, only the place beside the first line, where AppKit puts the box itself, takes clicks.
