@@ -202,9 +202,10 @@ extension AppModel {
             }
         }
         let new = Set(installed.new)
-        made.merge(installed.placed.filter { new.contains($0.value) }.map { ($0.value, $0.key) }) { first, _ in first }
-        var copies = installed.placed
-        for (path, same) in copy.identical where !copy.leftOut.contains(path) { copies[path] = installed.placed[same] ?? same }
+        let listed = if let library = engine.fontLibrary { await ActivationEngine.listedPaths(of: Array(installed.placed.values), in: library) } else { [String: String]() }
+        made.merge(installed.placed.filter { new.contains($0.value) }.map { (listed[$0.value] ?? $0.value, $0.key) }) { first, _ in first }
+        var copies = installed.placed.compactMapValues { listed[$0] }
+        for (path, same) in copy.identical where !copy.leftOut.contains(path) { copies[path] = installed.placed[same].map { listed[$0] } ?? same }
         let checked = await engine.checkCopies(copies)
         if Task.isCancelled {
             fileStage = .removing(0, made.count)

@@ -106,6 +106,14 @@ extension ActivationEngine {
         return files
     }
 
+    @concurrent
+    public static func listedPaths(of files: [String], in folder: URL) async -> [String: String] {
+        guard let listed = await everyFontFile(in: folder) else { return [:] }
+        // By the file, not the path: a placed path can go through a link out of the folder, or have other letter case than the disk.
+        let paths = Dictionary(listed.map { ($0.value, $0.key) }) { min($0, $1) }
+        return await versions(of: files).reduce(into: [:]) { $0[$1.key] = listed[$1.key] == $1.value ? $1.key : paths[$1.value] }
+    }
+
     private static func list(_ folder: URL) -> [String]? {
         let resolved = LibraryScanner.realPath(folder.path)
         return Reachability.listing {
