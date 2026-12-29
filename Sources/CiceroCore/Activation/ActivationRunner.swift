@@ -496,7 +496,7 @@ extension ActivationRunner {
                     continue
                 }
                 dependencies[path, default: []].formUnion(required)
-                if trashingCopies, let origin = before.installedCopies[path], other.otherCopies.contains(origin) {
+                if trashingCopies, !engine.isInFontLibrary(path), let origin = before.installedCopies[path], other.otherCopies.contains(origin) {
                     cleanup.insert(.installed(path: path, origin: origin))
                 }
             }
