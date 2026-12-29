@@ -62,7 +62,12 @@ struct BrowserView: View {
                     .zIndex(2)
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { onlineOnlyBar(families) }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if let id = model.selection?.location?.id, let drive = model.silentDrive(ofFolder: id) { SilentDriveBanner(drive: drive) }
+                onlineOnlyBar(families)
+            }
+        }
         .topBar {
             VStack(spacing: 0) {
                 if let id = model.similarFamilyID {
@@ -268,6 +273,26 @@ struct MembersOnlineOnlyBar: View {
                 model.downloadUnlisted(paths)
             }
         }
+    }
+}
+
+private struct SilentDriveBanner: View {
+    let drive: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "externaldrive.badge.questionmark")
+                    .foregroundStyle(.secondary)
+                Text("“\(drive)” isn’t answering")
+                Spacer()
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            Divider()
+        }
+        .background(.bar)
     }
 }
 

@@ -206,6 +206,11 @@ public enum Reachability {
         return place.mount?.isNetwork == true ? place.path : nil
     }
 
+    public static func networkDrive(of path: String) -> String? {
+        guard hasNetworkVolume, let mount = place(of: path).mount, mount.isNetwork else { return nil }
+        return mount.point
+    }
+
     static func drive(of path: String) -> String {
         let place = place(of: path)
         if let mount = place.mount, mount.lowercased.hasPrefix("/volumes/") { return String(mount.point.dropLast()) }
@@ -217,6 +222,7 @@ public enum Reachability {
     public static func mountsChanged(_ volume: String) {
         mountList.withLock { $0 = nil }
         FolderPath.forget(volume)
+        DriveQuestion.forget(volume)
     }
 
     private static func place(of path: String) -> (mount: Mount?, path: String) {

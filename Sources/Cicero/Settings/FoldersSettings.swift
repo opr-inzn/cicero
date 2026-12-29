@@ -76,7 +76,7 @@ private struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: model.availability(ofFolder: folder.id) != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
+            Image(systemName: model.availability(ofFolder: folder.id) != nil || silentDrive != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark")
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.data.named(folder).localizedDisplayName)
@@ -85,6 +85,11 @@ private struct FolderRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .opacity(silentDrive == nil ? 1 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .leading) {
+                        if let silentDrive { warning(String(localized: "“\(silentDrive)” isn’t answering")).lineLimit(1) }
+                    }
                 status
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,6 +113,8 @@ private struct FolderRow: View {
         .padding(.trailing, 1)
         .tag(folder.id)
     }
+
+    private var silentDrive: String? { model.silentDrive(ofFolder: folder.id) }
 
     private var isInOffice: Bool {
         guard let work = model.officeWork, work.folder == folder.id else { return folder.inOffice == true }

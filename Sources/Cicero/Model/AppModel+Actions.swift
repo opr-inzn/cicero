@@ -3073,7 +3073,7 @@ extension AppModel {
     var topLevelLocationRows: [SidebarRow] {
         let rows = topLevelLocations.map { folder -> SidebarRow in
             let icon = folder.id == WatchedFolder.addedFilesID ? "doc"
-                : shownLibrary.unavailableFolders[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
+                : shownLibrary.unavailableFolders[folder.id] != nil || silentLocations[folder.id] != nil ? "questionmark.folder" : folder.apps.isEmpty ? "folder" : "app.badge.checkmark"
             let hasChildren = data.showsSubfolders(for: folder) && shownLibrary.unavailableFolders[folder.id] == nil && shownLibrary.hasSubfolders(in: folder)
             return SidebarRow(
                 key: "folder.\(folder.id)", title: data.named(folder).localizedDisplayName, icon: icon, item: .folder(folder.id),
