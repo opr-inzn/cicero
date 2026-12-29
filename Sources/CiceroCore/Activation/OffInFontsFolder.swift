@@ -787,15 +787,12 @@ extension ActivationEngine {
         }
         var paths: [String] = []
         for (path, file) in due {
-            guard let attributes = SharedFontStamp.Attributes(path), attributes.inode == file.entry.inode,
-                  attributes.volume == file.entry.volume else {
-                importWatch.remove(path, id: file.id)
-                continue
-            }
-            if attributes != file.attributes {
+            let attributes = SharedFontStamp.Attributes(path)
+            if attributes == nil || attributes != file.attributes {
                 importHashHook?()
-                guard file.entry.diskMatch() == .matches else {
-                    importWatch.remove(path, id: file.id)
+                let match = file.entry.diskMatch()
+                guard match == .matches else {
+                    if match != .unreadable { importWatch.remove(path, id: file.id) }
                     continue
                 }
                 importWatch.files.withLock { files in
@@ -820,15 +817,18 @@ extension ActivationEngine {
         for path in paths {
             guard let file = importWatch.files.withLock({ $0[path] }), file.next <= .now else { continue }
             let entry = file.entry
-            guard !records.wantsImportedFontOn(path), file.until.map({ $0 > .now }) ?? true,
-                  let attributes = SharedFontStamp.Attributes(path), attributes.inode == entry.inode,
-                  attributes.volume == entry.volume else {
+            guard !records.wantsImportedFontOn(path), file.until.map({ $0 > .now }) ?? true else {
                 importWatch.remove(path, id: file.id)
                 continue
             }
             importHashHook?()
-            guard entry.diskMatch() == .matches else {
-                importWatch.remove(path, id: file.id)
+            let match = entry.diskMatch()
+            guard match == .matches else {
+                if match == .unreadable {
+                    importWatch.files.withLock { files in
+                        if files[path]?.id == file.id { files[path]?.attributes = nil }
+                    }
+                } else { importWatch.remove(path, id: file.id) }
                 continue
             }
             if registrar.isActive(Self.url(path), scope: .persistent) { active.append(path) }
@@ -892,6 +892,7 @@ extension ActivationEngine {
                 var remaining = unreadable + inUse
                 for entry in unregistered where regFailed.contains(entry.path) {
                     let match = entry.diskMatch()
+                    if match == .unreadable { unreadable.append(entry) }
                     if match == .unreadable || (match == .matches && !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases)) {
                         remaining.append(entry)
                     }
@@ -899,9 +900,10 @@ extension ActivationEngine {
                 for entry in toDisable where stillOn.contains(entry.path) || registrar.isActive(Self.url(entry.path), scope: .persistent)
                     || !isListedOff(entry.path, in: offAfter, prefix: prefix, aliases: aliases) { remaining.append(entry) }
                 if imported {
-                    let id = UUID(), now = ContinuousClock.now
-                    for entry in remaining where attempted.contains(entry.path) {
-                        let file = ImportWatch.File(id: id, entry: entry, attributes: SharedFontStamp.Attributes(entry.path),
+                    let id = UUID(), now = ContinuousClock.now, unverified = Set(unreadable.map(\.path))
+                    for entry in remaining where !records.wantsImportedFontOn(entry.path) {
+                        let attributes = unverified.contains(entry.path) ? nil : SharedFontStamp.Attributes(entry.path)
+                        let file = ImportWatch.File(id: id, entry: entry, attributes: attributes,
                                                     until: now + .seconds(180), next: now + .seconds(10))
                         importWatch.files.withLock { $0[entry.path] = file }
                     }
