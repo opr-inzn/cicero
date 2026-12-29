@@ -36,7 +36,9 @@ public enum ActivationRunner {
         for start in stride(from: 0, to: paths.count, by: batchSize) {
             guard !cancelled(), !Task.isCancelled else { break }
             let end = min(start + batchSize, paths.count)
-            let batch = Set(paths[start..<end]), on = batch.intersection(current().records.inPlace)
+            let batch = Set(paths[start..<end]), records = current().records
+            let off = removing ? await engine.offWithoutCopies(among: batch, records: records) : []
+            let on = batch.intersection(records.inPlace).subtracting(off)
             var wishes: [String: UnsettledEntry]
             if removing {
                 wishes = await UnsettledEntry.capture(on, wantOn: true)
