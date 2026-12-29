@@ -12,6 +12,9 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     let kerning: Double
     let lineHeight: Double
     let alignment: NSTextAlignment
+    var isVertical = false
+    var isRightToLeft = false
+    var shortestColumn: CGFloat = 0
     let margin: CGFloat
     let roomAbove: CGFloat
     let roomBelow: CGFloat
@@ -24,6 +27,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text, glyphs: $glyphs, defaultText: defaultText) }
 
     func makeNSView(context: Context) -> NSTextView {
+        guard !isVertical else { return makeVerticalView(context: context) }
         let content = NSTextContentStorage()
         let manager = SampleLayoutManager()
         // Lines exactly the Leading apart: TextKit otherwise adds the font's own line gap below each line on top of it.
@@ -43,6 +47,32 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         view.isVerticallyResizable = false
         view.isHorizontallyResizable = false
         view.textContainer?.widthTracksTextView = true
+        view.string = text
+        context.coordinator.caseChange = caseChange
+        update(view, context: context)
+        return view
+    }
+
+    // TextKit 2 lays vertical text out as one sideways line, so vertical text needs a TextKit 1 view.
+    private func makeVerticalView(context: Context) -> NSTextView {
+        let view = SampleTextView(usingTextLayoutManager: false)
+        view.textContainer?.replaceLayoutManager(NotdefLayoutManager())
+        view.layoutManager?.usesFontLeading = false
+        view.isVertical = true
+        view.layoutManager?.delegate = context.coordinator
+        view.delegate = context.coordinator
+        view.textStorage?.delegate = context.coordinator
+        context.coordinator.isVertical = true
+        view.drawsBackground = false
+        view.isRichText = false
+        view.importsGraphics = false
+        view.allowsUndo = true
+        view.isVerticallyResizable = false
+        view.isHorizontallyResizable = false
+        view.textContainer?.widthTracksTextView = false
+        view.textContainer?.heightTracksTextView = false
+        view.textContainer?.lineFragmentPadding = 0
+        view.setLayoutOrientation(.vertical)
         view.string = text
         context.coordinator.caseChange = caseChange
         update(view, context: context)
@@ -87,6 +117,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: NSTextView, context: Context) -> CGSize? {
+        if isVertical { return verticalSize(proposal, view: view, context: context) }
         guard let width = proposal.width, width.isFinite, width > 0, let manager = view.textLayoutManager, let container = view.textContainer
         else { return nil }
         let lineWidth = max(1, width - 2 * margin)
@@ -104,6 +135,28 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         return CGSize(width: width, height: bottom.rounded(.up) + roomAbove + roomBelow)
     }
 
+    private func verticalSize(_ proposal: ProposedViewSize, view: NSTextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0, let container = view.textContainer, let storage = view.textStorage
+        else { return nil }
+        let coordinator = context.coordinator
+        let fit = Coordinator.ColumnFit(text: view.string, style: coordinator.style, glyphs: coordinator.markedGlyphs, shortest: shortestColumn)
+        if let known = coordinator.columnFit, known.fit == fit { return CGSize(width: width, height: known.length) }
+        // Measured in a text view of its own: the shown one, once in a window, keeps the old columns when its container changes size.
+        let measure = coordinator.measuringView
+        measure.textStorage?.setAttributedString(storage)
+        guard let manager = measure.layoutManager, let measured = measure.textContainer else { return nil }
+        manager.delegate = coordinator
+        measured.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        manager.ensureLayout(for: measured)
+        var longest: CGFloat = 0
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: measured)) { _, used, _, _, _ in longest = max(longest, used.width) }
+        let length = max(shortestColumn, CTFontGetSize(font), longest.rounded(.up) + 1)
+        let shown = view.frame.height > 0 ? view.frame.height : length
+        if container.size.width != shown { container.size = NSSize(width: shown, height: .greatestFiniteMagnitude) }
+        coordinator.columnFit = (fit, length)
+        return CGSize(width: width, height: length)
+    }
+
     private func setMenu(of view: NSTextView) {
         (view as? SampleTextView)?.makeMenu = { [weak view, menu, place, showMessage] in
             view.map { NSHostingMenu(rootView: SampleMenu(view: $0, place: place, showMessage: showMessage, content: menu())) }
@@ -112,10 +165,10 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
     private func update(_ view: NSTextView, context: Context) {
         setMenu(of: view)
-        view.textContainerInset = NSSize(width: margin, height: 0)
+        view.textContainerInset = isVertical ? NSSize(width: 0, height: margin) : NSSize(width: margin, height: 0)
         (view as? SampleTextView)?.roomAbove = roomAbove
         let coordinator = context.coordinator
-        let style = Style(font: font, kerning: kerning, lineHeight: lineHeight, alignment: alignment)
+        let style = Style(font: font, kerning: kerning, lineHeight: lineHeight, alignment: alignment, isRightToLeft: isRightToLeft)
         let glyphStyle = GlyphStyle(family: family, face: face, font: font)
         guard let storage = view.textStorage else { return }
         let restyles = style != coordinator.style || storage.length != coordinator.styledLength
@@ -129,6 +182,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             manager.font = font
             manager.raise = style.raise
         }
+        if (view as? SampleTextView)?.isVertical == true, let manager = view.layoutManager as? NotdefLayoutManager { manager.font = font }
         let attributes = style.attributes
         view.typingAttributes = attributes
         view.defaultParagraphStyle = attributes[.paragraphStyle] as? NSParagraphStyle
@@ -137,6 +191,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         storage.beginEditing()
         storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
         storage.addSampleGlyphs(glyphs)
+        if isVertical { coordinator.showGlyphs(in: storage, range: NSRange(location: 0, length: storage.length)) }
         storage.endEditing()
         coordinator.isSettingText = false
         coordinator.styledLength = storage.length
@@ -146,6 +201,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
 
     private func mark(_ view: NSTextView, context: Context) {
         let coordinator = context.coordinator
+        guard !isVertical else { return markVertical(view, context: context) }
         guard let manager = view.textLayoutManager, let content = (view as? SampleTextView)?.content, let storage = view.textStorage
         else { return }
         guard let former, !CFEqual(former, font) else {
@@ -167,6 +223,31 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             coordinator.hasMarks = true
         }
         if hadMarks || coordinator.hasMarks { Coordinator.redraw(manager, view: view) }
+    }
+
+    private func markVertical(_ view: NSTextView, context: Context) {
+        let coordinator = context.coordinator
+        // Only a TextKit 1 view: asking a TextKit 2 view for its layout manager turns it into TextKit 1 for good.
+        guard let manager = view.layoutManager, let storage = view.textStorage else { return }
+        let all = NSRange(location: 0, length: storage.length)
+        guard let former, !CFEqual(former, font) else {
+            coordinator.marks = nil
+            if coordinator.hasMarks {
+                manager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+                coordinator.hasMarks = false
+            }
+            return
+        }
+        guard !view.hasMarkedText() else { return }
+        let marks = Marks(font: font, former: former, text: storage.string)
+        guard marks != coordinator.marks else { return }
+        coordinator.marks = marks
+        manager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: all)
+        coordinator.hasMarks = false
+        for range in coordinator.ranges(changedFrom: former, to: font, in: storage) {
+            manager.addTemporaryAttribute(.foregroundColor, value: NSColor.controlAccentColor, forCharacterRange: range)
+            coordinator.hasMarks = true
+        }
     }
 
     struct Marks: Equatable {
@@ -194,12 +275,14 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         let kerning: Double
         let lineHeight: Double
         let alignment: NSTextAlignment
+        var isRightToLeft = false
 
         var attributes: [NSAttributedString.Key: Any] {
             let paragraph = NSMutableParagraphStyle()
             paragraph.minimumLineHeight = lineHeight
             paragraph.maximumLineHeight = lineHeight
             paragraph.alignment = alignment
+            paragraph.baseWritingDirection = isRightToLeft ? .rightToLeft : .leftToRight
             var attributes: [NSAttributedString.Key: Any] = [.font: font as NSFont, .paragraphStyle: paragraph, .foregroundColor: NSColor.textColor]
             // A kern of 0 means no kerning at all, so pairs like Va stood apart, and not tracking, which breaks ligatures apart once it isn't 0.
             if kerning != 0 { attributes[.kern] = kerning }
@@ -211,12 +294,12 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         }
 
         static func == (a: Style, b: Style) -> Bool {
-            CFEqual(a.font, b.font) && a.kerning == b.kerning && a.lineHeight == b.lineHeight && a.alignment == b.alignment
+            CFEqual(a.font, b.font) && a.kerning == b.kerning && a.lineHeight == b.lineHeight && a.alignment == b.alignment && a.isRightToLeft == b.isRightToLeft
         }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate, NSTextLayoutManagerDelegate,
-                             NSTextContentStorageDelegate {
+                             NSTextContentStorageDelegate, NSLayoutManagerDelegate {
         var text: Binding<String>
         var glyphs: Binding<[SampleGlyphRun]>
         var defaultText: String
@@ -232,7 +315,28 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         var isSettingText = false
         var caseChange: CaseChange?
         var isChangingCase = false
+        var isVertical = false
+        var columnFit: (fit: ColumnFit, length: CGFloat)?
+        private var knownBaseline: (style: Style?, value: CGFloat?)?
+        lazy var measuringView: NSTextView = {
+            let view = NSTextView(usingTextLayoutManager: false)
+            view.layoutManager?.usesFontLeading = false
+            view.isVerticallyResizable = false
+            view.isHorizontallyResizable = false
+            view.textContainer?.widthTracksTextView = false
+            view.textContainer?.heightTracksTextView = false
+            view.textContainer?.lineFragmentPadding = 0
+            view.setLayoutOrientation(.vertical)
+            return view
+        }()
         let undoManager = UndoManager()
+
+        struct ColumnFit: Equatable {
+            let text: String
+            let style: Style?
+            let glyphs: [SampleGlyphRun]?
+            let shortest: CGFloat
+        }
         private weak var forwardedUndo: UndoManager?
 
         init(text: Binding<String>, glyphs: Binding<[SampleGlyphRun]>, defaultText: String) {
@@ -270,6 +374,7 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
         func textStorage(_ storage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range: NSRange,
                          changeInLength: Int) {
             guard editedMask.contains(.editedCharacters), !isSettingText else { return }
+            if isVertical { showGlyphs(in: storage, range: (storage.string as NSString).paragraphRange(for: range)) }
             // Any other change to the text must end the forwarding, or the window's Undo would undo that change instead of the case change.
             if !isChangingCase { stopForwardingUndo() }
             styledLength = storage.length
@@ -308,13 +413,118 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
             return paragraph
         }
 
+        // A TextKit 1 view has no paragraphs made at drawing time, so the pasted glyphs go in the text itself.
+        func showGlyphs(in storage: NSTextStorage, range: NSRange) {
+            guard let glyphStyle, range.length > 0, NSMaxRange(range) <= storage.length else { return }
+            storage.removeAttribute(.glyphInfo, range: range)
+            let shown = paragraph(range, in: storage, font: glyphStyle.font)
+            shown.enumerateAttribute(.glyphInfo, in: NSRange(location: 0, length: shown.length)) { value, run, _ in
+                guard let value = value as? NSGlyphInfo, value.glyphID != 0 else { return }
+                storage.addAttribute(.glyphInfo, value: value, range: NSRange(location: range.location + run.location, length: run.length))
+            }
+        }
+
+        // TextKit 1 puts a fallback font on characters the font lacks before the glyph info is read, so they would show in another font instead of as the font's .notdef.
+        func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+                           properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont,
+                           forGlyphRange range: NSRange) -> Int {
+            guard let own = ownFont(instead: font) else { return 0 }
+            // Glyph 0 would become a null glyph, with no advance, so the .notdef stands in as a control glyph that the layout manager draws.
+            let notdef = [CGGlyph](repeating: 0, count: range.length)
+            let text = (manager.textStorage?.string ?? "") as NSString
+            var shown = Set<Int>()
+            let control = (0..<range.length).map { index -> NSLayoutManager.GlyphProperty in
+                let character = characterIndexes[index]
+                guard character < text.length, shown.insert(character).inserted else { return .null }
+                let starts = text.rangeOfComposedCharacterSequence(at: character).location == character
+                return starts || missingFont(at: character - 1, in: manager) == nil ? .controlCharacter : .null
+            }
+            manager.setGlyphs(notdef, properties: control, characterIndexes: characterIndexes, font: own as NSFont, forGlyphRange: range)
+            return range.length
+        }
+
+        func layoutManager(_ manager: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
+                           forControlCharacterAt index: Int) -> NSLayoutManager.ControlCharacterAction {
+            missingFont(at: index, in: manager) == nil ? action : .whitespace
+        }
+
+        func layoutManager(_ manager: NSLayoutManager, boundingBoxForControlGlyphAt glyphIndex: Int, for textContainer: NSTextContainer,
+                           proposedLineFragment proposedRect: NSRect, glyphPosition: NSPoint, characterIndex: Int) -> NSRect {
+            guard let own = missingFont(at: characterIndex, in: manager) else { return NSRect(origin: glyphPosition, size: .zero) }
+            var glyph: CGGlyph = 0
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(own, .vertical, &glyph, &advance, 1)
+            return NSRect(x: glyphPosition.x, y: 0, width: advance.width, height: proposedRect.height)
+        }
+
+        // A missing character's fallback font sets where the whole column sits, so that column gets the place of one in the font's own characters.
+        func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                           lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+                           in textContainer: NSTextContainer, forGlyphRange range: NSRange) -> Bool {
+            let missing = (range.location..<NSMaxRange(range)).contains {
+                manager.propertyForGlyph(at: $0) == .controlCharacter && missingFont(at: manager.characterIndexForGlyph(at: $0), in: manager) != nil
+            }
+            guard missing, let storage = manager.textStorage, let baseline = ownBaseline(in: storage) else { return false }
+            (manager as? NotdefLayoutManager)?.across = baseline
+            baselineOffset.pointee = baseline
+            return true
+        }
+
+        private func ownBaseline(in storage: NSTextStorage) -> CGFloat? {
+            if let known = knownBaseline, known.style == style { return known.value }
+            guard let style else { return nil }
+            let characters = CTFontCopyCharacterSet(style.font) as CharacterSet
+            let sample = ["あ", "国", "가", "A", "0"].first { $0.unicodeScalars.allSatisfy(characters.contains) } ?? ownCharacter(in: storage, font: style.font)
+            var value: CGFloat?
+            if let sample {
+                let view = NSTextView(usingTextLayoutManager: false)
+                view.layoutManager?.usesFontLeading = false
+                view.textContainer?.lineFragmentPadding = 0
+                view.setLayoutOrientation(.vertical)
+                view.textStorage?.setAttributedString(NSAttributedString(string: sample, attributes: style.attributes))
+                if let manager = view.layoutManager, let container = view.textContainer {
+                    container.size = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+                    manager.ensureLayout(for: container)
+                    if manager.numberOfGlyphs > 0 { value = manager.location(forGlyphAt: 0).y }
+                }
+            }
+            knownBaseline = (style, value)
+            return value
+        }
+
+        private func ownCharacter(in storage: NSTextStorage, font: CTFont) -> String? {
+            let name = CTFontCopyPostScriptName(font) as String
+            let text = storage.string as NSString
+            var own: String?
+            text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byComposedCharacterSequences) { character, range, _, stop in
+                guard let character, !character.allSatisfy(\.isWhitespace),
+                      let shown = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont,
+                      CTFontCopyPostScriptName(shown as CTFont) as String == name else { return }
+                own = character
+                stop.pointee = true
+            }
+            return own
+        }
+
+        func missingFont(at index: Int, in manager: NSLayoutManager) -> CTFont? {
+            guard let storage = manager.textStorage, index >= 0, index < storage.length,
+                  let font = storage.attribute(.font, at: index, effectiveRange: nil) as? NSFont else { return nil }
+            return ownFont(instead: font)
+        }
+
+        private func ownFont(instead font: NSFont) -> CTFont? {
+            guard let glyphStyle, CTFontCopyPostScriptName(font as CTFont) as String != CTFontCopyPostScriptName(glyphStyle.font) as String
+            else { return nil }
+            return CTFontCreateCopyWithAttributes(glyphStyle.font, font.pointSize, nil, nil)
+        }
+
         func ranges(changedFrom former: CTFont, to font: CTFont, in storage: NSTextStorage) -> [NSRange] {
             let text = storage.string as NSString
             var ranges: [NSRange] = []
             text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: [.byParagraphs, .substringNotRequired]) { _, range, _, _ in
                 guard range.length > 0 else { return }
-                let now = Self.clusters(of: self.paragraph(range, in: storage, font: font))
-                let then = Self.clusters(of: self.paragraph(range, in: storage, font: former))
+                let now = Self.clusters(of: self.shaped(self.paragraph(range, in: storage, font: font)))
+                let then = Self.clusters(of: self.shaped(self.paragraph(range, in: storage, font: former)))
                 let bounds = Set(now.map(\.index)).intersection(then.map(\.index)).union([0, range.length]).sorted()
                 var inNow = 0, inThen = 0
                 for (from, to) in zip(bounds, bounds.dropFirst()) {
@@ -336,6 +546,13 @@ struct SampleEditor<MenuContent: View>: NSViewRepresentable {
                 }
             }
             return ranges
+        }
+
+        private func shaped(_ paragraph: NSAttributedString) -> NSAttributedString {
+            guard isVertical else { return paragraph }
+            let vertical = NSMutableAttributedString(attributedString: paragraph)
+            vertical.addAttribute(NSAttributedString.Key(kCTVerticalFormsAttributeName as String), value: true, range: NSRange(location: 0, length: vertical.length))
+            return vertical
         }
 
         private static func clusters(of string: NSAttributedString) -> [(index: Int, glyphs: [CGGlyph])] {
@@ -399,6 +616,7 @@ extension Notification.Name {
 final class SampleTextView: NSTextView {
     var content: NSTextContentStorage?
     var makeMenu: (() -> NSMenu?)?
+    var isVertical = false
     var roomAbove: CGFloat = 0 {
         didSet {
             guard roomAbove != oldValue else { return }
@@ -413,7 +631,15 @@ final class SampleTextView: NSTextView {
         shownMenu = nil
     }
 
-    override var textContainerOrigin: NSPoint { NSPoint(x: textContainerInset.width, y: roomAbove) }
+    override var textContainerOrigin: NSPoint {
+        isVertical ? NSPoint(x: 0, y: textContainerInset.height) : NSPoint(x: textContainerInset.width, y: roomAbove)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        guard isVertical, newSize.height > 0, let container = textContainer, container.size.width != newSize.height else { return }
+        container.size = NSSize(width: newSize.height, height: .greatestFiniteMagnitude)
+    }
 
     override func cancelOperation(_ sender: Any?) {
         NotificationCenter.default.post(name: .leaveSampleText, object: window)
@@ -607,5 +833,39 @@ nonisolated private final class UnclippedFragment: NSTextLayoutFragment {
         }
         cachedSurface = (raise, lines.count, base, bounds)
         return bounds
+    }
+}
+
+nonisolated private final class NotdefLayoutManager: NSLayoutManager {
+    var font: CTFont?
+    var across: CGFloat?
+
+    override func drawGlyphs(forGlyphRange range: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: range, at: origin)
+        guard let context = NSGraphicsContext.current?.cgContext, let ownFont = font, let storage = textStorage else { return }
+        let name = CTFontCopyPostScriptName(ownFont) as String
+        for index in range.location..<NSMaxRange(range) where propertyForGlyph(at: index) == .controlCharacter {
+            let character = characterIndexForGlyph(at: index)
+            guard character < storage.length, let shown = storage.attribute(.font, at: character, effectiveRange: nil) as? NSFont,
+                  CTFontCopyPostScriptName(shown as CTFont) as String != name else { continue }
+            let font = CTFontCreateCopyWithAttributes(ownFont, shown.pointSize, nil, nil)
+            var glyph: CGGlyph = 0
+            var turn = CGSize.zero
+            CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &turn, 1)
+            var line = NSRange()
+            let fragment = lineFragmentRect(forGlyphAt: index, effectiveRange: &line)
+            let across = acrossPosition(in: line) ?? self.across ?? fragment.height / 2
+            let along = location(forGlyphAt: index).x
+            var position = CGPoint(x: origin.x + fragment.minX + along - turn.height, y: origin.y + fragment.minY + across - turn.width)
+            let color = storage.attribute(.foregroundColor, at: character, effectiveRange: nil) ?? NSColor.textColor
+            showCGGlyphs(&glyph, positions: &position, count: 1, font: font as NSFont,
+                         textMatrix: CGAffineTransform(a: 0, b: -1, c: -1, d: 0, tx: 0, ty: 0), attributes: [.foregroundColor: color], in: context)
+        }
+    }
+
+    private func acrossPosition(in line: NSRange) -> CGFloat? {
+        let isUpright = { (index: Int) in self.propertyForGlyph(at: index) != .controlCharacter && self.propertyForGlyph(at: index) != .null }
+        let found = (line.location..<NSMaxRange(line)).first(where: isUpright) ?? (0..<min(numberOfGlyphs, 1000)).first(where: isUpright)
+        return found.map { location(forGlyphAt: $0).y }
     }
 }

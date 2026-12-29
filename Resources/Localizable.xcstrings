@@ -5983,6 +5983,22 @@
         }
       }
     },
+    "Align top, middle or bottom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben, mittig oder unten ausrichten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aligner en haut, au milieu ou en bas"
+          }
+        }
+      }
+    },
     "All": {
       "localizations": {
         "de": {
@@ -6171,6 +6187,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Formes d’annotation alternatives"
+          }
+        }
+      }
+    },
+    "Alternate Vertical Half Metrics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternative vertikale Halbgeviert-Metrik"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Métriques verticales alternatives de demi-cadratin"
+          }
+        }
+      }
+    },
+    "Alternate Vertical Metrics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alternative vertikale Metrik"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Métriques verticales alternatives"
           }
         }
       }
@@ -9249,6 +9297,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couleur"
+          }
+        }
+      }
+    },
+    "Column Spacing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spaltenabstand"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacement des colonnes"
           }
         }
       }
@@ -14127,6 +14191,22 @@
         }
       }
     },
+    "Extra space between letters down each column, as a percentage of the em, added to the font’s kerning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusätzlicher Abstand zwischen Buchstaben innerhalb einer Spalte in Prozent des Gevierts, zusätzlich zur Unterschneidung der Schrift"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace supplémentaire entre les lettres dans chaque colonne, en pourcentage du cadratin, ajouté au crénage de la police"
+          }
+        }
+      }
+    },
     "Extra space between letters, as a percentage of the em, added to the font’s kerning": {
       "localizations": {
         "de": {
@@ -17411,6 +17491,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laisser les polices inactives"
+          }
+        }
+      }
+    },
+    "Left to Right": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von links nach rechts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De gauche à droite"
           }
         }
       }
@@ -21431,6 +21527,22 @@
         }
       }
     },
+    "Proportional Alternate Vertical Metrics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proportionale alternative vertikale Metrik"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Métriques verticales alternatives proportionnelles"
+          }
+        }
+      }
+    },
     "Proportional Figures": {
       "localizations": {
         "de": {
@@ -22995,6 +23107,22 @@
         }
       }
     },
+    "Right to Left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von rechts nach links"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De droite à gauche"
+          }
+        }
+      }
+    },
     "Roman": {
       "localizations": {
         "de": {
@@ -23833,6 +23961,22 @@
         }
       }
     },
+    "Show the sample text top to bottom, in columns from right to left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mustertext von oben nach unten in Spalten von rechts nach links anzeigen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le texte d’essai de haut en bas, en colonnes de droite à gauche"
+          }
+        }
+      }
+    },
     "Show the style’s variable axes": {
       "localizations": {
         "de": {
@@ -24245,6 +24389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Trier les polices"
+          }
+        }
+      }
+    },
+    "Space from one column to the next, as a percentage of the font size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abstand von einer Spalte zur nächsten in Prozent der Schriftgröße"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace d’une colonne à la suivante, en pourcentage de la taille de la police"
           }
         }
       }
@@ -24725,6 +24885,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Passer à Cicero %@ ?"
+          }
+        }
+      }
+    },
+    "Switch to Vertical": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf Vertikal umstellen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passer en vertical"
           }
         }
       }
@@ -25997,6 +26173,22 @@
         }
       }
     },
+    "These features apply to vertical text.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Funktionen gelten für vertikalen Text."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces fonctions s’appliquent au texte vertical."
+          }
+        }
+      }
+    },
     "These folders are already locations": {
       "localizations": {
         "de": {
@@ -26745,6 +26937,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Premier niveau"
+          }
+        }
+      }
+    },
+    "Top to Bottom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von oben nach unten"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De haut en bas"
           }
         }
       }
@@ -27801,6 +28009,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "Historique des versions"
+          }
+        }
+      }
+    },
+    "Vertical": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikal"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertical"
+          }
+        }
+      }
+    },
+    "Vertical Advance": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikaler Vorschub"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avance verticale"
+          }
+        }
+      }
+    },
+    "Vertical Alternates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikale Alternativen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantes verticales"
+          }
+        }
+      }
+    },
+    "Vertical Alternates and Rotation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikale Alternativen und Drehung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantes verticales et rotation"
+          }
+        }
+      }
+    },
+    "Vertical Alternates for Rotation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikale Alternativen für Drehung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantes verticales pour la rotation"
+          }
+        }
+      }
+    },
+    "Vertical Contextual Half-Width Spacing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikaler kontextbedingter Halbbreitenabstand"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacement vertical contextuel demi-chasse"
+          }
+        }
+      }
+    },
+    "Vertical Kana Alternates": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikale Kana-Alternativen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Variantes kana verticales"
+          }
+        }
+      }
+    },
+    "Vertical Origin": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertikaler Ursprung"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Origine verticale"
           }
         }
       }

@@ -8,8 +8,9 @@ struct GlyphMetrics: View {
     var variations: [String: Double] = [:]
     var behind: [CGGlyph] = []
     var showsSides = true
+    @AppStorage(TextDirection.key) private var direction = TextDirection.leftToRight
 
-    private static let labelRoom: CGFloat = 58
+    private static func labelRoom(_ layout: Layout) -> CGFloat { layout.isVertical ? 90 : 58 }
     private static let topRoom: CGFloat = 14
     private static let bottomRoom: CGFloat = 18
     private static let labelHeight: CGFloat = 14
@@ -29,11 +30,13 @@ struct GlyphMetrics: View {
         let bounds: CGRect
         let width: CGFloat
         let lines: [(value: CGFloat, names: [String])]
+        let numbers: [String: CGFloat]
+        let isVertical: Bool
         let top: CGFloat, bottom: CGFloat, left: CGFloat, right: CGFloat
         let scale: CGFloat
         let height: CGFloat
 
-        init(face: FontFace, glyph: CGGlyph, behind: [CGGlyph], weight: Double, variations: [String: Double]) {
+        init(face: FontFace, glyph: CGGlyph, behind: [CGGlyph], weight: Double, variations: [String: Double], vertical: Bool) {
             let unitsPerEm = CGFloat(CTFontGetUnitsPerEm(FontLoader.shared.font(face, size: 12, weight: weight, variations: variations)))
             units = unitsPerEm > 0 ? unitsPerEm : 1000
             font = FontLoader.shared.font(face, size: units, weight: weight, variations: variations)
@@ -54,6 +57,20 @@ struct GlyphMetrics: View {
                 } else {
                     lines.append((ascender, ["Ascender"]))
                 }
+            }
+            isVertical = vertical && FontFeatureGroup.canBeVertical(font)
+            if isVertical {
+                var verticalAdvance = CGSize.zero, translation = CGSize.zero
+                CTFontGetAdvancesForGlyphs(font, .vertical, &glyph, &verticalAdvance, 1)
+                CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &translation, 1)
+                let origin = (-translation.height).rounded(), length = verticalAdvance.width.rounded()
+                lines = []
+                for (value, name) in [(origin, "Vertical Origin"), (0, "Baseline"), (origin - length, "Vertical Advance")] {
+                    if let same = lines.firstIndex(where: { $0.value == value }) { lines[same].names.append(name) } else { lines.append((value, [name])) }
+                }
+                numbers = ["Vertical Advance": length]
+            } else {
+                numbers = [:]
             }
             lines.sort { $0.value > $1.value }
             self.bounds = bounds
@@ -84,52 +101,60 @@ struct GlyphMetrics: View {
         case "Baseline": String(localized: "Baseline")
         case "Descender": String(localized: "Descender")
         case "Ascender": String(localized: "Ascender")
+        case "Vertical Origin": String(localized: "Vertical Origin")
+        case "Vertical Advance": String(localized: "Vertical Advance")
         default: line
         }
     }
 
     private static var screen: CGRect? { (NSApp.mainWindow?.screen ?? NSScreen.main)?.visibleFrame }
 
+    private static var isVerticalText: Bool { UserDefaults.standard.string(forKey: TextDirection.key) == TextDirection.topToBottom.rawValue }
+
     static func height(face: FontFace, glyph: CGGlyph, weight: Double, variations: [String: Double]) -> CGFloat {
-        Layout(face: face, glyph: glyph, behind: [], weight: weight, variations: variations).height
+        Layout(face: face, glyph: glyph, behind: [], weight: weight, variations: variations, vertical: isVerticalText).height
     }
 
     static func popoverWidth(face: FontFace, glyph: CGGlyph?, behind: [CGGlyph] = [], weight: Double, variations: [String: Double]) -> CGFloat {
         guard let glyph else { return GlyphsSection.popoverWidth }
-        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations)
-        let wanted = (layout.right - layout.left) * layout.scale + 2 * labelRoom + 2 * GlyphsSection.popoverPadding
+        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations, vertical: isVerticalText)
+        let wanted = (layout.right - layout.left) * layout.scale + 2 * labelRoom(layout) + 2 * GlyphsSection.popoverPadding
         let widest = max(GlyphsSection.widestPopover, (screen?.width ?? 0) - 80)
         return min(max(GlyphsSection.popoverWidth, wanted.rounded(.up)), widest)
     }
 
     var body: some View {
-        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations)
+        let layout = Layout(face: face, glyph: glyph, behind: behind, weight: weight, variations: variations, vertical: direction == .topToBottom)
         Canvas { context, area in
             let (font, bounds, width, lines) = (layout.font, layout.bounds, layout.width, layout.lines)
             let (top, bottom, left, right) = (layout.top, layout.bottom, layout.left, layout.right)
             var glyph = glyph
             var scale = layout.scale
             if top > bottom { scale = min(scale, (area.height - Self.topRoom - Self.bottomRoom) / (top - bottom)) }
-            if right > left { scale = min(scale, (area.width - 2 * Self.labelRoom) / (right - left)) }
+            if right > left { scale = min(scale, (area.width - 2 * Self.labelRoom(layout)) / (right - left)) }
             let baseline = (Self.topRoom + (area.height - Self.topRoom - Self.bottomRoom + (top - bottom) * scale) / 2 + bottom * scale).rounded()
             let origin = ((area.width - (right - left) * scale) / 2 - left * scale).rounded()
             let label = Font.caption2.weight(.medium), light = Color.primary.opacity(0.15)
             var used = area.height
             for line in lines.reversed() {
                 let y = baseline - line.value * scale + 0.5
-                let ink = line.value == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary)
-                context.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: area.width, y: y)) }, with: .color(line.value == 0 ? .accentColor : light), lineWidth: 1)
+                let isBaseline = line.names.contains("Baseline")
+                let ink = isBaseline ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary)
+                let isVerticalLine = line.names.contains { layout.numbers[$0] != nil || $0 == "Vertical Origin" }
+                context.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: area.width, y: y)) },
+                               with: .color(isBaseline ? .accentColor : isVerticalLine ? Color.primary.opacity(0.4) : light),
+                               style: StrokeStyle(lineWidth: 1, dash: isVerticalLine ? [3, 2] : []))
                 for name in line.names.reversed() {
-                    let below = !["Ascender", "Descender"].contains(name) && y + 2 + Self.labelHeight <= used
-                    let labelY = below ? y + 2 : y - 2
+                    let below = !["Ascender", "Descender", "Vertical Advance"].contains(name) && y + 2 + Self.labelHeight <= used
+                    let labelY = below ? y + 2 : min(y - 2, used)
                     used = below ? y : labelY - Self.labelHeight
                     context.draw(Text(Self.title(of: name)).font(label).foregroundStyle(ink), at: CGPoint(x: 0, y: labelY), anchor: below ? .topLeading : .bottomLeading)
                     guard name == line.names.last else { continue }
-                    context.draw(Text(Int(line.value).plain).font(label).foregroundStyle(ink),
+                    context.draw(Text(Int(layout.numbers[name] ?? line.value).plain).font(label).foregroundStyle(ink),
                                  at: CGPoint(x: area.width, y: labelY), anchor: below ? .topTrailing : .bottomTrailing)
                 }
             }
-            if showsSides {
+            if showsSides, !layout.isVertical {
                 let leftX = origin.rounded() + 0.5, rightX = (origin + width * scale).rounded() + 0.5
                 for x in [leftX, rightX] {
                     context.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: area.height)) }, with: .color(light), lineWidth: 1)

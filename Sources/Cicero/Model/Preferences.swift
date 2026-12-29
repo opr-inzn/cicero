@@ -139,6 +139,22 @@ enum SavedSoon {
     static let toolboxText = Value("toolbox.text", default: "")
 }
 
+enum TextDirection: String, CaseIterable {
+    case leftToRight, rightToLeft, topToBottom
+
+    static let key = "typeTester.direction"
+
+    var icon: String { self == .rightToLeft ? "text.justify.right" : "text.justify.left" }
+
+    var name: String {
+        switch self {
+        case .leftToRight: String(localized: "Left to Right")
+        case .rightToLeft: String(localized: "Right to Left")
+        case .topToBottom: String(localized: "Top to Bottom")
+        }
+    }
+}
+
 enum SampleAlignment: String, CaseIterable {
     case leading, center, trailing
 

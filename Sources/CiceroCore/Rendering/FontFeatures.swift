@@ -4,7 +4,7 @@ import Synchronization
 
 public struct FontFeatureGroup: Identifiable, Sendable {
     public enum Kind: Int, Sendable, Comparable {
-        case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, localized, characterVariants
+        case stylisticSets, figures, letterCase, ligatures, alternates, spacing, eastAsian, localized, characterVariants, vertical
 
         public static func < (a: Kind, b: Kind) -> Bool { a.rawValue < b.rawValue }
 
@@ -19,6 +19,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             case .eastAsian: String(localized: "East Asian Forms")
             case .localized: String(localized: "Localized Forms")
             case .characterVariants: String(localized: "Character Variants")
+            case .vertical: String(localized: "Vertical")
             }
         }
     }
@@ -244,8 +245,8 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     public var name: String { kind.name }
 
     public static func load(for face: FontFace) -> [FontFeatureGroup] {
-        guard let font = FontLoader.shared.ownFont(face, size: 12),
-              let features = CTFontCopyFeatures(font) as? [[String: Any]] else { return [] }
+        guard let font = FontLoader.shared.ownFont(face, size: 12) else { return [] }
+        let features = CTFontCopyFeatures(font) as? [[String: Any]] ?? []
         let hasMorx = CTFontCopyTable(font, CTFontTableTag(kCTFontTableMorx), []) != nil
         // Without a morx table, CoreText makes this type from aalt, whose "Alternate 3" is each glyph's third entry in a list, a different kind of shape for each letter.
         let hidesCharacterAlternatives = !hasMorx
@@ -259,7 +260,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
             let selectors = feature[kCTFontFeatureTypeSelectorsKey as String] as? [[String: Any]] ?? []
             let typeName = (feature[kCTFontFeatureTypeNameKey as String] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "'")) ?? ""
             if let type = feature[kCTFontFeatureTypeIdentifierKey as String] as? Int {
-                guard type != Int(kAllTypographicFeaturesType), !verticalTypes.contains(type),
+                guard type != Int(kAllTypographicFeaturesType), hasMorx || !verticalTypes.contains(type),
                       !(hidesCharacterAlternatives && type == Int(kCharacterAlternativesType)) else { continue }
                 let isShown = { (option: AATOption) in isShownAAT(option, type: type) }
                 let options = selectors.compactMap(AATOption.init).map { option in
@@ -409,6 +410,15 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                 placed.append((.figures, item.type == Int(kNumberCaseType) ? 0 : 1, item.control))
             }
         }
+        if !hasMorx {
+            let tags = FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?)
+                .union(FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGPOS), []) as Data?))
+            for (rank, tag) in verticalOrder.enumerated() where tags.contains(tag) {
+                let control = switchControl(id: tag, name: tag, tag: tag, on: FeatureSetting(tag: tag, value: 1),
+                                            off: FeatureSetting(tag: tag, value: 0), isOnByDefault: verticalOnByDefault.contains(tag))
+                placed.append((.vertical, rank, control.owning([.tag(tag)])))
+            }
+        }
         let grouped = Dictionary(grouping: placed, by: \.kind)
         return grouped.keys.sorted().map { kind in
             let controls = grouped[kind]!.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.control)
@@ -465,7 +475,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     }
 
     private static func isShownAAT(_ option: AATOption, type: Int) -> Bool {
-        option.tag.map { hiddenTags.contains($0) || verticalTags.contains($0) } != true
+        option.tag.map { hiddenTags.contains($0) || verticalTags.contains($0) && !verticalTypes.contains(type) } != true
             && !(type == Int(kAlternateKanaType) && option.selector / 2 == Int(kAlternateVertKanaOnSelector) / 2)
     }
 
@@ -669,14 +679,34 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         case Int(kCharacterShapeType), Int(kTransliterationType), Int(kAnnotationType), Int(kRubyKanaType),
              Int(kCJKSymbolAlternativesType), Int(kIdeographicAlternativesType), Int(kAlternateKanaType): .eastAsian
         case Int(kLanguageTagType): .localized
+        case Int(kVerticalSubstitutionType), Int(kCJKVerticalRomanPlacementType): .vertical
         default: nil
         }
     }
 
     private static let figureTypes: Set<Int> = [Int(kNumberCaseType), Int(kNumberSpacingType), Int(kVerticalPositionType), Int(kFractionsType)]
     private static let verticalTypes: Set<Int> = [Int(kVerticalSubstitutionType), Int(kCJKVerticalRomanPlacementType)]
-    private static let verticalTags: Set<String> = ["vert", "vrt2", "vkna", "vhal", "vpal", "valt", "vkrn", "vrtr", "vchw"]
-    private static let hiddenTags: Set<String> = ["kern", "numr", "dnom"]
+    private static let verticalTags: Set<String> = Set(verticalOrder)
+    private static let verticalOrder = ["vert", "vrt2", "vkna", "vhal", "vpal", "valt", "vrtr", "vchw"]
+    // CoreText turns these on by itself in vertical text, unlike the others, which only switch on when asked.
+    private static let verticalOnByDefault: Set<String> = ["vert", "vrt2", "vrtr"]
+
+    public static func canBeVertical(_ font: CTFont) -> Bool {
+        if CTFontCopyTable(font, CTFontTableTag(kCTFontTableVhea), []) != nil { return true }
+        let types = (CTFontCopyFeatures(font) as? [[String: Any]] ?? []).compactMap { $0[kCTFontFeatureTypeIdentifierKey as String] as? Int }
+        if types.contains(where: verticalTypes.contains) { return true }
+        let tags = FontFileReader.featureTags(CTFontCopyTable(font, CTFontTableTag(kCTFontTableGSUB), []) as Data?)
+        return !tags.isDisjoint(with: verticalTags)
+    }
+
+    public static func isVertical(_ setting: FeatureSetting) -> Bool {
+        switch setting.feature {
+        case .tag(let tag): verticalTags.contains(tag)
+        case .type(let type): verticalTypes.contains(type)
+        }
+    }
+    // CoreText kerns vertical text whatever vkrn is set to, as it does horizontal text with kern.
+    private static let hiddenTags: Set<String> = ["kern", "vkrn", "numr", "dnom"]
 
     private struct Laid: Equatable {
         let glyph: CGGlyph
@@ -1418,5 +1448,13 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         "cswh": String(localized: "Contextual Swash"),
         "hist": String(localized: "Historical Forms"),
         "ornm": String(localized: "Ornaments"),
+        "vert": String(localized: "Vertical Alternates"),
+        "vrt2": String(localized: "Vertical Alternates and Rotation"),
+        "vkna": String(localized: "Vertical Kana Alternates"),
+        "vhal": String(localized: "Alternate Vertical Half Metrics"),
+        "vpal": String(localized: "Proportional Alternate Vertical Metrics"),
+        "valt": String(localized: "Alternate Vertical Metrics"),
+        "vrtr": String(localized: "Vertical Alternates for Rotation"),
+        "vchw": String(localized: "Vertical Contextual Half-Width Spacing"),
     ]
 }

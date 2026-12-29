@@ -788,17 +788,37 @@ final class PopUpTarget: NSObject {
 struct IconSegments<Value: Hashable>: NSViewRepresentable {
     let options: [(systemImage: String, value: Value)]
     @Binding var selection: Value
+    var turned: [Bool] = []
+    var help: [String] = []
     private let segmentWidth: CGFloat = 24
 
     func makeNSView(context: Context) -> NSSegmentedControl {
-        let images = options.map { NSImage(systemSymbolName: $0.systemImage, accessibilityDescription: nil) ?? NSImage() }
+        let images = options.indices.map { index in
+            let image = NSImage(systemSymbolName: options[index].systemImage, accessibilityDescription: nil) ?? NSImage()
+            return turned.indices.contains(index) && turned[index] ? Self.turned(image) : image
+        }
         let control = NSSegmentedControl(images: images, trackingMode: .selectOne, target: context.coordinator,
                                          action: #selector(SegmentTarget.choose(_:)))
         // A set width: segments that size themselves measure 77 pt before the control is in a window and 74 pt once it is.
         for index in options.indices {
             control.setWidth(segmentWidth, forSegment: index)
+            if help.indices.contains(index) { control.setToolTip(help[index], forSegment: index) }
         }
         return control
+    }
+
+    private static func turned(_ image: NSImage) -> NSImage {
+        let size = image.size
+        let turned = NSImage(size: NSSize(width: size.height, height: size.width), flipped: false) { rect in
+            let transform = NSAffineTransform()
+            transform.translateX(by: rect.midX, yBy: rect.midY)
+            transform.rotate(byDegrees: -90)
+            transform.concat()
+            image.draw(in: NSRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
+            return true
+        }
+        turned.isTemplate = true
+        return turned
     }
 
     func updateNSView(_ control: NSSegmentedControl, context: Context) {

@@ -126,36 +126,57 @@ private struct FeatureList: View {
     let face: FontFace
     let groups: [FontFeatureGroup]
     let maxHeight: CGFloat
+    @AppStorage(TextDirection.key) private var direction = TextDirection.leftToRight
 
     var body: some View {
         let choices = FeatureChoices(model: model, family: family, face: face)
         let found = FeatureSampleStore.shared.samples(for: face, shown: Self.sampled(groups))
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            header(group)
-                            if group.id == groups.first?.id {
-                                Spacer()
-                                Button("Reset All") { choices.reset() }
-                                    .buttonStyle(.borderless)
-                                    .controlSize(.small)
-                                    .disabled(!choices.hasEffect(in: groups))
-                                    .help("Turn every feature back to the font’s default")
+        let shown = direction == .topToBottom ? groups.filter { $0.kind == .vertical } + groups.filter { $0.kind != .vertical } : groups
+        ScrollViewReader { scroller in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(shown) { group in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                header(group)
+                                if group.id == shown.first?.id {
+                                    Spacer()
+                                    Button("Reset All") { choices.reset() }
+                                        .buttonStyle(.borderless)
+                                        .controlSize(.small)
+                                        .disabled(!choices.hasEffect(in: groups))
+                                        .help("Turn every feature back to the font’s default")
+                                }
+                            }
+                            if group.kind == .vertical, direction != .topToBottom {
+                                HStack {
+                                    Text("These features apply to vertical text.")
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                    Button("Switch to Vertical") { direction = .topToBottom }
+                                        .controlSize(.small)
+                                        .help("Show the sample text top to bottom, in columns from right to left")
+                                }
+                                controls(group, choices, found)
+                                    .disabled(true)
+                            } else {
+                                controls(group, choices, found)
                             }
                         }
-                        controls(group, choices, found)
+                        .id(group.id)
                     }
                 }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(OverlayScrollers())
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(OverlayScrollers())
+            .modifier(QuietScrollIndicators())
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: direction) {
+                if direction == .topToBottom, let first = shown.first { scroller.scrollTo(first.id, anchor: .top) }
+            }
         }
-        .modifier(QuietScrollIndicators())
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
@@ -170,6 +191,7 @@ private struct FeatureList: View {
         let blocks = Self.checkboxed(group)
         let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
         let isFigures = group.kind == .figures
+        let isVertical = group.kind == .vertical
         let figurePairs = isFigures ? blocks.filter(\.isFigurePair) : []
         let shown = blocks.flatMap { control in control.choices.dropFirst().map { FeatureSamples.key(control, $0) } }
             + group.controls.filter(\.isSwitch).map { FeatureSamples.key($0, $0.choices[1]) }
@@ -207,7 +229,11 @@ private struct FeatureList: View {
                             choices.toDefault(control)
                         }
                     }) {
-                        label(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
+                        if isVertical {
+                            verticalLabel(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
+                        } else {
+                            label(choice.checkboxName, tag: choice.tag, sample: sample, column: column, isDefault: isDefault)
+                        }
                     }
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
@@ -224,7 +250,7 @@ private struct FeatureList: View {
                 }
             }
             if !blocks.isEmpty, group.controls.contains(where: \.isSwitch) { Divider() }
-            ForEach(group.controls.filter(\.isSwitch)) { row($0, choices, samples[FeatureSamples.key($0, $0.choices[1])], column: column) }
+            ForEach(group.controls.filter(\.isSwitch)) { row($0, choices, samples[FeatureSamples.key($0, $0.choices[1])], column: column, isVertical: isVertical) }
         }
     }
 
@@ -252,9 +278,15 @@ private struct FeatureList: View {
         Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
     }
 
-    private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices, _ sample: SamplePair.Images?, column: SamplePair.Columns?) -> some View {
+    private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices, _ sample: SamplePair.Images?, column: SamplePair.Columns?,
+                     isVertical: Bool = false) -> some View {
         Toggle(isOn: Binding { choices.isOn(control) } set: { choices.set(control, on: $0) }) {
-            label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
+            if isVertical {
+                verticalLabel(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column,
+                              isDefault: control.choices[0].setting != nil)
+            } else {
+                label(control.name, tag: control.choices[1].tag ?? control.choices[0].tag, sample: sample, column: column)
+            }
         }
         .toggleStyle(.checkbox)
     }
@@ -277,6 +309,19 @@ private struct FeatureList: View {
             Text(FontFeatureGroup.shownName(control.chosen(in: choices.settings).name))
         }
         .fixedSize()
+    }
+
+    private func verticalLabel(_ name: String, tag: String?, sample: SamplePair.Images?, column: SamplePair.Columns?, isDefault: Bool) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            if let column {
+                Color.clear
+                    .frame(width: column.width, height: SamplePair.verticalHeight)
+                    .overlay { if let sample { SamplePair(images: sample, columns: column) } }
+            }
+            Text(FontFeatureGroup.shownName(name)).lineLimit(1)
+            if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
+            if isDefault { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
+        }
     }
 
     private func label(_ name: String, tag: String?, sample: SamplePair.Images? = nil, column: SamplePair.Columns? = nil, isDefault: Bool = false) -> some View {
@@ -347,7 +392,9 @@ struct SamplePair: View, Equatable {
     nonisolated static let rowBaseline: CGFloat = 13.5
     nonisolated static let height: CGFloat = 22
     nonisolated static let baseline: CGFloat = 16
+    nonisolated static let verticalHeight: CGFloat = 44
     nonisolated private static let size: CGFloat = 15
+    nonisolated private static let verticalSize: CGFloat = 13
     nonisolated private static let widest: CGFloat = 40
 
     var body: some View {
@@ -409,6 +456,11 @@ struct SamplePair: View, Equatable {
     }
 
     private nonisolated static func images(for sample: FeatureSample, face: FontFace) -> Images? {
+        if sample.isVertical {
+            guard let before = verticalImage(for: sample.text, face: face, features: sample.off),
+                  let after = verticalImage(for: sample.text, face: face, features: sample.on) else { return nil }
+            return Images(before: before, after: after, baseline: 0, isBeforePlain: sample.off.isEmpty)
+        }
         guard let before = image(for: sample.text, focus: sample.focus, lead: sample.lead, face: face, features: sample.off),
               let after = image(for: sample.text, focus: sample.focus, lead: sample.lead, face: face, features: sample.on) else { return nil }
         return Images(before: before, after: after, baseline: baseline, isBeforePlain: sample.off.isEmpty)
@@ -445,6 +497,32 @@ struct SamplePair: View, Equatable {
                 let positions = piece.positions.map { CGPoint(x: $0.x + x + start, y: $0.y + baselineY) }
                 CTFontDrawGlyphs(piece.font, piece.glyphs, positions, piece.glyphs.count, context)
             }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    private nonisolated static func verticalImage(for text: String, face: FontFace, features: [FeatureSetting]) -> NSImage? {
+        let font = FontLoader.shared.font(face, size: verticalSize, features: features, cached: features.isEmpty)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+            .font: font as NSFont, NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
+            NSAttributedString.Key(kCTVerticalFormsAttributeName as String): true,
+        ]) as CFAttributedString)
+        // Along the line on x, across it on y, as CoreText lays a vertical line out before it is turned.
+        let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        guard !ink.isNull, ink.width > 0 else { return nil }
+        let scale = min(1, (verticalHeight - 4) / ink.width)
+        let width = min(widest, max(1, (ink.height * scale + 4).rounded(.up)))
+        let image = NSImage(size: NSSize(width: width, height: verticalHeight), flipped: false) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.setFillColor(NSColor.black.cgColor)
+            context.translateBy(x: width / 2, y: verticalHeight / 2)
+            context.scaleBy(x: scale, y: scale)
+            context.translateBy(x: -ink.midY, y: ink.midX)
+            context.rotate(by: -.pi / 2)
+            context.textPosition = .zero
+            CTLineDraw(line, context)
             return true
         }
         image.isTemplate = true

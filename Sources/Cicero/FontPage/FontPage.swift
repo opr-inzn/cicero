@@ -401,6 +401,7 @@ private struct TypeTester: View {
     @AppStorage("typeTester.size") private var size = 72.0
     @AppStorage("typeTester.alignment") private var alignment = Self.savedAlignment
     @AppStorage("typeTester.tracking") private var tracking = Self.savedTracking
+    @AppStorage(TextDirection.key) private var direction = TextDirection.leftToRight
     @State private var ownScript: OwnScriptText?
     @State private var ownScripts: [UUID: OwnScriptText] = [:]
     @State private var caseChange: CaseChange?
@@ -423,21 +424,23 @@ private struct TypeTester: View {
         let testers = shownTesters()
         let shown = [face.id] + testers.dropFirst().compactMap { shownID(of: $0.style) }
         let canAdd = canAdd(besides: shown)
+        let direction = shownDirection(of: face.face)
+        let vertical = direction == .topToBottom
         let outside: Set<FaceID> = testers.isEmpty ? [] : Set(family.faces.filter { wholeID(of: $0.id) == nil }.map(\.id))
         VStack(alignment: .leading, spacing: 0) {
             TesterControls {
                 stylePicker(isAdjusted: !variations.isEmpty, canAdd: canAdd,
                             taken: testers.isEmpty ? [] : Set(shown.dropFirst()).union(outside),
                             selection: choice(face: face, isAdjusted: !variations.isEmpty))
-                sliders
-                buttons(face: face.face)
+                sliders(vertical: vertical)
+                buttons(face: face.face, vertical: vertical)
             }
             .padding(.top, 12)
             .onAppear { if tracking != tracking.rounded() { tracking = tracking.rounded() } }
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
-                               former: formerFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: nil,
+                               former: formerFont(face, weight: weight, variations: variations), size: size, tracking: tracking, alignment: alignment, direction: direction, caseChange: caseChange, tester: nil,
                                savedText: $textStore.text, savedGlyphs: $textStore.glyphs, ownScript: $ownScript)
                 }
                 .frame(minHeight: 320)
@@ -468,7 +471,7 @@ private struct TypeTester: View {
                                                   variations: index == 0 ? variations : [:]),
                                        former: formerFont(style, weight: index == 0 ? weight : style.face.styleWeight,
                                                                     variations: index == 0 ? variations : [:]),
-                                       size: size, tracking: tracking, alignment: alignment, caseChange: caseChange, tester: tester.id,
+                                       size: size, tracking: tracking, alignment: alignment, direction: direction, caseChange: caseChange, tester: tester.id,
                                        savedText: testerText(tester.id), savedGlyphs: testerGlyphs(tester.id),
                                        ownScript: Binding { ownScripts[tester.id] } set: { ownScripts[tester.id] = $0 })
                         }
@@ -490,13 +493,18 @@ private struct TypeTester: View {
     }
 
     private func font(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont {
-        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: model.features(for: family, face: style.face))
+        FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: features(of: style))
     }
 
     private func formerFont(_ style: LibraryFace, weight: Double, variations: [String: Double]) -> CTFont? {
         guard model.featureFlash?.family == family.id else { return nil }
-        return FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations,
-                                      features: model.features(for: family, face: style.face, former: true))
+        return FontLoader.shared.font(style.face, size: size, weight: weight, variations: variations, features: features(of: style, former: true))
+    }
+
+    // Some vertical features change horizontal text too, like vpal in Hiragino Sans W0, which takes its kerning away.
+    private func features(of style: LibraryFace, former: Bool = false) -> [FeatureSetting] {
+        let features = model.features(for: family, face: style.face, former: former)
+        return shownDirection(of: model.previewStyle(of: family).face.face) == .topToBottom ? features : features.filter { !FontFeatureGroup.isVertical($0) }
     }
 
     private func testerText(_ id: UUID) -> Binding<String> {
@@ -725,20 +733,23 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private var sliders: some View {
+    private func sliders(vertical: Bool) -> some View {
         slider(String(localized: "Size"), symbol: "textformat", $size, range: 12...240, unit: " pt")
             .help("Font size in points")
-        slider(String(localized: "Tracking"), symbol: "arrow.left.and.right.text.vertical", $tracking, range: -10...40, unit: "%")
-            .help("Extra space between letters, as a percentage of the em, added to the font’s kerning")
-        slider(String(localized: "Leading"), symbol: "arrow.up.and.down.text.horizontal",
+        slider(String(localized: "Tracking"), symbol: "arrow.left.and.right.text.vertical", turned: vertical, $tracking, range: -10...40, unit: "%")
+            .help(vertical ? String(localized: "Extra space between letters down each column, as a percentage of the em, added to the font’s kerning")
+                           : String(localized: "Extra space between letters, as a percentage of the em, added to the font’s kerning"))
+        slider(vertical ? String(localized: "Column Spacing") : String(localized: "Leading"), symbol: "arrow.up.and.down.text.horizontal", turned: vertical,
                Binding { preview.lineSpacing } set: { preview.lineSpacing = $0 }, range: PreviewSettings.lineSpacings, step: 5, unit: "%")
-            .help("Line spacing, as a percentage of the font size")
+            .help(vertical ? String(localized: "Space from one column to the next, as a percentage of the font size")
+                           : String(localized: "Line spacing, as a percentage of the font size"))
     }
 
-    private func slider(_ title: String, symbol: String, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1,
+    private func slider(_ title: String, symbol: String, turned: Bool = false, _ value: Binding<Double>, range: ClosedRange<Double>, step: Double = 1,
                         unit: String) -> some View {
         Group {
             Image(systemName: symbol)
+                .rotationEffect(.degrees(turned ? 90 : 0))
                 .help(title)
                 .foregroundStyle(.secondary)
                 .fixedSize()
@@ -752,23 +763,55 @@ private struct TypeTester: View {
     }
 
     @ViewBuilder
-    private func buttons(face: FontFace) -> some View {
-        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment)
-            .help("Align left, center or right")
+    private func buttons(face: FontFace, vertical: Bool) -> some View {
+        IconSegments(options: SampleAlignment.allCases.map { ($0.icon, $0) }, selection: $alignment,
+                     turned: vertical ? SampleAlignment.allCases.map { _ in true } : [])
+            .id(vertical)
+            .help(vertical ? String(localized: "Align top, middle or bottom") : String(localized: "Align left, center or right"))
+        let directions = canBeVertical(face) ? TextDirection.allCases : [.leftToRight, .rightToLeft]
+        IconSegments(options: directions.map { ($0.icon, $0) }, selection: Binding { shownDirection(of: face) } set: { direction = $0 },
+                     turned: directions.map { $0 == .topToBottom }, help: directions.map(\.name))
+            .id(directions.count)
         let key = FileFace(face)
         CaseButtons { caseChange = .next($0, after: caseChange) }
             .task(id: key) {
+                await FontLoader.shared.read(face.path)
                 let groups = await model.pageFeatures.features(loading: face)
                 guard !Task.isCancelled else { return }
                 loadedFeatures = (key, groups)
             }
-        let groups = model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
+        let groups = groups(of: face)
         if !groups.isEmpty {
             FeaturesButton(family: family, face: face, groups: groups, groupsID: AnyHashable(FileFace(face)), panel: panel)
         }
         if !face.axes.isEmpty {
             AxesButton(family: family, panel: panel)
         }
+    }
+
+    private func groups(of face: FontFace) -> [FontFeatureGroup] {
+        let key = FileFace(face)
+        return model.pageFeatures.features(ensuring: face) ?? (loadedFeatures?.key == key ? loadedFeatures?.groups : nil) ?? []
+    }
+
+    private func shownDirection(of face: FontFace) -> TextDirection {
+        direction == .topToBottom && !canBeVertical(face) ? .leftToRight : direction
+    }
+
+    private func canBeVertical(_ face: FontFace) -> Bool {
+        groups(of: face).contains { $0.kind == .vertical } || Self.isVerticalFont(face)
+    }
+
+    private static var verticalFonts: [FileFace: Bool] = [:]
+
+    private static func isVerticalFont(_ face: FontFace) -> Bool {
+        let key = FileFace(face)
+        if let known = verticalFonts[key] { return known }
+        guard !FontLoader.shared.wouldWait(for: face.path), let font = FontLoader.shared.ownFont(face, size: 12) else { return false }
+        let has = FontFeatureGroup.canBeVertical(font)
+        if verticalFonts.count >= 256 { verticalFonts.removeAll(keepingCapacity: true) }
+        verticalFonts[key] = has
+        return has
     }
 
     private func choice(face: LibraryFace, isAdjusted: Bool) -> Binding<StyleChoice> {
@@ -956,6 +999,7 @@ private struct TesterText: View {
     let size: Double
     let tracking: Double
     let alignment: SampleAlignment
+    let direction: TextDirection
     let caseChange: CaseChange?
     let tester: UUID?
     @Binding var savedText: String
@@ -966,22 +1010,26 @@ private struct TesterText: View {
 
     var body: some View {
         let (text, glyphs, defaultText) = shownText
+        let isVertical = direction == .topToBottom
         let kerning = size * tracking / 100
         let lineHeightPoints = size * preview.lineSpacing / 100
-        let room = Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning,
-                             lineHeight: lineHeightPoints)
-        let lowered = Self.lowered(in: font, room: room)
+        let room = isVertical ? (above: 0, below: 0)
+            : Self.room(for: text.wrappedValue, glyphs: shownGlyphs(glyphs.wrappedValue), in: font, kerning: kerning, lineHeight: lineHeightPoints)
+        let lowered = isVertical ? 0 : Self.lowered(in: font, room: room)
         let isLoading = SampleSources.shared.loading == .tester(tester)
         let article = isLoading ? nil : SampleSources.shared.source(of: text.wrappedValue)
         VStack(alignment: .leading, spacing: 0) {
             SampleEditor(text: text, glyphs: glyphs, defaultText: defaultText, family: family.id, face: face, font: font,
-                         kerning: kerning, lineHeight: lineHeightPoints, alignment: alignment.paragraph, margin: 24,
+                         kerning: kerning, lineHeight: lineHeightPoints, alignment: direction == .rightToLeft && alignment == .leading ? .left : alignment.paragraph,
+                         isVertical: isVertical, isRightToLeft: direction == .rightToLeft,
+                         shortestColumn: tester == nil ? 280 : 200, margin: 24,
                          roomAbove: room.above, roomBelow: room.below, caseChange: caseChange, former: former,
                          place: .tester(tester), showMessage: { model.showToast($0) }) {
                 Section(family.name) {
                     FamilyMenu(families: [family], model: model)
                 }
             }
+                .id(isVertical)
                 .frame(minHeight: tester == nil ? 280 : nil)
                 .padding(.top, Self.padding + lowered)
                 .padding(.bottom, Self.padding - lowered)

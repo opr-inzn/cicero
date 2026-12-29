@@ -7,6 +7,7 @@ public struct FeatureSample: Hashable, Sendable {
     public let on: [FeatureSetting]
     public var focus: Range<Int>? = nil
     public var lead: String? = nil
+    public var isVertical = false
 }
 
 public enum FeatureSamples {
@@ -95,12 +96,12 @@ public enum FeatureSamples {
         var plain: [String: Drawing?] = [:]
         var featured: [String: Drawing?] = [:]
         var budget = shapingBudget
-        func drawing(_ text: String, _ features: [FeatureSetting]) -> Drawing? {
-            let key = features.isEmpty ? text : "\(text) \(features.map(\.key))"
+        func drawing(_ text: String, _ features: [FeatureSetting], vertical: Bool) -> Drawing? {
+            let key = (features.isEmpty ? text : "\(text) \(features.map(\.key))") + (vertical ? " vertical" : "")
             if let drawn = features.isEmpty ? plain[key] : featured[key] { return drawn }
             guard budget > 0 else { return nil }
             budget -= 1
-            let drawn = font(features).flatMap { Self.drawing(text, in: $0, named: name) }
+            let drawn = font(features).flatMap { Self.drawing(text, in: $0, named: name, vertical: vertical) }
             if features.isEmpty { plain[key] = drawn } else { featured[key] = drawn }
             return drawn
         }
@@ -111,6 +112,7 @@ public enum FeatureSamples {
             if isSkipped(choice, in: control) { continue }
             featured.removeAll(keepingCapacity: true)
             let on = control.choosing(choice, in: [])
+            let isVertical = (choice.setting ?? control.choices[0].setting).map(FontFeatureGroup.isVertical) ?? false
             let offs = ([control.choices[0]] + control.choices.dropFirst().filter { $0.id != choice.id }).map { control.choosing($0, in: []) }
             let first = preferred(for: choice)
             let texts = candidates(named: control.isSwitch ? control.name : choice.name).filter { !first.contains($0) }
@@ -122,7 +124,7 @@ public enum FeatureSamples {
                 for off in offs where off != on {
                     for (index, candidate) in candidates.enumerated() {
                         if index % 64 == 0, Task.isCancelled || budget <= 0 { return nil }
-                        guard let before = drawing(candidate.text, off), let after = drawing(candidate.text, on),
+                        guard let before = drawing(candidate.text, off, vertical: isVertical), let after = drawing(candidate.text, on, vertical: isVertical),
                               !after.glyphs.contains(where: isMissing) else { continue }
                         if let focus = candidate.focus {
                             let was = before.part(in: focus), now = after.part(in: focus)
@@ -132,7 +134,7 @@ public enum FeatureSamples {
                         } else if spacing ? before == after : before.shape == after.shape {
                             continue
                         }
-                        return FeatureSample(text: candidate.text, off: off, on: on, focus: candidate.focus)
+                        return FeatureSample(text: candidate.text, off: off, on: on, focus: candidate.focus, isVertical: isVertical)
                     }
                 }
                 return nil
@@ -172,6 +174,14 @@ public enum FeatureSamples {
         "palt": ["「」", "（）", "あい", "、。", "ab"],
         "halt": ["「」", "（）", "、。", "ab"],
         "chws": ["」「", "。「", "、「"],
+        "vert": ["「」", "、。", "ー", "（）"],
+        "vrt2": ["ab", "12", "「」", "ー"],
+        "vkna": ["ゃっ", "ャッ", "ぁぃ"],
+        "vhal": ["「」", "、。", "（）"],
+        "vpal": ["あい", "「」", "、。", "ab"],
+        "valt": ["、。", "「」", "ー"],
+        "vrtr": ["「」", "（）", "～"],
+        "vchw": ["」「", "。「", "、「"],
     ]
     private static let preferredByType = [Int(kFractionsType): ["1/2"], Int(kNumberSpacingType): ["123"], Int(kNumberCaseType): ["123"]]
     private static let numbering: Set<String> = ["set", "variant", "variants", "alternate", "alternates", "style", "form", "forms"]
@@ -207,7 +217,7 @@ public enum FeatureSamples {
     private static let otherLimit = 4000
     private static let shapingBudget = 30000
     private static let missingNames: Set<String> = [".notdef", "notdef", "uniFFFD"]
-    private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "calt", "curs", "kern", "rand"]
+    private static let pairsOnly: Set<String> = ["liga", "clig", "dlig", "hlig", "rlig", "calt", "curs", "kern", "rand", "vchw"]
     private static let skipped: Set<Unicode.GeneralCategory> = [.control, .format, .privateUse, .unassigned, .surrogate, .nonspacingMark,
                                                                 .spacingMark, .enclosingMark, .spaceSeparator, .lineSeparator,
                                                                 .paragraphSeparator]
@@ -261,8 +271,10 @@ public enum FeatureSamples {
         }
     }
 
-    private static func drawing(_ text: String, in font: CTFont, named name: String) -> Drawing? {
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font]) as CFAttributedString)
+    private static func drawing(_ text: String, in font: CTFont, named name: String, vertical: Bool) -> Drawing? {
+        var attributes: [NSAttributedString.Key: Any] = [kCTFontAttributeName as NSAttributedString.Key: font]
+        if vertical { attributes[kCTVerticalFormsAttributeName as NSAttributedString.Key] = true }
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes) as CFAttributedString)
         var drawing = Drawing()
         var xs: [CGFloat] = []
         for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
@@ -278,8 +290,9 @@ public enum FeatureSamples {
             CTRunGetStringIndices(run, CFRange(location: 0, length: count), &indices)
             drawing.indices += indices
             drawing.glyphs += glyphs
-            xs += positions.map(\.x)
-            drawing.heights += positions.map { Int(($0.y * 10).rounded()) }
+            // A vertical line runs down its y axis, and puts each glyph's center on x.
+            xs += positions.map { vertical ? -$0.y : $0.x }
+            drawing.heights += positions.map { Int(((vertical ? $0.x : $0.y) * 10).rounded()) }
         }
         let origin = xs.first ?? 0
         drawing.places = xs.map { Int((($0 - origin) * 10).rounded()) }
