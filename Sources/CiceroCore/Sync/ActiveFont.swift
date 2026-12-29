@@ -5,12 +5,11 @@ public struct ActiveFont: Hashable, Sendable {
     public var on: Bool
     public let stamp: SyncStamp
 
-    public enum Action: Sendable { case turnOn, turnOff, wait, done }
+    public enum Action: Sendable { case turnOn, turnOff, done }
 
-    public func action(active: Bool, temporary: Bool, blocked: Bool) -> Action {
+    public func action(active: Bool, temporary: Bool) -> Action {
         if on { return active && !temporary ? .done : .turnOn }
-        if temporary || !active { return .done }
-        return blocked ? .wait : .turnOff
+        return temporary || !active ? .done : .turnOff
     }
 
     public func path(_ paths: Set<String>, active: Set<String>, chosen: String?) -> String? {
@@ -350,7 +349,7 @@ extension ActiveFont {
                       SharedFontStamp(path, previous: stamp) == stamp else { continue }
             }
             let registered = engine.isOn(records.office[path]?.path ?? path)
-            let action = edit.action(active: registered || !edit.on && active.contains(path), temporary: records.temporary[path] != nil, blocked: false)
+            let action = edit.action(active: registered || !edit.on && active.contains(path), temporary: records.temporary[path] != nil)
             let digest = action == .done ? nil : SharedFontStamp(records.office[path]?.path ?? path)?.digest
             matches.append(Match(edits: changes, faces: rows, action: action, digest: digest,
                                  usedCopy: records.office[path] != nil || records.copiedSources?.contains(path) == true))

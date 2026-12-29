@@ -162,7 +162,7 @@ extension AppModel {
         }
     }
 
-    func dropFiles(_ urls: [URL], on item: SidebarItem) {
+    func dropFiles(_ urls: [URL], into setID: UUID) {
         let urls = urls.filter(\.isFileURL).map(\.standardizedFileURL)
         let folders = urls.filter { url in
             var isDirectory: ObjCBool = false
@@ -170,17 +170,12 @@ extension AppModel {
                 && !NSWorkspace.shared.isFilePackage(atPath: url.path)
         }
         let rest = urls.filter { !folders.contains($0) }
-        switch item {
-        case .set(let setID):
-            Task {
-                let fonts = await Task.detached(priority: .userInitiated) { folders.flatMap(LibraryScanner.fontFiles(in:)) }.value
-                    + rest.map { $0.path(percentEncoded: false) }.filter(FontFormat.isFontFile)
-                guard await downloadFirst(fonts, to: .add) else { return }
-                if !rest.isEmpty { open(rest, into: item) }
-                if !folders.isEmpty { addFoldersIntoSet(folders, setID: setID) }
-            }
-        default:
-            openOnSidebar(urls)
+        Task {
+            let fonts = await Task.detached(priority: .userInitiated) { folders.flatMap(LibraryScanner.fontFiles(in:)) }.value
+                + rest.map { $0.path(percentEncoded: false) }.filter(FontFormat.isFontFile)
+            guard await downloadFirst(fonts, to: .add) else { return }
+            if !rest.isEmpty { open(rest, into: .set(setID)) }
+            if !folders.isEmpty { addFoldersIntoSet(folders, setID: setID) }
         }
     }
 

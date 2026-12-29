@@ -970,10 +970,7 @@ extension AppModel {
     func activeCopyMessage(for faces: [LibraryFace], copies: [FaceCopy]) -> String {
         let places = activeCopyPlaces(copies)
         let names = familyNames(of: faces)
-        if names.count <= 1 {
-            return names.first.map { String(localized: "Another copy of \($0) is already active \(places)") }
-                ?? String(localized: "Another copy of this font is already active \(places)")
-        }
+        if names.count == 1 { return String(localized: "Another copy of \(names[0]) is already active \(places)") }
         return String(localized: "Other copies of \(names.listed()) are already active \(places)")
     }
 
@@ -2702,51 +2699,30 @@ extension AppModel {
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
                                  then work: @escaping () -> Void) {
         if reason == .export, refusesWhileReading() { return }
-        let sets = Set(items.compactMap { item -> UUID? in
-            guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
-            return id
-        })
-        let locations = items.compactMap { item -> UUID? in
-            guard case .folder(let id) = item, id == WatchedFolder.addedFilesID || data.folders.contains(where: { $0.id == id }) else { return nil }
-            return id
-        }
-        let subfolders = items.compactMap { item -> SidebarItem? in
-            guard case .subfolder(let id, _) = item, data.folders.contains(where: { $0.id == id }) else { return nil }
-            return item
-        }
         let (folders, tags) = downloadGuards(items)
         guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: tags) else { return showToast(String(localized: "Wait for the download to finish first")) }
         guard readingKnown.isDisjoint(with: tags.union(folders.map(\.uuidString))) else { return showToast(String(localized: "Wait a moment and try again")) }
         var unlisted = knownOnlineOnlyPaths(in: items)
         var listed: [String] = []
-        for id in locations {
-            if let location = data.folders.first(where: { $0.id == id }) {
-                listed += ownCopies(in: location, turningOn: false).map(\.face.path)
-            } else {
-                listed += faces(in: .folder(id)).filter { !$0.isMissingFile }.map(\.face.path)
-            }
-        }
-        let others = items.filter { item in
+        for item in Set(items) {
             switch item {
-            case .set, .folder, .subfolder, .tag: false
-            default: true
-            }
-        }
-        for item in others {
-            listed += families(in: item).flatMap(\.faces).map(\.face.path)
-        }
-        for case .tag(let name) in items {
-            listed += faces(in: .tag(name)).map(\.face.path)
-        }
-        for case .subfolder(let id, let rel) in subfolders {
-            listed += faces(in: .subfolder(id, rel)).filter { !$0.isMissingFile }.map(\.face.path)
-        }
-        for id in sets {
-            let members = data.members(ofSet: id)
-            for key in members.families {
-                guard let family = library.family(key) else { continue }
-                let styles = members.styles[key]
-                listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
+            case .set(let id):
+                guard data.sets.contains(where: { $0.id == id }) else { continue }
+                let members = data.members(ofSet: id)
+                for key in members.families {
+                    guard let family = library.family(key) else { continue }
+                    let styles = members.styles[key]
+                    listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
+                }
+            case .folder(let id), .subfolder(let id, _):
+                let location = data.folders.first { $0.id == id }
+                if case .folder = item, let location {
+                    listed += ownCopies(in: location, turningOn: false).map(\.face.path)
+                } else if location != nil || item == .folder(WatchedFolder.addedFilesID) {
+                    listed += faces(in: item).filter { !$0.isMissingFile }.map(\.face.path)
+                }
+            default:
+                listed += families(in: item).flatMap(\.faces).map(\.face.path)
             }
         }
         unlisted.formUnion(known ?? [])

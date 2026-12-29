@@ -299,21 +299,18 @@ public actor LibrarySync {
         save()
     }
 
-    @discardableResult
-    private func recordUnlessLarge(_ data: UserData, at date: Date) -> Bool {
-        guard recorded != data, let stored else { return false }
-        if stored.needsReview(data) { pause(data); return false }
-        return recordNow(data, at: date)
+    private func recordUnlessLarge(_ data: UserData, at date: Date) {
+        guard recorded != data, let stored else { return }
+        if stored.needsReview(data) { return pause(data) }
+        recordNow(data, at: date)
     }
 
-    @discardableResult
-    private func recordNow(_ data: UserData, at date: Date) -> Bool {
+    private func recordNow(_ data: UserData, at date: Date) {
         if stored?.pausedRemovals != nil { stored?.pausedRemovals = nil; isSaved = false }
         recorded = data
         let held = stored?.heldRemovals ?? []
-        guard stored?.session.record(data, at: date, keepingRemoved: held) == true else { return false }
+        guard stored?.session.record(data, at: date, keepingRemoved: held) == true else { return }
         (isSaved, isExchanged) = (false, false)
-        return true
     }
 
     private func save() {
@@ -601,7 +598,7 @@ public actor LibrarySync {
             let resumed = wait ? data : previous.session.sync(data, with: [state], at: date, appPath: appPath)
             return stage(data, joining: previous, joined: resumed, date: date)
         }
-        return stage(data, in: library, id: id, state: state, prefersOwn: prefersOwn, written: true, date: date, appPath: appPath)
+        return stage(data, in: library, id: id, state: state, prefersOwn: prefersOwn, date: date, appPath: appPath)
     }
 
     private func combined(_ id: UUID) -> SyncState {
@@ -612,12 +609,12 @@ public actor LibrarySync {
         return state
     }
 
-    private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, written: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
+    private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         if stored?.removedHere == true || state.removed(joining.session.device) { joining.session = SyncSession(hardware: hardware) }
         joining.activeDisabled = stored?.activeDisabled
         joining.lastFolder = library.path
-        joining.hasWritten = written
+        joining.hasWritten = true
         joining.chosenLibrary = groups.count > 1 ? id : nil
         let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
         return stage(data, joining: joining, joined: joined, date: date)

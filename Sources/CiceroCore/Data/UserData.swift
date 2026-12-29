@@ -11,8 +11,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     var needsLibraryBackup: Bool {
         syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
-            departure != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
-            folders.contains { $0.inOffice != nil }
+            departure != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty
     }
 
     // Only the Temporary default, a Smart Folder group, Weight, Width, Figures, newer Kind or Status value or the CFF2 Format needs 5: a version 4 build would drop or misread it when it saves.

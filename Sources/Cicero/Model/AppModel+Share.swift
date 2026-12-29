@@ -343,7 +343,7 @@ extension AppModel {
         var finished = false
         await enqueued { model in
             guard let pending = model.data.pendingShare, await model.saveSync(),
-                  await model.engine.finishSharing(pending, records: model.data.records) != nil,
+                  await model.engine.finishSharing(pending, records: model.data.records),
                   model.data.pendingShare == pending else { return }
             model.engine.clearTransfer(&model.data.records)
             if let former = pending.former, let id = model.data.shareLocation,

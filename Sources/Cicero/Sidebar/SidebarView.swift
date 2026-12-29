@@ -621,7 +621,7 @@ private struct SidebarContent: View {
         // Asked for as the list starts dragging the row, which tells which rows a drag has.
         .itemProvider { drag.provider(for: row) }
         // Only rows that take families, files or child folders are drop targets: being one makes a row much slower to appear.
-        if case .set = row.item {
+        if case .set(let setID) = row.item {
             content
                 .background {
                     FontDropTarget(isOver: { isOver in
@@ -630,7 +630,7 @@ private struct SidebarContent: View {
                         setDropTarget(isOver, for: row)
                     }) { urls in
                         clearDropTarget(for: row)
-                        model.dropFiles(urls, on: row.item)
+                        model.dropFiles(urls, into: setID)
                     }) { drags in
                         clearDropTarget(for: row)
                         model.handleDrop(drags, on: row.item)

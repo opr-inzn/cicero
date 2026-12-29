@@ -185,12 +185,6 @@ extension UserData {
         return sets.filter { ids.contains($0.id) }
     }
 
-    public func subtreeSmartSets(of id: UUID) -> Set<UUID> {
-        var parents = descendants(ofSet: id)
-        parents.insert(id)
-        return Set(smartSets.filter { $0.parentID.map(parents.contains) == true }.map(\.id))
-    }
-
     public func members(ofSet id: UUID) -> (families: Set<String>, styles: [String: Set<String>]) {
         var families = Set<String>()
         var styles: [String: Set<String>] = [:]
@@ -322,16 +316,12 @@ extension UserData {
     @discardableResult
     public mutating func deleteSets(_ ids: Set<UUID>) -> (sets: Set<UUID>, smartSets: Set<UUID>) {
         var allSets = ids
-        var allSmartSets = Set<UUID>()
-        for id in ids {
-            allSets.formUnion(descendants(ofSet: id))
-            allSmartSets.formUnion(subtreeSmartSets(of: id))
-        }
+        for id in ids { allSets.formUnion(descendants(ofSet: id)) }
+        let allSmartSets = Set(smartSets.filter { $0.parentID.map(allSets.contains) == true }.map(\.id))
         let values = Set(allSets.map(\.uuidString))
         sets.removeAll { allSets.contains($0.id) }
-        smartSets.removeAll { allSmartSets.contains($0.id) }
         for id in allSets { sidebar.forget("set.\(id)") }
-        for id in allSmartSets { sidebar.forget("smartset.\(id)") }
+        deleteSmartSets(allSmartSets)
         for index in smartSets.indices {
             smartSets[index].removeRules { $0.field == .set && values.contains($0.value) }
         }

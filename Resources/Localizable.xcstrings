@@ -1221,16 +1221,6 @@
         }
       }
     },
-    "%@ foundries": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Hersteller"
-          }
-        }
-      }
-    },
     "%@ from %@": {
       "localizations": {
         "de": {
@@ -1741,16 +1731,6 @@
         }
       }
     },
-    "%@ other items": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ andere Objekte"
-          }
-        }
-      }
-    },
     "%@ partially active collections were left unchanged.": {
       "localizations": {
         "de": {
@@ -1827,16 +1807,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ aus der Bibliothek entfernt und %@ aus der Seitenleiste ausgeblendet"
-          }
-        }
-      }
-    },
-    "%@ replaced": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ ersetzt"
           }
         }
       }
@@ -1961,16 +1931,6 @@
         }
       }
     },
-    "%@ switched": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ gewechselt"
-          }
-        }
-      }
-    },
     "%@ tags": {
       "localizations": {
         "de": {
@@ -2017,16 +1977,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ aktiviert, wie auf %@."
-          }
-        }
-      }
-    },
-    "%@ updated": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ aktualisiert"
           }
         }
       }
@@ -2915,16 +2865,6 @@
         }
       }
     },
-    "1 foundry": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Hersteller"
-          }
-        }
-      }
-    },
     "1 glyph": {
       "localizations": {
         "de": {
@@ -3095,16 +3035,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 weitere Schriftdatei, die nicht auf diesem Mac ist"
-          }
-        }
-      }
-    },
-    "1 other item": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 anderes Objekt"
           }
         }
       }
@@ -3655,16 +3585,6 @@
         }
       }
     },
-    "Activated 1 file": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Datei aktiviert"
-          }
-        }
-      }
-    },
     "Activated by another app": {
       "localizations": {
         "de": {
@@ -3731,26 +3651,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Durch Aktivieren der Kopie von %@ in %@ wird die aktive Kopie %@ deaktiviert."
-          }
-        }
-      }
-    },
-    "Activating the copy of this font in %@ will deactivate the active copies %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durch Aktivieren der Kopie dieser Schrift in %@ werden die aktiven Kopien %@ deaktiviert."
-          }
-        }
-      }
-    },
-    "Activating the copy of this font in %@ will deactivate the active copy %@.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durch Aktivieren der Kopie dieser Schrift in %@ wird die aktive Kopie %@ deaktiviert."
           }
         }
       }
@@ -4673,16 +4573,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine andere Kopie von Cicero oder die Cicero-Befehlszeile verwendet dieselben Schriften und Daten. Cicero wird geöffnet, sobald der Vorgang abgeschlossen ist."
-          }
-        }
-      }
-    },
-    "Another copy of this font is already active %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine andere Kopie dieser Schrift ist bereits %@ aktiv"
           }
         }
       }
@@ -8323,16 +8213,6 @@
         }
       }
     },
-    "Couldn’t replace %@ of %@ files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ von %@ Dateien konnten nicht ersetzt werden"
-          }
-        }
-      }
-    },
     "Couldn’t replace all the fonts": {
       "localizations": {
         "de": {
@@ -8483,16 +8363,6 @@
         }
       }
     },
-    "Couldn’t switch %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht gewechselt werden"
-          }
-        }
-      }
-    },
     "Couldn’t switch %@ files": {
       "localizations": {
         "de": {
@@ -8569,16 +8439,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisierung fehlgeschlagen"
-          }
-        }
-      }
-    },
-    "Couldn’t update %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ konnte nicht aktualisiert werden"
           }
         }
       }
@@ -9129,16 +8989,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diakritische Zeichen"
-          }
-        }
-      }
-    },
-    "Diagonal": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diagonal"
           }
         }
       }
@@ -9735,16 +9585,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Ändern der Reihenfolge ziehen"
-          }
-        }
-      }
-    },
-    "Duplicates": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Duplikate"
           }
         }
       }
@@ -11519,16 +11359,6 @@
         }
       }
     },
-    "Inferior": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tiefgestellt"
-          }
-        }
-      }
-    },
     "Inferiors": {
       "localizations": {
         "de": {
@@ -11615,16 +11445,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Dateien installiert"
-          }
-        }
-      }
-    },
-    "Installed Twice": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mehrfach installiert"
           }
         }
       }
@@ -13051,22 +12871,6 @@
         }
       }
     },
-    "Move Extra Copies to Trash": {
-      "localizations": {
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Move Extra Copies to Bin"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zusätzliche Kopien in den Papierkorb verschieben"
-          }
-        }
-      }
-    },
     "Move Into Cicero’s Library": {
       "localizations": {
         "de": {
@@ -14013,16 +13817,6 @@
         }
       }
     },
-    "No coverage yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Zeichensätze."
-          }
-        }
-      }
-    },
     "No files selected": {
       "localizations": {
         "de": {
@@ -14099,16 +13893,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Hersteller"
-          }
-        }
-      }
-    },
-    "No foundries yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Hersteller."
           }
         }
       }
@@ -17855,16 +17639,6 @@
         }
       }
     },
-    "Replaced %@ files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Dateien ersetzt"
-          }
-        }
-      }
-    },
     "Replaces %@ files: %@": {
       "localizations": {
         "de": {
@@ -18227,16 +18001,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesichert"
-          }
-        }
-      }
-    },
-    "Scientific Inferior": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wissenschaftlich tiefgestellt"
           }
         }
       }
@@ -19127,16 +18891,6 @@
         }
       }
     },
-    "Superior": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hochgestellt"
-          }
-        }
-      }
-    },
     "Superiors": {
       "localizations": {
         "de": {
@@ -19203,16 +18957,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gewechselt"
-          }
-        }
-      }
-    },
-    "Switched %@ files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Dateien gewechselt"
           }
         }
       }
@@ -19775,38 +19519,6 @@
         }
       }
     },
-    "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.": {
-      "localizations": {
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The same font appears in more than one file. You can move selected files to the Bin, and Cicero always keeps at least one copy of each font."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieselbe Schrift ist in mehreren Dateien vorhanden. Sie können ausgewählte Dateien in den Papierkorb verschieben; Cicero behält immer mindestens eine Kopie jeder Schrift."
-          }
-        }
-      }
-    },
-    "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash.": {
-      "localizations": {
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Bin."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieselbe Schrift ist aus mehreren Dateien gleichzeitig aktiv. macOS verwendet nur eine davon, sodass Apps möglicherweise eine ältere Version erhalten. Behalten Sie eine und entfernen Sie die anderen Kopien. Ausgewählte Dateien gehen in den Papierkorb."
-          }
-        }
-      }
-    },
     "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.": {
       "localizations": {
         "de": {
@@ -20229,16 +19941,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei ist keine Cicero-Sicherung"
-          }
-        }
-      }
-    },
-    "This font is active %@ and will not change.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Schrift ist %@ aktiv und bleibt unverändert."
           }
         }
       }
@@ -20669,16 +20371,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisiert"
-          }
-        }
-      }
-    },
-    "Updated %@ files": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Dateien aktualisiert"
           }
         }
       }

@@ -96,7 +96,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public var paused = false
     public var approved = false
     private(set) var identicalOnly: Bool?
-    public var reusedCount: Int? { identicalOnly == true ? sharedCount + movedToTrash : nil }
     public var libraryID: UUID?
     public private(set) var waiting = false
     public private(set) var trashCount = 0
@@ -195,7 +194,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         let files = try Reachability.listing { try Self.files(in: root) }
         var first: [String] = [], rest: [String] = []
         for relative in files {
-            if relative.hasPrefix(SyncFolder.name + "/") { continue }
             let name = (relative as NSString).lastPathComponent
             let path = root.appendingPathComponent(relative, isDirectory: false).path
             if name.hasSuffix(".icloud") || Reachability.isOnlineOnly(path) {
@@ -205,7 +203,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 waiting = true
                 continue
             }
-            guard FontFormat.isFontFile(name), !name.hasPrefix(".") else { continue }
             if names.contains(name) { first.append(path) } else { rest.append(path) }
         }
         for path in first.sorted() + rest.sorted() {
