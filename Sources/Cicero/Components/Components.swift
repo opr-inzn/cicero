@@ -222,6 +222,7 @@ struct SamplePlaceholder: View {
 
 struct ReadingFonts<Content: View>: View {
     let paths: [String]
+    var showsUnread = false
     @ViewBuilder let content: () -> Content
     @State private var read: [String: Int] = [:]
 
@@ -237,7 +238,7 @@ struct ReadingFonts<Content: View>: View {
                 .task(id: waiting) {
                     await FontLoader.shared.read(Array(waiting.keys))
                     guard !Task.isCancelled else { return }
-                    for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
+                    for (path, version) in waiting where showsUnread || FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
                 }
         }
     }

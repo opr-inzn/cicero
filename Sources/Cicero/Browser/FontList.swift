@@ -847,7 +847,7 @@ struct FontList: View {
         }
         let ids = families.map(\.id)
         let first = ids.firstIndex { model.selectedIDs.contains($0) }
-        let item = model.showsTemporary ? anchor.item : nil
+        let item = model.showsTemporary && anchor.id.map(model.selectedIDs.contains) == true ? anchor.item : nil
         guard first != nil, let current = item.flatMap({ item in model.temporaryRows.firstIndex { $0.itemID == item } })
             ?? ids.lastIndex(where: { model.selectedIDs.contains($0) && $0 != anchor.id }) ?? first else { return false }
         if step > 0 {

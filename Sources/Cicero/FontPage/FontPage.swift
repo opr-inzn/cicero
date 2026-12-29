@@ -370,7 +370,7 @@ private struct FamilyName: View {
     static let lead: CGFloat = 12
 
     var body: some View {
-        ReadingFonts(paths: [face.path]) {
+        ReadingFonts(paths: [face.path], showsUnread: true) {
             Canvas { context, area in
                 let color = Color.ink.resolve(in: context.environment).cgColor
                 context.withCGContext { Self.draw(name, face: face, in: area, color: color, into: $0) }
@@ -385,7 +385,7 @@ private struct FamilyName: View {
     private static func draw(_ name: String, face: FontFace, in area: CGSize, color: CGColor, into context: CGContext) {
         func line(_ size: CGFloat) -> (font: CTFont, line: CTLine, ink: CGRect) {
             let own = FontLoader.shared.font(face, size: size, weight: 400)
-            let fallback = !own.missingCharacters(in: name).isEmpty
+            let fallback = !FontLoader.shared.hasDescriptors(for: face.path) || !own.missingCharacters(in: name).isEmpty
             let font = fallback ? NSFont.systemFont(ofSize: size) as CTFont : own
             let line = TextLine(name, font: font, kerning: 0, showsNotdef: !fallback).line
             return (font, line, CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
