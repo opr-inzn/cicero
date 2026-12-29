@@ -25,7 +25,6 @@ public struct FaceCoverage: Sendable {
 
 public final class CoverageIndex: Sendable {
     private let files: BinaryCacheFiles
-    private let oldFile: URL
     private let languages: LanguageCatalog
     private let state = Mutex(State())
     private let loadLock = Mutex(())
@@ -54,8 +53,7 @@ public final class CoverageIndex: Sendable {
 
     public init(caches: URL, languages: LanguageCatalog) {
         files = BinaryCacheFiles(file: caches.appendingPathComponent("coverage-v5.cache", isDirectory: false),
-                                 legacy: [caches.appendingPathComponent("coverage-v4.plist", isDirectory: false)])
-        oldFile = caches.appendingPathComponent("coverage-v3.plist", isDirectory: false)
+                                 old: ["coverage-v4.plist", "coverage-v3.plist"].map { caches.appendingPathComponent($0, isDirectory: false) })
         self.languages = languages
     }
 
@@ -63,7 +61,7 @@ public final class CoverageIndex: Sendable {
                        saves: Bool = true, progress: @escaping @Sendable (Int, Int) -> Void) async {
         let signpost = Signposts.library.beginInterval("Coverage")
         defer { Signposts.library.endInterval("Coverage", signpost) }
-        _ = loadIfNeeded(removingOldFile: saves)
+        _ = loadIfNeeded(saves: saves)
         let run = state.withLock { state -> Int in
             state.generation += 1
             return state.generation
@@ -161,8 +159,8 @@ public final class CoverageIndex: Sendable {
     }
 
     @discardableResult
-    public func loadSaved(removingOldFile: Bool = false) -> Bool {
-        loadIfNeeded(removingOldFile: removingOldFile)
+    public func loadSaved(saves: Bool = false) -> Bool {
+        loadIfNeeded(saves: saves)
     }
 
     public func forget(paths: Set<String>) {
@@ -219,41 +217,24 @@ public final class CoverageIndex: Sendable {
     private static let binaryVersion: UInt32 = 2
     private static let previousBinaryVersion: UInt32 = 1
 
-    private func loadIfNeeded(removingOldFile: Bool = true) -> Bool {
+    private func loadIfNeeded(saves: Bool = true) -> Bool {
         if state.withLock({ $0.loaded }) { return false }
         return loadLock.withLock { _ in
             guard let startGeneration = state.withLock({ $0.loaded ? nil : $0.generation }) else { return false }
-            if removingOldFile { try? FileManager.default.removeItem(at: oldFile) }
             var decoded: [FaceID: Entry] = [:]
             var needsUpgrade = false
-            if let data = files.readData() {
-                if let binary = decodeBinary(data) {
-                    decoded = binary.entries
-                    needsUpgrade = binary.needsUpgrade
-                } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-                          cache.language == languages.dataVersion {
-                    let order = languages.order
-                    decoded.reserveCapacity(cache.entries.count)
-                    for entry in cache.entries {
-                        let bounds = entry.bounds.array(of: UInt32.self)
-                        guard ScalarRanges.isValid(bounds: bounds), !bounds.isEmpty else { continue }
-                        let coverage = FaceCoverage(
-                            scalars: ScalarRanges(bounds: bounds), order: order,
-                            bits: LanguageBits(base: entry.base.array(of: UInt64.self), full: entry.full.array(of: UInt64.self))
-                        )
-                        decoded[FaceID(path: entry.path, index: entry.index)] = Entry(stamp: CoverageStamp(modified: entry.modified, size: entry.size), coverage: coverage)
-                    }
-                    needsUpgrade = true
-                }
+            if let data = files.readData(), let binary = decodeBinary(data) {
+                decoded = binary.entries
+                needsUpgrade = binary.needsUpgrade
             }
             let loaded = state.withLock { state -> Bool in
                 guard !state.loaded, state.generation == startGeneration else { return false }
                 for (id, entry) in decoded where state.entries[id] == nil { state.entries[id] = entry }
                 state.loaded = true
-                if needsUpgrade, removingOldFile { state.dirty = true }
+                if needsUpgrade, saves { state.dirty = true }
                 return !decoded.isEmpty
             }
-            if needsUpgrade, removingOldFile { scheduleSave() }
+            if needsUpgrade, saves { scheduleSave() }
             return loaded
         }
     }
@@ -348,21 +329,6 @@ public final class CoverageIndex: Sendable {
         }
         return files.write(writer.data)
     }
-
-    private struct CacheFile: Codable {
-        var language: String
-        var entries: [CacheEntry]
-    }
-
-    private struct CacheEntry: Codable {
-        var path: String
-        var index: Int
-        var modified: Double
-        var size: Int64
-        var bounds: Data
-        var base: Data
-        var full: Data
-    }
 }
 
 public struct CoverageStamp: Hashable, Sendable {
@@ -395,25 +361,21 @@ extension Data {
 
 struct BinaryCacheFiles: Sendable {
     let file: URL
-    let legacy: [URL]
+    let old: [URL]
 
     func readData() -> Data? {
-        if let data = try? Data(contentsOf: file, options: .mappedIfSafe) { return data }
-        for old in legacy {
-            if let data = try? Data(contentsOf: old, options: .mappedIfSafe) { return data }
-        }
-        return nil
+        try? Data(contentsOf: file, options: .mappedIfSafe)
     }
 
     func write(_ data: Data) -> Bool {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard (try? data.write(to: file, options: .atomic)) != nil else { return false }
-        for old in legacy { try? FileManager.default.removeItem(at: old) }
+        for old in old { try? FileManager.default.removeItem(at: old) }
         return true
     }
 
     func removeAll() {
         try? FileManager.default.removeItem(at: file)
-        for old in legacy { try? FileManager.default.removeItem(at: old) }
+        for old in old { try? FileManager.default.removeItem(at: old) }
     }
 }

@@ -26,7 +26,6 @@ extension ActivationEngine {
         var failed: [String] = []
         var placed: [String: String] = [:]
         var replacedOriginals: [String: String] = [:]
-        var renameLater: [String: String] = [:]
         var leftInTrash = 0
         var keptAside = 0
         var goingInOff: [String: FileReplacement] = [:]
@@ -68,7 +67,6 @@ extension ActivationEngine {
             done += off.done
             failed += off.failed
             placed.merge(off.placed) { first, _ in first }
-            renameLater = off.renameLater
             keptAside = off.keptAside
             for replacement in off.done { records.installedCopies[replacement.old] = nil }
         }
@@ -150,7 +148,6 @@ extension ActivationEngine {
         }
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
-        result.renameLater = renameLater
         return await completingOffice(result, only: refreshCopies, keepingCopies: true, replacedOriginals: replacedOriginals)
     }
 
@@ -201,7 +198,7 @@ extension ActivationEngine {
         @discardableResult
         func complete(_ note: URL) -> Bool {
             var recovered = false
-            if !staged.isEmpty, !ActivationEngine.isAbsent(staged) {
+            if !ActivationEngine.isAbsent(staged) {
                 guard let stage = SharedFontStamp(staged) else { return false }
                 let digest = ready ?? incoming
                 let token = note.deletingPathExtension().lastPathComponent
@@ -334,15 +331,6 @@ extension ActivationEngine {
                   lstat(note.path, &named) == 0, held.st_dev == named.st_dev, held.st_ino == named.st_ino,
                   let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data),
                   Self.diskIsThere(change.old), FolderAvailability.of((change.old as NSString).deletingLastPathComponent) == nil else { continue }
-            if change.staged.isEmpty {
-                if change.rollback() {
-                    changed = true
-                    change.complete(note)
-                } else if Self.exists(change.old) || change.trashed.map({ Self.diskIsThere($0) && Self.isAbsent($0) }) == true {
-                    change.complete(note)
-                }
-                continue
-            }
             let prefix = change.original == nil ? Self.movingPrefix : Self.replacementPrefix
             guard (change.staged as NSString).lastPathComponent.hasPrefix(prefix),
                   (change.staged as NSString).deletingLastPathComponent == (change.old as NSString).deletingLastPathComponent else { continue }
@@ -369,12 +357,11 @@ extension ActivationEngine {
     }
 
     func replaceOff(_ staged: [String: FileReplacement]) async
-        -> (done: [FileReplacement], failed: [String], placed: [String: String], renameLater: [String: String], keptAside: Int) {
+        -> (done: [FileReplacement], failed: [String], placed: [String: String], keptAside: Int) {
         let fm = FileManager.default
         var done: [FileReplacement] = []
         var failed: [String] = []
         var placed: [String: String] = [:]
-        var renameLater: [String: String] = [:]
         var keptAside = 0
         func name(_ replacement: FileReplacement) -> String {
             Self.replacementName(of: Self.url(replacement.old), by: Self.url(replacement.added))
@@ -430,78 +417,8 @@ extension ActivationEngine {
             if !trashed { keptAside += 1 }
             done.append(replacement)
             if new != replacement.old { placed[replacement.old] = new }
-            if aside != nil, new != replacement.old { renameLater[new] = replacement.old }
         }
-        return (done, failed, placed, renameLater, keptAside)
-    }
-
-    @concurrent
-    public func waitUntilForgotten(_ paths: [String], timeout: Duration, every: Duration) async -> Set<String> {
-        await registrar.waitUntilForgotten(paths, timeout: timeout, every: every)
-    }
-
-    private var renamesLaterList: URL { locations.support.appendingPathComponent("renaming-later.json", isDirectory: false) }
-
-    public var renamesLater: [String: String] {
-        (try? Data(contentsOf: renamesLaterList)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
-    }
-
-    public func noteRenamesLater(_ pending: [String: String]) {
-        writeRenamesLater(renamesLater.merging(pending) { _, new in new })
-    }
-
-    public func forgetRenamesLater(_ interims: some Sequence<String>) {
-        var list = renamesLater
-        for interim in interims { list[interim] = nil }
-        writeRenamesLater(list)
-    }
-
-    private func writeRenamesLater(_ list: [String: String]) {
-        guard !list.isEmpty else {
-            try? FileManager.default.removeItem(at: renamesLaterList)
-            return
-        }
-        try? FileManager.default.createDirectory(at: locations.support, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(list).write(to: renamesLaterList, options: .atomic)
-    }
-
-    @concurrent
-    public func renameBack(_ pending: [String: String], records: ActivationRecords) async -> (renamed: [String: String], settled: Set<String>) {
-        let fm = FileManager.default
-        let never = Set(pending.filter { interim, original in
-            fm.fileExists(atPath: original) || !fm.fileExists(atPath: interim) || !isInsideFontsFolder(interim)
-                || Self.url(interim).deletingLastPathComponent() != Self.url(original).deletingLastPathComponent()
-        }.keys)
-        let ready = pending.filter { interim, _ in
-            !never.contains(interim) && records.temporary[interim] == nil && !registrar.isActive(Self.url(interim))
-        }
-        guard !ready.isEmpty else { return ([:], never) }
-        let remembered = await registrar.waitUntilForgotten(ready.values.sorted(), timeout: .zero, every: .zero)
-        let matching = (lastActive?.entries ?? []).filter { ready[$0.path] != nil && $0.matches(SharedFontStamp.Attributes($0.path)) }
-        var waiting: [String: (interim: String, original: String)] = [:]
-        for (interim, original) in ready.sorted(by: { $0.key < $1.key }) where !remembered.contains(original) {
-            // Renamed where it is, a file would lose being off, so it leaves for the Inactive folder and goes in again.
-            guard let folder = try? locations.inactiveFolderForNewFiles() else { continue }
-            let aside = Self.uniqueURL(for: Self.url(interim).lastPathComponent, in: folder)
-            guard (try? move(Self.url(interim), to: aside)) != nil else { continue }
-            waiting[aside.path] = (interim, original)
-        }
-        guard !waiting.isEmpty else { return ([:], never) }
-        let moved = await moveIntoFontsFolderOff(waiting.mapValues(\.original), exactly: true)
-        var renamed: [String: String] = [:]
-        var back: [String: String] = [:]
-        for (aside, file) in waiting {
-            if let path = moved.placed[aside] { renamed[file.interim] = path } else { back[aside] = file.interim }
-        }
-        let returned = back.isEmpty ? [:] : await moveIntoFontsFolderOff(back, exactly: true).placed
-        let places = renamed.merging(returned.values.map { ($0, $0) }) { first, _ in first }
-        lastActive?.update { saved in
-            for index in saved.indices where matching.contains(saved[index]) {
-                guard let path = places[saved[index].path], let file = SharedFontStamp.Attributes(path) else { continue }
-                saved[index] = .init(key: saved[index].key, path: path, attributes: file)
-            }
-        }
-        return (renamed, never.union(renamed.keys))
+        return (done, failed, placed, keptAside)
     }
 
     private func putBack(_ aside: String, at old: String, remembered: Bool) async {

@@ -454,7 +454,6 @@ public struct ActivationResult: Sendable {
     public var message: String
     public var placed: [String: String] = [:]
     public var retainedSources = Set<String>()
-    public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]
     public var onlineOnly: [String] = []
@@ -573,7 +572,6 @@ public struct ActivationEngine: Sendable {
     public var appFontFolders: [URL] = []
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
-    public var renameBackWait: Duration = .seconds(120)
     var officeReserve: Int64 = 5_000_000_000
     enum FirstImportPoint: CaseIterable, Sendable { case staged, saved, published }
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?

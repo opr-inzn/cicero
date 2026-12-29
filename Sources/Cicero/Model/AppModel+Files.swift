@@ -545,7 +545,6 @@ extension AppModel {
                         await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 }))
                     }
                     replaced = replaced.map { result.placed[$0] ?? $0 }
-                    if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
                 model.data.forgetPlacedFiles(copies, retaining: failed.union(replaced))
                 model.data.forgetInstalledAddedFiles()
@@ -572,23 +571,6 @@ extension AppModel {
                                                 location: shown.location == prompt.location ? shown.location : nil) { model, method in
                 shown.add(model, method)
                 prompt.add(model, method)
-            }
-        }
-    }
-
-    func renameBackLater(_ pending: [String: String]) {
-        let engine = engine
-        engine.noteRenamesLater(pending)
-        Task { [weak self] in
-            let remembered = await engine.waitUntilForgotten(Array(pending.values), timeout: engine.renameBackWait, every: .seconds(1))
-            let ready = pending.filter { !remembered.contains($0.value) }
-            guard !ready.isEmpty, let self else { return }
-            self.enqueue { model in
-                let result = await model.engine.renameBack(ready, records: model.data.records)
-                model.engine.forgetRenamesLater(result.settled)
-                guard !result.renamed.isEmpty else { return }
-                model.setTemporaryHistory { $0.move(placed: result.renamed) }
-                model.rescan()
             }
         }
     }

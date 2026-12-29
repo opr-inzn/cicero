@@ -74,10 +74,7 @@ public struct FontExportPlan: Sendable {
 public struct FontExporter: Sendable {
     public var trash: @Sendable (URL) throws -> URL?
 
-    private let support: URL
-
     public init(support: URL = Locations.standard.support) {
-        self.support = support
         trash = { try Trash.move($0, support: support) }
     }
 
@@ -99,7 +96,7 @@ public struct FontExporter: Sendable {
             try await Archive.zip(folder, to: replacement.staged)
         }
         try Task.checkCancellation()
-        try replacement.commit(support: support, trash: trash)
+        try replacement.commit(trash: trash)
         return destination
     }
 

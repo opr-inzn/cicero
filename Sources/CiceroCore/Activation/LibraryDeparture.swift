@@ -9,7 +9,6 @@ public struct LibraryDeparture: Codable, Equatable, Sendable {
     let roots: Set<String>
     let records: ActivationRecords
     var destinations: [String: URL]
-    public fileprivate(set) var released: [OfficeCopy]?
     var expected: [String: Data]?
     var verified: [String: OfficeCopy]?
     public fileprivate(set) var missing: Int?
@@ -70,11 +69,6 @@ extension ActivationEngine {
             }
         }
         result.departure = LibraryDeparture(roots: roots, records: pending, destinations: destinations, expected: expected, offer: data.pendingShare)
-        let released = pending.office.compactMap { path, copy -> OfficeCopy? in
-            guard shared(path), copy.made == true, copy.origin != nil, copy.owns(copy.path, in: locations.userFonts) else { return nil }
-            return copy
-        }
-        if !released.isEmpty { result.departure?.released = released }
         records.transfer = nil
         records.office = records.office.filter { !shared($0.key) }
         records.inPlace = records.inPlace.filter { !shared($0) }
@@ -185,38 +179,6 @@ extension ActivationEngine {
         guard pending.isEmpty else { throw LibraryDeparture.Incomplete(data: result) }
         result.departure?.finished = true
         return result
-    }
-
-    @concurrent public func reclaim(_ released: [OfficeCopy], in root: URL, records: ActivationRecords) async -> (ActivationRecords, [OfficeCopy]) {
-        var next = records
-        var waiting = [OfficeCopy]()
-        var taken = Set(records.office.values.map(\.path))
-        let eligible = released.filter { copy in
-            guard copy.made == true, !taken.contains(copy.path), !Self.isAbsent(copy.path),
-                  records.temporary[copy.path] == nil else { return false }
-            guard let local = SharedFontStamp(copy.path) else { waiting.append(copy); return false }
-            return local.attributes.inode == copy.inode && local.attributes.volume == copy.volume &&
-                local.attributes.modified == copy.modified && local.digest == copy.digest &&
-                registrar.isActive(Self.url(copy.path), scope: .persistent)
-        }
-        let paths = Set(eligible.map(\.path))
-        guard !paths.isEmpty else { return (records, waiting) }
-        guard let offer = try? JoinOffer(paths: paths, former: nil, root: root, active: paths) else { return (records, waiting + eligible) }
-        for copy in eligible {
-            let path = copy.path
-            guard let source = offer.matches[path] else {
-                if offer.waiting || offer.readFailure == true { waiting.append(copy) }
-                continue
-            }
-            guard next.office[source] == nil, !taken.contains(path), next.temporary[source] == nil,
-                  registrar.isActive(Self.url(path), scope: .persistent) else { continue }
-            guard let restored = copy.reclaim(source: source, locations: locations) else { waiting.append(copy); continue }
-            taken.insert(path)
-            next.inPlace.remove(path)
-            next.inPlace.insert(source)
-            next.office[source] = restored
-        }
-        return (next, waiting)
     }
 
     private func keepCopy(_ source: URL, at target: URL, digest: Data) throws {

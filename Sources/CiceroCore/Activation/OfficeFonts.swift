@@ -179,28 +179,6 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return true
     }
 
-    func reclaim(source: String, locations: Locations) -> Self? {
-        guard let mark, origin != nil,
-              URL(fileURLWithPath: path).deletingLastPathComponent().path == locations.userFonts.path,
-              let original = SharedFontStamp(source), original.digest == digest,
-              let local = SharedFontStamp(path), local.digest == digest, local.attributes.inode == inode,
-              local.attributes.volume == volume, local.attributes.modified == modified else { return nil }
-        let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_ino == inode, Int64(info.st_dev) == volume,
-              SharedFontStamp.Attributes(source) == original.attributes, SharedFontStamp.Attributes(path) == local.attributes else { return nil }
-        let identity = mark.split(separator: ":", maxSplits: 4).prefix(4).joined(separator: ":")
-        let updated = "\(identity):\(original.attributes.inode):\(source)"
-        let copy = Self(path: path, stamp: local, mark: updated, sourceInode: original.attributes.inode,
-                        sourceVolume: original.attributes.volume, sourceVolumeUUID: Self.volumeUUID(for: source),
-                        sourceModified: original.attributes.modified, sourceDigest: digest, made: made)
-        guard updated.withCString({ fsetxattr(fd, Self.attribute, $0, updated.utf8.count, 0, XATTR_CREATE) }) == 0 ||
-              errno == EEXIST && copy.owns(path) else { return nil }
-        return copy
-    }
-
     func relocatingSource(to source: String, in folder: URL) -> Self {
         guard let mark, origin != nil, let original = SharedFontStamp(source), original.digest == digest,
               let uuid = Self.volumeUUID(for: source), let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return self }

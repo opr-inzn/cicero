@@ -66,7 +66,7 @@ public final class MeasurementIndex: Sendable {
 
     public init(caches: URL, embedder: LetterEmbedding? = nil) {
         files = BinaryCacheFiles(file: caches.appendingPathComponent("letters.cache", isDirectory: false),
-                                 legacy: [caches.appendingPathComponent("letters.plist", isDirectory: false)])
+                                 old: [caches.appendingPathComponent("letters.plist", isDirectory: false)])
         self.embedder = embedder
     }
 
@@ -273,26 +273,10 @@ public final class MeasurementIndex: Sendable {
             var decoded: [FaceID: Entry] = [:]
             var tagNames: [String]?
             var needsUpgrade = false
-            if let data = files.readData() {
-                if let binary = decodeBinary(data) {
-                    decoded = binary.entries
-                    tagNames = binary.tagNames
-                    needsUpgrade = binary.needsUpgrade
-                } else if let cache = try? PropertyListDecoder().decode(CacheFile.self, from: data),
-                          cache.version == Self.previousVersion {
-                    decoded.reserveCapacity(cache.entries.count)
-                    tagNames = cache.tagNames
-                    for entry in cache.entries {
-                        let values = entry.values.array(of: Float.self), embedding = entry.embedding.array(of: Float.self)
-                        let classification = entry.classification.array(of: Float.self)
-                        let tags = (entry.tags ?? Data()).array(of: Float.self)
-                        let stamp = CoverageStamp(modified: entry.modified, size: entry.size)
-                        guard let value = Self.entry(stamp: stamp, values: values, embedding: embedding, classification: classification,
-                                                     tags: tags, undrawable: entry.undrawable ?? false, dropEmpty: true) else { continue }
-                        decoded[FaceID(path: entry.path, index: entry.index)] = value
-                    }
-                    needsUpgrade = true
-                }
+            if let data = files.readData(), let binary = decodeBinary(data) {
+                decoded = binary.entries
+                tagNames = binary.tagNames
+                needsUpgrade = binary.needsUpgrade
             }
             state.withLock { state in
                 guard !state.loaded, state.generation == startGeneration else { return }
@@ -412,23 +396,5 @@ public final class MeasurementIndex: Sendable {
             if !tags.isEmpty { writer.write(array: tags) }
         }
         return files.write(writer.data)
-    }
-
-    private struct CacheFile: Codable {
-        var version: Int
-        var entries: [CacheEntry]
-        var tagNames: [String]?
-    }
-
-    private struct CacheEntry: Codable {
-        var path: String
-        var index: Int
-        var modified: Double
-        var size: Int64
-        var values: Data
-        var embedding: Data
-        var classification: Data
-        var tags: Data?
-        var undrawable: Bool?
     }
 }
