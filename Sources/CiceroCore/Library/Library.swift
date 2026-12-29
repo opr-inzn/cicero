@@ -1966,6 +1966,19 @@ public final class LibraryScanner: Sendable {
         return (paths, failed.isEmpty)
     }
 
+    public static func opensEveryFolder(in folder: URL) -> Bool {
+        Reachability.listing {
+            var opened = true
+            let walk = FileManager.default.enumerator(at: folder.resolvingSymlinksInPath(), includingPropertiesForKeys: nil,
+                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) { _, _ in
+                opened = false
+                return false
+            }
+            while walk?.nextObject() != nil {}
+            return opened && walk != nil
+        }
+    }
+
     static func realPath(_ path: String) -> String {
         resolved(path) ?? path
     }

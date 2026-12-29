@@ -35,9 +35,12 @@ extension AppModel {
             showToast(String(localized: "“\(drive)” isn’t answering"))
             return nil
         }
-        let list = availability(ofFolder: id) == nil ? await fontFiles(in: folder) : nil
-        guard let files = list else {
+        guard availability(ofFolder: id) == nil else {
             showToast(String(localized: "“\(name)” isn’t available, so nothing was added"))
+            return nil
+        }
+        guard let files = await fontFiles(in: folder) else {
+            showToast(String(localized: "No access to “\(name)”"))
             return nil
         }
         guard await downloadFirst(files, to: .copy) else { return nil }
@@ -63,7 +66,7 @@ extension AppModel {
         let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [data.fontLibrary?.url].compactMap(\.self)).map { $0.path + "/" }
         return await Task.detached(priority: .userInitiated) {
             let list = LibraryScanner.list(folder.url)
-            return list.isWhole ? list.paths.filter { path in !own.contains(where: path.hasPrefix) }.sorted() : nil
+            return list.isWhole && LibraryScanner.opensEveryFolder(in: folder.url) ? list.paths.filter { path in !own.contains(where: path.hasPrefix) }.sorted() : nil
         }.value
     }
 
