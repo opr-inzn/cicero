@@ -42,7 +42,7 @@ public final class LibraryContext: @unchecked Sendable {
         // Never while Cicero is open: it writes its caches itself, and would write over the tool's or keep showing its own.
         let syncing = SyncStore.isShared(support: environment.locations.support, data: saved)
         let saves = savesScan && scans && !proofingDiffers && WriteDispatcher.runningApp(environment) == nil && !syncing
-        let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: saves)
+        let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: saves, versionDefaults: environment.defaults)
         let languages = environment.resources.map { LanguageCatalog(contentsOf: $0.appendingPathComponent("Languages.json")) }
         let coverage = languages.map { CoverageIndex(caches: environment.locations.caches, languages: $0) }
         let library: Library
@@ -90,7 +90,7 @@ public final class LibraryContext: @unchecked Sendable {
     public static func scanForProofing(_ saved: UserData, shown: ShownFonts, environment: ToolEnvironment) async throws -> Library? {
         let data = shown.applied(to: saved)
         guard proofingDiffers(data, from: saved, environment: environment) else { return nil }
-        let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false)
+        let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false, versionDefaults: environment.defaults)
         return try await scanner.scan(ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)) { _ in }
     }
 

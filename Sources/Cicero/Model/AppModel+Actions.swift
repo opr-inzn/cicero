@@ -270,11 +270,18 @@ extension AppModel {
 
     private func choosingVersions(of faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, then work: @escaping ([LibraryFace]?) -> Void) {
         guard !exact, !places.contains(.temporary), engine.choosesVersions(of: faces) else { return work(nil) }
-        let engine = activationEngine(for: faces, in: places)
+        let faces = firstCopies(faces, in: places), engine = activationEngine(for: faces, in: places)
         Task { work(await engine.lastActiveVersions(of: faces)) }
     }
 
+    private func firstCopies(_ faces: [LibraryFace], in places: Set<SidebarItem>) -> [LibraryFace] {
+        guard !places.contains(.temporary) else { return faces }
+        let matches = places.allSatisfy { $0.location != nil } ? copyMatcher(for: places) : nil
+        return faces.map { $0.first(where: matches) }
+    }
+
     private func keptVersions(_ faces: [LibraryFace], as chosen: [LibraryFace]?, in places: Set<SidebarItem>) -> (faces: [LibraryFace], versions: [LibraryFace]) {
+        let faces = firstCopies(faces, in: places)
         guard !goneFolders.isEmpty else { return (faces, chosen ?? faces) }
         guard let chosen else {
             let kept = stillKept(faces)
@@ -299,6 +306,7 @@ extension AppModel {
 
     func versionsToTurnOn(_ faces: [LibraryFace], exact: Bool = false, in places: Set<SidebarItem>, checked: Set<String>?,
                                   copies: Bool) async -> (faces: [LibraryFace], versions: [LibraryFace], online: [String], changed: Bool) {
+        let faces = firstCopies(faces, in: places)
         var chosen = faces, found: [String] = []
         let chooses = checked != nil || !exact && !places.contains(.temporary) && engine.choosesVersions(of: faces)
         if chooses {
@@ -2208,7 +2216,7 @@ extension AppModel {
     func faces(in folders: [WatchedFolder], of listed: [LibraryFace]? = nil) -> [LibraryFace] {
         let prefixes = folders.flatMap { FolderPath.prefixes(of: $0) }
         guard !prefixes.isEmpty else { return [] }
-        return (listed ?? library.families.flatMap(\.faces)).filter { face in
+        return (listed ?? library.families.flatMap(\.faces).map { $0.first() }).filter { face in
             prefixes.contains { face.face.path.hasPrefix($0) } && !locations.isInInactiveFolder(face.face.path)
         }
     }
@@ -2533,7 +2541,7 @@ extension AppModel {
 
     func ownCopies(in folder: WatchedFolder, turningOn: Bool, forApps: Bool = false) -> [LibraryFace] {
         families(in: .folder(folder.id)).flatMap(\.faces).flatMap { face -> [LibraryFace] in
-            let own = face.copies(inside: folder.path, records: data.records, locations: locations)
+            let own = face.first().copies(inside: folder.path, records: data.records, locations: locations)
             guard turningOn else { return own }
             let paths = Set(own.map(\.face.path))
             let onElsewhere = face.everyCopy.contains { copy in

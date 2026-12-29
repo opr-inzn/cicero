@@ -409,9 +409,10 @@ public struct LibraryFace: Identifiable, Hashable, Sendable {
     public let folderIDs: Set<UUID>
     public let isAdobeFonts: Bool
     public let isMissingFile: Bool
+    let isPreferred: Bool
 
     public init(face: FontFace, state: FaceState, otherCopies: [String] = [], copies: [FaceCopy] = [], dateAdded: Date? = nil, app: String? = nil,
-                folderIDs: Set<UUID> = [], isMissingFile: Bool = false) {
+                folderIDs: Set<UUID> = [], isMissingFile: Bool = false, isRow: Bool = false) {
         self.face = face
         self.state = state
         self.otherCopies = copies.isEmpty ? otherCopies : copies.map(\.face.path)
@@ -421,6 +422,7 @@ public struct LibraryFace: Identifiable, Hashable, Sendable {
         self.folderIDs = folderIDs
         isAdobeFonts = ActiveSource.isAdobeFonts(face.path)
         self.isMissingFile = isMissingFile
+        isPreferred = isRow && state == .inactive && copies.contains { $0.state == .inactive && $0.face.id < face.id }
     }
 
     public var id: FaceID { face.id }

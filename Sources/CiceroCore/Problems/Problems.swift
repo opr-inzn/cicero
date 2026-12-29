@@ -516,7 +516,7 @@ public enum ProblemDetector {
             var states = Set<String>()
             var hasCrossPlace = false
             var allIdentical = true
-            for face in family.faces {
+            for face in family.faces.map({ $0.first() }) {
                 let allPaths = [face.face.path] + face.otherCopies
                 // Never the Font Library's files: the library keeps its fonts while they're off, copies of fonts in the user's folders among them.
                 let inactive = allPaths.filter { path in

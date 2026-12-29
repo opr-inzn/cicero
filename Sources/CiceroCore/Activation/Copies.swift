@@ -301,7 +301,7 @@ extension Family {
         var projected: [LibraryFace] = []
         projected.reserveCapacity(faces.count)
         for face in faces {
-            guard let copy = face.copy(where: matches) else {
+            guard let copy = face.isPreferred && matches(FaceCopy(face)) ? face : face.copy(where: matches) else {
                 changed = true
                 continue
             }
@@ -329,6 +329,14 @@ extension LibraryFace {
     public func hasID(_ id: FaceID) -> Bool {
         self.id == id || copies.contains { $0.face.id == id }
     }
+
+    public func first(where matches: ((FaceCopy) -> Bool)? = nil) -> LibraryFace {
+        guard isPreferred else { return self }
+        let all = ([FaceCopy(self)] + copies).sorted(by: Self.precedes)
+        let row = LibraryFace(face: all[0].face, state: all[0].state, copies: Array(all.dropFirst()), dateAdded: dateAdded, app: all[0].app, folderIDs: folderIDs)
+        return matches.flatMap(row.copy) ?? row
+    }
+
     public var everyCopy: [LibraryFace] {
         let all = [FaceCopy(self)] + copies
         return [self] + copies.map { $0.libraryFace(among: all) }
