@@ -53,12 +53,8 @@ struct DuplicatesSheet: View {
                         dismiss()
                         return model.sharingChanged()
                     }
-                    if let resolve = prompt.resolve {
-                        resolve(model, choices)
-                    } else {
-                        model.addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method,
-                                           into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
-                    }
+                    model.addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method,
+                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)

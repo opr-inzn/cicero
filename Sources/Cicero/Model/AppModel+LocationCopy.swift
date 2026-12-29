@@ -6,43 +6,38 @@ struct LocationCopy {
     let name: String
     let root: String?
     let former: URL?
-    let sharedRoot: String?
     let files: [String]
-    let readable: Set<String>
-    let duplicates: [AddedDuplicate]
-    let inLibrary: Int
+    let readable: [String]
+    let leftOut: Set<String>
+    let leftOutNames: [String]
+    let identical: [String: String]
     let bytes: Int64
     var removes = false
-    var left: Set<String> = []
-    var replacements: [FileReplacement] = []
 }
 
 extension AppModel {
     func requestLocationCopy(_ id: UUID) {
-        guard !refusesWhileReading(), job == nil, currentFileStage == nil, locationCopy == nil else { return }
+        guard !refusesWhileReading(), job == nil, currentFileStage == nil, locationCopy == nil, switchingCopies.isEmpty else { return }
         afterSharingCheck { model in
             model.locationCopy = Task {
                 let read = await model.readLocation(id), cancelled = Task.isCancelled
                 model.locationCopy = nil
                 guard var copy = read, !cancelled, model.confirmLocationCopy(&copy) else { return }
                 guard model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
-                model.resolveVersions(copy)
+                model.startLocationCopy(copy)
             }
         }
     }
 
-    private func engine(copyingInto former: URL?) -> ActivationEngine {
-        var engine = incomingEngine(intoLibrary: true)
-        if data.fontLibrary == nil { engine.fontLibrary = former }
-        engine.comparesOnlyLibrary = true
-        return engine
+    func isSwitchingCopies(of faces: [LibraryFace]) -> Bool {
+        !switchingCopies.isEmpty && faces.contains { switchingCopies.contains($0.face.path) }
     }
 
     private func readLocation(_ id: UUID) async -> LocationCopy? {
         guard let folder = data.folders.first(where: { $0.id == id }), data.fontLibraryLocation?.id != id else { return nil }
         checkingAdditions += 1
         defer { checkingAdditions -= 1 }
-        let name = folderName(id), root = data.fontLibrary?.path, sharedRoot = sharedRoot
+        let name = folderName(id), root = data.fontLibrary?.path
         if let drive = silentDrive(ofFolder: id) {
             showToast(String(localized: "“\(drive)” isn’t answering"))
             return nil
@@ -53,8 +48,9 @@ extension AppModel {
         }
         var former = data.formerFontLibrary
         if let url = former, !(await data.canResumeFontLibrary(at: url, locations: locations)) { former = nil }
-        let engine = engine(copyingInto: former)
-        let list = await Self.fontFiles(in: folder.url, without: ownFontFolders(engine))
+        var engine = engine
+        if root == nil { engine.fontLibrary = former }
+        let list = await fontFiles(in: folder, engine: engine)
         guard !Task.isCancelled else { return nil }
         guard let files = list else {
             showToast(String(localized: "No access to “\(name)”"))
@@ -73,28 +69,37 @@ extension AppModel {
             await waitForScan(rescanQuietly())
         }
         let identical = await engine.identicalFiles(to: faces.keys.sorted(), records: data.records)
-        let duplicates = await engine.otherVersions(of: faces.filter { identical[$0.key] == nil }, library: library, sharedRoot: sharedRoot)
-        let bytes = await Task.detached { faces.keys.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
-        return LocationCopy(folder: folder, name: name, root: root, former: former, sharedRoot: sharedRoot, files: files, readable: Set(faces.keys),
-                            duplicates: duplicates, inLibrary: identical.values.count(where: engine.isInFontLibrary), bytes: bytes)
+        guard !Task.isCancelled else { return nil }
+        var leftOut = await engine.filesWithOtherVersions(faces.filter { identical[$0.key] == nil }, library: library)
+        leftOut.formUnion(identical.filter { leftOut.contains($0.value) }.keys)
+        let names = Set(leftOut.flatMap { faces[$0]?.map(\.familyName) ?? [] }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
+        guard readable.contains(where: { identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
+            showToast(names.isEmpty ? String(localized: "These fonts are already in Cicero’s Library")
+                : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
+            return nil
+        }
+        let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
+        return LocationCopy(folder: folder, name: name, root: root, former: root == nil ? former : nil, files: files, readable: readable, leftOut: leftOut,
+                            leftOutNames: names, identical: identical, bytes: bytes)
     }
 
-    private func ownFontFolders(_ engine: ActivationEngine) -> [String] {
-        ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
+    private static func fewNames(_ names: [String]) -> String {
+        (names.count > 4 ? names.prefix(3) + [String(localized: "\((names.count - 3).plain) more")] : names).listed()
     }
 
-    @concurrent
-    private nonisolated static func fontFiles(in folder: URL, without own: [String]) async -> [String]? {
-        let list = LibraryScanner.list(folder)
-        return list.isWhole && LibraryScanner.opensEveryFolder(in: folder) ? list.paths.filter { path in !own.contains(where: path.hasPrefix) }.sorted() : nil
+    private func fontFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> [String]? {
+        let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
+        return await ActivationEngine.everyFontFile(in: folder.url)?.filter { path in !own.contains(where: path.hasPrefix) }
     }
 
     private func confirmLocationCopy(_ copy: inout LocationCopy) -> Bool {
-        let count = copy.readable.count, size = copy.bytes.formatted(.byteCount(style: .file))
+        let count = copy.readable.count, size = copy.bytes.formatted(.byteCount(style: .file)), files = Set(copy.files)
+        let inLibrary = copy.readable.count { copy.identical[$0].map { !files.contains($0) } == true }
         var detail = [count == 1 ? String(localized: "1 font, \(size).") : String(localized: "\(count.plain) fonts, \(size).")]
-        if copy.inLibrary > 0 {
-            detail.append(copy.inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
-                : String(localized: "\(copy.inLibrary.plain) are already in the Library and won’t be copied again."))
+        if inLibrary > 0 {
+            detail.append(inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
+                : String(localized: "\(inLibrary.plain) are already in the Library and won’t be copied again."))
         }
         detail.append(String(localized: "The originals stay where they are."))
         if let former = copy.former {
@@ -102,41 +107,23 @@ extension AppModel {
         }
         if syncOn {
             detail.append(String(localized: "The copies are off on your other Macs at first."))
-        } else if copy.sharedRoot != nil {
+        } else if libraryShared {
             detail.append(String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files."))
         }
         let alert = NSAlert()
         alert.messageText = String(localized: "Copy “\(copy.name)” to Cicero’s Library?")
         alert.informativeText = detail.joined(separator: " ")
-        alert.showsSuppressionButton = true
-        alert.suppressionButton?.title = String(localized: "Remove the location from Cicero afterwards")
+        if copy.leftOut.isEmpty {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = String(localized: "Remove the location from Cicero afterwards")
+        } else {
+            alert.informativeText += "\n\n" + String(localized: "Left out, because the Library has another version: \(Self.fewNames(copy.leftOutNames)). The location stays in Cicero.")
+        }
         alert.addButton(withTitle: String(localized: "Copy"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
-        copy.removes = alert.suppressionButton?.state == .on
+        copy.removes = copy.leftOut.isEmpty && alert.suppressionButton?.state == .on
         return true
-    }
-
-    private func resolveVersions(_ copy: LocationCopy) {
-        let handling = data.duplicateHandling
-        guard !copy.duplicates.isEmpty, handling != .addCopy else { return startLocationCopy(copy) }
-        var copy = copy
-        guard handling != .skip else {
-            copy.left = Set(copy.duplicates.flatMap(\.paths))
-            return startLocationCopy(copy)
-        }
-        let prompt = DuplicatePrompt(destination: installDestination, libraryRoot: copy.root, paths: copy.files, duplicates: copy.duplicates, handling: handling,
-                                     then: { _, _, _ in }, sharedRoot: copy.sharedRoot) { [copy] model, choices in
-            var copy = copy
-            copy.replacements = copy.duplicates.filter { choices[$0.id] == .replace && $0.canReplace }.flatMap(\.replacements)
-            copy.left = Set(copy.duplicates.filter { choices[$0.id] == .skip }.flatMap(\.paths))
-                .subtracting(copy.duplicates.filter { choices[$0.id] != .skip }.flatMap(\.paths)).union(copy.replacements.map(\.added))
-            let apps = copy.replacements.isEmpty ? [] : model.openAppsKeepingFonts
-            guard !apps.isEmpty else { return model.startLocationCopy(copy) }
-            let question = OpenAppsReplacePrompt(apps: apps) { [copy] in $0.startLocationCopy(copy) }
-            model.ask(next: true) { $0.openAppsReplacePrompt = question }
-        }
-        ask { $0.duplicatePrompt = prompt }
     }
 
     private func startLocationCopy(_ copy: LocationCopy) {
@@ -144,29 +131,30 @@ extension AppModel {
         holdScans()
         fileStage = .preparing
         locationCopy = Task {
-            await copyLocation(copy)
+            let operation = await copyLocation(copy)
             locationCopy = nil
             fileStage = nil
             endJob(.movingFonts)
             releaseScans()
-            rescan()
+            let scan = rescan()
+            guard let operation else { return }
+            settle(operation, after: scan)
+            await waitForScan(scan)
+            switchingCopies = []
         }
     }
 
-    private func copyLocation(_ copy: LocationCopy) async {
-        let identical = await engine(copyingInto: copy.former).identicalFiles(to: copy.readable.sorted(), records: data.records)
-        let files = copy.readable.filter { identical[$0] == nil && !copy.left.contains($0) }.sorted()
-        var prepared: ImportStart?, before = data, after = data
+    private func copyLocation(_ copy: LocationCopy) async -> Int? {
+        let files = copy.readable.filter { copy.identical[$0] == nil }
+        var prepared: ImportStart?
         await enqueued { model in
             guard model.locationCopy?.isCancelled == false else { return }
             guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
-            before = model.data
-            prepared = await model.prepareLibraryForImport(files.isEmpty && copy.root == nil ? copy.readable.sorted() : files, intoLibrary: true)
-            after = model.data
+            prepared = await model.prepareLibraryForImport(files.isEmpty ? copy.readable : files, intoLibrary: true)
         }
         guard let start = prepared else {
             if Task.isCancelled { showToast(String(localized: "Stopped. No fonts were copied")) }
-            return
+            return nil
         }
         var engine = start.engine
         engine.comparesOnlyLibrary = true
@@ -176,87 +164,58 @@ extension AppModel {
                 if case .copying = self.fileStage { self.fileStage = .copying(done, total) }
             }
         }
-        var made = Dictionary(installed.placed.map { ($0.value, $0.key) }) { first, _ in first }.filter { installed.new.contains($0.key) }
-        if let first = start.first { made[first] = files.first ?? copy.readable.min() }
-        var kept = await engine.identicalCopies(installed.placed.merging(identical.filter { engine.isInFontLibrary($0.value) }) { first, _ in first })
-        if Task.isCancelled || copy.former.map({ $0.path != engine.fontLibrary?.path }) == true {
+        let new = Set(installed.new)
+        var made = Dictionary(installed.placed.map { ($0.value, $0.key) }) { first, _ in first }.filter { new.contains($0.key) }
+        if let first = start.first { made[first] = files.first }
+        var copies = installed.placed
+        for (path, same) in copy.identical where !copy.leftOut.contains(path) { copies[path] = installed.placed[same] ?? same }
+        let checked = await engine.checkCopies(copies)
+        if Task.isCancelled {
             fileStage = .removing(0, made.count)
             let left = await engine.removeCopies(made) { done, total in
                 Task { @MainActor in
                     if case .removing = self.fileStage { self.fileStage = .removing(done, total) }
                 }
             }
-            fileStage = .finishing
-            await enqueued { $0.leaveStartedLibrary(before, after: after, empty: left == 0) }
-            return showToast(left == 0 ? String(localized: "Stopped. No fonts were copied")
-                : Self.stoppedCopying(left, again: "").trimmingCharacters(in: .whitespaces))
+            showToast(left == 0 ? String(localized: "Stopped. No fonts were copied") : Self.stoppedCopying(left, again: "").trimmingCharacters(in: .whitespaces))
+            return nil
         }
         fileStage = .activating
-        let new = Set(made.keys).intersection(kept.values)
-        let unchecked = await engine.removeCopies(made.filter { !new.contains($0.key) })
-        if syncOn { await noteOrigins(new) }
+        let arrived = Set(checked.copies.values)
+        switchingCopies = arrived.union(checked.copies.keys)
+        let operation = expect(library.faces(inFiles: data.records.inPlace.intersection(checked.copies.keys)), at: .on)
+        let unchecked = await engine.removeCopies(made.filter { !arrived.contains($0.key) })
+        if syncOn { await noteOrigins(arrived.intersection(made.keys)) }
         await enqueued { model in
             guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == engine.fontLibrary?.path else { return model.sharingChanged() }
-            let replaced = await model.replaceVersions(copy)
-            kept = await engine.unchangedCopies(kept)
-            kept.merge(await engine.identicalCopies(replaced.placed)) { first, _ in first }
-            for (path, same) in identical where kept[path] == nil { kept[path] = kept[same] }
-            await model.useCopies(kept, of: copy, new: new.intersection(kept.values).count, unchecked: unchecked, replaced: replaced)
+            await model.useCopies(checked, of: copy, new: arrived.intersection(made.keys), unchecked: unchecked)
         }
+        return operation
     }
 
-    private func leaveStartedLibrary(_ before: UserData, after: UserData, empty: Bool) {
-        guard before.fontLibrary == nil, let started = after.fontLibrary, data.fontLibrary?.path == started.path, !syncOn,
-              before.formerFontLibrary == started.url || empty && !ActivationEngine.hasFontFiles(in: started.url) else { return }
-        var changed = data
-        changed.undoChange(from: before, to: after)
-        changed.fontLibraryPath = before.fontLibraryPath
-        changed.installsIntoFontLibrary = before.installsIntoFontLibrary
-        data = changed
-        watchSync()
-    }
-
-    private func replaceVersions(_ copy: LocationCopy) async -> (placed: [String: String], wereOn: [String], message: String) {
-        guard !copy.replacements.isEmpty, await sharingStillMatches(copy.sharedRoot), await prepareActivation() else { return ([:], [], "") }
-        fileStage = .replacing
-        let records = data.records, engine = engine, olds = Set(copy.replacements.map(\.old))
-        let wereOn = await Task.detached { olds.filter { records.inPlace.contains($0) && engine.isOn(records.office[$0]?.path ?? $0) } }.value
-        let result = await engine.replace(copy.replacements, moving: false, records: records)
-        let done = olds.subtracting(result.failed)
-        finishReplacing(done, records: result.records, placed: result.placed)
-        if !result.failed.isEmpty { ask { $0.replacementFailure = result.message } }
-        if syncOn { await noteOrigins(Set(done.map { result.placed[$0] ?? $0 })) }
-        fileStage = .activating
-        let placed = copy.replacements.filter { done.contains($0.old) }.map { ($0.added, result.placed[$0.old] ?? $0.old) }
-        return (Dictionary(placed) { first, _ in first }, wereOn.map { result.placed[$0] ?? $0 }, result.failed.isEmpty ? result.message : "")
-    }
-
-    private func useCopies(_ kept: [String: String], of copy: LocationCopy, new: Int, unchecked: Int,
-                           replaced: (placed: [String: String], wereOn: [String], message: String)) async {
-        let before = data.records, engine = engine
-        let found = await Task.detached(priority: .userInitiated) {
-            Set(kept.keys.filter { path in
-                before.inPlace.contains(path) && before.temporary[path] == nil && WatchedFolder.detectAppName(forPath: path) == nil
-                    && engine.isOn(before.office[path]?.path ?? path)
-            })
-        }.value
-        let partlyOff = await engine.partlyOffCollections(found.union(found.compactMap { kept[$0] }))
+    private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
+        let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
+        func isOn(_ paths: Set<String>, _ records: ActivationRecords) async -> Set<String> {
+            await Task.detached(priority: .userInitiated) { paths.filter { engine.isOn(records.office[$0]?.path ?? $0) } }.value
+        }
+        let found = await isOn(Set(kept.keys.filter { before.inPlace.contains($0) && before.temporary[$0] == nil && WatchedFolder.detectAppName(forPath: $0) == nil }), before)
+        let partlyOff = await engine.partlyOffCollections(found.union(found.compactMap { kept[$0] }), records: before)
         let on = found.filter { !partlyOff.contains($0) && !partlyOff.contains(kept[$0] ?? $0) }
         var links = data.records.installedCopies
         for (original, path) in kept.sorted(by: { $0.key < $1.key }) where links[path] == nil { links[path] = original }
         data.records.installedCopies = links
         let plan = await ActivationRunner.importPlan(targets: Set(on.compactMap { kept[$0] }), outgoing: on, placed: kept)
-        guard let outcome = await applyWanted(plan.wishes) else { return }
-        let result = outcome.result, stillOn = data.records.inPlace
-        let back = Set(on.filter(stillOn.contains).compactMap { kept[$0] })
-            .subtracting(on.filter { !stillOn.contains($0) }.compactMap { kept[$0] })
+        guard let result = await applyWanted(plan.wishes)?.result else { return }
+        let stillOn = await isOn(on.subtracting(result.confirmedOff), data.records)
+        let back = Set(stillOn.compactMap { kept[$0] }).subtracting(on.subtracting(stillOn).compactMap { kept[$0] })
             .filter { result.confirmedOn.contains($0) && !before.inPlace.contains($0) }
-        if !back.isEmpty { _ = await applyWanted(UnsettledEntry.capture(back, wantOn: false)) }
-        let left = Set(copy.files).subtracting(kept.keys).count, switched = result.failed.isEmpty && on == found
-        var messages = [replaced.message]
-        if new > 0 {
-            messages.append(new == 1 ? String(localized: "Copied 1 font to Cicero’s Library") : String(localized: "Copied \(new.plain) fonts to Cicero’s Library"))
-        } else if left == 0, replaced.placed.isEmpty {
+        let turnedBack = back.isEmpty ? back : await applyWanted(UnsettledEntry.capture(back, wantOn: false))?.result.confirmedOff ?? []
+        let left = Set(copy.files).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
+        let switched = result.failed.isEmpty && on == found
+        var messages: [String] = []
+        if copied > 0 {
+            messages.append(copied == 1 ? String(localized: "Copied 1 font to Cicero’s Library") : String(localized: "Copied \(copied.plain) fonts to Cicero’s Library"))
+        } else if left == 0 {
             messages.append(String(localized: "These fonts were already in Cicero’s Library"))
         }
         if left > 0 { messages.append(left == 1 ? String(localized: "1 font wasn’t copied") : String(localized: "\(left.plain) fonts weren’t copied")) }
@@ -265,20 +224,20 @@ extension AppModel {
                 : String(localized: "\(unchecked.plain) files couldn’t be checked and stay in Cicero’s Library"))
         }
         messages.append(switched ? result.message : String(localized: "Some fonts couldn’t be switched to the new copies. Their originals were kept."))
+        if turnedBack != back { messages.append(String(localized: "Some fonts are active from both places, because Cicero couldn’t turn one of them off")) }
         func message() -> String { messages.filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ") }
         if copy.removes {
-            if left == 0, switched, await isUnused(copy, replaced: replaced.wereOn) { return await removeLocations([copy.folder.id], after: message()) }
+            if left == 0, switched, await isUnused(copy, checked) { return await removeLocations([copy.folder.id], after: message()) }
             messages.append(String(localized: "“\(copy.name)” stays in Cicero, because not all its fonts were copied or switched"))
         }
         showToast(message())
     }
 
-    private func isUnused(_ copy: LocationCopy, replaced: [String]) async -> Bool {
-        let prefixes = FolderPath.prefixes(of: copy.folder), engine = engine, records = data.records
-        guard !records.inPlace.union(records.temporary.keys).contains(where: { path in prefixes.contains(where: path.hasPrefix) }),
-              await Self.fontFiles(in: copy.folder.url, without: ownFontFolders(engine)) == copy.files else { return false }
-        return await Task.detached {
-            !copy.files.contains(where: engine.isOn) && replaced.allSatisfy { engine.isOn(records.office[$0]?.path ?? $0) }
-        }.value
+    private func isUnused(_ copy: LocationCopy, _ checked: CheckedCopies) async -> Bool {
+        let prefixes = FolderPath.prefixes(of: copy.folder), engine = engine
+        guard !data.records.inPlace.union(data.records.temporary.keys).contains(where: { path in prefixes.contains(where: path.hasPrefix) }),
+              await fontFiles(in: copy.folder, engine: engine) == copy.files,
+              !(await Task.detached { copy.files.contains(where: engine.isOn) }.value) else { return false }
+        return Set(await engine.unchangedCopies(checked).keys) == Set(copy.files)
     }
 }

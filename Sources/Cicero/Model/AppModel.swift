@@ -197,6 +197,7 @@ final class AppModel {
     var checkingAdditions = 0
     var fileStage: FileStage?
     @ObservationIgnored var locationCopy: Task<Void, Never>?
+    @ObservationIgnored var switchingCopies: Set<String> = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }
@@ -2665,7 +2666,6 @@ struct DuplicatePrompt: Identifiable {
     var location: DropLocation?
     var then: (AppModel, Set<String>, AddNote) -> Void
     var sharedRoot: String?
-    var resolve: ((AppModel, [String: DuplicateChoice]) -> Void)?
 }
 
 struct NewTagRequest: Identifiable {

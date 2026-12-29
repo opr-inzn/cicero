@@ -38,11 +38,6 @@ final class VersionStamps: Sendable {
         read.withLock { $0[path] = stamp }
         return stamp.digest.base64EncodedString()
     }
-
-    func unchanged(_ path: String) -> Bool {
-        guard let stamp = read.withLock({ $0[path] }) else { return false }
-        return SharedFontStamp.Attributes(path)?.version == stamp.attributes.version
-    }
 }
 
 struct RememberedVersions: Sendable {

@@ -12669,6 +12669,16 @@
         }
       }
     },
+    "Left out, because the Library has another version: %@. The location stays in Cicero.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ausgelassen, weil die Bibliothek eine andere Version enthält: %@. Der Speicherort bleibt in Cicero."
+          }
+        }
+      }
+    },
     "Less than a minute left": {
       "localizations": {
         "de": {
@@ -19097,6 +19107,16 @@
         }
       }
     },
+    "Some fonts are active from both places, because Cicero couldn’t turn one of them off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Einige Schriften sind von beiden Orten aktiv, weil Cicero eine davon nicht deaktivieren konnte"
+          }
+        }
+      }
+    },
     "Some fonts are still being checked.": {
       "localizations": {
         "de": {
@@ -23279,6 +23299,16 @@
         }
       }
     },
+    "Nothing to copy. Cicero’s Library has another version of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Nichts zu kopieren. Ciceros Bibliothek enthält eine andere Version von %@"
+          }
+        }
+      }
+    },
     "Pin": {
       "localizations": {
         "de": {
@@ -23405,6 +23435,16 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Die Originale bleiben, wo sie sind."
+          }
+        }
+      }
+    },
+    "These fonts are already in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Diese Schriften sind bereits in Ciceros Bibliothek"
           }
         }
       }

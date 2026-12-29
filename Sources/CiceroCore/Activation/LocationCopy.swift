@@ -1,13 +1,14 @@
 import Foundation
 
+public struct CheckedCopies: Sendable {
+    public let copies: [String: String]
+    fileprivate let stamps: [String: SharedFontStamp]
+}
+
 extension ActivationEngine {
     @concurrent
     public func readFonts(_ files: [String]) async -> [String: [FontFace]] {
         Self.inParts(files) { FontFileReader.faces(atPath: $0) }.filter { !$0.value.isEmpty }
-    }
-
-    private func digests(_ paths: [String]) -> [String: String] {
-        Self.inParts(paths) { readStamps.digest($0, known: nil) }.compactMapValues(\.self)
     }
 
     private static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
@@ -21,41 +22,36 @@ extension ActivationEngine {
 
     @concurrent
     public func identicalFiles(to files: [String], records: ActivationRecords) async -> [String: String] {
-        let sizes = Set(files.compactMap { SharedFontStamp.Attributes($0)?.size }), on = records.inPlace
-        let inLibrary = (fontLibrary.map { LibraryScanner.list($0).paths } ?? [])
-            .filter { isInFontLibrary($0) && SharedFontStamp.Attributes($0).map { sizes.contains($0.size) } == true }
+        let on = records.inPlace
+        let inLibrary = (fontLibrary.flatMap(Self.everyFontFile) ?? []).filter(isInFontLibrary)
             .sorted { on.contains($0) != on.contains($1) ? on.contains($0) : $0 < $1 }
-        let read = digests(inLibrary + files)
-        var known: [String: String] = [:], found: [String: String] = [:]
-        for path in inLibrary { if let digest = read[path], known[digest] == nil { known[digest] = path } }
+        let wanted = Set(files), bySize = Dictionary(grouping: inLibrary + files) { SharedFontStamp.Attributes($0)?.size ?? -1 }.values
+        let read = Self.inParts(bySize.filter { $0.count > 1 && $0.contains(where: wanted.contains) }.flatMap(\.self)) { SharedFontStamp($0)?.digest }
+        var known: [Data: String] = [:], found: [String: String] = [:]
+        for path in inLibrary { if let digest = read[path] ?? nil, known[digest] == nil { known[digest] = path } }
         for path in files {
-            guard let digest = read[path] else { continue }
+            guard let digest = read[path] ?? nil else { continue }
             if let first = known[digest] { found[path] = first } else { known[digest] = path }
         }
         return found
     }
 
     @concurrent
-    public func otherVersions(of added: [String: [FontFace]], library: Library, sharedRoot: String?) async -> [AddedDuplicate] {
-        let families = library.families.compactMap { family -> Family? in
-            let faces = family.faces.compactMap { face -> LibraryFace? in
-                let copies = face.everyCopy.filter { isInFontLibrary($0.face.path) }.map { FaceCopy($0) }
-                return copies.first.map { LibraryFace(face: $0.face, state: $0.state, copies: Array(copies.dropFirst())) }
-            }
-            return faces.isEmpty ? nil : Family(name: family.id, faces: faces, state: LibraryScanner.familyState(of: faces), folderIDs: [], manufacturer: nil)
-        }
-        return AddedDuplicates.find(in: added, library: Library(families: families, unreadableFiles: [], activePaths: library.activePaths, fingerprint: 0), sharedRoot: sharedRoot)
+    public func filesWithOtherVersions(_ added: [String: [FontFace]], library: Library) async -> Set<String> {
+        let there = Set(library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { isInFontLibrary($0.face.path) }.map { FaceKey($0.face) })
+        return Set(added.filter { $0.value.contains { there.contains(FaceKey($0)) } }.keys)
     }
 
     @concurrent
-    public func identicalCopies(_ placed: [String: String]) async -> [String: String] {
-        let read = digests(Array(Set(placed.keys).union(placed.values)))
-        return placed.filter { isInFontLibrary($0.value) && read[$0.key] != nil && read[$0.key] == read[$0.value] }
+    public func checkCopies(_ copies: [String: String]) async -> CheckedCopies {
+        let copies = copies.filter { isInFontLibrary($0.value) }
+        let stamps = Self.inParts(Array(Set(copies.keys).union(copies.values))) { SharedFontStamp($0) }.compactMapValues(\.self)
+        return CheckedCopies(copies: copies.filter { stamps[$0.key] != nil && stamps[$0.key]?.digest == stamps[$0.value]?.digest }, stamps: stamps)
     }
 
     @concurrent
-    public func unchangedCopies(_ placed: [String: String]) async -> [String: String] {
-        placed.filter { readStamps.unchanged($0.key) && readStamps.unchanged($0.value) }
+    public func unchangedCopies(_ checked: CheckedCopies) async -> [String: String] {
+        checked.copies.filter { [$0.key, $0.value].allSatisfy { checked.stamps[$0]?.unchanged(at: $0) == true } }
     }
 
     // Data loss: another Mac can have put its own file at a new copy’s path, and the original can be gone.
@@ -65,7 +61,7 @@ extension ActivationEngine {
         var stayed = 0
         for start in stride(from: 0, to: all.count, by: 16) {
             progress(start, all.count)
-            stayed += all[start..<min(start + 16, all.count)].map { $0 }.concurrentMap { path, original in
+            stayed += Array(all[start..<min(start + 16, all.count)]).concurrentMap { path, original in
                 guard isInFontLibrary(path), Self.removeVerifiedDuplicate(path, keeping: original) else { return !Self.isAbsent(path) }
                 removeEmptyFolders(around: path)
                 return false
@@ -75,19 +71,29 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func partlyOffCollections(_ paths: Set<String>) async -> Set<String> {
-        listedOff(paths.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.sorted())
+    public func partlyOffCollections(_ paths: Set<String>, records: ActivationRecords) async -> Set<String> {
+        let used = paths.filter { ["ttc", "otc"].contains(($0 as NSString).pathExtension.lowercased()) }.map { ($0, records.office[$0]?.path ?? $0) }
+        let off = listedOff(used.flatMap { [$0, $1] })
+        return Set(used.filter { off.contains($0) || off.contains($1) }.map(\.0))
     }
 
     @concurrent
-    public func afterSwitch(_ faces: [LibraryFace], records: ActivationRecords) async -> [LibraryFace] {
-        let linked = Dictionary(records.installedCopies.filter { isInFontLibrary($0.key) && records.inPlace.contains($0.key) }.map { ($0.value, $0.key) }) { min($0, $1) }
-        guard !linked.isEmpty else { return faces }
-        return faces.map { face in
-            let path = face.face.path
-            guard let copy = linked[path], !records.inPlace.contains(path), records.temporary[path] == nil, !isOn(path) else { return face }
-            return LibraryFace(face: face.face.at(copy), state: .active(.inPlace),
-                               copies: [FaceCopy(face: face.face, state: .inactive)] + face.copies.filter { $0.face.path != copy })
+    public static func everyFontFile(in folder: URL) async -> [String]? { everyFontFile(folder) }
+
+    private static func everyFontFile(_ folder: URL) -> [String]? {
+        let resolved = LibraryScanner.realPath(folder.path)
+        return Reachability.listing {
+            var isWhole = true, paths: [String] = []
+            let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: resolved, isDirectory: true), includingPropertiesForKeys: [.isRegularFileKey],
+                                                      options: [.skipsHiddenFiles, .skipsPackageDescendants]) { _, _ in
+                isWhole = false
+                return false
+            }
+            while !Task.isCancelled, let url = walk?.nextObject() as? URL {
+                guard FontFormat.isFontFile(url.path), (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                paths.append(folder.path + url.path(percentEncoded: false).dropFirst(resolved.count))
+            }
+            return walk != nil && isWhole && !Task.isCancelled ? paths.sorted() : nil
         }
     }
 }
