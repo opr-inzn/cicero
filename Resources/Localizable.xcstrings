@@ -461,6 +461,16 @@
         }
       }
     },
+    "%@ are already in the Library and won’t be copied again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ sind bereits in der Bibliothek und werden nicht noch einmal kopiert."
+          }
+        }
+      }
+    },
     "%@ are now inside “%@”": {
       "localizations": {
         "de": {
@@ -23049,6 +23059,26 @@
         }
       }
     },
+    "%@ fonts weren’t copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Schriften wurden nicht kopiert"
+          }
+        }
+      }
+    },
+    "%@ fonts, %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Schriften, %@."
+          }
+        }
+      }
+    },
     "Fonts you activate temporarily appear here, and for a week after they turn off.": {
       "localizations": {
         "de": {
@@ -23079,6 +23109,36 @@
         }
       }
     },
+    "1 font wasn’t copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Schrift wurde nicht kopiert"
+          }
+        }
+      }
+    },
+    "1 font, %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Schrift, %@."
+          }
+        }
+      }
+    },
+    "1 is already in the Library and won’t be copied again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 ist bereits in der Bibliothek und wird nicht noch einmal kopiert."
+          }
+        }
+      }
+    },
     "Character, Unicode or glyph name": {
       "localizations": {
         "de": {
@@ -23089,12 +23149,52 @@
         }
       }
     },
+    "Copied %@ fonts to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ Schriften in Ciceros Bibliothek kopiert"
+          }
+        }
+      }
+    },
+    "Copied 1 font to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "1 Schrift in Ciceros Bibliothek kopiert"
+          }
+        }
+      }
+    },
     "Copy the feature code": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Code der Funktion kopieren"
+          }
+        }
+      }
+    },
+    "Copy to Cicero’s Library…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "In Ciceros Bibliothek kopieren…"
+          }
+        }
+      }
+    },
+    "Copy “%@” to Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Möchten Sie „%@“ in Ciceros Bibliothek kopieren?"
           }
         }
       }
@@ -23189,6 +23289,16 @@
         }
       }
     },
+    "Remove the location from Cicero afterwards": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Den Speicherort danach aus Cicero entfernen"
+          }
+        }
+      }
+    },
     "Sample Text": {
       "localizations": {
         "de": {
@@ -23219,12 +23329,62 @@
         }
       }
     },
+    "Stopped. No fonts were copied": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Gestoppt. Es wurden keine Schriften kopiert"
+          }
+        }
+      }
+    },
+    "The copies are off on your other Macs at first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Kopien sind auf Ihren anderen Macs zunächst deaktiviert."
+          }
+        }
+      }
+    },
+    "The originals stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Die Originale bleiben, wo sie sind."
+          }
+        }
+      }
+    },
+    "These fonts were already in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Diese Schriften waren bereits in Ciceros Bibliothek"
+          }
+        }
+      }
+    },
     "Try the feature on the text of the font page": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Funktion mit dem Text der Schriftseite testen"
+          }
+        }
+      }
+    },
+    "“%@” stays in Cicero, because not all its fonts were copied or switched": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "„%@“ bleibt in Cicero, da nicht alle Schriften kopiert oder umgestellt wurden"
           }
         }
       }

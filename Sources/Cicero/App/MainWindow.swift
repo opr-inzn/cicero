@@ -820,6 +820,10 @@ private struct DownloadBar: View {
                         } else {
                             ProgressView().controlSize(.small)
                         }
+                        if case .copying = stage, let copy = model.locationCopy {
+                            Button("Cancel") { copy.cancel() }
+                                .controlSize(.small)
+                        }
                     }
                     .font(.callout)
                     .padding(.horizontal, 14)

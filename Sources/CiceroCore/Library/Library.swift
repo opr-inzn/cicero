@@ -1960,7 +1960,7 @@ public final class LibraryScanner: Sendable {
 
     public static func fontFiles(in folder: URL) -> [String] { list(folder).paths }
 
-    static func list(_ folder: URL) -> (paths: [String], isWhole: Bool) {
+    public static func list(_ folder: URL) -> (paths: [String], isWhole: Bool) {
         var paths: [String] = []
         let failed = enumerate(folder) { path, _, _ in paths.append(path) }
         return (paths, failed.isEmpty)
