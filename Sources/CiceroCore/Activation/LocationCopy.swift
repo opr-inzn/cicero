@@ -60,12 +60,18 @@ extension ActivationEngine {
 
     // Data loss: another Mac can have put its own file at a new copy’s path, and the original can be gone.
     @concurrent
-    public func removeCopies(_ copies: [String: String]) async -> Int {
-        copies.count { path, original in
-            guard isInFontLibrary(path), Self.removeVerifiedDuplicate(path, keeping: original) else { return !Self.isAbsent(path) }
-            removeEmptyFolders(around: path)
-            return false
+    public func removeCopies(_ copies: [String: String], progress: @Sendable (Int, Int) -> Void = { _, _ in }) async -> Int {
+        let all = Array(copies)
+        var stayed = 0
+        for start in stride(from: 0, to: all.count, by: 16) {
+            progress(start, all.count)
+            stayed += all[start..<min(start + 16, all.count)].map { $0 }.concurrentMap { path, original in
+                guard isInFontLibrary(path), Self.removeVerifiedDuplicate(path, keeping: original) else { return !Self.isAbsent(path) }
+                removeEmptyFolders(around: path)
+                return false
+            }.count { $0 }
         }
+        return stayed
     }
 
     @concurrent

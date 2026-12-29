@@ -23319,6 +23319,26 @@
         }
       }
     },
+    "Removing %@ of %@ copies…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ von %@ Kopien werden entfernt…"
+          }
+        }
+      }
+    },
+    "Removing copies…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Kopien werden entfernt…"
+          }
+        }
+      }
+    },
     "Sample Text": {
       "localizations": {
         "de": {

@@ -191,7 +191,7 @@ final class AppModel {
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
-        case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
+        case preparing, copying(Int, Int), removing(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
 
     var checkingAdditions = 0

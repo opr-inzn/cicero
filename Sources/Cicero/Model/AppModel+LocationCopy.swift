@@ -180,7 +180,13 @@ extension AppModel {
         if let first = start.first { made[first] = files.first ?? copy.readable.min() }
         var kept = await engine.identicalCopies(installed.placed.merging(identical.filter { engine.isInFontLibrary($0.value) }) { first, _ in first })
         if Task.isCancelled || copy.former.map({ $0.path != engine.fontLibrary?.path }) == true {
-            let left = await engine.removeCopies(made)
+            fileStage = .removing(0, made.count)
+            let left = await engine.removeCopies(made) { done, total in
+                Task { @MainActor in
+                    if case .removing = self.fileStage { self.fileStage = .removing(done, total) }
+                }
+            }
+            fileStage = .finishing
             await enqueued { $0.leaveStartedLibrary(before, after: after, empty: left == 0) }
             return showToast(left == 0 ? String(localized: "Stopped. No fonts were copied")
                 : Self.stoppedCopying(left, again: "").trimmingCharacters(in: .whitespaces))
