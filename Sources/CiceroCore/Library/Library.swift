@@ -165,6 +165,11 @@ public struct Library: Sendable {
         cache.hasSubfolders(in: folder, families: families, onlineOnlyFiles: onlineOnlyFiles)
     }
 
+    func isBack(_ old: Library) -> (String) -> Bool {
+        let unread = old.offlinePaths.filter { $0.hasSuffix("/") }, read = Set(cache.watchedFolders.map { $0.path + "/" })
+        return { LibraryScanner.OutOfReach.isUnread($0, unread: unread, read: read) }
+    }
+
     public func hasRead(_ folder: UUID) -> Bool {
         cache.watchedFolders.contains { $0.id == folder }
     }
@@ -434,7 +439,6 @@ public final class LibraryScanner: Sendable {
         var reach: OutOfReach
         var listed: Bool
         var walks: [WalkKey: Walk] = [:]
-        var isWhole = true
     }
 
     private struct FileID: Hashable {
@@ -450,7 +454,6 @@ public final class LibraryScanner: Sendable {
     struct Walk: Sendable {
         var files: [(path: String, stamp: FaceStamp, mark: FileMark)] = []
         var onlineOnly: [String] = []
-        var isWhole = true
     }
 
     #if CICERO_MEASURE
@@ -586,13 +589,13 @@ public final class LibraryScanner: Sendable {
             if kept != nil { detail = "fontd, \(replayed) of \(walks.count) folders replayed" }
             #endif
             let activeURLs = await active
-            addActive(activeURLs, to: &found, linked: linkedFolders(input), online: reach.onlineOnlyPaths)
+            addActive(activeURLs, to: &found, linked: linkedFolders(input), reach: reach)
             for path in found.keys where ActiveSource.isAdobeFonts(path) { found[path]!.folderIDs.append(WatchedFolder.adobeFontsID) }
             try confirmFontsFolders(&found, listed: !activeURLs.isEmpty)
             confirmRegistered(&found, records: input.records)
             leaveOutWhatWent(input, found: &found, reach: &reach)
             reach.leaveOut(found)
-            find = Find(input: input, found: found, reach: reach, listed: !activeURLs.isEmpty, walks: walks.filter(\.value.isWhole), isWhole: walks.values.allSatisfy(\.isWhole))
+            find = Find(input: input, found: found, reach: reach, listed: !activeURLs.isEmpty, walks: walks)
         }
         state.withLock { state in
             guard number > state.lastFindScan else { return }
@@ -628,7 +631,9 @@ public final class LibraryScanner: Sendable {
                         continue
                     }
                 }
-                if failure == ENOENT { missingOfficeSources.insert(source) }
+                if failure == ENOENT {
+                    if reach.unread.isEmpty { missingOfficeSources.insert(source) } else { unavailableOfficeSources.insert(source) }
+                }
             } else if copy.isOlder(than: info) { changedOfficeSources.insert(source) }
             if (found[source] == nil || !FileManager.default.isReadableFile(atPath: source) || Reachability.isOnlineOnly(source)),
                var local = found[copy.path] {
@@ -676,6 +681,7 @@ public final class LibraryScanner: Sendable {
                     unreadShared.insert(path)
                 }
             }
+            for path in previous.keys where path.hasPrefix(root + "/") && found[path] == nil && reach.isUnread(path) { unreadShared.insert(path) }
             var dirty = false
             let paths = found.keys.filter { $0.hasPrefix(root + "/") && found[$0]?.officePath == nil }
             let changed = incremental
@@ -886,7 +892,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private func refind(_ last: Find, changes: Set<String>) -> Find? {
-        guard changes.count <= 200, last.isWhole else { return nil }
+        guard changes.count <= 200, last.reach.unread.isEmpty else { return nil }
         let input = last.input
         var found = last.found
         for path in changes where FontFormat.isFontFile(path) {
@@ -916,6 +922,7 @@ public final class LibraryScanner: Sendable {
             }
             guard info.st_mode & S_IFMT != S_IFLNK else { return nil }
             guard let stamp = Self.fileStamp(ofPath: path) else {
+                guard info.st_mode & S_IFMT != S_IFREG else { return nil }
                 found[path] = nil
                 continue
             }
@@ -1064,6 +1071,7 @@ public final class LibraryScanner: Sendable {
             }
         }
         for path in records.inPlace { add { $0.combine(path) } }
+        for path in reach.unread { add { $0.combine(path) } }
         for (path, origin) in records.appFolderOrigins {
             add { hasher in
                 hasher.combine(path)
@@ -1219,6 +1227,9 @@ public final class LibraryScanner: Sendable {
         for path in reach.goneFiles {
             add { h in h.mix(9); h.combine(path) }
         }
+        for path in reach.unread {
+            add { h in h.mix(11); h.combine(path) }
+        }
         let buildVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         add { h in
             h.mix(10)
@@ -1272,8 +1283,25 @@ public final class LibraryScanner: Sendable {
         var disconnectedFiles: Set<String> = []
         var goneFiles: Set<String> = []
 
+        var unread: Set<String> = []
+        var read: Set<String> = []
+
+        func isUnread(_ path: String) -> Bool {
+            Self.isUnread(path, unread: unread, read: read)
+        }
+
+        static func isUnread(_ path: String, unread: Set<String>, read: Set<String>) -> Bool {
+            guard !unread.isEmpty else { return false }
+            var place = path[...]
+            while !unread.contains(String(place)) {
+                guard !read.contains(String(place)), let slash = place.dropLast().lastIndex(of: "/") else { return false }
+                place = place[...slash]
+            }
+            return true
+        }
+
         func keeps(_ path: String) -> Bool {
-            onlineOnlyPaths.contains(path) || disconnectedFiles.contains(path) || folderPaths.contains { path.hasPrefix($0) }
+            isUnread(path) || onlineOnlyPaths.contains(path) || disconnectedFiles.contains(path) || folderPaths.contains { path.hasPrefix($0) }
         }
 
         mutating func leaveOut(_ found: [String: FoundFile]) {
@@ -1294,6 +1322,7 @@ public final class LibraryScanner: Sendable {
             else { continue }
             reach.folders[folder.id] = availability
             reach.folderPaths.append(folder.path + "/")
+            if availability == .notFound, !Reachability.isGone(folder.path + "/") { reach.unread.insert(folder.path + "/") }
             went.append(folder.path + "/")
         }
         if !went.isEmpty { found = found.filter { path, _ in !went.contains(where: path.hasPrefix) } }
@@ -1330,25 +1359,21 @@ public final class LibraryScanner: Sendable {
                 for file in kept.files { body(file.path, file.stamp, file.mark) }
                 if let onlineOnly { kept.onlineOnly.forEach(onlineOnly) }
                 walks[key] = kept
+                reach.read.insert(folder.path + "/")
                 replayed += 1
                 return
             }
             var walked = Walk()
-            let report = onlineOnly.map { report in { (path: String) in
-                walked.onlineOnly.append(path)
-                report(path)
-            } }
-            let add = { (path: String, stamp: FaceStamp, mark: FileMark) in
-                walked.files.append((path, stamp, mark))
-                body(path, stamp, mark)
+            let failed = Self.enumerate(folder, includingHidden: includingHidden, skipping: skipping,
+                                        onlineOnly: onlineOnly == nil ? nil : { walked.onlineOnly.append($0) }) { walked.files.append(($0, $1, $2)) }
+            reach.read.insert(folder.path + "/")
+            if failed.isEmpty { walks[key] = walked } else {
+                reach.unread.formUnion(failed)
+                walked.files.removeAll { reach.isUnread($0.path) }
+                walked.onlineOnly.removeAll(where: reach.isUnread)
             }
-            let failed = Self.enumerate(folder, includingHidden: includingHidden, skipping: skipping, onlineOnly: report, add)
-            if !failed.isEmpty {
-                walked.isWhole = false
-                keepKnown(in: folder, below: failed, except: Set(walked.files.map(\.path) + walked.onlineOnly),
-                          includingHidden: includingHidden, skipping: skipping, onlineOnly: report, add)
-            }
-            walks[key] = walked
+            for file in walked.files { body(file.path, file.stamp, file.mark) }
+            if let onlineOnly { walked.onlineOnly.forEach(onlineOnly) }
         }
         for folder in [locations.userFonts, locations.allUsersFonts] {
             walk(folder) { path, stamp, mark in
@@ -1367,11 +1392,11 @@ public final class LibraryScanner: Sendable {
         for folder in input.folders + inactive {
             try Task.checkCancellation()
             if folder.id != WatchedFolder.adobeAppsID && folder.id != WatchedFolder.inactiveFolderID,
-               let availability = FolderAvailability.of(folder.path),
-               folder.id != WatchedFolder.fontLibraryID || availability != .notFound || Reachability.isGone(folder.path + "/") {
-                if folder.id == WatchedFolder.fontLibraryID && availability == .notFound { continue }
+               let availability = FolderAvailability.of(folder.path) {
+                let failed = availability == .notFound && !Reachability.isGone(folder.path + "/")
+                if folder.id == WatchedFolder.fontLibraryID && availability == .notFound && !failed { continue }
                 reach.folders[folder.id] = availability
-                reach.folderPaths.append(folder.path + "/")
+                if failed { reach.unread.insert(folder.path + "/") } else { reach.folderPaths.append(folder.path + "/") }
                 continue
             }
             let skipped = folder.id == WatchedFolder.inactiveFolderID ? []
@@ -1385,6 +1410,9 @@ public final class LibraryScanner: Sendable {
             }
             let onlineOnly = { (path: String) in reach.onlineOnly[folder.id, default: []].append(path) }
             walk(folder.url, skipping: skipped, replays: folder.id != WatchedFolder.inactiveFolderID, onlineOnly: onlineOnly, add)
+            if folder.id != WatchedFolder.adobeAppsID, folder.id != WatchedFolder.inactiveFolderID, reach.unread.contains(folder.path + "/") {
+                reach.folders[folder.id] = FolderAvailability.of(folder.path) ?? .notFound
+            }
         }
         if let folder = locations.adobeFontsInAdobeApps {
             walk(folder, includingHidden: true) { path, stamp, mark in
@@ -1418,18 +1446,18 @@ public final class LibraryScanner: Sendable {
         return (found, reach, walks, replayed)
     }
 
-    private func addActive(_ urls: [URL], to found: inout [String: FoundFile], linked: [(real: String, chosen: String)], online: Set<String>) {
+    private func addActive(_ urls: [URL], to found: inout [String: FoundFile], linked: [(real: String, chosen: String)], reach: OutOfReach) {
         for url in urls {
             var path = url.path(percentEncoded: false)
-            if online.contains(path) { continue }
+            if reach.onlineOnlyPaths.contains(path) { continue }
             if found[path] == nil, let folder = linked.first(where: { path.hasPrefix($0.real) }) {
                 let chosen = folder.chosen + path.dropFirst(folder.real.count)
-                if online.contains(chosen) { continue }
+                if reach.onlineOnlyPaths.contains(chosen) || found[chosen] == nil && reach.isUnread(chosen) { continue }
                 if found[chosen] != nil { path = chosen }
             }
             if found[path] != nil {
                 found[path]!.isActive = true
-            } else if FontFormat.isFontFile(path), let stamp = Self.fileStamp(ofPath: path) {
+            } else if FontFormat.isFontFile(path), !reach.isUnread(path), let stamp = Self.fileStamp(ofPath: path) {
                 found[path] = FoundFile(stamp: stamp.face, mark: stamp.mark, isActive: true)
             }
         }
@@ -1482,6 +1510,7 @@ public final class LibraryScanner: Sendable {
             if let version = SharedFontStamp.Attributes(path)?.version, let old = gone[version] { moved[old] = (path, version) }
         }
         for path in moved.keys { on[path] = before[path] }
+        for (path, known) in before where on[path] == nil && records.inPlace.contains(path) && !reach.unread.isEmpty { on[path] = known }
         state.withLock { [on, moved] in ($0.onInPlace, $0.movedInPlace) = (on, moved) }
         return moved.mapValues(\.path)
     }
@@ -1496,7 +1525,8 @@ public final class LibraryScanner: Sendable {
         let folders = input.folders.map { $0.path + "/" }, now = SuspendingClock.now
         var gone = went.filter { now - $0.value.since < .seconds(3) }
         for (path, file) in before where off[path] != file || files.contains(file) && ActivationEngine.isAbsent(path) {
-            if found[path]?.isActive != true, !reach.keeps(path), folders.contains(where: path.hasPrefix) { gone[path] = (file, now) }
+            if found[path]?.isActive != true, !reach.keeps(path) || files.contains(file) && reach.isUnread(path) && !ActivationEngine.exists(path),
+               folders.contains(where: path.hasPrefix) { gone[path] = (file, now) }
         }
         let names = Dictionary(gone.compactMap { path, went in went.file.map { ($0, path) } }, uniquingKeysWith: { first, _ in first })
         var renamed = earlier.filter { found[$0] != nil }
@@ -1504,7 +1534,8 @@ public final class LibraryScanner: Sendable {
             if gone[path] != nil { renamed.insert(path) }
             else if let old = names[file], gone[old]?.file != nil { renamed.insert(path); gone[old]?.file = nil }
         }
-        state.withLock { [renamed, gone] in ($0.off, $0.renamedFiles, $0.gone) = (off, renamed, gone) }
+        let kept = off.merging(before.filter { found[$0.key] == nil && reach.isUnread($0.key) }) { now, _ in now }
+        state.withLock { [renamed, gone] in ($0.off, $0.renamedFiles, $0.gone) = (kept, renamed, gone) }
         return renamed
     }
 
@@ -1515,45 +1546,10 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private func keepKnown(in folder: URL, below failed: Set<String>, except listed: Set<String>, includingHidden: Bool, skipping: [String],
-                           onlineOnly: ((String) -> Void)?, _ body: (String, FaceStamp, FileMark) -> Void) {
-        let root = folder.path + "/", files = loadCache(), before = state.withLock { $0.lastFind?.found }
-        let online = state.withLock { $0.last?.library ?? $0.restored }.map { Set($0.onlineOnlyFiles.values.joined()) } ?? []
-        let known = online.union(files.keys).union(listedPaths()).filter { path in
-            guard path.hasPrefix(root), !listed.contains(path), includingHidden || !path.dropFirst(root.count - 1).contains("/."),
-                  !skipping.contains(where: path.hasPrefix) else { return false }
-            var parent = (path + "/")[...]
-            while let slash = parent.lastIndex(of: "/"), parent.count >= root.count {
-                if failed.contains(String(parent[...slash])) { return true }
-                parent = parent[..<slash]
-            }
-            return false
-        }
-        var answers = true
-        for path in known.sorted() {
-            if Task.isCancelled { return }
-            var info = stat()
-            let isThere = answers && stat(path, &info) == 0
-            if answers, !isThere {
-                if Reachability.isGone(path) { continue }
-                // Not asked again: a server that stopped answering takes its time for each file.
-                answers = false
-            }
-            if let onlineOnly, isThere ? Reachability.dataless(path, flags: info.st_flags) : online.contains(path) {
-                onlineOnly(path)
-            } else if isThere, let stamp = Self.fileStamp(ofPath: path) {
-                body(path, stamp.face, stamp.mark)
-            } else {
-                body(path, files[path]?.stamp ?? FaceStamp(modified: .distantPast, size: 0), before?[path]?.mark ?? FileMark())
-            }
-        }
-    }
-
     private static func isFailure(_ code: Int32, at path: String) -> Bool {
         code != EACCES && code != EPERM && code != ENOTDIR && !Reachability.isGone(path)
     }
 
-    @discardableResult
     private static func enumerate(_ folder: URL, includingHidden: Bool = false, skipping: [String] = [], onlineOnly: ((String) -> Void)? = nil,
                                   _ body: (String, FaceStamp, FileMark) -> Void) -> Set<String> {
         let chosen = folder.path + "/"
@@ -1799,10 +1795,10 @@ public final class LibraryScanner: Sendable {
                 }
                 var cursor = 0
                 for _ in 0..<count {
-                    guard cursor + 4 <= rawBuffer.count else { break }
+                    guard cursor + 4 <= rawBuffer.count else { failed.insert(chosenDirPath); break }
                     let entryLength = Int(rawBuffer.loadUnaligned(fromByteOffset: cursor, as: UInt32.self))
                     let entryEnd = cursor + entryLength
-                    guard entryLength >= 4 + MemoryLayout<attribute_set_t>.size, entryEnd <= rawBuffer.count else { break }
+                    guard entryLength >= 4 + MemoryLayout<attribute_set_t>.size, entryEnd <= rawBuffer.count else { failed.insert(chosenDirPath); break }
                     defer { cursor = entryEnd }
                     var pos = cursor + 4
                     let returned = rawBuffer.loadUnaligned(fromByteOffset: pos, as: attribute_set_t.self)
@@ -1909,15 +1905,15 @@ public final class LibraryScanner: Sendable {
                 options: includingHidden ? [.skipsPackageDescendants] : [.skipsHiddenFiles, .skipsPackageDescendants],
                 errorHandler: { url, error in
                     let code = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.code ?? Int(EIO)
-                    let path = url.path(percentEncoded: false), folder = path.hasSuffix("/") ? path : path + "/"
+                    let path = url.path(percentEncoded: false), folder = path.hasSuffix("/") || FontFormat.isFontFile(path) ? path : path + "/"
                     if isFailure(Int32(code), at: folder) { unread.append(folder) }
                     return true
                 }
-            ) else { return }
+            ) else { unread.append(resolved); return }
             while !Task.isCancelled, let next = enumerator.nextObject() {
                 guard let url = next as? URL, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()) else { continue }
                 guard let values = try? url.resourceValues(forKeys: keys) else {
-                    if isFailure(EIO, at: url.path) { unread.append(url.deletingLastPathComponent().path + "/") }
+                    if isFailure(EIO, at: url.path) { unread.append(url.path) }
                     continue
                 }
                 guard values.isRegularFile == true,
@@ -1937,10 +1933,12 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    public static func fontFiles(in folder: URL) -> [String] {
+    public static func fontFiles(in folder: URL) -> [String] { list(folder).paths }
+
+    static func list(_ folder: URL) -> (paths: [String], isWhole: Bool) {
         var paths: [String] = []
-        enumerate(folder) { path, _, _ in paths.append(path) }
-        return paths
+        let failed = enumerate(folder) { path, _, _ in paths.append(path) }
+        return (paths, failed.isEmpty)
     }
 
     static func realPath(_ path: String) -> String {
@@ -2258,6 +2256,7 @@ public final class LibraryScanner: Sendable {
             offlinePaths.insert(path)
             offlineKnown[path] = families
         }
+        offlinePaths.formUnion(reach.unread)
         var neverOnDisk = Set<String>()
         for path in reach.onlineOnlyPaths where files[path] == nil && offlineKnown[path] == nil {
             guard let previous, previous.neverOnDisk.contains(path) || !previous.seen.contains(path) else { continue }
@@ -2290,6 +2289,7 @@ public final class LibraryScanner: Sendable {
         hasher.combine(offline)
         hasher.combine(neverOnDisk)
         hasher.combine(reach.goneFiles)
+        for path in reach.unread.sorted() { hasher.combine(path) }
         let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                               onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles,
@@ -2309,7 +2309,7 @@ public final class LibraryScanner: Sendable {
         for (name, paths) in library.onlineOnlyFamilies {
             for path in paths { known[path, default: []].insert(name) }
         }
-        for path in library.offlinePaths where known[path] == nil { known[path] = library.offlineFamilies }
+        for path in library.offlinePaths where known[path] == nil && !path.hasSuffix("/") { known[path] = library.offlineFamilies }
         return known
     }
 

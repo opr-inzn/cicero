@@ -316,16 +316,17 @@ extension Library {
 
     fileprivate func newlyActive(since old: Library) -> [String] {
         guard !old.families.isEmpty else { return [] }
+        let isBack = isBack(old)
         return families.compactMap { family in
             guard family.hasActive, family.state != .system, !old.offlineFamilies.contains(family.id),
-                  old.family(family.id)?.hasActive != true else { return nil }
+                  old.family(family.id)?.hasActive != true, !family.faces.contains(where: { isBack($0.face.path) }) else { return nil }
             return family.id
         }
     }
 
     public func activationChanges(since old: Library, locations: Locations) -> ActivationChanges {
         guard !hasSameSnapshot(as: old) else { return ActivationChanges(activated: [], added: [], away: []) }
-        let away = Set(old.onlineOnlyFiles.values.joined()).union(old.neverOnDisk).union(old.offlinePaths)
+        var away = Set(old.onlineOnlyFiles.values.joined()).union(old.neverOnDisk).union(old.offlinePaths)
         var added: [LibraryFace] = []
         for family in families {
             let previous = old.family(family.id)
@@ -333,6 +334,7 @@ extension Library {
             let former = Set(previous?.faces.map(\.face.path) ?? [])
             added.append(contentsOf: family.faces.filter { !former.contains($0.face.path) })
         }
+        away.formUnion(added.map(\.face.path).filter(isBack(old)))
         if !added.isEmpty {
             let rows = old.families.flatMap(\.faces), known = Set(rows.map(\.face.path))
             let shown = Dictionary(rows.flatMap { row in row.otherCopies.map { ($0, row.face.path) } }, uniquingKeysWith: { first, _ in first })
