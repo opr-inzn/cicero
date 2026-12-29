@@ -17689,16 +17689,6 @@
         }
       }
     },
-    "Replaced": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ersetzt"
-          }
-        }
-      }
-    },
     "Replaced %@. %@": {
       "localizations": {
         "de": {
@@ -19017,16 +19007,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zu Cicero %@ wechseln?"
-          }
-        }
-      }
-    },
-    "Switched": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gewechselt"
           }
         }
       }
@@ -20431,16 +20411,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Update-Kanal"
-          }
-        }
-      }
-    },
-    "Updated": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktualisiert"
           }
         }
       }
