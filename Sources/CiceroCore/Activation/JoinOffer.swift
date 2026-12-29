@@ -267,7 +267,11 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 }
             }
         }
-        if previous?.identicalOnly == true { keepIdentical() }
+        if previous?.identicalOnly == true {
+            let approved = self.paths
+            keepIdentical()
+            skipped?.formUnion(approved.subtracting(self.paths))
+        }
     }
 
     public mutating func keepIdentical() {
