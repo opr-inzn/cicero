@@ -1,6 +1,7 @@
 name: Feature request
 description: Something new or better you’d like to see in Cicero.
 labels: [feature request]
+type: Feature request
 body:
   - type: textarea
     id: what

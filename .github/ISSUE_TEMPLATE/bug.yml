@@ -1,6 +1,7 @@
 name: Bug report
 description: Something in Cicero doesn’t work as it should.
 labels: [bug]
+type: Bug report
 body:
   - type: textarea
     id: what
