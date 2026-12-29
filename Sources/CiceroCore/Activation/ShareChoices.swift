@@ -113,14 +113,10 @@ public struct ShareChoices: Sendable {
 
     public func approvedOffer() -> JoinOffer? {
         guard !selected.isEmpty else { return nil }
-        return naming(offer.selecting(selected), rows.filter { selected.contains($0.id) })
-    }
-
-    public func namedOffer() -> JoinOffer { naming(offer, rows) }
-
-    private func naming(_ offer: JoinOffer, _ rows: [Row]) -> JoinOffer {
-        var result = offer
-        result.groups = rows.map { JoinOffer.Group(name: $0.names.listed(), paths: $0.paths) }
+        var result = offer.selecting(selected)
+        result.groups = rows.filter { selected.contains($0.id) }.map {
+            JoinOffer.Group(name: $0.names.listed(), paths: $0.paths)
+        }
         return result
     }
 }

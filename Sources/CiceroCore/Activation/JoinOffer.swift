@@ -49,6 +49,19 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return groups?.compactMap { $0.paths.isDisjoint(with: remaining) ? $0.name : nil } ?? []
     }
 
+    public mutating func nameLeftOut(in library: Library) {
+        guard groups == nil else { return }
+        let left = leftOut.subtracting(deleted ?? [])
+        guard !left.isEmpty else { return }
+        var families: [String: Set<String>] = [:]
+        for family in library.families {
+            let paths = left.intersection(family.faces.flatMap { [$0.face.path] + $0.otherCopies })
+            if !paths.isEmpty { families[family.name] = paths }
+        }
+        for path in left.subtracting(families.values.joined()) { families[(path as NSString).lastPathComponent, default: []].insert(path) }
+        groups = families.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { Group(name: $0.key, paths: $0.value) }
+    }
+
     private var skipped: Set<String>?
     private var downloads: Set<String>?
     private var completed: Int?
