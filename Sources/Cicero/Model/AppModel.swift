@@ -191,11 +191,13 @@ final class AppModel {
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
-        case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
+        case preparing, copying(Int, Int), removing(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
 
     var checkingAdditions = 0
     var fileStage: FileStage?
+    @ObservationIgnored var locationCopy: Task<Void, Never>?
+    @ObservationIgnored var switchingCopies: Set<String> = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }

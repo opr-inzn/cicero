@@ -808,6 +808,8 @@ private struct DownloadBar: View {
                         case .preparing: Text("Preparing fonts…")
                         case .copying(let done, let total) where total > 1: Text("Copying \(done.plain) of \(total.plain) files…")
                         case .copying: Text("Copying fonts…")
+                        case .removing(let done, let total) where total > 1: Text("Removing \(done.plain) of \(total.plain) copies…")
+                        case .removing: Text("Removing copies…")
                         case .activating: Text("Activating fonts…")
                         case .replacing: Text("Replacing fonts…")
                         case .finishing: Text("Finishing…")
@@ -815,10 +817,15 @@ private struct DownloadBar: View {
                         case .puttingBack: Text("Putting fonts back…")
                         }
                         Spacer()
-                        if case let .copying(done, total) = stage, total > 1 {
+                        switch stage {
+                        case .copying(let done, let total) where total > 1, .removing(let done, let total) where total > 1:
                             ProgressView(value: Double(done), total: Double(total)).frame(width: 120)
-                        } else {
-                            ProgressView().controlSize(.small)
+                        default: ProgressView().controlSize(.small)
+                        }
+                        switch stage {
+                        case .preparing, .copying:
+                            if let copy = model.locationCopy { Button("Cancel") { copy.cancel() }.controlSize(.small) }
+                        default: EmptyView()
                         }
                     }
                     .font(.callout)

@@ -243,6 +243,7 @@ final class AppRequestWriter: Writer {
     }
 
     func deactivate(_ faces: [LibraryFace]) async throws -> ActivationResult {
+        guard !model.isSwitchingCopies(of: faces) else { throw CommandError(.busy, "Cicero is copying these fonts to its library. Nothing changed. Try again when it’s done.") }
         let (result, scan): (ActivationResult, Int) = try await withCheckedThrowingContinuation { continuation in
             let queued = model.enqueue { model in
                 let (operation, changing) = model.expectDeactivated(faces)

@@ -575,6 +575,7 @@ extension AppModel {
         guard !targets.isEmpty else {
             return showToast(expanded.contains { $0.state.isActive } ? String(localized: "These fonts are managed by macOS or another app") : String(localized: "Nothing to deactivate"))
         }
+        guard !isSwitchingCopies(of: targets) else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
         performDeactivation(targets)
     }
 
@@ -1877,14 +1878,14 @@ extension AppModel {
         if !ids.isEmpty { enqueueRemoval(of: ids) { await $0.removeLocations(ids) } }
     }
 
-    private func removeLocations(_ ids: Set<UUID>) async {
+    func removeLocations(_ ids: Set<UUID>, after note: String = "") async {
         let removed = data.folders.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
         guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
         guard let (before, bringBack) = await removingFolders(ids) else { return }
         let message = removed.count > 3 ? String(localized: "\(removed.count.plain) locations removed from the library")
             : String(localized: "\(removed.map { data.named($0).localizedDisplayName }.listed()) removed from the library")
-        showToast(message) { [weak self, after = data] in
+        showToast([note, message].filter { !$0.isEmpty }.map(\.withFullStop).joined(separator: " ")) { [weak self, after = data] in
             guard let self else { return }
             self.data.undoChange(from: before, to: after)
             bringBack()
