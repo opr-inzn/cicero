@@ -26,7 +26,7 @@ public final class DriveQuestion: Sendable {
         return question
     }
 
-    static func forget(_ volume: String) {
+    public static func forget(_ volume: String) {
         let dropped = open.withLock { open in
             let drives = open.keys.filter { $0.hasPrefix(volume + "/") }
             return drives.compactMap { open.removeValue(forKey: $0) }

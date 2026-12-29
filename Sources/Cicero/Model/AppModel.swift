@@ -1605,6 +1605,7 @@ final class AppModel {
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
         Reachability.mountsChanged(volume)
+        DriveQuestion.forget(volume)
         if !mounted {
             volumeChanged(volume, mounted: false)
             // macOS says nothing of a font that is on through its copy when the original’s drive goes.

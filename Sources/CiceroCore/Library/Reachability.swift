@@ -229,7 +229,6 @@ public enum Reachability {
     public static func mountsChanged(_ volume: String) {
         mountList.withLock { $0 = nil }
         FolderPath.forget(volume)
-        DriveQuestion.forget(volume)
     }
 
     private static func place(of path: String) -> (mount: Mount?, path: String) {
