@@ -329,8 +329,12 @@ extension ActivationEngine {
             var held = stat(), named = stat()
             guard fstat(fd, &held) == 0, held.st_mode & S_IFMT == S_IFREG,
                   lstat(note.path, &named) == 0, held.st_dev == named.st_dev, held.st_ino == named.st_ino,
-                  let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data),
-                  Self.diskIsThere(change.old), FolderAvailability.of((change.old as NSString).deletingLastPathComponent) == nil else { continue }
+                  let data = try? Data(contentsOf: note), let change = try? JSONDecoder().decode(Replacing.self, from: data) else { continue }
+            if change.staged.isEmpty {
+                try? fm.removeItem(at: note)
+                continue
+            }
+            guard Self.diskIsThere(change.old), FolderAvailability.of((change.old as NSString).deletingLastPathComponent) == nil else { continue }
             let prefix = change.original == nil ? Self.movingPrefix : Self.replacementPrefix
             guard (change.staged as NSString).lastPathComponent.hasPrefix(prefix),
                   (change.staged as NSString).deletingLastPathComponent == (change.old as NSString).deletingLastPathComponent else { continue }

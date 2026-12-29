@@ -818,7 +818,7 @@ final class AppModel {
         restoring = read
         Task.detached(priority: .utility) { [weak self] in
             await read.finished()
-            let loadedCoverage = coverage.loadSaved(saves: true)
+            let loadedCoverage = coverage.loadSaved(removingOldFile: true)
             measurements.loadSaved(upgrading: true)
             guard loadedCoverage else { return }
             await MainActor.run { [weak self] in

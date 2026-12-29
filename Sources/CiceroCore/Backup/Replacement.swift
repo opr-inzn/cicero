@@ -4,8 +4,10 @@ public struct KeptItemError: Error, Sendable {
     public var name: String
     public var isFolder: Bool
     public var noTrash = false
+    var inTrash = false
 
     public var message: String {
+        if inTrash { return String(localized: "The old file is in the Trash") }
         if noTrash {
             return isFolder
                 ? String(localized: "“\(name)” isn’t empty and that disk has no Trash, so it wasn’t replaced. Choose another name or location.")
@@ -53,7 +55,9 @@ struct ItemReplacement {
         do {
             try fm.moveItem(at: staged, to: destination)
         } catch {
-            if let trashed { try? Trash.restore(trashed, to: destination) }
+            if let trashed, (try? Trash.restore(trashed, to: destination)) == nil {
+                throw KeptItemError(name: destination.lastPathComponent, isFolder: false, inTrash: true)
+            }
             throw error
         }
     }

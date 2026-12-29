@@ -11,8 +11,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var isFromNewerVersion: Bool { version > Self.currentVersion }
     var needsLibraryBackup: Bool {
         syncCommit != nil || pendingShare != nil || shareLocation != nil || !records.sharedActivations.isEmpty ||
-            departure != nil || 
-            !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
+            departure != nil || !records.office.isEmpty || records.transfer != nil || !records.unsettled.isEmpty ||
             folders.contains { $0.inOffice != nil }
     }
 

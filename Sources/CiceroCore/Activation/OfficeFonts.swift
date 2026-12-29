@@ -18,7 +18,6 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
     private let size: Int64?
     let digest: Data
     private let mark: String?
-    let made: Bool?
     public private(set) var sourceInode: UInt64?
     public private(set) var sourceVolume: Int64?
     public let sourceVolumeUUID: String?
@@ -28,8 +27,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 
     init(path: String, stamp: SharedFontStamp, mark: String? = nil,
          sourceInode: UInt64? = nil, sourceVolume: Int64? = nil,
-         sourceVolumeUUID: String? = nil, sourceModified: Int64? = nil, sourceDigest: Data? = nil, made: Bool? = nil) {
-        self.made = made
+         sourceVolumeUUID: String? = nil, sourceModified: Int64? = nil, sourceDigest: Data? = nil) {
         self.mark = mark
         self.path = path
         inode = stamp.attributes.inode
@@ -68,7 +66,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         return id
     }
 
-    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, stagedSource: String? = nil, officeID: UUID? = nil, made: Bool? = nil) throws -> Self {
+    static func marked(_ staged: String, path: String, stamp: SharedFontStamp, support: URL? = nil, source: String? = nil, sourceInode: UInt64? = nil, stagedSource: String? = nil, officeID: UUID? = nil) throws -> Self {
         var mark = UUID().uuidString
         let file = stagedSource ?? source
         let srcAttrs = file.flatMap { SharedFontStamp.Attributes($0) }
@@ -83,7 +81,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
                     sourceVolume: srcAttrs?.volume,
                     sourceVolumeUUID: file.flatMap(volumeUUID(for:)),
                     sourceModified: srcAttrs?.modified,
-                    sourceDigest: source != nil ? stamp.digest : nil, made: made)
+                    sourceDigest: source != nil ? stamp.digest : nil)
     }
 
     var origin: (inode: UInt64, path: String)? {
@@ -193,7 +191,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         guard updated.withCString({ fsetxattr(file.fileDescriptor, Self.attribute, $0, updated.utf8.count, 0, XATTR_REPLACE) }) == 0 else { return self }
         return Self(path: path, stamp: stamp, mark: updated, sourceInode: original.attributes.inode,
                     sourceVolume: original.attributes.volume, sourceVolumeUUID: uuid,
-                    sourceModified: original.attributes.modified, sourceDigest: original.digest, made: made)
+                    sourceModified: original.attributes.modified, sourceDigest: original.digest)
     }
 
     func release(in folder: URL? = nil) throws {
@@ -756,7 +754,7 @@ extension ActivationEngine {
                         Self.unlock(staged)
                         guard let made = SharedFontStamp(staged.path), made == item.stamp else { throw CocoaError(.fileReadUnknown) }
                         let copy = try OfficeCopy.marked(staged.path, path: item.destination.path, stamp: made,
-                                                         source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID, made: true)
+                                                         source: item.info.source, sourceInode: item.stamp.attributes.inode, officeID: officeID)
                         try Self.runFileHook(hook, .stageCopy(source: item.info.source, destination: staged.path), after: true)
                         return StagedOfficeItem(source: item.info.source, destination: item.destination, staged: staged, copy: copy,
                                                 originalActive: item.info.originalActive, replacedCopy: item.replacedCopy)
