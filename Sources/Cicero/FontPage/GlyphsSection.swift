@@ -28,6 +28,8 @@ struct GlyphsSection: View {
         let section: GlyphSection
         let rows: [(label: String?, cells: [Cell])]
         let total: Int
+
+        var startsWithLabel: Bool { rows.first?.label != nil }
     }
 
     private struct LayoutKey: Equatable {
@@ -195,7 +197,7 @@ struct GlyphsSection: View {
             return PreparedSection(section: section, rows: rows, total: total)
         }
         let items = items(preparedSections, shownLigatures)
-        let lifted = Set(items.indices.filter { items[$0].isLocalizedForms })
+        let lifted = Set(items.indices.filter { items[$0].startsWithLabel })
         let order: [GlyphItem] = items.flatMap { item -> [GlyphItem] in
             switch item {
             case .section(let prepared): prepared.rows.flatMap(\.cells).map(GlyphItem.cell)
@@ -233,8 +235,8 @@ struct GlyphsSection: View {
             }
         }
 
-        var isLocalizedForms: Bool {
-            if case .section(let prepared) = self { prepared.section.group.isLocalizedForms } else { false }
+        var startsWithLabel: Bool {
+            if case .section(let prepared) = self { prepared.startsWithLabel } else { false }
         }
     }
 
@@ -289,7 +291,7 @@ struct GlyphsSection: View {
         let total = prepared.total
         let heading = GlyphHeading(index: index, category: section.category, name: section.name,
                                    detail: (section.kind.map { "(\($0)) " } ?? "") + "– \(total.plain)", after: previous, previousIsBar: previousIsBar,
-                                   labelFollows: section.group.isLocalizedForms)
+                                   labelFollows: prepared.startsWithLabel)
         return Section {
             // Not a LazyVGrid per group, which made the page's lazy stack lay it out again at full CPU, nor a stack per group, which drew other groups' rows after a long jump.
             ForEach(rows.indices, id: \.self) { row in
@@ -318,7 +320,7 @@ struct GlyphsSection: View {
     }
 
     private var count: String {
-        let ligatureCount = ligatures.reduce(0) { $0 + $1.ligatures.count }
+        let ligatureCount = ligatures.reduce(0) { $0 + $1.ligatures.count } + sections.reduce(0) { $0 + $1.ligatures.count }
         var parts = [glyphCount == 1 ? String(localized: "1 glyph") : String(localized: "\(glyphCount.plain) glyphs")]
         if ligatureCount > 0 { parts.append(ligatureCount == 1 ? String(localized: "1 ligature") : String(localized: "\(ligatureCount.plain) ligatures")) }
         if alternateCount > 0 { parts.append(alternateCount == 1 ? String(localized: "1 alternate") : String(localized: "\(alternateCount.plain) alternates")) }
@@ -328,6 +330,7 @@ struct GlyphsSection: View {
     private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>, dots: Bool) -> GlyphGridRow {
         let font = FontLoader.shared.font(style.face, size: Self.glyphSize, weight: style.weight, variations: style.variations)
         let open = open
+        let hasLigatures = cells.contains { if case .ligature = $0 { true } else { false } }
         let actions = GridRowActions(open: { open.cell = cells[$0] },
                                      details: { AnyView(details(cells[$0], style: style).environment(model).environment(preview)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
@@ -335,6 +338,7 @@ struct GlyphsSection: View {
                                      copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
                                      overlay: { overlay($0, solid: $1, style: style) },
                                      selection: selection,
+                                     help: hasLigatures ? { if case .ligature(let ligature) = cells[$0] { ligature.text } else { "" } } : nil,
                                      metricsHeight: { index in
                                          glyph(of: cells[index], style: style).map {
                                              GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
@@ -407,6 +411,21 @@ struct GlyphsSection: View {
                     copyVectorButton(cell, style: style)
                 }
                 .buttonStyle(StillPushButtonStyle())
+            case .ligature(let ligature):
+                metrics(ligature.glyph, cell: cell, style: style)
+                VStack(spacing: 0) {
+                    Text(LigaturesSection.parts(of: ligature))
+                    Text(verbatim: "\(ligature.localizedFormName) (locl)").foregroundStyle(.secondary)
+                }
+                .font(.callout).multilineTextAlignment(.center)
+                VStack {
+                    Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacter(cell, style: style) }
+                        .help(ligature.languages.isEmpty
+                            ? String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps with \(ligature.localizedFormName) on)")
+                            : String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps in \(ligature.localizedFormName) text)"))
+                    copyVectorButton(cell, style: style)
+                }
+                .buttonStyle(StillPushButtonStyle())
             }
         }
         .padding(Self.popoverPadding)
@@ -473,6 +492,12 @@ struct GlyphsSection: View {
     }
 
     private func copyMenu(_ cell: Cell, style: Style) -> [GridMenuItem] {
+        if case .ligature = cell {
+            return [
+                GridMenuItem(title: String(localized: "Copy Characters")) { copyCharacter(cell, style: style) },
+                GridMenuItem(title: String(localized: "Copy as Vector"), isEnabled: outline(cell, style: style) != nil) { copyVector(cell, style: style) },
+            ]
+        }
         let scalar = cell.character
         return [
             GridMenuItem(title: String(localized: "Copy Character")) { copyCharacter(cell, style: style) },
@@ -497,13 +522,15 @@ struct GlyphsSection: View {
     private func copyCharacter(_ cell: Cell, style: Style) {
         sampleClip(cell, style: style).copy()
         CellPopover.shared.close()
-        model.showToast(String(localized: "\(Self.shown(cell.character)) copied to clipboard"))
+        model.showToast(String(localized: "\(Self.shown(cell)) copied to clipboard"))
     }
 
     private func sampleClip(_ cell: Cell, style: Style) -> SampleClip {
-        let text = Self.text(cell.character)
+        let text = if case .ligature(let ligature) = cell { ligature.text } else { Self.text(cell.character) }
         let glyph: SampleGlyph? = switch cell {
         case .character: nil
+        case .ligature(let ligature):
+            SampleGlyph(family: family.id, characters: text, face: style.face, glyph: ligature.glyph, features: ["locl"])
         case .feature(let glyph):
             SampleGlyph(family: family.id, characters: text, face: style.face, glyph: glyph.glyph, features: glyph.featureTags)
         case .alternate(let alternate):
@@ -517,7 +544,11 @@ struct GlyphsSection: View {
         guard let outline = outline(cell, style: style) else { return NSSound.beep() }
         guard GlyphVectors.copy(outline, style: style.face.fullName, fallback: Self.fileFallback(cell), clip: sampleClip(cell, style: style)) else { return NSSound.beep() }
         CellPopover.shared.close()
-        model.showToast(String(localized: "\(Self.shown(cell.character)) copied to clipboard as a vector"))
+        model.showToast(String(localized: "\(Self.shown(cell)) copied to clipboard as a vector"))
+    }
+
+    private static func shown(_ cell: Cell) -> String {
+        if case .ligature(let ligature) = cell { String(localized: "“\(ligature.text)”") } else { shown(cell.character) }
     }
 
     static func shown(_ scalar: UInt32) -> String {
@@ -537,6 +568,7 @@ struct GlyphsSection: View {
         case .character(let scalar): GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
         case .feature(let glyph): glyph.glyph
         case .alternate(let alternate): alternate.glyph
+        case .ligature(let ligature): ligature.glyph
         }
     }
 
@@ -576,6 +608,7 @@ struct GlyphsSection: View {
         case .character(let scalar): CharacterCodes.unicode(scalar)
         case .feature(let glyph): ([CharacterCodes.unicode(glyph.character)] + glyph.featureTags).joined(separator: ".")
         case .alternate(let alternate): ([CharacterCodes.unicode(alternate.character)] + alternate.drawnWith).joined(separator: ".")
+        case .ligature(let ligature): LigaturesSection.fileFallback(ligature)
         }
     }
 
@@ -593,6 +626,7 @@ struct GlyphsSection: View {
         case .character(let scalar): CharacterCodes.unicode(scalar)
         case .feature(let glyph): "\(CharacterCodes.unicode(glyph.character)), \(glyph.featureNames.listed())"
         case .alternate(let alternate): "\(CharacterCodes.unicode(alternate.character)), \(alternate.listedNames)"
+        case .ligature(let ligature): "Ligature of \(ligature.text), \(ligature.localizedFormName)"
         }
     }
 
@@ -608,6 +642,8 @@ struct GlyphsSection: View {
             return GridCell(content: .glyph(glyph.glyph), isAlternate: dot && cell.isAlternate, id: id)
         case .alternate(let alternate):
             return GridCell(content: .glyph(alternate.glyph), isAlternate: dot && cell.isAlternate, id: id)
+        case .ligature(let ligature):
+            return GridCell(content: .glyph(ligature.glyph), id: id)
         }
     }
 
@@ -682,21 +718,24 @@ struct GlyphsSection: View {
             let glyphs = section.glyphs.filter { glyph in
                 filter.matches(glyph.character) || zip(glyph.featureNames, glyph.featureTags).contains { filter.matches(feature: $0, tag: $1) }
             }
-            return characters.isEmpty && glyphs.isEmpty ? nil : GlyphSection(group: section.group, scalars: characters, glyphs: glyphs)
+            let ligatures = section.ligatures.filter { matches($0, filter) || filter.matches(feature: $0.localizedFormName, tag: "locl") }
+            return characters.isEmpty && glyphs.isEmpty && ligatures.isEmpty ? nil
+                : GlyphSection(group: section.group, scalars: characters, glyphs: glyphs, ligatures: ligatures)
         }
+    }
+
+    private func matches(_ ligature: Ligature, _ filter: Filter) -> Bool {
+        let own = ligatureCharacters[ligature.glyph]
+        return ligature.text.localizedCaseInsensitiveContains(filter.trimmed)
+            || filter.code.map { ligature.characters.contains($0) || own == $0 } ?? false
+            || own.flatMap(Unicode.Scalar.init).map { String(Character($0)) == filter.trimmed } ?? false
     }
 
     private func filtered(_ groups: [LigatureGroup]) -> [LigatureGroup] {
         let filter = Filter(query, names: names)
         guard !filter.isEmpty else { return groups }
-        let trimmed = filter.trimmed
         return groups.compactMap { group in
-            let matches = group.ligatures.filter { ligature in
-                let own = ligatureCharacters[ligature.glyph]
-                return ligature.text.localizedCaseInsensitiveContains(trimmed)
-                    || filter.code.map { ligature.characters.contains($0) || own == $0 } ?? false
-                    || own.flatMap(Unicode.Scalar.init).map { String(Character($0)) == trimmed } ?? false
-            }
+            let matches = group.ligatures.filter { self.matches($0, filter) }
             return matches.isEmpty ? nil : LigatureGroup(tag: group.tag, ligatures: matches, script: group.script)
         }
     }

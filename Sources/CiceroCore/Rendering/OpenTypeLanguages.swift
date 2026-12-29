@@ -6,7 +6,7 @@ enum OpenTypeLanguages {
     }
 
     static func names(of tags: [String]) -> String {
-        tags.map(name(of:)).listed()
+        tags.map(name(of:)).sorted().listed()
     }
 
     private static let names = [

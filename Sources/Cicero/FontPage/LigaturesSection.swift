@@ -83,8 +83,8 @@ struct LigaturesSection: View {
                 .contentShape(.rect)
                 .onDrag { dragItem(ligature) }
             VStack(spacing: 0) {
-                Text(ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + "))
-                Text("\(group.name(of: ligature)) (\(group.tag))").foregroundStyle(.secondary)
+                Text(Self.parts(of: ligature))
+                Text("\(group.name) (\(group.tag))").foregroundStyle(.secondary)
             }
             .font(.callout)
             if let character = characters[ligature.glyph] {
@@ -96,9 +96,7 @@ struct LigaturesSection: View {
             }
             VStack {
                 Button("Copy Characters", systemImage: "doc.on.doc") { copyCharacters(ligature, in: group) }
-                    .help(group.tag == "locl" && !ligature.languages.isEmpty
-                        ? String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps in \(group.name(of: ligature)) text)")
-                        : String(localized: "Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps with \(group.name) on)"))
+                    .help("Copy “\(ligature.text)” (appears as this ligature in the preview above, and in other apps with \(group.name) on)")
                 Button("Copy as Vector", systemImage: "doc.on.doc") { copyVector(ligature, in: group) }
                     .disabled(outline(ligature) == nil)
                     .help("Copy the ligature’s outline as an editable vector shape or SVG code")
@@ -137,6 +135,10 @@ struct LigaturesSection: View {
 
     private func dragItem(_ ligature: Ligature) -> NSItemProvider {
         GlyphVectors.dragItem(outline(ligature), style: face.fullName, fallback: Self.fileFallback(ligature))
+    }
+
+    static func parts(of ligature: Ligature) -> String {
+        ligature.characters.compactMap(Unicode.Scalar.init).map { String(Character($0)) }.joined(separator: " + ")
     }
 
     static func fileFallback(_ ligature: Ligature) -> String {
