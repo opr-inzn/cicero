@@ -787,7 +787,7 @@ extension AppModel: SyncHost {
         }.value
         guard !Task.isCancelled else { return false }
         await enqueued { model in
-            if let target = model.sync.joining { await model.finishRenames(in: target.path) }
+            if let target = model.sync.joining { await model.waitForRenames(in: target.path) }
             guard model.waitingForLibrary == waiting, model.data.fontLibrary?.url == former else { return }
             guard model.canApplySync, model.sync.canReceive(into: model.data, revision: revision) else { return }
             var changed = model.data

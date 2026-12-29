@@ -92,8 +92,12 @@ extension AppModel {
         if !paths.isEmpty, !store.isReadOnly { enqueue { await $0.finishRenames(only: paths) } }
     }
 
-    func finishRenames(in folder: String) async {
-        await finishRenames(only: Set(renames.values.map(\.path).filter { $0.hasPrefix(folder + "/") }))
+    func waitForRenames(in folder: String) async {
+        let prefix = folder + "/"
+        while let last = renames.filter({ $0.key.hasPrefix(prefix) || $0.value.path.hasPrefix(prefix) }).compactMap(\.value.since).max() {
+            guard (try? await Task.sleep(until: last + Self.renameWait, clock: .suspending)) != nil else { return }
+            await finishRenames()
+        }
     }
 
     func finishRenames(only shown: Set<String>? = nil) async {
