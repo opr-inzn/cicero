@@ -1833,7 +1833,7 @@ extension AppModel {
             }
             let undo = { [weak self] in
                 let ids = Set(added.map(\.id))
-                guard let self, !ids.isSubset(of: foldersLeaving) else { return }
+                guard let self, foldersLeaving.isDisjoint(with: ids) else { return }
                 if !after.activatesLocationFonts || placesToLookUp(removing: ids, bringingBack: before.folders).isEmpty { return takeOut(self) }
                 enqueueRemoval(of: ids, bringingBack: before.folders) { takeOut($0) }
             }
