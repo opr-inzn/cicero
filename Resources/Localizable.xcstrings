@@ -22917,6 +22917,16 @@
         }
       }
     },
+    "“%@” isn’t answering": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ antwortet nicht"
+          }
+        }
+      }
+    },
     "“%@” isn’t available, so nothing was added": {
       "localizations": {
         "de": {

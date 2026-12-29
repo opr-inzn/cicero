@@ -178,6 +178,11 @@ final class AppModel {
     var syncEditors = Set<UUID>() { didSet { resumeSync() } }
     private var unavailableOfficeSources = Set<String>()
     var officeWork: OfficeWork?
+    var silentLocations: [UUID: String] = [:]
+    @ObservationIgnored var silentDrives: Set<String> = []
+    @ObservationIgnored var locationDrives: [UUID: String] = [:]
+    @ObservationIgnored var drivesToAsk: Set<UUID> = []
+    @ObservationIgnored var driveLookup: Task<Void, Never>?
     var officeFolders = Set<UUID>()
     @ObservationIgnored var checkedOfficeFolders: [String]?
     @ObservationIgnored var officeFolderCheck: Task<Void, Never>?
@@ -364,6 +369,7 @@ final class AppModel {
             guard oldValue != selection else { return }
             selectedIDs = []
             openFamilyID = nil
+            if let id = selection?.location?.id { askDrives(of: [id]) }
         }
     }
     var selectedItems: Set<SidebarItem> = [.all] {
@@ -696,6 +702,9 @@ final class AppModel {
                 }
             }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.askDrives() }
+        }
         DriveEject { [weak self] volume in self?.leave(volume) ?? true }.start()
         checkOfficeFolders()
         center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -704,6 +713,7 @@ final class AppModel {
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.showRemoteChanges()
+                self?.askDrives()
                 if self?.syncOn == true {
                     self?.pollSync(activated: true)
                 } else { self?.scheduleSync() }
@@ -941,7 +951,10 @@ final class AppModel {
         if let running = runningScan { scope = scope.adding(running.scope) }
         let check = check && runningScan?.check != false
         scanTask?.cancel()
-        if scope == .everything { lastScan = Date() }
+        if scope == .everything {
+            lastScan = Date()
+            askDrives()
+        }
         scanCount += 1
         let id = scanCount
         runningScan = (id, scope, check)
@@ -958,6 +971,10 @@ final class AppModel {
             guard !Task.isCancelled, let self, self.runningScan?.id == id else { return }
             self.progressDue = true
             self.showProgress(check: check)
+            guard scope == .everything else { return }
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, self.runningScan?.id == id else { return }
+            self.askDrives()
         }
         let scanner = scanner
         let report: @Sendable (ScanProgress) -> Void = { [weak self] progress in
@@ -1588,6 +1605,7 @@ final class AppModel {
     private func refreshWatchers(on volume: String, mounted: Bool) {
         mountTasks.removeValue(forKey: volume)?.cancel()
         Reachability.mountsChanged(volume)
+        DriveQuestion.forget(volume)
         if !mounted {
             volumeChanged(volume, mounted: false)
             // macOS says nothing of a font that is on through its copy when the original’s drive goes.
@@ -1595,12 +1613,14 @@ final class AppModel {
             if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
             return
         }
+        askDrives()
         mountTasks[volume] = Task { [weak self] in
             let ready = await FolderWatcher.waitForMount(volume)
             guard !Task.isCancelled, let self else { return }
             defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
             Reachability.mountsChanged(volume)
+            self.askDrives()
             let places = self.scanInput
             await Task.detached(priority: .userInitiated) { MappedFonts.learn(folders: places.folders.map(\.path), files: places.files) }.value
             guard !Task.isCancelled else { return }
