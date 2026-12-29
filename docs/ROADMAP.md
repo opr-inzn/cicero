@@ -68,7 +68,6 @@ Keep the column choices so a long list needs no extra clicks.
 
 - Importing a single face from a collection can select the entire file. Decide how to represent that choice.
 - Preserve unknown fields when reading and saving version 4 user data.
-- Undoing an addition can remove an item edited outside the undo stack. Check for newer edits first.
 
 ### Vertical text and vertical OpenType features
 
