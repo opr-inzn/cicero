@@ -584,7 +584,7 @@ public final class LibraryScanner: Sendable {
             if kept != nil { detail = "fontd, \(replayed) of \(walks.count) folders replayed" }
             #endif
             let activeURLs = await active
-            addActive(activeURLs, to: &found, linked: linkedFolders(input), online: reach.onlineOnlyPaths)
+            addActive(activeURLs, to: &found, linked: linkedFolders(input, everything: changes == nil && kept == nil), online: reach.onlineOnlyPaths)
             for path in found.keys where ActiveSource.isAdobeFonts(path) { found[path]!.folderIDs.append(WatchedFolder.adobeFontsID) }
             try confirmFontsFolders(&found, listed: !activeURLs.isEmpty)
             confirmRegistered(&found, records: input.records)
@@ -1430,11 +1430,11 @@ public final class LibraryScanner: Sendable {
         }
     }
 
-    private func linkedFolders(_ input: ScanInput) -> [(real: String, chosen: String)] {
+    private func linkedFolders(_ input: ScanInput, everything: Bool = false) -> [(real: String, chosen: String)] {
         // fontd names the files it has active by their paths with every symlink resolved.
         let folders = Set([locations.userFonts.path, locations.allUsersFonts.path] + input.folders.map(\.path)
             + input.files.map { ($0 as NSString).deletingLastPathComponent })
-        FolderPath.learn(folders.union(FolderPath.onServers(input.files, unknown: true)))
+        FolderPath.learn(folders.union(FolderPath.onServers(input.files, unknown: !everything)))
         return folders.flatMap { folder in
             Self.linkedPaths(folder).map { ($0 + "/", folder + "/") }
         }.sorted { $0.real.count > $1.real.count }
