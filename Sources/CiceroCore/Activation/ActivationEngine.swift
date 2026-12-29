@@ -570,6 +570,7 @@ public struct ActivationEngine: Sendable {
     public var importsIntoLibrary = true
     var usesLibraryForImports: Bool { installsIntoFontLibrary && importsIntoLibrary }
     public var appFontFolders: [URL] = []
+    public var comparesOnlyLibrary = false
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
     var officeReserve: Int64 = 5_000_000_000

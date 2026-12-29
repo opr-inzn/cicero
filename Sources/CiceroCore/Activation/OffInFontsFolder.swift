@@ -262,7 +262,7 @@ extension ActivationEngine {
         var seen = Set<String>()
         let unique = files.filter { seen.insert($0).inserted }
         guard !unique.isEmpty else { return CopyPlan() }
-        let fixedFolders = [locations.userFonts] + locations.inactiveFolders + appFontFolders
+        let fixedFolders = comparesOnlyLibrary ? [] : [locations.userFonts] + locations.inactiveFolders + appFontFolders
         let inventory = FolderInventory(fixedFolders: fixedFolders, fontLibrary: usesLibraryForImports ? fontLibrary : nil)
         let cancelled = Mutex(false), placeholderFolder = copyDestinationRoot, destID = Self.destinationIdentity(for: placeholderFolder)
         struct Analyzed: Sendable {

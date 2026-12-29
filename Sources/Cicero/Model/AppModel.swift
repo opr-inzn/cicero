@@ -191,11 +191,13 @@ final class AppModel {
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {
-        case preparing, copying(Int, Int), activating, replacing, finishing, trashing, puttingBack
+        case preparing, copying(Int, Int), removing(Int, Int), activating, replacing, finishing, trashing, puttingBack
     }
 
     var checkingAdditions = 0
     var fileStage: FileStage?
+    @ObservationIgnored var locationCopy: Task<Void, Never>?
+    @ObservationIgnored var switchingCopies: Set<String> = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }
@@ -212,7 +214,7 @@ final class AppModel {
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var installationBusy: Bool {
-        job != nil || currentFileStage != nil || installPrompt != nil || importing != nil || earlierImportPrompt != nil ||
+        job != nil || currentFileStage != nil || installPrompt != nil || importing != nil ||
             duplicatePrompt != nil || replacePrompt != nil || openAppsReplacePrompt != nil
     }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
@@ -514,9 +516,6 @@ final class AppModel {
     var showsBackupSheet = false
     var restorePrompt: BackupContents?
     private(set) var job: LibraryJob? { didSet { resumeSync() } }
-    var earlierImportPrompt: EarlierImportPrompt? {
-        didSet { showHeldToast() }
-    }
     @ObservationIgnored var noteDraft: (family: String, text: String)?
     @ObservationIgnored var addedLocations: AddedLocations?
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
@@ -1426,7 +1425,6 @@ final class AppModel {
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
             endScan(id)
-            offerEarlierImportCopy()
             openWaitingFiles()
             refreshGroups()
             updateCoverage()
@@ -1444,7 +1442,6 @@ final class AppModel {
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
-            offerEarlierImportCopy()
             openWaitingFiles()
         }
         if first || rebuilding || !hasSameGroups(previous, new) {
@@ -2154,7 +2151,7 @@ final class AppModel {
     }
 
     private func showRemoteChanges() {
-        guard NSApp.isActive, toastUndo == nil, !protectingToast, !checkingRemote, importing == nil, earlierImportPrompt == nil,
+        guard NSApp.isActive, toastUndo == nil, !protectingToast, !checkingRemote, importing == nil,
               let id = remoteLibrary, let root = remoteRoot, !remoteChanges.isEmpty else { return }
         guard syncOn, sharedRoot == root, let service = sync.service else { remoteChanges.removeAll(); return }
         let changes = Array(remoteChanges.values)
@@ -2165,7 +2162,7 @@ final class AppModel {
             checkingRemote = false
             guard toastUndo == nil, remoteLibrary == id, remoteRoot == root, remoteChanges.count == changes.count,
                   changes.allSatisfy({ remoteChanges[$0.path]?.edits == $0.edits }), data.records == records,
-                  NSApp.isActive, syncOn, sharedRoot == root, importing == nil, earlierImportPrompt == nil else {
+                  NSApp.isActive, syncOn, sharedRoot == root, importing == nil else {
                 showRemoteChanges()
                 return
             }
@@ -2205,7 +2202,7 @@ final class AppModel {
 
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
         let message = message.withFullStop
-        if protectingToast || importing != nil || earlierImportPrompt != nil {
+        if protectingToast || importing != nil {
             if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
             return
         }
@@ -2238,7 +2235,7 @@ final class AppModel {
     }
 
     private func showHeldToast() {
-        guard importing == nil, earlierImportPrompt == nil, toast == nil else { return }
+        guard importing == nil, toast == nil else { return }
         if NSApp.isActive, !remoteChanges.isEmpty { return showRemoteChanges() }
         guard !heldToasts.isEmpty else { return }
         let held = heldToasts.removeFirst()
@@ -2366,7 +2363,7 @@ final class AppModel {
         return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || locationSwitchPrompt != nil || duplicatePrompt != nil
             || replacementFailure != nil || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
             || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
-            || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet
+            || isClearingCaches || importing != nil || showsGuessingQuestion || showsBackupSheet
             || restorePrompt != nil
     }
 
@@ -2490,11 +2487,11 @@ struct ScannedGroups: Codable, Equatable, Sendable {
 }
 
 enum LibraryJob: Equatable {
-    case importing, copyingEarlierImport, restoring, backingUp, clearingCaches, movingFonts
+    case importing, restoring, backingUp, clearingCaches, movingFonts
 
     var waitMessage: String {
         switch self {
-        case .importing, .copyingEarlierImport: String(localized: "Wait for the import to finish first")
+        case .importing: String(localized: "Wait for the import to finish first")
         case .restoring: String(localized: "Wait for the restore to finish first")
         case .backingUp: String(localized: "Wait for the backup to finish first")
         case .movingFonts: String(localized: "Wait for Cicero to finish moving fonts")

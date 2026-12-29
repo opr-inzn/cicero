@@ -108,7 +108,7 @@ extension AppModel {
         let count = offer.paths.count
         let personal = offer.paths.contains { $0.hasPrefix(locations.userFonts.path + "/") }
         let own = offer.former.map { path in offer.paths.contains { $0.hasPrefix(path + "/") } } ?? false
-        alert.showsSuppressionButton = true
+        alert.showCheckbox()
         if own && personal {
             alert.suppressionButton?.title = count == 1
                 ? String(localized: "Sync the font in your Fonts folder and this Mac’s Cicero Library")

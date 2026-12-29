@@ -478,7 +478,7 @@ extension ActivationRunner {
                     continue
                 }
                 dependencies[path, default: []].formUnion(required)
-                if trashingCopies, let origin = before.installedCopies[path], other.otherCopies.contains(origin) {
+                if trashingCopies, !engine.isInFontLibrary(path), let origin = before.installedCopies[path], other.otherCopies.contains(origin) {
                     cleanup.insert(.installed(path: path, origin: origin))
                 }
             }
@@ -657,20 +657,5 @@ extension ActivationEngine {
             if let copy = records.office[path], isOn(copy.path) { return nil }
             return path
         })
-    }
-
-    @concurrent
-    public func verifiedImport(_ placed: [String: String], active: Set<String>, outcome: ActivationOutcome?) async -> Bool {
-        guard let outcome, outcome.saved, outcome.result.failed.isEmpty else { return false }
-        let result = outcome.result
-        for (origin, destination) in placed {
-            guard origin != destination, OfficeCopy.volumeUUID(for: origin) != nil, OfficeCopy.volumeUUID(for: destination) != nil,
-                  Self.isIdenticalCopy(origin, of: destination), !registrar.isActive(Self.url(origin)) else { return false }
-            if active.contains(origin) {
-                guard result.confirmedOff.contains(origin), result.confirmedOn.contains(destination),
-                      registrar.isActive(Self.url(result.records.office[destination]?.path ?? destination), scope: .persistent) else { return false }
-            }
-        }
-        return active.isSubset(of: placed.keys)
     }
 }
