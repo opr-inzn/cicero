@@ -1,10 +1,11 @@
 import AppKit
 
 private final class CenteredCheckboxCell: NSButtonCell {
-    override func imageRect(forBounds rect: NSRect) -> NSRect {
-        var image = super.imageRect(forBounds: rect)
-        image.origin.y = rect.midY - image.height / 2
-        return image
+    // Not imageRect(forBounds:), which AppKit never asks for here.
+    override func drawImage(_ image: NSImage, withFrame frame: NSRect, in view: NSView) {
+        var frame = frame
+        frame.origin.y = view.bounds.midY - frame.height / 2
+        super.drawImage(image, withFrame: frame, in: view)
     }
 }
 
