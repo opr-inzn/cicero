@@ -7,28 +7,40 @@ extension AppModel {
     }
 
     func askDrives(of ids: Set<UUID>? = nil) {
-        let drives = showSilentLocations()
-        for drive in Set(drives.filter { ids?.contains($0.key) ?? true }.values) {
-            guard let question = DriveQuestion.ask(drive) else { continue }
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(10), clock: .suspending)
-                guard question.isOpen, let self else { return }
-                silentDrives.insert(drive)
+        drivesToAsk.formUnion(ids ?? Set(data.folders.map(\.id)))
+        guard !drivesToAsk.isEmpty, driveLookup == nil else { return }
+        driveLookup = Task { [weak self] in
+            while let self, !drivesToAsk.isEmpty {
+                let places = data.folders.reduce(into: [:]) { $0[$1.id] = $1.path }, mounts = FolderPath.mounts
+                let drives = await Reachability.networkDrives(of: places)
+                guard places == data.folders.reduce(into: [:], { $0[$1.id] = $1.path }), mounts == FolderPath.mounts else { continue }
+                locationDrives = drives
                 showSilentLocations()
-                let shown = SuspendingClock.now
-                await question.closed()
-                try? await Task.sleep(until: shown + .seconds(2), clock: .suspending)
-                silentDrives.remove(drive)
-                showSilentLocations()
+                let asked = Set(drives.filter { drivesToAsk.contains($0.key) }.values)
+                drivesToAsk = []
+                asked.forEach(ask)
             }
+            self?.driveLookup = nil
         }
     }
 
-    @discardableResult
-    private func showSilentLocations() -> [UUID: String] {
-        let drives = data.folders.reduce(into: [:]) { $0[$1.id] = Reachability.networkDrive(of: $1.path) }
-        let silent = drives.filter { silentDrives.contains($0.value) }.mapValues { ($0 as NSString).lastPathComponent }
+    private func ask(_ drive: String) {
+        guard let question = DriveQuestion.ask(drive) else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10), clock: .suspending)
+            guard question.isOpen, let self else { return }
+            silentDrives.insert(drive)
+            showSilentLocations()
+            let shown = SuspendingClock.now
+            await question.closed()
+            try? await Task.sleep(until: shown + .seconds(2), clock: .suspending)
+            silentDrives.remove(drive)
+            showSilentLocations()
+        }
+    }
+
+    private func showSilentLocations() {
+        let silent = locationDrives.filter { silentDrives.contains($0.value) }.mapValues { ($0 as NSString).lastPathComponent }
         if silent != silentLocations { silentLocations = silent }
-        return drives
     }
 }

@@ -206,9 +206,16 @@ public enum Reachability {
         return place.mount?.isNetwork == true ? place.path : nil
     }
 
-    public static func networkDrive(of path: String) -> String? {
-        guard hasNetworkVolume, let mount = place(of: path).mount, mount.isNetwork else { return nil }
-        return mount.point
+    private static let lookups = DispatchQueue(label: "Cicero drive lookup", qos: .userInitiated)
+
+    public static func networkDrives(of paths: [UUID: String]) async -> [UUID: String] {
+        await withCheckedContinuation { continuation in
+            lookups.async {
+                // A share mounted since the list was kept would be asked like a folder on this Mac, which waits for it.
+                mountList.withLock { $0 = nil }
+                continuation.resume(returning: hasNetworkVolume ? paths.compactMapValues { path in place(of: path).mount.flatMap { $0.isNetwork ? $0.point : nil } } : [:])
+            }
+        }
     }
 
     static func drive(of path: String) -> String {

@@ -180,6 +180,9 @@ final class AppModel {
     var officeWork: OfficeWork?
     var silentLocations: [UUID: String] = [:]
     @ObservationIgnored var silentDrives: Set<String> = []
+    @ObservationIgnored var locationDrives: [UUID: String] = [:]
+    @ObservationIgnored var drivesToAsk: Set<UUID> = []
+    @ObservationIgnored var driveLookup: Task<Void, Never>?
     var officeFolders = Set<UUID>()
     @ObservationIgnored var checkedOfficeFolders: [String]?
     @ObservationIgnored var officeFolderCheck: Task<Void, Never>?
@@ -698,6 +701,9 @@ final class AppModel {
                     self.refreshWatchers(on: volume.path, mounted: name == NSWorkspace.didMountNotification)
                 }
             }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.askDrives() }
         }
         DriveEject { [weak self] volume in self?.leave(volume) ?? true }.start()
         checkOfficeFolders()
@@ -1606,12 +1612,14 @@ final class AppModel {
             if syncOn, let root = library(on: volume) { sync.unmountedLibrary = root.path }
             return
         }
+        askDrives()
         mountTasks[volume] = Task { [weak self] in
             let ready = await FolderWatcher.waitForMount(volume)
             guard !Task.isCancelled, let self else { return }
             defer { if !Task.isCancelled { self.mountTasks[volume] = nil } }
             guard ready else { return }
             Reachability.mountsChanged(volume)
+            self.askDrives()
             let places = self.scanInput
             await Task.detached(priority: .userInitiated) { MappedFonts.learn(folders: places.folders.map(\.path), files: places.files) }.value
             guard !Task.isCancelled else { return }
