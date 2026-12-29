@@ -235,7 +235,7 @@ public struct LibraryBackup: Sendable {
         progress(.compressing)
         try await Archive.zip(folder, to: replacement.staged)
         try Task.checkCancellation()
-        try replacement.commit(support: locations.support, trash: trash)
+        try replacement.commit(trash: trash)
         return manifest.fonts.count { $0.archivePath != nil }
     }
 
@@ -602,8 +602,6 @@ extension UserData {
         copy.records.office = [:]
         copy.records.transfer = nil
         copy.records.unsettled = [:]
-        copy.records.pendingOffice = nil
-        copy.records.officePreference = nil
         return copy
     }
 }

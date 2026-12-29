@@ -344,7 +344,7 @@ extension AppModel: SyncHost {
 
     private func applySharedReplacement(_ wishes: [String: UnsettledEntry]) async -> Set<String> {
         let paths = Set(wishes.keys), records = data.records
-        guard paths.count == 1, paths.isDisjoint(with: records.unsettled.keys), records.pendingOffice == nil else { return paths }
+        guard paths.count == 1, paths.isDisjoint(with: records.unsettled.keys) else { return paths }
         var copy = records
         for (path, entry) in wishes { copy.unsettled[path] = entry }
         // A restart must check open apps again before replacing a font.
@@ -503,7 +503,7 @@ extension AppModel: SyncHost {
               officeAvailable else { return }
         appSets.relocate(data.departure, to: next.records)
         data.applyRemoval(next)
-        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root, missing: next.departure?.missing ?? 0, released: next.departure?.released) else { return }
+        guard await saveSync(), next.departure?.finished == true, await sync.finishRemoval(root, missing: next.departure?.missing ?? 0) else { return }
         data.departure = nil
         engine.clearTemporaryCopies(data)
         UserDefaults.standard.removeObject(forKey: "sync.hasRecord")
@@ -742,20 +742,6 @@ extension AppModel: SyncHost {
         if action != .exchange, sync.question == nil { discardShareOffer() }
         if sync.removing { scheduleRemoval() }
         else if wasOn && !syncOn { data.forgetSync() }
-        if syncOn, let service = sync.service, let root = data.fontLibrary?.url, let copies = await service.released {
-            await enqueued { model in
-                guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root,
-                      await service.released == copies else { return }
-                let records = model.data.records
-                let (next, waiting) = await model.engine.reclaim(copies, in: root, records: records)
-                guard model.syncOn, !model.sync.removing, model.data.fontLibrary?.url == root, model.data.records == records else { return }
-                if next != records {
-                    model.data.records = next
-                    model.rescanQuietly()
-                }
-                if waiting != copies, await model.saveSync() { await service.reclaimed(copies, waiting: waiting, root: root.path) }
-            }
-        }
         if syncOn { resumeShare() }
         if action == .exchange, syncOn, !syncBusy, !sync.retry, !sync.blocked, syncStatus == .on {
             lastSyncCheck = .now

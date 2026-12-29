@@ -448,8 +448,8 @@ extension UserData {
     public private(set) var removalNotice = false
     public private(set) var missingOnRemoval = 0
 
-    public func finishRemoval(_ root: String, missing: Int = 0, released: [OfficeCopy]? = nil) async -> Bool {
-        guard removing, await service?.finishRemoval(root, missing: missing, released: released) == true else { return false }
+    public func finishRemoval(_ root: String, missing: Int = 0) async -> Bool {
+        guard removing, await service?.finishRemoval(root, missing: missing) == true else { return false }
         missingOnRemoval = missing
         removing = false
         removalNotice = true

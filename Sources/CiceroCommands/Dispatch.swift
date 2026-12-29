@@ -122,7 +122,6 @@ extension WriteDispatcher {
     static func repairIfNeeded(_ environment: ToolEnvironment) async throws {
         let support = environment.locations.support
         guard !SyncStore.removalPending(support: support) else { throw CommandError(.failed, String(localized: "This Mac was removed from sync.")) }
-        let journal = ActivationJournal.read(support: support)
         let hasMoves = AppFolderMoves.exists(support: support)
         var engine = ActivationEngine(locations: environment.locations, registrar: environment.registrar)
         var data = try LibraryContext.loadUserData(environment)
@@ -131,10 +130,6 @@ extension WriteDispatcher {
             throw CommandError(.failed, String(localized: "Reconnect both folders and open Cicero to finish moving fonts."))
         }
         var changed = engine.clearTransfer(&data.records)
-        if let journal {
-            data.records = journal.repair(data.records, registrar: environment.registrar, locations: environment.locations)
-            changed = true
-        }
         if hasMoves {
             let recovered = AppFolderMoves.recover(data.records, support: support)
             if recovered != data.records {
@@ -149,7 +144,6 @@ extension WriteDispatcher {
                 throw CommandError(.failed, String(localized: "Couldn’t save recovered changes. Check the disk and try again."))
             }
         }
-        if journal != nil { ActivationJournal.remove(support: support) }
         if hasMoves { AppFolderMoves.remove(recorded: data.records.appFolderOrigins, support: support) }
         if data.records.needsActivationRecovery {
             let snapshot = data
@@ -157,7 +151,7 @@ extension WriteDispatcher {
                 SyncStore.publishActive(edits, at: date, stamp: stamp, data: snapshot, support: support)
             }
             let outcome = await ActivationRunner.run([:], store: store, engine: engine, current: { data }, publish: { data = $0 },
-                                                     defaults: environment.defaults, recovering: true, intent: intent)
+                                                     recovering: true, intent: intent)
             guard outcome.saved, outcome.result.failed.isEmpty else { throw CommandError(.failed, outcome.result.message) }
         }
     }

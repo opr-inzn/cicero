@@ -7,14 +7,11 @@ final class SQLiteFile {
         case query(String)
     }
 
-    typealias Row = [String: Any]
-
     enum Value {
         case null
         case int(Int64)
         case double(Double)
         case text(String)
-        case blob(Data)
     }
 
     struct Record {
@@ -74,37 +71,11 @@ final class SQLiteFile {
     }
 
     func columns(of table: String) -> Set<String> {
-        let rows = (try? self.rows("PRAGMA table_info(\(table))")) ?? []
-        return Set(rows.compactMap { $0["name"] as? String })
-    }
-
-    func rows(_ sql: String) throws -> [Row] {
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw Failure.query(String(cString: sqlite3_errmsg(handle)))
-        }
-        defer { sqlite3_finalize(statement) }
-        var rows: [Row] = []
-        while true {
-            let step = sqlite3_step(statement)
-            if step == SQLITE_DONE { break }
-            guard step == SQLITE_ROW else { throw Failure.query(String(cString: sqlite3_errmsg(handle))) }
-            var row: Row = [:]
-            for column in 0..<sqlite3_column_count(statement) {
-                let name = String(cString: sqlite3_column_name(statement, column))
-                switch sqlite3_column_type(statement, column) {
-                case SQLITE_INTEGER: row[name] = sqlite3_column_int64(statement, column)
-                case SQLITE_FLOAT: row[name] = sqlite3_column_double(statement, column)
-                case SQLITE_TEXT: row[name] = sqlite3_column_text(statement, column).map { String(cString: $0) }
-                case SQLITE_BLOB:
-                    let count = Int(sqlite3_column_bytes(statement, column))
-                    row[name] = sqlite3_column_blob(statement, column).map { Data(bytes: $0, count: count) } ?? Data()
-                default: break
-                }
-            }
-            rows.append(row)
-        }
-        return rows
+        let rows = (try? records("PRAGMA table_info(\(table))")) ?? []
+        return Set(rows.compactMap { row in
+            guard let index = row.columns["name"], case .text(let name) = row.values[index] else { return nil }
+            return name
+        })
     }
 
     func records(_ sql: String) throws -> [Record] {
@@ -137,9 +108,6 @@ final class SQLiteFile {
                     } else {
                         values.append(.null)
                     }
-                case SQLITE_BLOB:
-                    let bytes = Int(sqlite3_column_bytes(statement, col))
-                    values.append(.blob(sqlite3_column_blob(statement, col).map { Data(bytes: $0, count: bytes) } ?? Data()))
                 default:
                     values.append(.null)
                 }
@@ -147,35 +115,5 @@ final class SQLiteFile {
             result.append(Record(columns: columns, values: values))
         }
         return result
-    }
-}
-
-extension Dictionary where Key == String, Value == Any {
-    func int(_ column: String) -> Int {
-        switch self[column] {
-        case let value as Int64: Int(value)
-        case let value as Double: Int(exactly: value.rounded(.towardZero)) ?? 0
-        case let value as String: Int(value.trimmingCharacters(in: .whitespaces)) ?? 0
-        default: 0
-        }
-    }
-
-    func double(_ column: String) -> Double {
-        switch self[column] {
-        case let value as Int64: Double(value)
-        case let value as Double: value.isFinite ? value : 0
-        case let value as String: Double(value.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil } ?? 0
-        default: 0
-        }
-    }
-
-    func text(_ column: String) -> String? {
-        let text: String? = switch self[column] {
-        case let value as String: value
-        case let value as Int64: String(value)
-        default: nil
-        }
-        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

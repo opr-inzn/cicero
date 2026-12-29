@@ -545,7 +545,6 @@ extension AppModel {
                         await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 }))
                     }
                     replaced = replaced.map { result.placed[$0] ?? $0 }
-                    if !result.renameLater.isEmpty { model.renameBackLater(result.renameLater) }
                 }
                 model.data.forgetPlacedFiles(copies, retaining: failed.union(replaced))
                 model.data.forgetInstalledAddedFiles()
@@ -566,29 +565,18 @@ extension AppModel {
     private func offerInstall(_ prompt: InstallPrompt) {
         ask(overActivationSheets: true) { model in
             guard let shown = model.installPrompt else { return model.installPrompt = prompt }
+            guard shown.location == prompt.location else {
+                return model.ask { model in
+                    let method = model.data.installMethod
+                    if method == .ask { model.offerInstall(prompt) } else { prompt.add(model, method) }
+                }
+            }
             guard shown.destination == prompt.destination else { return model.sharingChanged() }
             model.installPrompt = InstallPrompt(destination: shown.destination, files: shown.files + prompt.files.filter { !shown.files.contains($0) },
                                                 offersMove: shown.offersMove || prompt.offersMove,
-                                                location: shown.location == prompt.location ? shown.location : nil) { model, method in
+                                                location: shown.location) { model, method in
                 shown.add(model, method)
                 prompt.add(model, method)
-            }
-        }
-    }
-
-    func renameBackLater(_ pending: [String: String]) {
-        let engine = engine
-        engine.noteRenamesLater(pending)
-        Task { [weak self] in
-            let remembered = await engine.waitUntilForgotten(Array(pending.values), timeout: engine.renameBackWait, every: .seconds(1))
-            let ready = pending.filter { !remembered.contains($0.value) }
-            guard !ready.isEmpty, let self else { return }
-            self.enqueue { model in
-                let result = await model.engine.renameBack(ready, records: model.data.records)
-                model.engine.forgetRenamesLater(result.settled)
-                guard !result.renamed.isEmpty else { return }
-                model.setTemporaryHistory { $0.move(placed: result.renamed) }
-                model.rescan()
             }
         }
     }

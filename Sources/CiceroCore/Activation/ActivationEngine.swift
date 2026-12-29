@@ -454,7 +454,6 @@ public struct ActivationResult: Sendable {
     public var message: String
     public var placed: [String: String] = [:]
     public var retainedSources = Set<String>()
-    public var renameLater: [String: String] = [:]
     public var trashed: [String: String] = [:]
     public var switched: [FaceID: String] = [:]
     public var onlineOnly: [String] = []
@@ -574,7 +573,6 @@ public struct ActivationEngine: Sendable {
     public var comparesOnlyLibrary = false
     public var confirmationWait: Duration = .seconds(2)
     public var forgetWait: Duration = .seconds(10)
-    public var renameBackWait: Duration = .seconds(120)
     var officeReserve: Int64 = 5_000_000_000
     enum FirstImportPoint: CaseIterable, Sendable { case staged, saved, published }
     var firstImportHook: (@Sendable (FirstImportPoint) throws -> Void)?
@@ -1367,22 +1365,6 @@ public struct ActivationEngine: Sendable {
         dropNotesOfOff(Set(inFontsFolders).subtracting(stillOn))
         if !elsewhere.isEmpty { stillOn.formUnion(await registrar.unregister(elsewhere.map(Self.url), scope: .session)) }
         return stillOn
-    }
-
-    @concurrent
-    public func tidyInactiveFolder(_ records: ActivationRecords) async -> (records: ActivationRecords, removed: Int) {
-        var records = records
-        var removed = 0
-        let copiesOf = Dictionary(grouping: records.installedCopies.values, by: { $0 }).mapValues(\.count)
-        for (copy, original) in records.installedCopies where isInInactiveFolder(original) && copiesOf[original] == 1 {
-            // The original is deleted only once the copy has the same contents and no other copy was made from it.
-            guard isInsideUserFonts(copy) || isInFontLibrary(copy), Self.isIdenticalCopy(copy, of: original),
-                  (try? FileManager.default.removeItem(atPath: original)) != nil
-            else { continue }
-            if !isInFontLibrary(copy) { records.installedCopies[copy] = nil }
-            removed += 1
-        }
-        return (records, removed)
     }
 
     public func endUntilQuit(_ records: ActivationRecords) -> ActivationRecords {

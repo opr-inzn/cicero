@@ -193,7 +193,6 @@ extension ActivationEngine {
 
 
     @concurrent public func recoverVersions(_ groups: [SharedVersions.Group], records: ActivationRecords, only: Set<String>? = nil) async -> ActivationRecords {
-        guard records.pendingOffice == nil else { return records }
         var result = records
         for group in groups {
             guard let target = group.chosen, records.unsettled[target.path] == nil else { continue }
@@ -255,7 +254,7 @@ extension ActivationEngine {
         if !releasing && on { return SettleResult(records: records) }
         var copy = records
         let paths = releasing ? Set(change.others.map(\.face.path)) : [target.path]
-        guard paths.isDisjoint(with: records.unsettled.keys), records.pendingOffice == nil else { return failure }
+        guard paths.isDisjoint(with: records.unsettled.keys) else { return failure }
         for path in paths {
             var entry = UnsettledEntry.capture(path, wantOn: !releasing)
             if !releasing { entry.useCopy = true }

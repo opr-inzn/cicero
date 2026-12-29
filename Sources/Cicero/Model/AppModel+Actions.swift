@@ -171,7 +171,7 @@ extension AppModel {
     func applyWanted(_ wishes: [String: UnsettledEntry], cleanup: [ActivationCleanup] = [], recovering: Bool = false, intent: ActiveIntent? = nil, publishedImport: Bool = false, summarizing: Bool = false) async -> ActivationOutcome? {
         guard !awaitingPrivateLibrary else { return nil }
         let outcome = await ActivationRunner.run(wishes, store: store, engine: engine, current: { self.data },
-                                                 publish: publishActivation, cleanup: cleanup, defaults: .standard, recovering: recovering, intent: intent, publishedImport: publishedImport)
+                                                 publish: publishActivation, cleanup: cleanup, recovering: recovering, intent: intent, publishedImport: publishedImport)
         guard outcome.saved || summarizing else {
             showToast(outcome.result.message)
             return nil

@@ -66,12 +66,6 @@ final class AppModel {
         return engine
     }
 
-    var importEngine: ActivationEngine {
-        var engine = incomingEngine
-        engine.appFontFolders = library.appFontFolders
-        return engine
-    }
-
     // MARK: Library
 
     private(set) var library: Library {
@@ -215,7 +209,7 @@ final class AppModel {
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
     var installationBusy: Bool {
-        job != nil || currentFileStage != nil || installPrompt != nil || importing != nil || earlierImportPrompt != nil ||
+        job != nil || currentFileStage != nil || installPrompt != nil || importing != nil ||
             duplicatePrompt != nil || replacePrompt != nil || openAppsReplacePrompt != nil
     }
     var librarySettingsAvailable: Bool { !store.isReadOnly && (appLock == nil || syncReady) }
@@ -517,9 +511,6 @@ final class AppModel {
     var showsBackupSheet = false
     var restorePrompt: BackupContents?
     private(set) var job: LibraryJob? { didSet { resumeSync() } }
-    var earlierImportPrompt: EarlierImportPrompt? {
-        didSet { showHeldToast() }
-    }
     @ObservationIgnored var noteDraft: (family: String, text: String)?
     @ObservationIgnored var addedLocations: AddedLocations?
     @ObservationIgnored var documentMatchesCache: (report: UUID, fingerprint: Int, matches: [DocumentFontMatch])?
@@ -756,31 +747,21 @@ final class AppModel {
                 await model.completeRemoval()
                 guard !model.sync.removing else { return }
             }
-            let support = model.locations.support, locs = model.locations
+            let support = model.locations.support
             var repairedLegacy = false
-            @MainActor func runLegacyRepair(_ apply: @escaping @Sendable (ActivationRecords) -> (records: ActivationRecords, present: Bool),
-                                            remove: @escaping @Sendable (ActivationRecords) -> Void) async -> Bool {
+            if AppFolderMoves.exists(support: support) {
                 let before = model.data.records
-                let (after, present) = await Task.detached(priority: .utility) { apply(before) }.value
-                guard present else { return true }
+                let after = await Task.detached(priority: .utility) { AppFolderMoves.recover(before, support: support) }.value
                 if after != before {
                     model.data.records = after; repairedLegacy = true
                     guard await model.store.flushDurably() else {
                         model.store.markReadOnly(String(localized: "Cicero couldn’t confirm the save. Check the disk and reopen Cicero before making more changes."))
                         model.showToast(model.store.readOnlyMessage)
-                        return false
+                        return
                     }
                 }
-                await Task.detached(priority: .utility) { remove(after) }.value
-                return true
+                await Task.detached(priority: .utility) { AppFolderMoves.remove(recorded: after.appFolderOrigins, support: support) }.value
             }
-            guard await runLegacyRepair({ before in
-                guard let journal = ActivationJournal.read(support: support) else { return (before, false) }
-                return (journal.repair(before, registrar: CoreTextRegistrar(), locations: locs), true)
-            }, remove: { _ in ActivationJournal.remove(support: support) }) else { return }
-            guard await runLegacyRepair({ before in
-                AppFolderMoves.exists(support: support) ? (AppFolderMoves.recover(before, support: support), true) : (before, false)
-            }, remove: { AppFolderMoves.remove(recorded: $0.appFolderOrigins, support: support) }) else { return }
             if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }
@@ -789,7 +770,7 @@ final class AppModel {
             model.data.records = await model.engine.reconcileTemporary(model.data.records)
             let endedTemporary = model.data.records.temporary != temporary
             model.engine.clearTemporaryCopies(model.data)
-            if renaming { await model.moveFormerInactiveFolders() }
+            if renaming { await model.finishInactiveFolderMoves() }
             await model.engine.finishInterruptedImports(model.data.records)
             var settled = false
             if model.data.records.needsActivationRecovery {
@@ -797,15 +778,13 @@ final class AppModel {
                 guard !model.store.isReadOnly else { return }
             }
             model.startImportWatch()
-            let renames = model.engine.renamesLater
-            if !renames.isEmpty { model.renameBackLater(renames) }
             if renaming || reassembling || settled || repairedLegacy || endedTemporary { model.rescan(check: true) }
         }
         if !renaming && !reassembling { rescan(check: true) }
     }
 
-    private func moveFormerInactiveFolders() async {
-        let moved = await engine.moveFormerInactiveFolders(data.records, recoveringOnly: true)
+    private func finishInactiveFolderMoves() async {
+        let moved = await engine.finishInactiveFolderMoves(data.records)
         var data = self.data
         data.records = moved.records
         data.fontFiles = ActivationEngine.paths(data.fontFiles, following: moved.moves)
@@ -1227,6 +1206,7 @@ final class AppModel {
             adoptFontRowDetails(prepared.rows)
             if syncOn, data.fontLibrary != nil { scannedShared = true }
             apply(scanned, scan: id, changes: changes, preparedGroups: prepared.groups, preparedVersions: versions)
+            if hasGroupChange { applyGroups(prepared.groups) }
         } else {
             if hasGroupChange { refreshGroups() }
             rescan()
@@ -1441,7 +1421,6 @@ final class AppModel {
         if first, !rebuilding, new.hasSameSnapshot(as: library) {
             library = new
             endScan(id)
-            offerEarlierImportCopy()
             openWaitingFiles()
             refreshGroups()
             updateCoverage()
@@ -1459,7 +1438,6 @@ final class AppModel {
         fixGoneSubfolderSelection(in: new)
         endScan(id)
         if first {
-            offerEarlierImportCopy()
             openWaitingFiles()
         }
         if first || rebuilding || !hasSameGroups(previous, new) {
@@ -2169,7 +2147,7 @@ final class AppModel {
     }
 
     private func showRemoteChanges() {
-        guard NSApp.isActive, toastUndo == nil, !protectingToast, !checkingRemote, importing == nil, earlierImportPrompt == nil,
+        guard NSApp.isActive, toastUndo == nil, !protectingToast, !checkingRemote, importing == nil,
               let id = remoteLibrary, let root = remoteRoot, !remoteChanges.isEmpty else { return }
         guard syncOn, sharedRoot == root, let service = sync.service else { remoteChanges.removeAll(); return }
         let changes = Array(remoteChanges.values)
@@ -2180,7 +2158,7 @@ final class AppModel {
             checkingRemote = false
             guard toastUndo == nil, remoteLibrary == id, remoteRoot == root, remoteChanges.count == changes.count,
                   changes.allSatisfy({ remoteChanges[$0.path]?.edits == $0.edits }), data.records == records,
-                  NSApp.isActive, syncOn, sharedRoot == root, importing == nil, earlierImportPrompt == nil else {
+                  NSApp.isActive, syncOn, sharedRoot == root, importing == nil else {
                 showRemoteChanges()
                 return
             }
@@ -2220,7 +2198,7 @@ final class AppModel {
 
     func showToast(_ message: String, undo: (() -> Void)? = nil) {
         let message = message.withFullStop
-        if protectingToast || importing != nil || earlierImportPrompt != nil {
+        if protectingToast || importing != nil {
             if undo != nil || !heldToasts.contains(where: { $0.message == message && $0.undo == nil }) { heldToasts.append((message, undo)) }
             return
         }
@@ -2253,7 +2231,7 @@ final class AppModel {
     }
 
     private func showHeldToast() {
-        guard importing == nil, earlierImportPrompt == nil, toast == nil else { return }
+        guard importing == nil, toast == nil else { return }
         if NSApp.isActive, !remoteChanges.isEmpty { return showRemoteChanges() }
         guard !heldToasts.isEmpty else { return }
         let held = heldToasts.removeFirst()
@@ -2381,7 +2359,7 @@ final class AppModel {
         return hosts || manyActivationPrompt != nil || copySwitchPrompt != nil || locationSwitchPrompt != nil || duplicatePrompt != nil
             || replacementFailure != nil || replacePrompt != nil || openAppsReplacePrompt != nil || trashPlan != nil || textPrompt != nil || newTagRequest != nil
             || editingSmartSet != nil || editingApps != nil || editingCharacterSet != nil || !deletingCharacterSets.isEmpty
-            || isClearingCaches || importing != nil || earlierImportPrompt != nil || showsGuessingQuestion || showsBackupSheet
+            || isClearingCaches || importing != nil || showsGuessingQuestion || showsBackupSheet
             || restorePrompt != nil
     }
 
@@ -2505,11 +2483,11 @@ struct ScannedGroups: Codable, Equatable, Sendable {
 }
 
 enum LibraryJob: Equatable {
-    case importing, copyingEarlierImport, restoring, backingUp, clearingCaches, movingFonts
+    case importing, restoring, backingUp, clearingCaches, movingFonts
 
     var waitMessage: String {
         switch self {
-        case .importing, .copyingEarlierImport: String(localized: "Wait for the import to finish first")
+        case .importing: String(localized: "Wait for the import to finish first")
         case .restoring: String(localized: "Wait for the restore to finish first")
         case .backingUp: String(localized: "Wait for the backup to finish first")
         case .movingFonts: String(localized: "Wait for Cicero to finish moving fonts")

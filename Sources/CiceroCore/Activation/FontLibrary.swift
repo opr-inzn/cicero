@@ -343,6 +343,10 @@ extension ActivationEngine {
         let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
         let held = locations.inactiveFolders.map(\.path).filter { $0.hasPrefix(old + "/") }
         guard held.allSatisfy({ ($0 as NSString).deletingLastPathComponent == old }) else { return failure }
+        if !copy, let folder = Self.unreadFolder(in: old, movingTo: destination, except: held) {
+            return ActivationResult(records: records, succeeded: 0, failed: [old],
+                                    message: String(localized: "Couldn’t move Cicero’s Library: “\(folder)” can’t be read. Check its permissions and try again."))
+        }
         func isLibrary(_ path: String) -> Bool { path.hasPrefix(old + "/") && !isInInactiveFolder(path) }
         func moved(_ path: String) -> String { isLibrary(path) ? new + path.dropFirst(old.count) : path }
         let persistent = records.inPlace.subtracting(records.office.keys).filter(isLibrary).sorted()
@@ -436,6 +440,17 @@ extension ActivationEngine {
         return await finishLibraryMove(libraryPath: fontLibrary.path, records: records)
     }
 
+    private static func unreadFolder(in library: String, movingTo destination: URL, except held: [String]) -> String? {
+        var place = destination
+        while !exists(place.path), place.path != "/" { place.deleteLastPathComponent() }
+        guard disk(of: place.path) != disk(of: library) else { return nil }
+        var folder: String?
+        _ = fileMoves(url(library), to: destination) { unread in
+            if folder == nil, !held.contains(where: { unread.path == $0 || unread.path.hasPrefix($0 + "/") }) { folder = unread.lastPathComponent }
+        }
+        return folder
+    }
+
     static func moveItems(in old: String, to new: String, except kept: Set<String>) -> Bool {
         let fm = FileManager.default
         guard let names = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: old) }),
@@ -449,8 +464,14 @@ extension ActivationEngine {
         let sync = SyncFolder(library: url(old))
         let hidden = otherDisk && lstat(sync.url.path, &flags) == 0 && flags.st_mode & S_IFMT == S_IFDIR && flags.st_flags & UInt32(UF_HIDDEN) != 0
         var done: [(from: URL, to: URL)] = []
+        var readsAll = true
         // Onto another disk file by file, so a folder is never left half gone.
-        for (from, to) in otherDisk ? items.flatMap({ fileMoves($0.from, to: $0.to) }) : items {
+        let moves = otherDisk ? items.flatMap { fileMoves($0.from, to: $0.to) { _ in readsAll = false } } : items
+        guard readsAll else {
+            removeEmptyFolders(new)
+            return false
+        }
+        for (from, to) in moves {
             do {
                 try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try moveItem(from, to: to)
@@ -548,7 +569,7 @@ extension ActivationEngine {
                     && (try? fm.createDirectory(atPath: (old as NSString).deletingLastPathComponent, withIntermediateDirectories: true)) != nil
                     && Self.renameExclusively(new, to: old)
                 if !whole {
-                    for (from, to) in Self.fileMoves(Self.url(new), to: Self.url(old)) {
+                    for (from, to) in Self.fileMoves(Self.url(new), to: Self.url(old), unread: { _ in complete = false }) {
                         if Self.exists(to.path) {
                             if ActivationEngine.isIdenticalCopy(from.path, of: to.path), (try? fm.removeItem(at: from)) != nil { continue }
                         }
@@ -593,18 +614,6 @@ extension ActivationEngine {
         guard let disk = disk(of: volume) else { return false }
         // A folder can be left in /Volumes where a disk was mounted: it's on the same disk as /Volumes then.
         return disk != Self.disk(of: "/Volumes")
-    }
-
-    @concurrent
-    public func moveFromFormerPlace(records: ActivationRecords) async -> ActivationResult? {
-        let former = locations.formerDefaultFontLibrary.standardizedFileURL, new = locations.defaultFontLibrary.standardizedFileURL
-        guard let fontLibrary, fontLibrary.standardizedFileURL.path == former.path, former.path != new.path else { return nil }
-        let fm = FileManager.default
-        if fm.fileExists(atPath: new.path) {
-            guard let items = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: new.path) }), items.allSatisfy({ $0 == ".DS_Store" }) else { return nil }
-        }
-        let result = await moveFontLibrary(to: new, records: records)
-        return result.succeeded > 0 || result.failed.isEmpty ? result : nil
     }
 
     public static func canStartLibrary(at folder: URL, folders: [WatchedFolder], locations: Locations) -> Bool {

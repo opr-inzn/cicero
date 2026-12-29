@@ -837,16 +837,6 @@
         }
       }
     },
-    "%@ font files are online only again, so nothing changed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien sind wieder nur online verfügbar, daher wurde nichts geändert"
-          }
-        }
-      }
-    },
     "%@ font files are online only, so they aren’t listed": {
       "localizations": {
         "de": {
@@ -3335,16 +3325,6 @@
         }
       }
     },
-    "A font file is online only again, so nothing changed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Schriftdatei ist wieder nur online verfügbar, daher wurde nichts geändert"
-          }
-        }
-      }
-    },
     "A report by email helps fix the problem. Your mail app shows the email with the report attached, so you can read it before you send it.": {
       "localizations": {
         "de": {
@@ -5259,46 +5239,6 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The other one is there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die andere befindet sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies %@ of its %@ font files into ~/Library/Fonts. The others are there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in ~/Library/Fonts. Die anderen befinden sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies its %@ font files into ~/Library/Fonts.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die %@ Schriftdateien in ~/Library/Fonts."
-          }
-        }
-      }
-    },
-    "Cicero copies its font file into ~/Library/Fonts.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die Schriftdatei in ~/Library/Fonts."
-          }
-        }
-      }
-    },
     "Cicero copies your %@ fonts to %@ and stops syncing here. The shared folder and your other Macs stay as they are.": {
       "localizations": {
         "de": {
@@ -6257,46 +6197,6 @@
         }
       }
     },
-    "Cicero copies %@ of its %@ font files into Cicero’s Library. The other one is there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in Ciceros Bibliothek. Die andere befindet sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies %@ of its %@ font files into Cicero’s Library. The others are there already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert %@ von %@ Schriftdateien in Ciceros Bibliothek. Die anderen befinden sich bereits dort."
-          }
-        }
-      }
-    },
-    "Cicero copies its %@ font files into Cicero’s Library.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die %@ Schriftdateien in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
-    "Cicero copies its font file into Cicero’s Library.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero kopiert die Schriftdatei in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
     "Cicero couldn’t be copied next to this one.": {
       "localizations": {
         "de": {
@@ -6313,16 +6213,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte keine Verknüpfungen in %@ erstellen."
-          }
-        }
-      }
-    },
-    "Cicero couldn’t read the copied fonts, so it kept the previous location.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero konnte die kopierten Schriften nicht lesen und hat daher den bisherigen Speicherort behalten."
           }
         }
       }
@@ -6403,16 +6293,6 @@
         }
       }
     },
-    "Cicero couldn’t switch to some new copies, so it kept the previous location.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero konnte nicht zu einigen neuen Kopien wechseln und hat daher den bisherigen Speicherort behalten."
-          }
-        }
-      }
-    },
     "Cicero couldn’t sync your latest changes. Wait for sync to finish and try again.": {
       "localizations": {
         "de": {
@@ -6429,16 +6309,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte einige synchronisierte Schriften nicht wieder aktivieren."
-          }
-        }
-      }
-    },
-    "Cicero couldn’t verify some copies, so it kept the previous location.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero konnte einige Kopien nicht prüfen und hat daher den bisherigen Speicherort behalten."
           }
         }
       }
@@ -6681,16 +6551,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero möchte seine Befehlszeile aus %@ entfernen."
-          }
-        }
-      }
-    },
-    "Cicero will offer the rest on the next launch": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cicero bietet den Rest beim nächsten Start an"
           }
         }
       }
@@ -7157,32 +7017,12 @@
         }
       }
     },
-    "Copied %@ font files into Cicero’s Library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien in Ciceros Bibliothek kopiert"
-          }
-        }
-      }
-    },
     "Copied %@ files": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Dateien kopiert"
-          }
-        }
-      }
-    },
-    "Copied %@ font files into ~/Library/Fonts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien in ~/Library/Fonts kopiert"
           }
         }
       }
@@ -7203,26 +7043,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ kopiert. Die Originale konnten nicht bewegt werden."
-          }
-        }
-      }
-    },
-    "Copied 1 font file into Cicero’s Library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Schriftdatei in Ciceros Bibliothek kopiert"
-          }
-        }
-      }
-    },
-    "Copied 1 font file into ~/Library/Fonts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 Schriftdatei in ~/Library/Fonts kopiert"
           }
         }
       }
@@ -7463,26 +7283,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeichen kopieren"
-          }
-        }
-      }
-    },
-    "Copy FontExplorer X’s Fonts Into Cicero?": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften aus FontExplorer X in Cicero kopieren?"
-          }
-        }
-      }
-    },
-    "Copy Fonts": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften kopieren"
           }
         }
       }
@@ -7997,16 +7797,6 @@
         }
       }
     },
-    "Couldn’t copy %@ font files, so nothing changed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Schriftdateien konnten nicht kopiert werden, daher wurde nichts geändert"
-          }
-        }
-      }
-    },
     "Couldn’t copy %@ files": {
       "localizations": {
         "de": {
@@ -8033,16 +7823,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Schrift konnte nicht kopiert werden"
-          }
-        }
-      }
-    },
-    "Couldn’t copy “%@”, so nothing changed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ konnte nicht kopiert werden, daher wurde nichts geändert"
           }
         }
       }
@@ -8321,6 +8101,16 @@
         }
       }
     },
+    "Couldn’t move Cicero’s Library: “%@” can’t be read. Check its permissions and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Ciceros Bibliothek konnte nicht bewegt werden: „%@“ kann nicht gelesen werden. Prüfen Sie die Zugriffsrechte und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t move the file to the Trash": {
       "localizations": {
         "en-GB": {
@@ -8449,16 +8239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Sammlungen konnten nicht gelesen werden"
-          }
-        }
-      }
-    },
-    "Couldn’t read the downloaded font files, so nothing changed": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die geladenen Schriftdateien konnten nicht gelesen werden, daher wurde nichts geändert"
           }
         }
       }
@@ -8629,16 +8409,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die aktuellen Einstellungen konnten nicht zuerst gesichert werden, daher wurde nichts geändert"
-          }
-        }
-      }
-    },
-    "Couldn’t save the current setup first, so nothing was copied": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die aktuellen Einstellungen konnten nicht zuerst gesichert werden, daher wurde nichts kopiert"
           }
         }
       }
@@ -10755,26 +10525,6 @@
         }
       }
     },
-    "FontExplorer X’s fonts were in Cicero’s Library already": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriften aus FontExplorer X waren bereits in Ciceros Bibliothek"
-          }
-        }
-      }
-    },
-    "FontExplorer X’s fonts were in ~/Library/Fonts already": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriften aus FontExplorer X waren bereits in ~/Library/Fonts"
-          }
-        }
-      }
-    },
     "FontExplorer X’s library on this Mac": {
       "localizations": {
         "de": {
@@ -12095,46 +11845,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kursiv"
-          }
-        }
-      }
-    },
-    "Its %@ font files are in Cicero’s Library already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ Schriftdateien befinden sich bereits in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
-    "Its %@ font files are in ~/Library/Fonts already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ Schriftdateien befinden sich bereits in ~/Library/Fonts."
-          }
-        }
-      }
-    },
-    "Its font file is in Cicero’s Library already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriftdatei befindet sich bereits in Ciceros Bibliothek."
-          }
-        }
-      }
-    },
-    "Its font file is in ~/Library/Fonts already.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriftdatei befindet sich bereits in ~/Library/Fonts."
           }
         }
       }
@@ -19847,26 +19557,6 @@
         }
       }
     },
-    "The %@ styles that are active now stay active. The others are added as inactive.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die %@ derzeit aktiven Schnitte bleiben aktiv. Die anderen werden als inaktiv hinzugefügt."
-          }
-        }
-      }
-    },
-    "The 1 style that’s active now stays active. The others are added as inactive.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der 1 derzeit aktive Schnitt bleibt aktiv. Die anderen werden als inaktiv hinzugefügt."
-          }
-        }
-      }
-    },
     "The Cicero CLI is making a change. Cicero will open as soon as it’s done.": {
       "localizations": {
         "de": {
@@ -19903,26 +19593,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Cloud-Dienst"
-          }
-        }
-      }
-    },
-    "The copies are inactive, as the fonts are now.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Kopien sind inaktiv, genau wie die Schriften jetzt."
-          }
-        }
-      }
-    },
-    "The copy is inactive, as the font is now.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Kopie ist inaktiv, genau wie die Schrift jetzt."
           }
         }
       }
@@ -20103,26 +19773,6 @@
         }
       }
     },
-    "The font is active now, and its copy will be too.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schrift ist jetzt aktiv, und ihre Kopie wird es ebenfalls sein."
-          }
-        }
-      }
-    },
-    "The fonts are active now, and their copies will be too.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Schriften sind jetzt aktiv, und ihre Kopien werden es ebenfalls sein."
-          }
-        }
-      }
-    },
     "The fonts in “%@” will reappear as soon as you connect it. Their folders and tags will stay as they are.": {
       "localizations": {
         "de": {
@@ -20269,26 +19919,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die aktuell im Raster angezeigte Größe. Bei geöffneter Seitenleiste und geschlossenen Informationen sind es %@ pt."
-          }
-        }
-      }
-    },
-    "The smart folder “%@” lists the fonts in this location. Without the location, it will be empty.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der intelligente Ordner „%@“ zeigt die Schriften dieses Speicherorts. Ohne den Speicherort ist er leer."
-          }
-        }
-      }
-    },
-    "The smart folders %@ list the fonts in this location. Without the location, they will be empty.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die intelligenten Ordner %@ zeigen die Schriften dieses Speicherorts. Ohne den Speicherort sind sie leer."
           }
         }
       }
@@ -21563,16 +21193,6 @@
         }
       }
     },
-    "When you imported from FontExplorer X, Cicero added its Font Library as the location “%@”. Imports copy fonts in now, so they keep working when FontExplorer X moves or deletes its files.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beim Import aus FontExplorer X hat Cicero dessen Font Library als Speicherort „%@“ hinzugefügt. Beim Import werden Schriften jetzt in Cicero kopiert, damit sie weiter funktionieren, wenn FontExplorer X seine Dateien bewegt oder löscht."
-          }
-        }
-      }
-    },
     "While sync is on, new fonts are installed into the shared library.": {
       "localizations": {
         "de": {
@@ -21699,16 +21319,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre aktuellen Einstellungen werden zuerst unter „~/Library/Application Support/Cicero/Backups“ gesichert."
-          }
-        }
-      }
-    },
-    "Your folders, tags, ratings and notes stay as they are. Then the location is removed. FontExplorer X’s own files stay where they are.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre Ordner, Tags, Bewertungen und Notizen bleiben unverändert. Danach wird der Speicherort entfernt. Die eigenen Dateien von FontExplorer X bleiben an ihrem Ort."
           }
         }
       }

@@ -473,7 +473,9 @@ enum MeasureRun {
             // Into the location's own folder: a new folder would make FSEvents say only that something changed in it, which walks every folder again.
             let added = folder + "/" + (extra as NSString).lastPathComponent
             var measured = widths.measuredLog.count
-            try? FileManager.default.copyItem(atPath: extra, toPath: added)
+            guard (try? FileManager.default.copyItem(atPath: extra, toPath: added)) != nil else {
+                return check(false, "the file to add copied into the location")
+            }
             check(await until(seconds: 20) { has(added) }, "a file added to the location shows")
             _ = await until(seconds: 20) { widths.measuredLog.count > measured }
             _ = await MainSettle.wait(quiet: .seconds(1))

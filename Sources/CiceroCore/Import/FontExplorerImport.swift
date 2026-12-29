@@ -27,19 +27,6 @@ public enum FontExplorerImport {
         home.appendingPathComponent("Library/Preferences/com.linotype.FontExplorerX.plist")
     }
 
-    public static func earlierImportLocation(in data: UserData, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> WatchedFolder? {
-        let named = data.folders.first { data.folderNames[$0.id.uuidString] == ImportedLibrary.Source.fontExplorer.appName }
-        var libraries = [home.appendingPathComponent("FontExplorer X/Font Library").path]
-        if let setting = (NSDictionary(contentsOf: preferences(home: home)) as? [String: Any])?["fontFolderLocation"] as? String, !setting.isEmpty {
-            libraries.insert(expanded(setting, home: home.path), at: 0)
-        }
-        let standardized = Set(libraries.map { URL(fileURLWithPath: $0, isDirectory: true).standardizedFileURL.path })
-        let folder = named ?? data.folders.first { standardized.contains($0.url.standardizedFileURL.path) }
-        var isDirectory: ObjCBool = false
-        guard let folder, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
-        return folder
-    }
-
     public static let backupDatabase = "FontDatabase.db"
     public static let backupPreferences = "com.linotype.FontExplorerX.plist"
     static let backupLibraryPrefix = "CLIENT_PATH/"
