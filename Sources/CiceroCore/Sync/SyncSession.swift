@@ -72,7 +72,7 @@ public struct SyncSession: Sendable {
     }
 
     func removals(in data: UserData, excluding held: Set<String> = []) -> [String: Int] {
-        let deleted = differences(from: SyncState.values(of: data)).deleted
+        let deleted = removedKeys(from: SyncState.values(of: data), of: data)
         var counts: [String: Int] = [:]
         for key in deleted where !held.contains(key.text) {
             guard let kind = key.kind, kind.isItem || [.setFamily, .setStyle, .familyTag].contains(kind) else { continue }
@@ -82,11 +82,14 @@ public struct SyncSession: Sendable {
     }
 
     public func changes(in data: UserData, excluding held: Set<String> = []) -> Changes {
-        let (set, missing) = differences(from: SyncState.values(of: data))
-        let deleted = held.isEmpty ? missing : missing.filter { !held.contains($0.text) }
+        let values = SyncState.values(of: data)
+        let (set, missing) = differences(from: values)
+        let gone = removedKeys(missing, from: values, of: data)
+        let deleted = held.isEmpty ? gone : gone.filter { !held.contains($0.text) }
+        let renamed = missing.count - gone.count
         let total = held.isEmpty ? Array(shown.keys) : shown.keys.filter { !held.contains($0.text) }
         func isMember(_ key: SyncKey) -> Bool { [.setFamily, .setStyle, .familyTag].contains(key.kind) }
-        return Changes(changed: set.count + deleted.count, removed: deleted.count { $0.kind?.isItem == true }, total: total.count { $0.kind?.isItem == true },
+        return Changes(changed: set.count + deleted.count + renamed, removed: deleted.count { $0.kind?.isItem == true }, total: total.count { $0.kind?.isItem == true },
                        removedMembers: deleted.count(where: isMember), totalMembers: total.count(where: isMember))
     }
 
@@ -97,6 +100,7 @@ public struct SyncSession: Sendable {
             let key = SyncKey(text: text)
             if values[key] == nil { values[key] = shown[key] }
         }
+        if !keepingRemoved.isEmpty { keepRules(about: keepingRemoved, in: &values) }
         let differences = differences(from: values)
         let renames = renamedTags(in: data, values: values)
         tags = data.tags
@@ -118,6 +122,25 @@ public struct SyncSession: Sendable {
         shown = values
         needsApply = true
         return true
+    }
+
+    private func keepRules(about kept: Set<String>, in values: inout [SyncKey: String]) {
+        func isKept(_ rule: SmartRule) -> Bool {
+            switch rule.field {
+            case .tag: kept.contains(SyncKey(.tag, rule.value).text)
+            case .set: kept.contains(SyncKey(.setName, rule.value).text) || kept.contains(SyncKey(.smartName, rule.value).text)
+            case .classification: kept.contains(SyncKey(.classification, rule.value).text)
+            case .characterSet: rule.value.hasPrefix("custom.") && kept.contains(SyncKey(.characterSet, String(rule.value.dropFirst(7))).text)
+            default: false
+            }
+        }
+        for (key, value) in values where key.kind == .smartRules {
+            guard let before = shown[key], before != value, let synced = SyncedRules(value: before), var now = SyncedRules(value: value) else { continue }
+            let left = SmartSet.removing(synced.rules, where: isKept)
+            guard left != synced.rules else { continue }
+            now.rules = UserData.undone(now.rules, from: synced.rules, to: left)
+            values[key] = now.rules == synced.rules && now.matchAll == synced.matchAll ? before : now.value
+        }
     }
 
     // A folder that's renamed, moved or deleted takes along what a repair hides of it, or that would show again.
@@ -178,7 +201,23 @@ public struct SyncSession: Sendable {
     }
 
     func removedKeys(in data: UserData) -> Set<String> {
-        Set(differences(from: SyncState.values(of: data)).deleted.map(\.text))
+        Set(removedKeys(from: SyncState.values(of: data), of: data).map(\.text))
+    }
+
+    private func removedKeys(from values: [SyncKey: String], of data: UserData) -> [SyncKey] {
+        removedKeys(differences(from: values).deleted, from: values, of: data)
+    }
+
+    private func removedKeys(_ deleted: [SyncKey], from values: [SyncKey: String], of data: UserData) -> [SyncKey] {
+        guard deleted.contains(where: { $0.kind == .tag }), case let renames = renamedTags(in: data, values: values), !renames.isEmpty else { return deleted }
+        return deleted.filter { key in
+            guard let (kind, parts) = key.parsed else { return true }
+            switch kind {
+            case .tag: return renames[parts[0]] == nil
+            case .familyTag: return renames[parts[1]].map { values[SyncKey(.familyTag, parts[0], $0)] == nil } ?? true
+            default: return true
+            }
+        }
     }
 
     mutating func recover(_ data: UserData, keeping: Set<String>, from remote: SyncState, at date: Date, appPath: (String, String) -> String) -> UserData {

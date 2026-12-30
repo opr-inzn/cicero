@@ -963,6 +963,80 @@
         }
       }
     },
+    "%@ font files will be removed on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden auf diesem Mac entfernt."
+          }
+        }
+      }
+    },
+    "%@ files are on a drive that has no Trash. They will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dateien liegen auf einem Laufwerk ohne Papierkorb. Sie werden dort für alle gelöscht, die das Laufwerk verwenden, und Kopien werden in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files are on a drive that has no Bin. They will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Bin."
+          }
+        }
+      }
+    },
+    "%@ files are on drives that have no Trash. They will be deleted from the drives for everyone who uses them, and copies go to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dateien liegen auf Laufwerken ohne Papierkorb. Sie werden dort für alle gelöscht, die diese Laufwerke verwenden, und Kopien werden in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files are on drives that have no Bin. They will be deleted from the drives for everyone who uses them, and copies go to this Mac’s Bin."
+          }
+        }
+      }
+    },
+    "%@ files are on network drives that didn’t answer in time. If a drive has no Trash, its files stay where they are.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dateien liegen auf Netzlaufwerken, die nicht rechtzeitig geantwortet haben. Hat ein Laufwerk keinen Papierkorb, bleiben seine Dateien, wo sie sind."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files are on network drives that didn’t answer in time. If a drive has no Bin, its files stay where they are."
+          }
+        }
+      }
+    },
+    "%@ files are on network drives. If a drive has no Trash, its files will be deleted from it for everyone who uses it, and copies go to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Dateien liegen auf Netzlaufwerken. Hat ein Laufwerk keinen Papierkorb, werden seine Dateien dort für alle gelöscht, die es verwenden, und Kopien werden in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ files are on network drives. If a drive has no Bin, its files will be deleted from it for everyone who uses it, and copies go to this Mac’s Bin."
+          }
+        }
+      }
+    },
     "%@ font files move to the Trash on this Mac.": {
       "localizations": {
         "de": {
@@ -989,6 +1063,16 @@
         }
       }
     },
+    "%@ font files will be deactivated in every app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden in allen Apps deaktiviert."
+          }
+        }
+      }
+    },
     "%@ font files will be moved to the Trash and deactivated in every app.": {
       "localizations": {
         "de": {
@@ -1001,6 +1085,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ font files will be moved to the Bin and deactivated in every app."
+          }
+        }
+      }
+    },
+    "%@ font files will be removed from Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien werden aus Ciceros Bibliothek entfernt."
           }
         }
       }
@@ -1021,6 +1115,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Schriftdateien, bereits in Ihrer Bibliothek"
+          }
+        }
+      }
+    },
+    "%@ font files, including copies in other folders, will be deactivated in every app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriftdateien, einschließlich Kopien in anderen Ordnern, werden in allen Apps deaktiviert."
           }
         }
       }
@@ -2773,6 +2877,64 @@
         }
       }
     },
+    "1 font file will be removed on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird auf diesem Mac entfernt."
+          }
+        }
+      }
+    },
+    "1 file is on a drive that has no Trash. It will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Datei liegt auf einem Laufwerk ohne Papierkorb. Sie wird dort für alle gelöscht, die das Laufwerk verwenden, und eine Kopie wird in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 file is on a drive that has no Bin. It will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Bin."
+          }
+        }
+      }
+    },
+    "1 file is on a network drive that didn’t answer in time. If the drive has no Trash, the file stays where it is.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Datei liegt auf einem Netzlaufwerk, das nicht rechtzeitig geantwortet hat. Hat das Laufwerk keinen Papierkorb, bleibt die Datei, wo sie ist."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 file is on a network drive that didn’t answer in time. If the drive has no Bin, the file stays where it is."
+          }
+        }
+      }
+    },
+    "1 file is on a network drive. If the drive has no Trash, the file will be deleted from it for everyone who uses it, and a copy goes to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Datei liegt auf einem Netzlaufwerk. Hat das Laufwerk keinen Papierkorb, wird die Datei dort für alle gelöscht, die es verwenden, und eine Kopie wird in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 file is on a network drive. If the drive has no Bin, the file will be deleted from it for everyone who uses it, and a copy goes to this Mac’s Bin."
+          }
+        }
+      }
+    },
     "1 font file moves to the Trash on this Mac.": {
       "localizations": {
         "de": {
@@ -2799,6 +2961,16 @@
         }
       }
     },
+    "1 font file will be deactivated in every app.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird in allen Apps deaktiviert."
+          }
+        }
+      }
+    },
     "1 font file will be moved to the Trash and deactivated in every app.": {
       "localizations": {
         "de": {
@@ -2811,6 +2983,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 font file will be moved to the Bin and deactivated in every app."
+          }
+        }
+      }
+    },
+    "1 font file will be removed from Cicero’s Library.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schriftdatei wird aus Ciceros Bibliothek entfernt."
           }
         }
       }
@@ -4295,6 +4477,16 @@
         }
       }
     },
+    "Adobe’s fonts stay in their folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adobes Schriften bleiben in ihrem Ordner"
+          }
+        }
+      }
+    },
     "Adobe’s own fonts are left out.": {
       "localizations": {
         "de": {
@@ -5265,6 +5457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte Wikipedia nicht erreichen. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Cicero’s Library no longer follows its changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen werden nicht mehr in Ciceros Bibliothek übernommen"
           }
         }
       }
@@ -8363,6 +8565,16 @@
         }
       }
     },
+    "A drive didn’t answer in time, so nothing was restored. Check your drives and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Laufwerk hat nicht rechtzeitig geantwortet, daher wurde nichts wiederhergestellt. Prüfen Sie Ihre Laufwerke und versuchen Sie es erneut."
+          }
+        }
+      }
+    },
     "Couldn’t save the current setup first, so nothing was restored": {
       "localizations": {
         "de": {
@@ -8459,6 +8671,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wechsel zu Cicero %@ fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "Couldn’t turn off sync. The font files were restored, but not the setup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung konnte nicht deaktiviert werden. Die Schriftdateien wurden wiederhergestellt, die Konfiguration jedoch nicht."
           }
         }
       }
@@ -10165,6 +10387,26 @@
         }
       }
     },
+    "Finish or stop sharing fonts first, in Preferences → Sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließen Sie das Teilen der Schriften zuerst unter Einstellungen → Synchronisierung ab oder stoppen Sie es"
+          }
+        }
+      }
+    },
+    "Finish leaving sync first, in Preferences → Sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden Sie die Synchronisierung zuerst vollständig unter Einstellungen → Synchronisierung"
+          }
+        }
+      }
+    },
     "Finished sharing this Mac’s fonts.": {
       "localizations": {
         "de": {
@@ -11685,6 +11927,26 @@
         }
       }
     },
+    "Share 1 font from this backup with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift aus dieser Sicherung mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
+    "Share %@ fonts from this backup with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften aus dieser Sicherung mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
     "They changed in “%@” and in the Library. The replaced versions go to the Trash.": {
       "localizations": {
         "de": {
@@ -12341,6 +12603,16 @@
         }
       }
     },
+    "The font disappears from all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift verschwindet von allen Ihren Macs."
+          }
+        }
+      }
+    },
     "The font goes to the Trash and disappears from all your Macs.": {
       "localizations": {
         "de": {
@@ -12369,6 +12641,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "The font goes to the Bin."
+          }
+        }
+      }
+    },
+    "The fonts disappear from all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften verschwinden von allen Ihren Macs."
           }
         }
       }
@@ -12491,6 +12773,16 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Verwendet"
+          }
+        }
+      }
+    },
+    "Your Macs now share Cicero’s Library. Keep on This Mac uses a separate folder on this Mac instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Macs teilen sich jetzt Ciceros Bibliothek. Mit „Auf diesem Mac behalten“ wird stattdessen ein eigener lokaler Ordner verwendet."
           }
         }
       }
@@ -15735,6 +16027,16 @@
         }
       }
     },
+    "Sync is turned off on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung wird auf diesem Mac deaktiviert."
+          }
+        }
+      }
+    },
     "Sync needs a writable library. Close any other copy of Cicero and reopen this one.": {
       "localizations": {
         "de": {
@@ -16737,6 +17039,38 @@
         }
       }
     },
+    "This drive has no Trash. The file will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Laufwerk hat keinen Papierkorb. Die Datei wird dort für alle gelöscht, die es verwenden, und eine Kopie wird in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This drive has no Bin. The file will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Bin."
+          }
+        }
+      }
+    },
+    "The other file moves to the Trash. You can put it back from there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die andere Datei wird in den Papierkorb bewegt. Sie können sie von dort zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other file moves to the Bin. You can put it back from there."
+          }
+        }
+      }
+    },
     "You can put it back from the Trash.": {
       "localizations": {
         "de": {
@@ -16749,6 +17083,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can put it back from the Bin."
+          }
+        }
+      }
+    },
+    "This drive has no Trash. The files will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Laufwerk hat keinen Papierkorb. Die Dateien werden dort für alle gelöscht, die es verwenden, und Kopien werden in den Papierkorb dieses Mac bewegt."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This drive has no Bin. The files will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Bin."
+          }
+        }
+      }
+    },
+    "The other %@ files move to the Trash. You can put them back from there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die anderen %@ Dateien werden in den Papierkorb bewegt. Sie können sie von dort zurücklegen."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other %@ files move to the Bin. You can put them back from there."
           }
         }
       }
@@ -19629,6 +19995,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die zu deaktivierende Datei enthält auch %@. Sie werden ebenfalls deaktiviert."
+          }
+        }
+      }
+    },
+    "The added file takes its place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die hinzugefügte Datei ersetzt die alte Datei."
+          }
+        }
+      }
+    },
+    "The added files take their place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die hinzugefügten Dateien ersetzen die alten Dateien."
           }
         }
       }
@@ -23029,6 +23415,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts zu bewegen. Ciceros Bibliothek enthält eine andere Version: %@"
+          }
+        }
+      }
+    },
+    "Their folders stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Ordner bleiben erhalten."
           }
         }
       }

@@ -438,7 +438,7 @@ extension AppModel {
                     let hasGroupChange = result.classifiedFamilies > 0
                     let tagDots = AppModel.computeTagDots(for: updated)
                     let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
-                    let versions = syncing ? scanned.map { SharedVersions($0, decisions: decisions, records: updated.records, previous: previousLibrary) } : nil
+                    let versions = syncing ? scanned.map { SharedVersions($0, decisions: decisions, records: updated.records, previous: previousLibrary, root: updated.fontLibrary?.path) } : nil
                     let visible = scanned?.excludingVersions(versions?.hidden ?? [], folders: updated.scannedFolders())
                     return (updated: updated, result: result, faces: faces, visible: visible, versions: versions,
                             hasGroupChange: hasGroupChange, tagDots: tagDots, changes: changes)

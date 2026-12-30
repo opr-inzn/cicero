@@ -815,19 +815,35 @@ extension AppModel: SyncHost {
         return await Task.detached(priority: .utility) { store.flush(durably: true) }.value
     }
 
-    func prepareForReplace() async -> Bool {
-        guard !store.isReadOnly else { return false }
-        if librarySettingsAvailable && sync.service == nil {
-            let current = data, support = locations.support
-            let saved = await Task.detached { SyncStore.prepareForReplace(current, support: support) }.value
-            if !saved { showToast(String(localized: "Couldn’t turn off sync. Nothing was restored.")) }
-            return saved
+    private var sharingKnown: Bool {
+        guard officeAvailable, !sync.removing, !syncOn else { return true }
+        if syncOpening != nil && !sync.ready { return false }
+        return data.fontLibrary == nil || sharingPath == data.fontLibrary?.path && sharingCheck == nil
+    }
+
+    func waitUntilSharingKnown() async -> Bool {
+        let deadline = SuspendingClock.now + .seconds(30)
+        while !sharingKnown {
+            if Task.isCancelled || SuspendingClock.now >= deadline { return false }
+            try? await Task.sleep(for: .milliseconds(100))
         }
-        while syncBusy || !syncReady {
+        return !Task.isCancelled
+    }
+
+    func waitForSync() async -> Bool {
+        while !store.isReadOnly, !sync.removing, !(librarySettingsAvailable && sync.service == nil), syncBusy || !syncReady {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        guard !Task.isCancelled else { return false }
+        return !Task.isCancelled && !store.isReadOnly && !sync.removing
+    }
+
+    func prepareForReplace() async -> Bool {
+        guard await waitForSync() else { return false }
+        if librarySettingsAvailable && sync.service == nil {
+            let current = data, support = locations.support
+            return await Task.detached { SyncStore.prepareForReplace(current, support: support) }.value
+        }
         await runSync(.replace)
         return syncStatus == .off
     }

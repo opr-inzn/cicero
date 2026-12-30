@@ -38,6 +38,7 @@ struct VersionSections: View {
 
     @Environment(AppModel.self) private var model
     @State private var sheet: Confirmation?
+    @State private var checkingTrash = false
     let query: String
     let widths: [ConflictColumn: CGFloat]
 
@@ -61,7 +62,7 @@ struct VersionSections: View {
     }
 
     private enum Confirmation: Identifiable {
-        case newest([FamilyRows]), trash([FamilyRows], [String: String]), update(WaitingVersion)
+        case newest([FamilyRows]), trash([FamilyRows], [String: String], TrashDrives), update(WaitingVersion)
         var id: String {
             switch self {
             case .newest: "newest"
@@ -146,7 +147,7 @@ struct VersionSections: View {
             }
             if !unused.isEmpty {
                 heading("Unused Versions", "You chose another version of these fonts. They stay in the shared library until you move them to the Trash on all your Macs.") {
-                    if query.isEmpty { Button("Move All to Trash") { sheet = .trash(unused, model.decisions.choices) }.disabled(!model.canTrashVersions || model.busyConflicts.contains("trashVersions")).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
+                    if query.isEmpty { Button("Move All to Trash") { askToTrash(unused) }.disabled(!model.canTrashVersions || model.busyConflicts.contains("trashVersions")).help(model.canTrashVersions ? Text("") : Text("Available once your choice is uploaded.")) }
                 }
                 table(unused, unused: true)
             }
@@ -264,7 +265,7 @@ struct VersionSections: View {
                     }
                     model.chooseVersions(choices, expected: families.flatMap(\.groups), all: true)
                 }
-            case .trash(let families, let before):
+            case .trash(let families, let before, let drives):
                 let items = families.flatMap(\.rows).flatMap(\.items)
                 let single = items.count == 1
                 Text(single ? String(localized: "Move 1 unused version to the Trash?") :
@@ -278,10 +279,11 @@ struct VersionSections: View {
                         trashPreview(family)
                     }
                 }
-                Text(single ? String(localized: "You can put it back from the Trash on this Mac.") :
+                Text(drives.changesTrash ? drives.notes(for: items.count).joined(separator: " ") :
+                    single ? String(localized: "You can put it back from the Trash on this Mac.") :
                     String(localized: "You can put them back from the Trash on this Mac."))
                     .foregroundStyle(.secondary)
-                buttons("Move to Trash", destructive: true) { model.trashUnused(items, before: before) }
+                buttons("Move to Trash", destructive: true) { model.trashUnused(items, before: before, drives: drives) }
             case .update(let waiting):
                 Text("Update “\(waiting.item.faces[0].face.fullName)” now?").font(.title2.bold())
                 Text("Text in open documents can move.")
@@ -291,6 +293,17 @@ struct VersionSections: View {
         .padding(24)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func askToTrash(_ unused: [FamilyRows]) {
+        let choices = model.decisions.choices
+        guard !checkingTrash else { return }
+        checkingTrash = true
+        Task {
+            let drives = await model.trashDrives(of: unused.flatMap(\.rows).flatMap(\.items).map(\.path))
+            checkingTrash = false
+            if sheet == nil { sheet = .trash(unused, choices, drives) }
+        }
     }
 
     private var affectedMacs: String {

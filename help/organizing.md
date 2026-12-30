@@ -93,8 +93,8 @@ Right-click a location in the sidebar:
 - **Activate Temporarily**: turns every font in it on until Cicero quits.
 - **Activate with Apps**: turns its fonts on while one of the apps you choose is open (see [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app)). It says **Edit Linked Apps** once the location has some.
 - **Copy to Cicero’s Library**: appears while **Install fonts into Cicero’s Library** is on in **Preferences → General**, or sync is on. It copies the location’s fonts into Cicero’s Library. Fonts that are on stay on, now from the Library, and the original files stay where they are.
-- **Move to Cicero’s Library**: appears and works the same way, then moves the original files to the Trash. Their folders stay. An original that’s still in use, such as a font that’s on until Cicero quits, stays where it is.
-- **Keep Library Up to Date**: appears once you copied the location. When it has a tick, Cicero copies new and changed fonts from the location into the Library by itself, and with sync on your other Macs get them too. Without the tick, Cicero asks when something in the location changed. Choose **Always do this** and **Update** in that question to turn it on. With **Always do this** and **Not Now**, Cicero stops asking about new and changed fonts. To be asked again, click the item on and off. When you delete a font from the location, Cicero asks whether it should leave the Library too. While the folder or its drive isn’t available, nothing changes. Your files in the location are never changed.
+- **Move to Cicero’s Library**: appears and works the same way, then moves the original files to the Trash. Their folders stay. If the originals are on a network drive without a Trash, Cicero says so first: they’re deleted from the drive for everyone who uses it, and copies go to this Mac’s Trash. An original that’s still in use, such as a font that’s on until Cicero quits, stays where it is.
+- **Keep Library Up to Date**: appears once you copied the location. When it has a tick, Cicero copies new and changed fonts from the location into the Library by itself, and with sync on your other Macs get them too. Without the tick, Cicero asks when something in the location changed. Choose **Always do this** and **Update** in that question to turn it on. With **Always do this** and **Not Now**, Cicero stops asking about new and changed fonts. To be asked again, click the item on and off. When you delete a font from the location, Cicero asks whether it should leave the Library too. That is a choice of its own: the tick doesn’t cover it. With **Always do this** and **Move to Trash**, later deletions follow by themselves, but Cicero still asks when more than ten fonts or all of them are gone. Clicking the item on and off resets this choice too. While the folder or its drive isn’t available, nothing changes. Your files in the location are never changed.
 - **Rename**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
 - **Reveal in Finder**
@@ -170,7 +170,7 @@ When a file you add has fonts your library already has from another file, like a
 
 - **Skip** leaves the file out.
 - **Add as Copy** adds it next to your copy. Switch between them with [Use Copy from](activating.md#use-another-copy-of-a-font).
-- **Replace Existing** moves your copy to the Trash and puts the new file in its place, under the same name. It stays on or off as it was, and keeps its folders and tags.
+- **Replace Existing** moves your copy to the Trash and puts the new file in its place, under the same name. It stays on or off as it was, and keeps its folders and tags. If your copy is on a network drive without a Trash, the question says so: it’s deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.
 
 The sheet shows which versions you have and where, and whether the new file is **Newer**, **Older**, the **Same Version** or the **Same File**. **Replace Existing** is chosen at first for newer files that can replace yours, **Add as Copy** for newer ones that can’t, and **Skip** for the rest. **Choose for All** sets them all at once. **Cancel** adds nothing.
 
@@ -182,7 +182,7 @@ About replacing:
 - If InDesign, Illustrator or Photoshop is open, Cicero asks first. Those apps keep the old version until they restart, and open documents can show wrong letters, so quit them first.
 - When you replace a font that’s off in your Fonts folder, the new file may have a “2” in its name for a moment, until macOS lets go of the old one. Keep Cicero open until then.
 
-To stop being asked, choose **Add as a Copy**, **Skip** or **Replace Existing Copy** next to **When an added font is already in your library** in **Preferences → General**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, is in one of your own folders, or can’t be replaced file for file.
+To stop being asked, choose **Add as a Copy**, **Skip** or **Replace Existing Copy** next to **When an added font is already in your library** in **Preferences → General**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, is in one of your own folders or on a network drive without a Trash, or can’t be replaced file for file.
 
 When a file you added changes, as when you build a new version of a font you’re making, Cicero reads it again.
 

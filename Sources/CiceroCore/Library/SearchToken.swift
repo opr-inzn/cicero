@@ -358,8 +358,22 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
 
     public static func oneStyle(in rules: [SmartRule]) -> [SearchToken] {
         let all = rules.compactMap(SearchToken.init(rule:))
-        let tokens = normalized(all)
-        return tokens.count == Set(all).count ? tokens : []
+        return Dictionary(grouping: Set(all), by: \.kind).sorted { $0.key < $1.key }.flatMap { _, tokens in
+            tokens.count == 1 || isRange(tokens) ? tokens : []
+        }
+    }
+
+    private static func isRange(_ tokens: [SearchToken]) -> Bool {
+        var above: Int?, below: Int?
+        for token in tokens {
+            switch token {
+            case .weightHeavierThan(let target, _), .widthWiderThan(let target, _): above = max(above ?? target, target)
+            case .weightLighterThan(let target, _), .widthNarrowerThan(let target, _): below = min(below ?? target, target)
+            default: return false
+            }
+        }
+        guard let above, let below else { return true }
+        return above + 1 < below
     }
 
     static func style(of tokens: [SearchToken], over typed: SearchQuery.Style? = nil) -> SearchQuery.Style? {
@@ -456,9 +470,12 @@ extension Family {
             default: false
             }
         }
-        guard italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) > 1 else { return true }
+        let figures: [(SearchToken, Figures)] = [(.tabularFigures, .tabular), (.proportionalFigures, .proportional), (.liningFigures, .lining), (.oldStyleFigures, .oldStyle)]
+        let wantedFigures = figures.filter { tokens.contains($0.0) }.map(\.1)
+        guard italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) + wantedFigures.count > 1 else { return true }
         return faces.contains { library in
             let face = library.face
+            guard wantedFigures.allSatisfy(face.figures.contains) else { return false }
             if variable && face.axes.isEmpty { return false }
             if opticalSize && !face.hasOpticalSize { return false }
             if color && !face.isColor { return false }

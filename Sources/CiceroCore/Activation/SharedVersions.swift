@@ -72,9 +72,9 @@ public struct SharedVersions: Equatable, Sendable {
 
     public init() {}
 
-    public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords, previous: Library) {
+    public init(_ library: Library, decisions: FontDecisions, records: ActivationRecords, previous: Library, root: String? = nil) {
         let active = records.inPlace.union(records.temporary.keys).union(records.office.keys)
-        let missing = active.filter { library.sharedStamps[$0] == nil }
+        let missing = active.filter { path in library.sharedStamps[path] == nil && (root.map { path.hasPrefix($0 + "/") } ?? true) }
         var paths = Set(library.sharedPaths.values.lazy.filter { $0.count > 1 }.joined())
         var hold = Set<String>()
         let absent = missing.intersection(records.office.keys).intersection(library.missingOfficeSources)

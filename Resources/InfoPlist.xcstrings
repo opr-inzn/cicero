@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero asks InDesign, Illustrator and Photoshop which fonts their open documents use, to activate the ones that are off, asks the app in front which document it has open when you choose Find Fonts in Current Document, and asks macOS to restart your Mac when you choose Restart Now after clearing font caches."
+            "value": "Cicero asks InDesign, Illustrator and Photoshop which fonts their open documents use, to activate the ones that are off, and asks macOS to restart your Mac when you choose Restart Now after clearing font caches."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cicero fragt InDesign, Illustrator und Photoshop, welche Schriften in den geöffneten Dokumenten verwendet werden, um deaktivierte Schriften zu aktivieren, fragt die aktive App nach dem geöffneten Dokument, wenn Sie „Schriften im aktuellen Dokument suchen“ wählen, und bittet macOS, Ihren Mac neu zu starten, wenn Sie nach dem Löschen der Schrift-Caches „Jetzt neu starten“ wählen."
+            "value": "Cicero fragt InDesign, Illustrator und Photoshop, welche Schriften in den geöffneten Dokumenten verwendet werden, um deaktivierte Schriften zu aktivieren, und bittet macOS, Ihren Mac neu zu starten, wenn Sie nach dem Löschen der Schrift-Caches „Jetzt neu starten“ wählen."
           }
         }
       }

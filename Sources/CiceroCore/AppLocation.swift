@@ -54,6 +54,13 @@ public enum AppLocation {
         return original.takeRetainedValue() as URL
     }
 
+    public static func isDownloadedByHand(_ bundle: URL) -> Bool {
+        // An app opened inside a downloaded disk image has no quarantine attribute of its own: only the volume, or the translocated path, shows it.
+        if originalURL(of: bundle) != bundle || getxattr(bundle.path, "com.apple.quarantine", nil, 0, 0, 0) >= 0 { return true }
+        var volume = statfs()
+        return statfs(bundle.path, &volume) == 0 && volume.f_flags & UInt32(MNT_QUARANTINE) != 0
+    }
+
     public static func install(
         _ bundle: URL, at destination: URL,
         trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }

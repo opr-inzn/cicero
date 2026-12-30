@@ -463,7 +463,8 @@ extension UnsettledEntry {
 extension ActivationRunner {
     @MainActor
     public static func switchVersions(_ switches: [CopySwitch], trashingCopies: Bool, store: UserDataStore, engine: ActivationEngine,
-                                      current: () -> UserData, publish: (UserData) -> Void, temporarily: Bool = false) async -> ActivationResult {
+                                      current: () -> UserData, publish: (UserData) -> Void, temporarily: Bool = false,
+                                      intent: ActiveIntent? = nil) async -> ActivationResult {
         let before = current().records
         let targets = Set(switches.compactMap { $0.target?.face.path })
         let permanent = Set(switches.filter { !temporarily || $0.replacesPermanent }.compactMap { $0.target?.face.path })
@@ -488,7 +489,7 @@ extension ActivationRunner {
             entry.after = dependencies[path]?.sorted() ?? []
             wishes[path] = entry
         }
-        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup))
+        let outcome = await run(wishes, store: store, engine: engine, current: current, publish: publish, cleanup: Array(cleanup), intent: intent)
         let result = outcome.result
         var failed = result.failed.subtracting(result.skipped)
         var on = result.confirmedOn

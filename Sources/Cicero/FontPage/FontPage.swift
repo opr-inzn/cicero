@@ -459,7 +459,6 @@ private struct TypeTester: View {
                 buttons(face: face.face)
             }
             .padding(.top, 12)
-            .onAppear { if tracking != tracking.rounded() { tracking = tracking.rounded() } }
             if testers.isEmpty {
                 ReadingFonts(paths: [face.face.path]) {
                     TesterText(family: family, face: face.face, font: font(face, weight: weight, variations: variations),
@@ -500,6 +499,7 @@ private struct TypeTester: View {
             }
         }
         .padding(.horizontal, 24)
+        .onChange(of: testers.isEmpty ? ownScript : ownScripts[testers[0].id], initial: true) { textStore.ownScript = $1 }
         .onChange(of: Shown(family: family.id, pinned: model.pageStyleID, faces: family.faces.map(\.id), whole: whole.faces.map(\.id)),
                   initial: true) { old, new in
             guard model.openFamilyID == family.id else { return }
@@ -846,7 +846,7 @@ private struct AxesButton: View {
     private var width: CGFloat {
         let face = model.previewStyle(of: family).0.face
         let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let widest = FontLoader.shared.axes(of: face).map { ("\($0.localizedName)  \($0.tag)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let widest = face.axes.map { ("\($0.localizedName)  \($0.tag)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return min(max(300, (widest + 92).rounded(.up)), 560)
     }
 }
@@ -1087,7 +1087,7 @@ private struct TesterText: View {
     static let defaultText = "Sphinx of black quartz, judge my vow."
 }
 
-struct OwnScriptText {
+struct OwnScriptText: Equatable {
     let family: String
     let text: String
     let glyphs: [SampleGlyphRun]
@@ -1155,6 +1155,7 @@ final class StyleTesterStore {
 @Observable
 final class TesterTextStore {
     static let shared = TesterTextStore()
+    var ownScript: OwnScriptText?
     private static let key = "typeTester.text"
     private static let glyphsKey = "typeTester.glyphs"
 

@@ -142,6 +142,15 @@ public final class FollowedLocationsFile: Sendable {
 
 extension ActivationEngine {
     @concurrent
+    public func leavingOut(_ paths: Set<String>, of folder: String, in followed: FollowedLocation) async -> FollowedLocation {
+        var followed = followed
+        for (path, stamp) in Self.inParts(paths.filter { $0.hasPrefix(folder + "/") }.sorted(), read: { SharedFontStamp($0) }) {
+            if let stamp { followed.leftOut[String(path.dropFirst(folder.count + 1))] = stamp.digest }
+        }
+        return followed
+    }
+
+    @concurrent
     public func following(_ copies: [String: String], in folder: String, new: Set<String>, adding followed: FollowedLocation?) async -> FollowedLocation {
         var followed = followed ?? FollowedLocation()
         guard let root = fontLibrary?.path else { return followed }
@@ -312,7 +321,7 @@ extension ActivationEngine {
             }
             let path = root + "/" + file.copy
             guard let there = stamp(path), there.digest == file.digest else {
-                if name.hasSuffix("\0"), Self.isAbsent(path) { changes.followed.files[name] = nil }
+                if Self.isAbsent(path) { changes.followed.files[name] = nil }
                 continue
             }
             let held = read(path), keys = Set(held.map { FaceKey($0) })

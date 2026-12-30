@@ -684,9 +684,12 @@ struct FontList: View {
             pointer.reset()
             guard !model.selectedStyles.isEmpty else { return }
             let shown = Set(families.map(\.id))
-            if model.selectedStyles.contains(where: { !shown.contains($0.familyID) }) {
-                model.selectedStyles.removeAll { !shown.contains($0.familyID) }
+            var isHidden = { (style: SelectedStyle) in !shown.contains(style.familyID) }
+            if model.showsTemporary {
+                let styles = Set(model.temporaryRows.filter { $0.family.faces.count > 1 }.flatMap { row in row.family.faces.map { SelectedStyle(familyID: row.id, faceID: $0.id) } })
+                isHidden = { !styles.contains($0) }
             }
+            if model.selectedStyles.contains(where: isHidden) { model.selectedStyles.removeAll(where: isHidden) }
         }
         .onChange(of: showsCoverage ? FamilyOrder(families) : nil, initial: true) { if showsCoverage { model.loadCoverageInPlaces(families) } }
         .onChange(of: model.isInfoShown) { _, _ in heldWidths = nil }

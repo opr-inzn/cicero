@@ -33,7 +33,7 @@ AI agents connect to Cicero through its MCP server (`cicero mcp`), which gives t
 
 If your app isn’t listed, or Terminal says “command not found”, choose **Other Agent** and paste the prompt into a chat with your agent so it can configure itself. Web-only agents, like ChatGPT in a browser, can’t reach Cicero on your Mac.
 
-**Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
+**Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. An agent app that has been open since before you updated from Cicero 0.14.0 or earlier needs to be quit and opened again first. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 
 Once connected, try asking: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
 
@@ -213,7 +213,7 @@ A smart folder shows the families its rules match. Each `--rule` is a field, a c
 
 `cicero export` copies font files into a new folder in `--to`, named after the family, folder, tag or document: `cicero export Inter --to ~/Desktop` makes `~/Desktop/Inter`. Give families, `--folder`, `--tag` or `--document`, and `--style` for single styles of one family. `--zip` makes a ZIP archive.
 
-When there’s one of that name already, the command asks before it replaces it, and the old one goes to the Trash. It never exports into a folder Cicero reads fonts from. Fonts that come with macOS or an app aren’t exported.
+When there’s one of that name already, the command asks before it replaces it, and the old one goes to the Trash. On a drive without a Trash, like many network drives, an old ZIP archive is deleted for good, and a folder with anything in it isn’t replaced. It never exports into a folder Cicero reads fonts from. Fonts that come with macOS or an app aren’t exported.
 
 ### Names and questions
 
@@ -227,7 +227,7 @@ Names must be exact, but capitals don’t matter. When a name isn’t right, not
 
 ## How up to date it is
 
-- The list of families is the one Cicero saved the last time it looked through your fonts. `cicero status` says when that was. Cicero looks again by itself while it’s open. `cicero status --rescan` looks through your fonts first: while Cicero is open, Cicero does it and saves what it finds; while Cicero is closed, the command does it and saves it, as Cicero would at its next launch.
+- The list of families is the one Cicero saved the last time it looked through your fonts. `cicero status` says when that was. Cicero looks again by itself while it’s open. `cicero status --rescan` looks through your fonts first: while Cicero is open, Cicero does it and saves what it finds; while Cicero is closed, the command does it and saves it, as Cicero would at its next launch. With sync on and Cicero closed, it isn’t saved: only that one answer is new, so open Cicero to update the list.
 - Whether a font is on or off is what macOS says at the moment you run the command.
 - What you change in Cicero is in the command’s answers a moment later. What you change with the command is in its answers at once.
 

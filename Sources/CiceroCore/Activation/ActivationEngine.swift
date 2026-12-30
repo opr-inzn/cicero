@@ -476,6 +476,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var protectedCount: Int
     public var removedFamilies: [String]
     public var includesCopies = true
+    public var drives: TrashDrives?
     public var spareCopiesOf: Library?
     var stamps: [String: SharedFontStamp] = [:]
     var unstamped: [String: SharedFontStamp.Attributes] = [:]
@@ -1129,7 +1130,7 @@ public struct ActivationEngine: Sendable {
         }
         guard plan.verifyOfficeSources(records.office),
               !syncing || plan.paths.allSatisfy({ !isInFontLibrary($0) || plan.unchanged($0) }),
-              plan.stamps.keys.allSatisfy(plan.unchanged) else {
+              plan.stamps.keys.allSatisfy(plan.unchanged), plan.drives?.filesUnchanged != false else {
             return ActivationResult(records: records, succeeded: 0, failed: plan.paths, message: String(localized: "A font file changed. Check it before moving it to the Trash."))
         }
         // Checked again right before trashing, as a copy may have gone since the plan was made.
@@ -1195,7 +1196,8 @@ public struct ActivationEngine: Sendable {
                         }
                         try verifySource()
                     }
-                    if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
+                    let location = try Trash.$asked.withValue(plan.drives) { try trash(Self.url(path)) }
+                    if let location { inTrash[path] = location.path }
                     trashed(path)
                     batch.record(nil, in: scope)
                 } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {

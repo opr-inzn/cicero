@@ -18,6 +18,7 @@ public struct GlyphOutline: @unchecked Sendable {
         let metrics = CGRect(x: 0, y: -CTFontGetDescent(font), width: max(advance.width, 0), height: CTFontGetAscent(font) + CTFontGetDescent(font))
         self.path = path
         frame = metrics.union(path.boundingBox)
+        guard [frame.minX, frame.minY, frame.width, frame.height].allSatisfy({ $0.isFinite && abs($0) < 1e9 }) else { return nil }
         name = (CTFontCopyNameForGlyph(font, glyph) as String?).flatMap { $0.isEmpty ? nil : $0 }
     }
 

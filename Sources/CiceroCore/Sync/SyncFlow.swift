@@ -36,7 +36,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, newLibrary(URL), join(URL, selected: UUID? = nil), stop, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, newLibrary(URL?), join(URL, selected: UUID? = nil), stop, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {

@@ -73,6 +73,9 @@ public enum Trash {
         return denied(error) || (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(denied) == true
     }
 
+    // Data loss: after a question, only the very file it was about may be deleted from a drive without a Trash.
+    @TaskLocal public static var asked: TrashDrives?
+
     @discardableResult
     public static func move(_ url: URL, support: URL = Locations.standard.support) throws -> URL? {
         let cloud = isCloudItem(url)
@@ -84,13 +87,13 @@ public enum Trash {
             return try nativeMove(url)
         } catch {
             let fm = FileManager.default
-            guard !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
+            guard asked.map({ $0.files[url.path] != nil }) != false, !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
                   (error as? CocoaError)?.code == .featureUnsupported,
                   let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey]),
                   canUseLocalTrash(error, local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly),
                   ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
                   SyncPlace.providerName(for: url.path) == nil else { throw error }
-            guard lacksTrash(url), (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
+            guard lacksTrash(url) == true, (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
             do {
                 let key = URLResourceKey.volumeSupportsExclusiveRenamingKey
                 let exclusive = try? url.resourceValues(forKeys: [key]).allValues[key] as? Bool
@@ -101,14 +104,28 @@ public enum Trash {
         }
     }
 
-    private static func lacksTrash(_ url: URL) -> Bool {
+    static func canCopyHere(from folder: URL) -> Bool {
+        let values = try? folder.resolvingSymlinksInPath().resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey])
+        return values?.volumeIsLocal != true && values?.volumeIsReadOnly != true && !isCloudItem(folder)
+            && ActivationEngine.cloudService(syncing: folder) == nil && SyncPlace.providerName(for: folder.path + "/") == nil
+    }
+
+    static func lacksTrash(_ url: URL, on drive: String) -> Bool? {
+        let lacks = lacksTrash(url)
+        guard lacks == true else { return lacks }
+        // macOS also finds no Trash on a drive where it can still make or use one, and only a .Trashes folder shows that.
+        var info = stat()
+        return lstat(drive + ".Trashes", &info) != 0 && errno == ENOENT ? true : nil
+    }
+
+    private static func lacksTrash(_ url: URL) -> Bool? {
         do {
             _ = try FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)
             return false
         } catch let error as CocoaError where error.code == .featureUnsupported {
             guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return true }
-            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT || cause.domain == NSOSStatusErrorDomain && cause.code == -120
-        } catch { return false }
+            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT || cause.domain == NSOSStatusErrorDomain && cause.code == -120 ? true : nil
+        } catch { return nil }
     }
 
     private static func nativeMove(_ url: URL) throws -> URL? {
@@ -172,7 +189,7 @@ public enum Trash {
         phase = "rename check"
         try probe(url.deletingLastPathComponent())
         phase = "source read"
-        guard let original = SharedFontStamp(url.path) else { throw CocoaError(.fileReadUnknown) }
+        guard let original = SharedFontStamp(url.path), asked.map({ $0.files[url.path].map(original.attributes.sameFile) == true }) != false else { throw CocoaError(.fileReadUnknown) }
         phase = "temporary copy"
         let folder = temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

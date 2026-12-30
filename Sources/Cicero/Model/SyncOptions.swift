@@ -522,6 +522,15 @@ import CiceroCore
                     }
                 } else {
                     guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
+                    let isOwn = old.map { SyncPlace.sameFolder(url, $0) } == true
+                    var isArriving = arrival == .possible && !isOwn
+                    if isArriving, row.service {
+                        guard let holds: Bool = await check({ SyncPlace.holdsNamedLibrary(url) }) else { return }
+                        isArriving = holds
+                    }
+                    if isArriving {
+                        guard model.canAskAboutSync(revision), model.confirmLibraryDestination(url, starting: true) else { return }
+                    }
                     guard await confirmNewLibrary(model, revision: revision),
                           selected?.id == row.id, selected?.unavailable == false else { return }
                     let verified: ([SyncPlace], URL)? = await check {
@@ -573,7 +582,7 @@ import CiceroCore
                         return
                     }
                 }
-                if !resume, recorded, let old { await model.runSync(.newLibrary(old), omitting: omissions) }
+                if !resume, UserDefaults.standard.bool(forKey: "sync.hasRecord") { await model.runSync(.newLibrary(old), omitting: omissions) }
                 else { await model.runSync(.start, omitting: omissions) }
             }
             if model.syncOn { chosen = false }

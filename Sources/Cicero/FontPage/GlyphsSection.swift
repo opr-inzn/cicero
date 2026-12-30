@@ -326,12 +326,21 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
+    static func waits(for face: FontFace) -> Bool {
+        FontLoader.shared.wouldWait(for: face.path) && !FontLoader.shared.failedPaths.contains(face.path)
+    }
+
+    static func rowFont(_ face: FontFace, weight: Double, variations: [String: Double]) -> CTFont {
+        if waits(for: face) { return NSFont.systemFont(ofSize: glyphSize) }
+        return FontLoader.shared.font(face, size: glyphSize, weight: weight, variations: variations)
+    }
+
     private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>, dots: Bool) -> GlyphGridRow {
-        let font = FontLoader.shared.font(style.face, size: Self.glyphSize, weight: style.weight, variations: style.variations)
+        let font = Self.rowFont(style.face, weight: style.weight, variations: style.variations)
         let open = open
         let hasLigatures = cells.contains { if case .ligature = $0 { true } else { false } }
         let actions = GridRowActions(open: { open.cell = cells[$0] },
-                                     details: { AnyView(details(cells[$0], style: style).environment(model)) },
+                                     details: { AnyView(detailsWhenRead(cells[$0], style: style).environment(model)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
                                      item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
                                      copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
@@ -339,7 +348,7 @@ struct GlyphsSection: View {
                                      selection: selection,
                                      help: hasLigatures ? { if case .ligature(let ligature) = cells[$0] { ligature.text } else { "" } } : nil,
                                      metricsHeight: { index in
-                                         glyph(of: cells[index], style: style).map {
+                                         Self.waits(for: style.face) ? nil : glyph(of: cells[index], style: style).map {
                                              GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
                                          }
                                      })
@@ -361,6 +370,10 @@ struct GlyphsSection: View {
                 .foregroundStyle(.secondary)
         }
         .font(.callout).multilineTextAlignment(.center)
+    }
+
+    private func detailsWhenRead(_ cell: Cell, style: Style) -> some View {
+        ReadingFonts(paths: [style.face.path]) { details(cell, style: style) }
     }
 
     private func details(_ cell: Cell, style: Style) -> some View {
@@ -390,7 +403,7 @@ struct GlyphsSection: View {
                 .buttonStyle(StillPushButtonStyle())
             case .feature(let glyph):
                 metrics(glyph.glyph, cell: cell, style: style)
-                caption(glyph.character, names: glyph.featureNames, tags: glyph.featureTags)
+                caption(glyph.character, names: glyph.featureNames + glyph.otherNames, tags: glyph.featureTags + glyph.otherTags)
                 CharacterCodesGrid(scalar: glyph.character)
                 VStack {
                     let shown = Self.shown(glyph.character)
@@ -434,6 +447,10 @@ struct GlyphsSection: View {
     }
 
     private func overlay(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
+        AnyView(ReadingFonts(paths: [style.face.path]) { overlayWhenRead(items, solid: solid, style: style) })
+    }
+
+    private func overlayWhenRead(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
         let glyphs = ([solid] + items.filter { $0 != solid }).compactMap { glyph(of: $0, style: style) }
         return AnyView(VStack(spacing: 10) {
             if let glyph = glyphs.first {
@@ -459,7 +476,7 @@ struct GlyphsSection: View {
     }
 
     private func hasOutline(_ items: [GlyphItem], style: Style) -> Bool {
-        Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
+        !Self.waits(for: style.face) && Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
     }
 
     private static func hasOutline(_ glyphs: [CGGlyph], style: Style) -> Bool {
@@ -566,7 +583,8 @@ struct GlyphsSection: View {
 
     private func glyph(of cell: Cell, style: Style) -> CGGlyph? {
         switch cell {
-        case .character(let scalar): GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
+        case .character(let scalar):
+            Self.waits(for: style.face) ? nil : GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
         case .feature(let glyph): glyph.glyph
         case .alternate(let alternate): alternate.glyph
         case .ligature(let ligature): ligature.glyph
@@ -702,7 +720,7 @@ struct GlyphsSection: View {
         return sections.compactMap { section in
             let characters = section.scalars.filter { filter.matches($0) || !shownAlternates(of: $0, filter).isEmpty }
             let glyphs = section.glyphs.filter { glyph in
-                filter.matches(glyph.character) || zip(glyph.featureNames, glyph.featureTags).contains { filter.matches(feature: $0, tag: $1) }
+                filter.matches(glyph.character) || zip(glyph.featureNames + glyph.otherNames, glyph.featureTags + glyph.otherTags).contains { filter.matches(feature: $0, tag: $1) }
             }
             let ligatures = section.ligatures.filter { matches($0, filter) || filter.matches(feature: $0.localizedFormName, tag: "locl") }
             return characters.isEmpty && glyphs.isEmpty && ligatures.isEmpty ? nil

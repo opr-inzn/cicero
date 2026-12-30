@@ -230,8 +230,7 @@ extension ActivationEngine {
     }
 
     static func matchesUnsettledSource(_ path: String, entry: UnsettledEntry, offlineCopy: OfficeCopy? = nil, in folder: URL? = nil) -> Bool {
-        var info = stat()
-        guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return false }
+        guard let info = UnsettledEntry.source(path) else { return false }
         if Reachability.dataless(path, flags: info.st_flags) {
             guard let folder, offlineCopy?.canActivateOffline(path, in: folder) == true else { return false }
         }

@@ -11,7 +11,7 @@ Type in the search field to show only the conflicts whose family name, file name
 ## How files are shown
 
 - Each file has its own row. In Extra Copies, each family has a heading over its files.
-- To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash.
+- To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash. For files on a network drive without a Trash, see [Remove fonts from your Mac](activating.md#remove-fonts-from-your-mac).
 - Right-click a file and choose **Reveal in Finder** to see it in the Finder.
 - Drag the line to the left of a column header to widen a column across every group, and hold the pointer over cut-off text to read all of it.
 

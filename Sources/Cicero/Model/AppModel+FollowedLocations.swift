@@ -53,6 +53,13 @@ extension AppModel {
         setFollowed(folder.id, followed)
     }
 
+    func leaveOut(_ paths: Set<String>, of folder: WatchedFolder) async {
+        guard !paths.isEmpty, let followed = followedLocations[folder.id] else { return }
+        let noted = await engine.leavingOut(paths, of: folder.path, in: followed)
+        guard followedLocations[folder.id] == followed else { return }
+        setFollowed(folder.id, noted)
+    }
+
     func forgetFollowed(_ originals: Set<String>) {
         for folder in data.folders {
             guard var followed = followedLocations[folder.id] else { continue }
@@ -144,11 +151,16 @@ extension AppModel {
             setFollowed(id, changes.followed)
         }
         changes.skipDeleted(failedDeletions)
-        guard !changes.deleted.isEmpty else { return }
-        var deletes = changes.followed.deletes
+        guard !changes.deleted.isEmpty else {
+            if let followed = followedLocations[id] { settledLocations[id] = (changes.files, library.fingerprint, followed) }
+            return
+        }
+        var deletes = changes.followed.deletes, drives: TrashDrives?
         if deletes == nil || deletes == true && changes.asksAboutDeletions {
             let asked = changes
-            guard let (answer, always) = await ask({ self.askToDelete(asked, from: name) }) else { return }
+            let checked = await trashDrives(of: asked.deleted.map(\.copy))
+            guard let (answer, always) = await ask({ self.askToDelete(asked, from: name, drives: checked) }) else { return }
+            drives = checked
             deletes = answer == .yes
             if always { changes.followed.deletes = deletes }
             setFollowed(id, changes.followed)
@@ -160,7 +172,9 @@ extension AppModel {
         let checked = changes, gone = changes.deleted, files = changes.files, before = followedLocations[id]
         let families = Self.fewNames(Set(gone.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         trashSharedRoot = sharedRoot
-        moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
+        var plan = engine.trashPlan(for: gone, title: families, in: library, office: data.records.office)
+        plan.drives = drives
+        moveToTrash(plan,
                     note: String(localized: "Deleted from “\(name)”: \(families)"), when: { model in
             // Data loss: the original can be back since the question, or its drive gone.
             guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
@@ -186,6 +200,7 @@ extension AppModel {
               silentDrive(ofFolder: id) == nil, availability(ofFolder: id) == nil,
               library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
               let first = await fontFiles(in: folder, engine: engine), !followed.matches(first, in: folder.path) else { return nil }
+        if let settled = settledLocations[id], settled.files == first, settled.library == library.fingerprint, settled.followed == followed { return nil }
         try? await Task.sleep(for: .seconds(2))
         guard let files = await fontFiles(in: folder, engine: engine) else { return nil }
         guard files == first else {
@@ -293,13 +308,20 @@ extension AppModel {
                       yes: String(localized: "Use Version from “\(name)”"), no: String(localized: "Keep Library Version"), always: nil)
     }
 
-    private func askToDelete(_ changes: LocationChanges, from name: String) -> (Answer, always: Bool) {
+    private func askToDelete(_ changes: LocationChanges, from name: String, drives: TrashDrives) -> (Answer, always: Bool) {
         let count = changes.deleted.count
         let families = Self.fewNames(Set(changes.deleted.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         var detail = [String(localized: "No longer in “\(name)”: \(families).")]
-        detail.append(syncOn || libraryShared ? count == 1 ? String(localized: "The font goes to the Trash and disappears from all your Macs.")
-                : String(localized: "The fonts go to the Trash and disappear from all your Macs.")
-            : count == 1 ? String(localized: "The font goes to the Trash.") : String(localized: "The fonts go to the Trash."))
+        if drives.changesTrash {
+            if syncOn || libraryShared {
+                detail.append(count == 1 ? String(localized: "The font disappears from all your Macs.") : String(localized: "The fonts disappear from all your Macs."))
+            }
+            detail += drives.notes(for: Set(changes.deleted.map(\.copy)).count)
+        } else {
+            detail.append(syncOn || libraryShared ? count == 1 ? String(localized: "The font goes to the Trash and disappears from all your Macs.")
+                    : String(localized: "The fonts go to the Trash and disappear from all your Macs.")
+                : count == 1 ? String(localized: "The font goes to the Trash.") : String(localized: "The fonts go to the Trash."))
+        }
         return answer(count == 1 ? String(localized: "Delete 1 font from Cicero’s Library too?") : String(localized: "Delete \(count.plain) fonts from Cicero’s Library too?"),
                       detail, yes: String(localized: "Move to Trash"), no: String(localized: "Keep"), always: changes.asksAboutDeletions ? nil : name)
     }

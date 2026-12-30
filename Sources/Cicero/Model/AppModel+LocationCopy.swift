@@ -18,6 +18,7 @@ struct LocationCopy {
     let moves: Bool
     var removes = false
     var updates = false
+    var drives: TrashDrives?
 }
 
 extension AppModel {
@@ -136,15 +137,18 @@ extension AppModel {
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
         guard readable.contains(where: { moving || identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
             await follow(identical.filter { inLibrary[$0.value] != nil && !leftOut.contains($0.key) }, in: folder)
+            await leaveOut(leftOut, of: folder)
             showToast(names.isEmpty ? readable.count == 1 ? String(localized: "This font is already in Cicero’s Library") : String(localized: "These fonts are already in Cicero’s Library")
                 : moving ? String(localized: "Nothing to move. Cicero’s Library has another version of \(Self.fewNames(names))")
                 : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
             return nil
         }
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
+        let drives = moving ? await trashDrives(of: readable, wait: .seconds(30)) : nil
+        guard !Task.isCancelled else { return nil }
         return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, library: inLibrary, readable: readable, leftOut: leftOut,
                             leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes,
-                            holdsAdobeFonts: list?.holdsAdobeFonts == true, moves: moving)
+                            holdsAdobeFonts: list?.holdsAdobeFonts == true, moves: moving, drives: drives)
     }
 
     private func usableFormerLibrary() async -> URL? {
@@ -183,7 +187,11 @@ extension AppModel {
                 : inLibrary == 1 ? String(localized: "1 is already in the Library and won’t be copied again.")
                 : String(localized: "\(inLibrary.plain) are already in the Library and won’t be copied again."))
         }
-        detail.append(copy.moves ? String(localized: "The original files go to the Trash. Their folders stay.") : String(localized: "The originals stay where they are."))
+        if let drives = copy.drives, drives.changesTrash {
+            detail += drives.notes(for: count) + [String(localized: "Their folders stay.")]
+        } else {
+            detail.append(copy.moves ? String(localized: "The original files go to the Trash. Their folders stay.") : String(localized: "The originals stay where they are."))
+        }
         if let former = copy.former {
             detail.append(String(localized: "The folder “\(SyncPlace.displayPath(former.path))” becomes Cicero’s Library again."))
         }
@@ -317,8 +325,11 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
-        if !copy.moves { await follow(kept, in: copy.folder, new: new) }
-        let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked, of: copy.folder.id) : [], stayed = copy.moves ? kept.count - moved.count : 0
+        if !copy.moves {
+            await follow(kept, in: copy.folder, new: new)
+            if !copy.updates { await leaveOut(copy.leftOut, of: copy.folder) }
+        }
+        let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked, of: copy.folder.id, drives: copy.drives) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if copy.updates {
             (updatedFromLocation, failedFromLocation) = (copied, left)
@@ -351,9 +362,10 @@ extension AppModel {
         if copy.updates { updateNotes = messages } else { showToast(message()) }
     }
 
-    private func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies, of id: UUID) async -> Set<String> {
+    private func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies, of id: UUID, drives: TrashDrives?) async -> Set<String> {
         fileStage = .trashing
-        let moved = await engine.trashOriginals(originals.subtracting(renames.values.map(\.path)), in: checked, records: data.records)
+        let engine = engine, unused = originals.subtracting(renames.values.map(\.path)), records = data.records
+        let moved = await Trash.$asked.withValue(drives) { await engine.trashOriginals(unused, in: checked, records: records) }
         guard !moved.isEmpty else { return [] }
         forgetFollowed(moved)
         if followedLocations[id]?.isEmpty == true { setFollowed(id, nil) }

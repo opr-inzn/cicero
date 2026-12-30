@@ -322,8 +322,75 @@ public struct LibraryBackup: Sendable {
 
     // MARK: Restoring
 
+    private static func realPath(_ path: String) -> String {
+        // resolvingSymlinksInPath leaves a path whose last folders don't exist as it is, links and all.
+        var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
+        while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+            missing.insert(url.lastPathComponent, at: 0)
+            url.deleteLastPathComponent()
+        }
+        return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
+    }
+
+    private static func isInside(_ path: String, _ folder: String) -> Bool {
+        path.hasPrefix(folder + "/") || realPath(path).lowercased().hasPrefix(realPath(folder).lowercased() + "/")
+    }
+
+    public struct Places: Sendable {
+        public var shared: [String] = []
+        public var unclear: [String] = []
+        public var sharedFonts = 0
+        public var present: Set<String> = []
+    }
+
+    public func places(for contents: BackupContents, fontLibrary: String?, library: String?, isShared: Bool, ownFile: String? = nil, waiting: String?, fonts: Bool, merging: Bool) -> Places {
+        let fm = FileManager.default
+        var places = Places()
+        if merging {
+            let data = userData(from: contents, fontLibrary: fonts ? fontLibrary : nil)
+            places.present = Set((data.folders.map(\.path) + data.fontFiles).filter { fm.fileExists(atPath: $0) })
+        }
+        guard fonts else { return places }
+        let current = library.map { Self.realPath($0).lowercased() }
+        if let library, isShared || SyncPlace.isShared(URL(fileURLWithPath: library, isDirectory: true), ownFile: ownFile) { places.shared.append(library) }
+        if let waiting { places.unclear.append(waiting) }
+        var checked = Set<String>()
+        func check(_ path: String) {
+            var folder = Self.realPath(path)
+            while folder.count > 1, checked.insert(folder.lowercased()).inserted {
+                var info = stat()
+                if folder.lowercased() != current {
+                    if lstat(folder + "/" + SyncFolder.name, &info) == 0 { places.shared.append(folder) }
+                    else if errno != ENOENT, errno != ENOTDIR { places.unclear.append(folder) }
+                }
+                folder = (folder as NSString).deletingLastPathComponent
+            }
+        }
+        // A library still arriving from a cloud service can lack the folder that shows it's shared.
+        let saved = fontLibraries(of: contents, restoringInto: nil).restored
+        if !saved.isEmpty {
+            check(saved)
+            let real = Self.realPath(saved)
+            if real.lowercased() != current, !places.shared.contains(where: { Self.isInside(real + "/font", $0) }), SyncPlace.providerName(for: real + "/") != nil || ActivationEngine.cloudService(ofPath: real + "/") != nil {
+                places.unclear.append(saved)
+            }
+        }
+        let libraries = fontLibraries(of: contents, restoringInto: fontLibrary)
+        let targets = contents.manifest.fonts.filter { $0.archivePath != nil }.map { restoredPath(expand($0.path), libraries: libraries) }
+        let byFolder = Dictionary(grouping: targets) { ($0 as NSString).deletingLastPathComponent }
+        for (folder, targets) in byFolder {
+            check(folder)
+            if let fallback = fallbackPath(for: targets[0]) { check((fallbackFolder.path + "/" + fallback as NSString).deletingLastPathComponent) }
+        }
+        for targets in byFolder.values {
+            guard places.shared.contains(where: { Self.isInside(targets[0], $0) }), !places.unclear.contains(where: { Self.isInside(targets[0], $0) }) else { continue }
+            places.sharedFonts += targets.count { !fm.fileExists(atPath: $0) }
+        }
+        return places
+    }
+
     @concurrent
-    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
+    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, keepingOutOf shared: [String] = [], progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
         let fm = FileManager.default
         var result = FontRestoreResult()
         let data = userData(from: contents, fontLibrary: fontLibrary)
@@ -356,7 +423,9 @@ public struct LibraryBackup: Sendable {
                     continue
                 }
             }
-            if Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
+            // Security: a backup's own fonts never go to other Macs through a shared library without a yes.
+            let staysOut = shared.contains { Self.isInside(target, $0) }
+            if !staysOut, Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
                 result.restored += 1
                 result.restoredPaths.insert(target)
                 continue
@@ -366,6 +435,10 @@ public struct LibraryBackup: Sendable {
                 continue
             }
             let fallback = fallbackFolder.appendingPathComponent(relative, isDirectory: false).path
+            guard !shared.contains(where: { Self.isInside(fallback, $0) }) else {
+                result.failed += 1
+                continue
+            }
             if fm.fileExists(atPath: fallback) {
                 result.skipped += 1
                 result.fallbackPaths[target] = fallback
@@ -463,6 +536,7 @@ public struct LibraryBackup: Sendable {
             Dictionary(dictionary.map { (map($0.key), map($0.value)) }, uniquingKeysWith: { first, _ in first })
         }
         var data = contents.userData
+        data.departure = nil
         data.folders = data.folders.map { folder in
             var folder = folder
             folder.path = map(folder.path)
@@ -596,6 +670,7 @@ extension UserData {
         copy.pendingShare = nil
         copy.shareLocation = nil
         copy.syncCommit = nil
+        copy.departure = nil
         copy.tagRenames = nil
         copy.records.sharedActivations = [:]
         copy.records.copiedSources = records.inPlace.intersection(records.office.keys)

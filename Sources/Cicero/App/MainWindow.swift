@@ -177,8 +177,14 @@ struct MainWindow: View {
     }
 
     static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil, syncing: Bool = true) -> String {
-        let count = plan.paths.count.plain
-        var parts = [plan.paths.count == 1
+        let count = plan.paths.count.plain, special = plan.drives?.changesTrash == true
+        var parts = [special
+            ? plan.paths.count == 1
+                ? String(localized: "1 font file will be deactivated in every app.")
+                : plan.includesCopies
+                    ? String(localized: "\(count) font files, including copies in other folders, will be deactivated in every app.")
+                    : String(localized: "\(count) font files will be deactivated in every app.")
+            : plan.paths.count == 1
             ? String(localized: "1 font file will be moved to the Trash and deactivated in every app.")
             : plan.includesCopies
                 ? String(localized: "\(count) font files, including copies in other folders, will be moved to the Trash and deactivated in every app.")
@@ -187,12 +193,16 @@ struct MainWindow: View {
             let everywhere = plan.paths.count { $0.hasPrefix(shared + "/") }
             let local = plan.paths.count - everywhere
             parts = []
-            if !syncing {
+            if !syncing, special {
+                parts.append(everywhere == 1 ? String(localized: "1 font file will be removed from Cicero’s Library.") : String(localized: "\(everywhere.plain) font files will be removed from Cicero’s Library."))
+            } else if !syncing {
                 parts.append(everywhere == 1 ? String(localized: "1 font file moves to the Trash from Cicero’s Library.") : String(localized: "\(everywhere.plain) font files move to the Trash from Cicero’s Library."))
             } else if everywhere > 0 {
                 parts.append(everywhere == 1 ? String(localized: "1 font file will be removed from Cicero’s Library on all your Macs.") : String(localized: "\(everywhere.plain) font files will be removed from Cicero’s Library on all your Macs."))
             }
-            if local > 0 {
+            if local > 0, special {
+                parts.append(local == 1 ? String(localized: "1 font file will be removed on this Mac.") : String(localized: "\(local.plain) font files will be removed on this Mac."))
+            } else if local > 0 {
                 parts.append(local == 1 ? String(localized: "1 font file moves to the Trash on this Mac.") : String(localized: "\(local.plain) font files move to the Trash on this Mac."))
             }
             if plan.includesCopies { parts.append(String(localized: "This includes copies in other folders.")) }
@@ -222,8 +232,44 @@ struct MainWindow: View {
         }
         if plan.leavesOnlyAdobeFonts { parts.append(String(localized: "Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.")) }
         if plan.protectedCount > 0 { parts.append(String(localized: "Files that come with macOS or an app stay where they are.")) }
-        parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
+        if let drives = plan.drives, drives.changesTrash {
+            parts += drives.notes(for: plan.paths.count)
+        } else {
+            parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
+        }
         return parts.joined(separator: " ")
+    }
+}
+
+extension TrashDrives {
+    func notes(for total: Int) -> [String] {
+        let none = none.count, unknown = unknown.count, silent = silent.count, others = total - none - unknown - silent
+        var parts: [String] = []
+        if Set(self.none.values).count > 1 {
+            parts.append(String(localized: "\(none.plain) files are on drives that have no Trash. They will be deleted from the drives for everyone who uses them, and copies go to this Mac’s Trash."))
+        } else if none > 0 {
+            let text = switch (none == total, none == 1) {
+            case (true, true): String(localized: "This drive has no Trash. The file will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.")
+            case (true, false): String(localized: "This drive has no Trash. The files will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Trash.")
+            case (false, true): String(localized: "1 file is on a drive that has no Trash. It will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.")
+            case (false, false): String(localized: "\(none.plain) files are on a drive that has no Trash. They will be deleted from the drive for everyone who uses it, and copies go to this Mac’s Trash.")
+            }
+            parts.append(text)
+        }
+        if unknown > 0 {
+            parts.append(unknown == 1
+                ? String(localized: "1 file is on a network drive. If the drive has no Trash, the file will be deleted from it for everyone who uses it, and a copy goes to this Mac’s Trash.")
+                : String(localized: "\(unknown.plain) files are on network drives. If a drive has no Trash, its files will be deleted from it for everyone who uses it, and copies go to this Mac’s Trash."))
+        }
+        if silent > 0 {
+            parts.append(silent == 1 ? String(localized: "1 file is on a network drive that didn’t answer in time. If the drive has no Trash, the file stays where it is.")
+                : String(localized: "\(silent.plain) files are on network drives that didn’t answer in time. If a drive has no Trash, its files stay where they are."))
+        }
+        if others > 0 {
+            parts.append(others == 1 ? String(localized: "The other file moves to the Trash. You can put it back from there.")
+                : String(localized: "The other \(others.plain) files move to the Trash. You can put them back from there."))
+        }
+        return parts
     }
 }
 
@@ -516,7 +562,7 @@ private struct ReplaceAlerts: ViewModifier {
     }
 
     private func replaceTitle(_ prompt: DuplicatePrompt) -> String {
-        let warned = prompt.duplicates.filter(model.warnsBeforeReplacing)
+        let warned = prompt.duplicates.filter { model.warnsBeforeReplacing($0, in: prompt) }
         guard warned.count == 1 else {
             return warned.allSatisfy(\.replacesSeveralCopies) ? String(localized: "Replace Fonts in More Than One Place?") : String(localized: "Replace These Fonts?")
         }
@@ -526,11 +572,22 @@ private struct ReplaceAlerts: ViewModifier {
     }
 
     private func replaceMessage(_ prompt: DuplicatePrompt) -> String {
-        let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
+        let several = prompt.duplicates.filter { model.warnsBeforeReplacing($0, in: prompt) }
         var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
         if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         if several.contains(where: model.replacesSharedFile) {
             lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
+        }
+        let replaced = prompt.replaced(Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first }))
+        let drives = prompt.drives.limited(to: replaced)
+        if drives.changesTrash {
+            lines += drives.notes(for: replaced.count)
+            if Set(prompt.duplicates.flatMap(\.replacements).filter { replaced.contains($0.old) }.map(\.added)).count > 1 {
+                lines.append(String(localized: "The added files take their place."))
+            } else if replaced.count == 1 {
+                lines.append(String(localized: "The added file takes its place."))
+            }
+            return lines.joined(separator: " ")
         }
         let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
             ? String(localized: "The file goes to the Trash, and the added one takes its place.")

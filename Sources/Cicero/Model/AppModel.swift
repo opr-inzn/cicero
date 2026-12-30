@@ -195,6 +195,7 @@ final class AppModel {
     @ObservationIgnored var copiedLocation: WatchedFolder?
     var switchingCopies: Set<String> = []
     var followedLocations: [UUID: FollowedLocation] = [:]
+    @ObservationIgnored var settledLocations: [UUID: (files: [String: [Int64]], library: Int, followed: FollowedLocation)] = [:]
     @ObservationIgnored let followedLocationsFile: FollowedLocationsFile
     @ObservationIgnored var followCheck: Task<Void, Never>?
     @ObservationIgnored var isFollowing = false
@@ -502,6 +503,7 @@ final class AppModel {
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
     var trashSharedRoot: String?
+    @ObservationIgnored private var checkingTrash = Set<[String]>()
     var trashPlan: TrashPlan? {
         didSet { if trashPlan != nil { trashSharedRoot = sharedRoot } }
     }
@@ -1014,7 +1016,7 @@ final class AppModel {
                 let decisions = await self.decisions
                 let syncing = await self.syncOn
                 var previous = await self.library
-                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
+                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous, root: snapshot.fontLibrary?.path) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
                 MappedFonts.fontsAre(at: scanner.knownStamps().keys)
@@ -1814,8 +1816,8 @@ final class AppModel {
         let versions = versions.paths
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing).filter { problem in
-                    guard [.installedTwice, .duplicates, .sharedNames].contains(problem.kind) else { return true }
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing, versions: versions).filter { problem in
+                    guard [.installedTwice, .sharedNames].contains(problem.kind) else { return true }
                     return !problem.files.contains { versions.contains($0.path) }
                 }
             }.value
@@ -1852,8 +1854,10 @@ final class AppModel {
         guard let rule = data.smartRule(for: item, isExcluded: isExcluded),
               !searchRules.contains(where: { $0.field == rule.field && $0.comparison == rule.comparison && $0.value == rule.value }) else { return }
         let opposite = data.smartRule(for: item, isExcluded: !isExcluded)
-        searchRules.removeAll { $0.field == opposite?.field && $0.comparison == opposite?.comparison && $0.value == opposite?.value }
-        searchRules.append(rule)
+        var rules = searchRules
+        rules.removeAll { $0.field == opposite?.field && $0.comparison == opposite?.comparison && $0.value == opposite?.value }
+        rules.append(rule)
+        searchRules = rules
     }
 
     func addSuggestedPlace(_ item: SidebarItem, isExcluded: Bool, title: String) {
@@ -2343,6 +2347,25 @@ final class AppModel {
         watchPrompts()
     }
 
+    func ask(about plan: TrashPlan) {
+        var plan = plan
+        plan.drives = TrashDrives()
+        Reachability.forgetMounts()
+        guard Reachability.hasNetworkVolume else { return ask { [plan] in $0.trashPlan = plan } }
+        guard checkingTrash.insert(plan.paths).inserted else { return }
+        Task { [plan] in
+            var plan = plan
+            plan.drives = await TrashDrives.check(plan.paths)
+            checkingTrash.remove(plan.paths)
+            ask { [plan] in $0.trashPlan = plan }
+        }
+    }
+
+    func trashDrives(of paths: [String], wait: Duration = .seconds(2)) async -> TrashDrives {
+        Reachability.forgetMounts()
+        return Reachability.hasNetworkVolume ? await TrashDrives.check(paths, wait: wait) : TrashDrives()
+    }
+
     private func watchPrompts() {
         guard !watchingPrompts, !pendingPrompts.isEmpty else { return }
         watchingPrompts = true
@@ -2659,6 +2682,11 @@ struct DuplicatePrompt: Identifiable {
     var location: DropLocation?
     var then: (AppModel, Set<String>, AddNote) -> Void
     var sharedRoot: String?
+    var drives = TrashDrives()
+
+    func replaced(_ choices: [String: DuplicateChoice]) -> Set<String> {
+        Set(duplicates.filter { $0.canReplace && choices[$0.id] == .replace }.flatMap(\.replacements).map(\.old))
+    }
 }
 
 struct NewTagRequest: Identifiable {

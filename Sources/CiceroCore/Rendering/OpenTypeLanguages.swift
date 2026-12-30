@@ -2,8 +2,26 @@ import Foundation
 
 enum OpenTypeLanguages {
     static func name(of tag: String) -> String {
-        names[tag.trimmingCharacters(in: .whitespaces)] ?? tag
+        let tag = tag.trimmingCharacters(in: .whitespaces)
+        guard let name = names[tag] else { return tag }
+        return language == "en" ? name : localized[name] ?? name
     }
+
+    private static let language = String((Bundle.main.preferredLocalizations.first ?? "en").prefix(2))
+
+    private static let localized: [String: String] = {
+        let english = Locale(identifier: "en"), own = Locale(identifier: language)
+        let codes = Locale.LanguageCode.isoLanguageCodes.map(\.identifier)
+        var found: [String: String] = [:]
+        for code in codes {
+            guard let name = english.localizedString(forIdentifier: code), let translated = own.localizedString(forIdentifier: code) else { continue }
+            found[name] = found[name] ?? translated
+        }
+        let others = ["Bengali": "bn", "Karakalpak": "kaa", "Northern Sami": "se", "Southern Sami": "sma", "Ossetian": "os", "Tagalog": "tl",
+                      "Chinese (Simplified)": "zh-Hans", "Chinese (Traditional)": "zh-Hant", "Chinese (Hong Kong)": "zh-HK", "Chinese (Macao)": "zh-MO"]
+        for (name, code) in others { found[name] = own.localizedString(forIdentifier: code) }
+        return found
+    }()
 
     static func names(of tags: [String]) -> String {
         Set(tags.map(name(of:))).sorted().listed()

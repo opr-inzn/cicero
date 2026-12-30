@@ -1050,7 +1050,7 @@ extension LibrarySync {
     }
 
     public func discardVersion(_ item: SharedVersions.Item, group: SharedVersions.Group, root: String,
-                               answer: String, accepted: UUID?, engine: ActivationEngine) async -> DiscardFailure? {
+                               answer: String, accepted: UUID?, engine: ActivationEngine, drives: TrashDrives? = nil) async -> DiscardFailure? {
         guard let chosen = group.chosen, hasChoice(group.id, answer: answer, root: root) else { return .choice }
         var decisions = FontDecisions()
         decisions.choices[group.id] = answer
@@ -1078,7 +1078,7 @@ extension LibrarySync {
             guard !engine.isOn(item.path) else { return .active }
             guard paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return .attributes }
             do {
-                try Trash.move(url, support: support)
+                _ = try Trash.$asked.withValue(drives) { try Trash.move(url, support: support) }
                 return nil
             } catch let error as NSError {
                 let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError

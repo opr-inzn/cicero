@@ -894,9 +894,15 @@ public struct UnsettledEntry: Codable, Equatable, Sendable {
         after = try c.decodeIfPresent([String].self, forKey: .after) ?? []
     }
 
-    public static func capture(_ path: String, wantOn: Bool, after: [String] = []) -> UnsettledEntry {
+    static func source(_ path: String) -> stat? {
         var info = stat()
-        guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else {
+        guard lstat(path, &info) == 0 else { return nil }
+        if info.st_mode & S_IFMT == S_IFLNK, stat(path, &info) != 0 { return nil }
+        return info.st_mode & S_IFMT == S_IFREG ? info : nil
+    }
+
+    public static func capture(_ path: String, wantOn: Bool, after: [String] = []) -> UnsettledEntry {
+        guard let info = source(path) else {
             return UnsettledEntry(wantOn: wantOn, after: after)
         }
         let modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)

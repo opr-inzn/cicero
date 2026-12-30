@@ -229,7 +229,7 @@ private struct PreviewPaneContent: View {
                 .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.trailing } action: { trailingRoom = $0 }
                 .id(selected.first?.id)
                 .onChange(of: styles.prefix(40).map(\.id), initial: true) {
-                    FontLoader.shared.prefetch(styles.prefix(40).map(\.face.face))
+                    FontLoader.shared.prefetch(styles.prefix(40).filter { model.library.onlineOnlyFamilies[$0.id.familyID]?.contains($0.face.face.path) != true }.map(\.face.face))
                 }
             }
         }
@@ -300,7 +300,9 @@ private struct PreviewPaneItem: View {
                 .padding(.trailing, ListRowBackground.contentInset)
             let text = model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face)
             let variations = model.variations(for: family, face: style.id)
-            if !preview.paneSingleLine {
+            if model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) == true {
+                Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
+            } else if !preview.paneSingleLine {
                 FontText(
                     text: text, face: style.face,
                     size: preview.paneSize, weight: style.face.styleWeight, variations: variations,

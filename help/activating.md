@@ -335,6 +335,8 @@ Turn on **Open at login** in **Preferences → General**, or check **Open Cicero
 
 Cicero turns the fonts off and moves all their files to the Trash, copies in other folders and online-only files included. If a file also holds other families, the alert names them. The families leave your folders too, unless they have other styles left. Files that come with macOS or an app stay where they are.
 
+If a file is on a network drive without a Trash, the alert says so: the file is deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash. To put it back later, drag that copy to the drive.
+
 With sync on, this removes the fonts on all your Macs. See [Remove a font or a Mac](#remove-a-font-or-a-mac) first.
 
 Changed your mind? Click **Undo** in the message at the bottom of the window, within a few seconds. The files go back, and so do their folders, tags, ratings and notes, and the fonts that were on go on again. A file that’s no longer in the Trash, or whose place is taken, can’t go back, and the message says so. Later, you can still put files back from the Trash in the Finder, but Cicero won’t restore the rest.
