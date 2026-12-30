@@ -11,7 +11,7 @@
 #   DEV_SIGN_IDENTITY  the identity a dev build is signed with instead ("-" for ad hoc)
 #   MEASURE=1      compiles in the app performance runs' measurements (-D CICERO_MEASURE), for
 #                  Tests/E2E/app-perf/build-perf-app.sh only, and keeps the symbols that Instruments shows. Without it,
-#                  a binary that has them is refused, and both binaries are stripped, their symbols kept in
+#                  a binary that has them is refused, and all binaries are stripped, their symbols kept in
 #                  build/dSYMs/<version>-<build> for crash reports
 # Apple silicon only.
 set -euo pipefail
@@ -66,8 +66,9 @@ if ! grep -qx "complete -c 'cicero' -f" "$APP/Contents/Resources/fish/cicero.fis
     echo "The fish completion script isn't for the command cicero" >&2
     exit 1
 fi
+nm "$APP/Contents/MacOS/Cicero" "$SHARED" > "$WORK/symbols"
 # LC_ALL=C and -a, or grep stops at the first bytes that aren't UTF-8.
-if [[ "${MEASURE:-}" != 1 ]] && { nm "$APP/Contents/MacOS/Cicero" "$SHARED" 2>/dev/null | grep -qE "MeasureRun|12Measurements" \
+if [[ "${MEASURE:-}" != 1 ]] && { grep -qE "MeasureRun|12Measurements" "$WORK/symbols" \
     || LC_ALL=C grep -aq "CICERO_MEASURE_RUN" "$APP/Contents/MacOS/Cicero" "$SHARED"; }; then
     echo "The binary has the app performance runs' measurements in it (CICERO_MEASURE): rebuild without MEASURE=1" >&2
     exit 1

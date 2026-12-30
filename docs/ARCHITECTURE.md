@@ -340,10 +340,11 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 ## Building and releasing
 
 - `scripts/build-app.sh` builds `build/Cicero.app` from the release binary: Info.plist, resources, the
-  compiled icon, and Sparkle.framework in Contents/Frameworks (the binary's rpath
-  `@executable_path/../Frameworks` comes from Package.swift). Sparkle's XPC services are removed: they're
+  compiled icon, the commands `cicero` and `cicero-mcp` in Contents/Helpers, and `libCiceroShared.dylib` and Sparkle.framework
+  (only its Apple silicon half) in Contents/Frameworks (the programs' rpath `@executable_path/../Frameworks` comes from Package.swift).
+  A release build is compiled for size (`-Osize`), and the debug symbols of the three programs and the library go to build/dSYMs. Sparkle's XPC services are removed: they're
   for sandboxed apps, and Cicero isn't. Code is signed inside out, never with `--deep`: Sparkle's
-  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
+  Autoupdate and Updater.app, the framework, the shared library, both commands, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
   `SIGN_IDENTITY` (a Developer ID) every piece gets the hardened runtime and a secure timestamp.
   It hands the SDK to the link step as well (`-Xclang-linker -isysroot`): SwiftPM's build system leaves it
   out, so the binary would record the deployment target's SDK (15) and a newer macOS would treat Cicero as
