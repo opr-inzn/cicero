@@ -5651,22 +5651,32 @@
         }
       }
     },
-    "Choose Another": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andere wählen"
-          }
-        }
-      }
-    },
     "Choose Another Folder": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Anderen Ordner wählen"
+          }
+        }
+      }
+    },
+    "Choose Another Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Bibliothek wählen"
+          }
+        }
+      }
+    },
+    "Choose Other Collections": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Andere Sammlungen wählen"
           }
         }
       }

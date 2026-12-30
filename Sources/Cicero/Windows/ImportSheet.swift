@@ -143,7 +143,7 @@ struct ImportSheet: View {
             Text("Import from \(appName)").font(.title2.bold())
             HStack(spacing: 6) {
                 Text(prompt.origin).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Button("Choose Another") { model.chooseImportFile(for: prompt.source) }
+                Button(chooseAnotherTitle) { model.chooseImportFile(for: prompt.source) }
                     .buttonStyle(.link)
                     .disabled(progress != nil)
             }
@@ -151,6 +151,14 @@ struct ImportSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
+    }
+
+    private var chooseAnotherTitle: String {
+        switch prompt.source {
+        case .fontExplorer: String(localized: "Choose Another Library")
+        case .fontBook: String(localized: "Choose Other Collections")
+        case .fontBase: String(localized: "Choose Another Folder")
+        }
     }
 
     private var fontFolderTitle: String {
