@@ -77,11 +77,11 @@ extension AppModel {
             model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
                 && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
         }
-        func isCurrent() -> Bool { [syncOn, libraryShared] == sharing && isListed(self) && canFollow }
+        func isCurrent() async -> Bool { await readyToFollow() && [syncOn, libraryShared] == sharing && isListed(self) }
         func ask(_ question: @escaping @MainActor () -> (Answer, always: Bool)) async -> (Answer, always: Bool)? {
             guard NSApp.isActive else { return nil }
             let answer = await Self.outsideTasks(question)
-            return isCurrent() ? answer : nil
+            return await isCurrent() ? answer : nil
         }
 
         if changes.hasUpdates, !changes.isDeclined {
@@ -93,6 +93,10 @@ extension AppModel {
                 if always { changes.followed.updates = updates }
                 if !updates { changes.decline() }
                 setFollowed(id, changes.followed)
+                if updates, await fontFiles(in: folder, engine: engine) != changes.files {
+                    guard let now = await self.changes(in: folder) else { return }
+                    changes = now
+                }
             }
             if updates { return await update(changes.changed, new: changes.new, of: changes, in: folder, named: name) }
             guard !(changes.followed.updates == false) else { return }
