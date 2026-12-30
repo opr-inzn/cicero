@@ -95,7 +95,7 @@ Cicero’s Library is a folder for your fonts, `~/Cicero/Library` at first, with
 
 - **Adding font files** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. A file that’s there already isn’t copied twice.
 - **Turning a font off** leaves its file in the Library. **Move to Trash** removes it.
-- **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library**. With sync on, your other Macs get it too, where it’s off at first.
+- **To move a font from your Fonts folder** into the Library, turn on that setting or sync, then right-click it and choose **Move to Cicero’s Library**. With sync on, your other Macs get it too, where it’s off at first.
 - **In the sidebar,** its fonts are under **All Fonts**, **Active** and **Inactive**. The Library has no item of its own.
 - **Updating Cicero** leaves your files, and where new fonts go, as they were. To use a former Library again, turn on **Install fonts into Cicero’s Library**, click **Change** and choose its folder.
 - **If you remove Cicero,** active fonts keep a copy in your Fonts folder, so your apps can still use them. The original files stay in the Library.

@@ -797,12 +797,14 @@ private struct SidebarRowMenu: View {
                 if rows.count == 1, case .folder(let id) = own[0].item {
                     Button(model.linkedApps(of: id).isEmpty ? "Activate with Apps" : "Edit Linked Apps", systemImage: "app.badge.checkmark") { model.ask { $0.editingApps = id } }
                     if model.data.folders.first(where: { $0.id == id })?.appName == nil, model.data.fontLibraryLocation?.id != id {
-                        Divider()
-                        let isBusy = model.syncBusy || model.isWorking || !model.syncReady || !model.canCopyLocation
-                        Button("Copy to Cicero’s Library", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
-                            .disabled(isBusy)
-                        Button("Move to Cicero’s Library", systemImage: "folder") { model.requestLocationCopy(id, moving: true) }
-                            .disabled(isBusy)
+                        if model.importsIntoLibrary || model.canKeepLibraryCurrent(id) { Divider() }
+                        if model.importsIntoLibrary {
+                            let isBusy = model.syncBusy || model.isWorking || !model.syncReady || !model.canCopyLocation
+                            Button("Copy to Cicero’s Library", systemImage: "doc.on.doc") { model.requestLocationCopy(id) }
+                                .disabled(isBusy)
+                            Button("Move to Cicero’s Library", systemImage: "folder") { model.requestLocationCopy(id, moving: true) }
+                                .disabled(isBusy)
+                        }
                         if model.canKeepLibraryCurrent(id) {
                             Toggle("Keep Library Up to Date", systemImage: "arrow.triangle.2.circlepath",
                                    isOn: Binding { model.keepsLibraryCurrent(id) } set: { model.setKeepsLibraryCurrent(id, $0) })

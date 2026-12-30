@@ -87,7 +87,7 @@ Classifications, ratings and notes you already have in Cicero stay as they are.
 What stays behind: PostScript Type 1 fonts, font suitcases and web fonts (WOFF), macOS’s own fonts, and license details. FontExplorer X and its files stay as they are.
 
 - **From another Mac:** the database needs its Font Library where it was, in your home folder or on a connected disk. If it isn’t there, Cicero says where it looked. Put it there and import again. A `.fexbackup` with fonts brings them along.
-- **If you imported with Cicero 0.10.13 or earlier,** the Font Library was added as a location. To copy its fonts in, right-click that location and choose **Copy to Cicero’s Library**.
+- **If you imported with Cicero 0.10.13 or earlier,** the Font Library was added as a location. To copy its fonts into Cicero’s Library, turn on **Install fonts into Cicero’s Library** in **Preferences → General**, then right-click that location and choose **Copy to Cicero’s Library**.
 
 ### FontBase
 

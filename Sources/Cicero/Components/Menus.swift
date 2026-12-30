@@ -384,7 +384,7 @@ struct FontMoveCommands: View {
             let paths = Set(faces.map(\.face.path))
             let incomplete = faces.contains { model.library.onlineOnlyFamilies[$0.face.familyName]?.isEmpty == false }
             let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
-            if (local || model.syncOn && paths.allSatisfy(model.engine.isInFontLibrary)) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
+            if (local && model.importsIntoLibrary || model.syncOn && paths.allSatisfy(model.engine.isInFontLibrary)) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
                 Button(local ? String(localized: "Move to Cicero’s Library") : String(localized: "Keep on This Mac Only"), systemImage: "folder") {
                     let names = Set(faces.map(\.face.familyName))
                     let name = names.count == 1 ? names.first : paths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
