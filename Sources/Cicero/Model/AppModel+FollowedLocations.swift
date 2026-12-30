@@ -105,7 +105,7 @@ extension AppModel {
         }
         if !isOff { nameLeftOut(changes.leftOut) }
         func isListed(_ model: AppModel) -> Bool {
-            model.data.fontLibrary == root && model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
+            model.data.fontLibrary == root && model.syncStatus != .problem(.otherLibrary) && model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
                 && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
         }
         func isCurrent() async -> Bool { await readyToFollow() && [syncOn, libraryShared] == sharing && isListed(self) }
@@ -182,7 +182,7 @@ extension AppModel {
 
     private func changes(in folder: WatchedFolder) async -> LocationChanges? {
         let id = folder.id, engine = engine
-        guard let root = data.fontLibrary, let followed = followedLocations[id], data.folders.contains(where: { $0.id == id && $0.path == folder.path }), !foldersLeaving.contains(id),
+        guard syncStatus != .problem(.otherLibrary), let root = data.fontLibrary, let followed = followedLocations[id], data.folders.contains(where: { $0.id == id && $0.path == folder.path }), !foldersLeaving.contains(id),
               silentDrive(ofFolder: id) == nil, availability(ofFolder: id) == nil,
               library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
               let first = await fontFiles(in: folder, engine: engine), !followed.matches(first, in: folder.path) else { return nil }
@@ -196,7 +196,7 @@ extension AppModel {
         let elsewhere = Set(data.folders.filter { $0.id != id }.compactMap { followedLocations[$0.id] }.flatMap(\.copies))
         let changes = await engine.changes(in: folder.path, files: files, inLibrary: inLibrary, since: followed,
                                            usedElsewhere: elsewhere, locations: data.folders.map(\.path), library: library)
-        guard let changes, followedLocations[id] == followed, data.fontLibrary == root, canFollow else {
+        guard let changes, followedLocations[id] == followed, data.fontLibrary == root, syncStatus != .problem(.otherLibrary), canFollow else {
             followsAgain = true
             return nil
         }
