@@ -234,17 +234,22 @@ public enum WriteRunner {
             if !plain.isEmpty { writer.deleteFolders(plain) }
             return changes(changed: folders.map(\.name), unchanged: [])
         case .locationAdd(let path):
-            var isFolder: ObjCBool = false
-            guard path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+            let exists = await FolderRelations.asking {
+                var isFolder: ObjCBool = false
+                return path.hasPrefix("/") && FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
+            }
+            guard let exists else { throw stopped }
+            guard exists else {
                 throw CommandError(.notFound, "There’s no folder at \(path).")
             }
             if WatchedFolder.detectAppName(forPath: path) != nil {
                 throw CommandError.invalid("Adobe apps load the fonts in that folder. To see them, turn on “Show fonts installed for proofing in Adobe apps” in Cicero’s settings.")
             }
             let url = URL(fileURLWithPath: path, isDirectory: true)
+            guard let relations = await FolderRelations.current(of: [path], among: { writer.data.folders }) else { throw stopped }
             let library = writer.data.fontLibraryLocation?.id
             if let existing = writer.data.folders.first(where: { folder in
-                let relationship = FolderPath.relationship(between: folder.url, and: url)
+                let relationship = relations.relationship(between: folder.path, and: path)
                 return relationship == .same || (relationship == .contains && folder.id != library)
             }) {
                 return changes(changed: [], unchanged: [existing.path])
@@ -321,6 +326,7 @@ public enum WriteRunner {
         return try names.map { try Names.family($0, in: context).id }.filter { seen.insert($0).inserted }
     }
 
+    public static let stopped = CommandError(.failed, "The command stopped, so nothing changed.")
     static let needsApp = CommandError(.appNotOpen, "Cicero needs to be open for this. Open Cicero, then try again.")
 
     private static func opened(_ what: String, families: [String]? = nil) -> JSON {

@@ -435,13 +435,7 @@ extension AppModel {
                     if result.classifiedFamilies > 0 { updated.sidebar.hidden.remove(classificationsKey) }
                     let copies = Set(placed.values)
                     let faces = scanned == nil ? [] : rawFaces.map { $0.copy(among: copies) }
-                    let hasGroupChange = updated.foundryOverrides != baseData.foundryOverrides
-                        || updated.foundryRenames != baseData.foundryRenames
-                        || updated.classifications != baseData.classifications
-                        || updated.classificationOverrides != baseData.classificationOverrides
-                        || updated.classificationRenames != baseData.classificationRenames
-                        || updated.showSystemFonts != baseData.showSystemFonts
-                        || updated.showCreativeCloudFonts != baseData.showCreativeCloudFonts
+                    let hasGroupChange = result.classifiedFamilies > 0
                     let tagDots = AppModel.computeTagDots(for: updated)
                     let changes = scanned.map { $0.activationChanges(since: previousLibrary, locations: locations) }
                     let versions = syncing ? scanned.map { SharedVersions($0, decisions: decisions, records: updated.records, previous: previousLibrary) } : nil

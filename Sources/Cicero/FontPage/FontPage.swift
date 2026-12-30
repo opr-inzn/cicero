@@ -104,9 +104,6 @@ struct FontPage: View {
             }
             // The font list under this page keeps the focus, and defaultFocus counts only when the window opens.
             .task { focused = true }
-            .task(id: FileFace(family.regular.face)) {
-                model.pageFeatures.prepare(family.regular.face)
-            }
             // Here, not on a row of the lazy stack, which wouldn't see a change of style while scrolled out of view.
             .task(id: file) {
                 guard !online else { loaded = nil; return }
@@ -368,13 +365,19 @@ private struct FamilyName: View {
     static let above: CGFloat = 16
     static let below: CGFloat = 4
     static let lead: CGFloat = 12
+    @State private var showsPlainName = false
 
     var body: some View {
         ReadingFonts(paths: [face.path]) {
-            Canvas { context, area in
-                let color = Color.ink.resolve(in: context.environment).cgColor
-                context.withCGContext { Self.draw(name, face: face, in: area, color: color, into: $0) }
-            }
+            canvas(face)
+        } waiting: {
+            canvas(nil)
+                .opacity(showsPlainName ? 1 : 0)
+                .task(id: face.path) {
+                    showsPlainName = false
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                    showsPlainName = true
+                }
         }
         .frame(height: Self.above + Self.line + Self.below)
         .padding(.top, -Self.above)
@@ -382,11 +385,18 @@ private struct FamilyName: View {
         .padding(.leading, -Self.lead)
     }
 
-    private static func draw(_ name: String, face: FontFace, in area: CGSize, color: CGColor, into context: CGContext) {
+    private func canvas(_ face: FontFace?) -> some View {
+        Canvas { context, area in
+            let color = Color.ink.resolve(in: context.environment).cgColor
+            context.withCGContext { Self.draw(name, face: face, in: area, color: color, into: $0) }
+        }
+    }
+
+    private static func draw(_ name: String, face: FontFace?, in area: CGSize, color: CGColor, into context: CGContext) {
         func line(_ size: CGFloat) -> (font: CTFont, line: CTLine, ink: CGRect) {
-            let own = FontLoader.shared.font(face, size: size, weight: 400)
-            let fallback = !own.missingCharacters(in: name).isEmpty
-            let font = fallback ? NSFont.systemFont(ofSize: size) as CTFont : own
+            let own = face.map { FontLoader.shared.font($0, size: size, weight: 400) }.flatMap { $0.missingCharacters(in: name).isEmpty ? $0 : nil }
+            let fallback = own == nil
+            let font = own ?? NSFont.systemFont(ofSize: size) as CTFont
             let line = TextLine(name, font: font, kerning: 0, showsNotdef: !fallback).line
             return (font, line, CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
         }
@@ -805,7 +815,6 @@ private enum StyleChoice: Hashable {
 
 private struct AxesButton: View {
     @Environment(AppModel.self) private var model
-    @Environment(PreviewSettings.self) private var preview
     let family: Family
     @ObservedObject var panel: PopoverPanel
 
@@ -831,8 +840,7 @@ private struct AxesButton: View {
             .frame(width: width)
             .frame(maxHeight: 460)
             .fixedSize(horizontal: false, vertical: true)
-            .environment(model)
-            .environment(preview))
+            .environment(model))
     }
 
     private var width: CGFloat {
@@ -1397,7 +1405,7 @@ private struct StyleRows: View {
                             Label("Online only", systemImage: "icloud").foregroundStyle(.secondary)
                         } else {
                             FontLine(text: model.scriptSamples.text(family.name, for: style.face), face: style.face, size: 20,
-                                     weight: style.face.styleWeight, height: rowHeight - 16, showsPlaceholder: true)
+                                     weight: style.face.styleWeight, height: rowHeight - 16)
                         }
                     } style: {
                         Text(style.face.styleName)

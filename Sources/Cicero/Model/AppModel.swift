@@ -1188,16 +1188,12 @@ final class AppModel {
             if data.records != oldValue.records { store.flushAsync() }
             if data.sidebar != oldValue.sidebar { unfilteredFontRowsCache = nil }
             dataRevision &+= 1
-            if data.records != oldValue.records || data.folders != oldValue.folders || data.fontFiles != oldValue.fontFiles
-                || data.fontLibrary != oldValue.fontLibrary { locationRevision &+= 1 }
+            if data.records != oldValue.records { locationRevision &+= 1 }
             if hasGroupChange { groupRevision &+= 1 }
-            if data.customCharacterSets != oldValue.customCharacterSets { characterSetLookup.reset() }
             if precomputedDots != tagDots {
                 tagDots = precomputedDots
                 unfilteredFontRowsCache = nil
             }
-            if data.showAdobeAppFolders != oldValue.showAdobeAppFolders { rescan() }
-            if data.activatesDocumentFonts != oldValue.activatesDocumentFonts { openDocumentFonts.settingChanged() }
         }
         if let scanned, let prepared, let changes, runningScan == nil {
             scanCount += 1

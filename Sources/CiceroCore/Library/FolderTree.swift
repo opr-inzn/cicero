@@ -180,9 +180,9 @@ public enum FolderPath {
                 let isCurrent = servers.withLock { servers in
                     guard servers?.mounts == mounts else { return false }
                     guard real != nil || isGone else { return true }
-                    let former = servers?.known[onServer] ?? onServer
-                    servers?.known[onServer] = real ?? ""
-                    if former != real { servers?.revision += 1 }
+                    let former = servers?.known[onServer] ?? onServer, found = real ?? ""
+                    servers?.known[onServer] = found
+                    if former != found { servers?.revision += 1 }
                     return true
                 }
                 guard isCurrent else { continue }

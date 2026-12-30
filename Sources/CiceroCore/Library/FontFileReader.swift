@@ -44,18 +44,8 @@ enum FontFileReader {
             return pread(fd, base, Int(nameLength), off_t(nameOffset))
         }
         guard readCount == Int(nameLength), let names = NameTable(data) else { return nil }
-        let chosen: String?
-        if let preferred = names.name(16) {
-            if let value = preferred {
-                chosen = value
-            } else if let family = names.name(1) {
-                chosen = family
-            } else {
-                return nil
-            }
-        } else {
-            return nil
-        }
+        guard let preferred = names.name(16) else { return nil }
+        let chosen = preferred ?? names.name(1).flatMap { $0 }
         guard let chosen, !chosen.isEmpty, !chosen.hasPrefix(".") else { return nil }
         return chosen
     }

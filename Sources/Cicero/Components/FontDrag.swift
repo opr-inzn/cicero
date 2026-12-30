@@ -4,17 +4,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 nonisolated struct FontDrag: Codable {
-    var families: [String]
+    var family: String
     var style: String?
-
-    init(families: [String]) {
-        self.families = families
-    }
-
-    init(family: String, style: String) {
-        families = [family]
-        self.style = style
-    }
 }
 
 extension UTType {
@@ -435,16 +426,10 @@ final class FontDragSource: NSObject, NSDraggingSource {
         }
         let mouse = NSEvent.mouseLocation
         let frame = Self.stageFrame(for: current.window, around: mouse)
-        let stage: Stage
-        if let existing = current.stage {
-            existing.resize(to: frame)
-            stage = existing
-            current.stage = nil
-            lift = current
-        } else {
-            stage = Stage.make(for: current.flock, frame: frame)
-            stage.panel.orderFront(nil)
-        }
+        guard let stage = current.stage else { return }
+        stage.resize(to: frame)
+        current.stage = nil
+        lift = current
         let pointer = current.window.convertPoint(fromScreen: mouse)
         let landingBaseX = current.flock.rowXRange.map { min(max(pointer.x, $0.lowerBound), $0.upperBound) } ?? pointer.x
         let shiftX = landingBaseX - current.flock.homeX
@@ -635,7 +620,7 @@ private struct FamilyDrag: ViewModifier {
         content.modifier(DragRow(key: grabbed)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let families = families(), isStillReading = families.contains { model.isStillReading($0.id) }
             let entries = families.map { family in
-                FontDragSource.Entry(key: family.id, drag: FontDrag(families: [family.id]), paths: { isStillReading ? [] : FontDragSource.paths(of: family) },
+                FontDragSource.Entry(key: family.id, drag: FontDrag(family: family.id), paths: { isStillReading ? [] : FontDragSource.paths(of: family) },
                                      preview: { AnyView(FamilyDragPreview(family: family)) })
             }
             let model = model, places = places
@@ -679,7 +664,7 @@ struct FontDropTarget: NSViewRepresentable {
     }
 
     final class TargetView: NSView {
-        static let types = [NSPasteboard.PasteboardType(UTType.ciceroFontStyle.identifier), .string, .fileURL]
+        static let types = [NSPasteboard.PasteboardType(UTType.ciceroFontStyle.identifier), .fileURL]
         var isOver: ((Bool) -> Void)?
         var files: FileDrops?
         var perform: (([FontDrag]) -> Void)?
@@ -736,7 +721,7 @@ struct FontDropTarget: NSViewRepresentable {
                 sender.draggingFormation = .pile
                 return .copy
             }
-            let takes = perform != nil && sender.draggingPasteboard.availableType(from: Array(Self.types.prefix(2))) != nil && isAccepted(sender)
+            let takes = perform != nil && sender.draggingPasteboard.availableType(from: [Self.types[0]]) != nil && isAccepted(sender)
             isOver?(takes)
             if takes, case let count = (sender.draggingPasteboard.pasteboardItems ?? []).count(where: { $0.availableType(from: [Self.types[0]]) != nil }), count > 0 {
                 sender.numberOfValidItemsForDrop = count
@@ -746,7 +731,6 @@ struct FontDropTarget: NSViewRepresentable {
 
         private func isAccepted(_ sender: any NSDraggingInfo) -> Bool {
             guard let accepts else { return true }
-            guard sender.draggingPasteboard.availableType(from: [Self.types[0]]) != nil else { return false }
             let point = convert(sender.draggingLocation, from: nil)
             return accepts(CGPoint(x: point.x, y: isFlipped ? point.y : bounds.height - point.y), bounds.size)
         }
@@ -757,11 +741,7 @@ struct FontDropTarget: NSViewRepresentable {
 
         static func drags(on pasteboard: NSPasteboard) -> [FontDrag] {
             (pasteboard.pasteboardItems ?? []).compactMap { item in
-                if let data = item.data(forType: types[0]), let drag = try? JSONDecoder().decode(FontDrag.self, from: data) {
-                    return drag
-                }
-                let names = (item.string(forType: .string) ?? "").split(whereSeparator: \.isNewline).map(String.init)
-                return names.isEmpty ? nil : FontDrag(families: names)
+                item.data(forType: types[0]).flatMap { try? JSONDecoder().decode(FontDrag.self, from: $0) }
             }
         }
     }

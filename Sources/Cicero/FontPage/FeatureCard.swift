@@ -311,7 +311,7 @@ private struct FeatureCardView: View {
                 switch card.shownTab {
                 case .preview: FeaturePreviewTab(card: card, subject: subject, details: details)
                 case .glyphs: FeatureGlyphsTab(card: card, subject: subject, details: details)
-                case .rules: FeatureRulesTab(card: card, details: details)
+                case .rules: FeatureRulesTab(details: details)
                 }
             }
         }
@@ -758,7 +758,6 @@ private struct FeatureGlyphsTab: View {
 
 private struct FeatureRulesTab: View {
     @Environment(AppModel.self) private var model
-    let card: FeatureCard
     let details: FeatureDetails
 
     var body: some View {
