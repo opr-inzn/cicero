@@ -144,7 +144,7 @@ To have Cicero in the Dock and in the menu bar at the same time, choose **Show B
 Cicero checks for new versions each time it opens and every 4 hours while it stays open. It downloads a new version in the background and installs it when you quit Cicero, or when you click **Restart to Update** at the bottom of the sidebar.
 
 - To check now, choose **Cicero → Check for Updates** or click **Check Now** in **Preferences → General** under **Updates**
-- To try upcoming changes early, open **Preferences → General** and switch **Update track** from **Stable** to **Nightly**. Switch back to **Stable** anytime. The track you choose stays when Cicero updates itself. A version you download with your browser sets it again: **Nightly** for a nightly, **Stable** for a stable version
+- To try upcoming changes early, open **Preferences → General** and switch **Update track** from **Stable** to **Nightly**. Switch back to **Stable** anytime. The track you choose stays when Cicero updates itself. A different version you download with your browser sets it again: **Nightly** for a nightly, **Stable** for a stable version. Cicero recognizes it by the mark macOS puts on downloads, so a copy without the mark keeps your track
 - To stop checking by itself, turn off **Check for updates automatically** in the same place. It’s on at first. With it off, Cicero only checks when you choose **Check for Updates**
 - To choose each time whether to install a new version, turn off **Install updates automatically** in the same place. It’s on at first.
 
