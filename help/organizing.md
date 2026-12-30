@@ -92,6 +92,8 @@ Right-click a location in the sidebar:
 - **Activate** and **Deactivate**: turns every font in it on or off (see [Turn on a location’s fonts](activating.md#turn-on-a-locations-fonts)).
 - **Activate Temporarily**: turns every font in it on until Cicero quits.
 - **Activate with Apps**: turns its fonts on while one of the apps you choose is open (see [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app)). It says **Edit Linked Apps** once the location has some.
+- **Copy to Cicero’s Library**: copies its fonts into Cicero’s Library. Fonts that are on stay on, now from the Library, and the original files stay where they are.
+- **Move to Cicero’s Library**: does the same, then moves the original files to the Trash. Their folders stay. An original that’s still in use, such as a font that’s on until Cicero quits, stays where it is.
 - **Rename**: gives it a name of your own in Cicero, in the sidebar, Preferences and Conflicts. The folder on disk keeps its name, so apps that load fonts from it still find it. **Proofing**, **Adobe Fonts** and **Added Fonts** can be renamed too. Leave the name empty to go back to the folder’s own.
 - **Export Fonts**: copies its fonts into a folder or a ZIP archive. See [Export fonts](export-and-backup.md#export-fonts).
 - **Reveal in Finder**

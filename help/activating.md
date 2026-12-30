@@ -89,7 +89,7 @@ Cicero’s Library is a folder of its own for your fonts, initially `~/Cicero/Li
 - **Adding font files** with **Copy to Cicero’s Library** or **Move to Cicero’s Library** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. Cicero reuses identical files. Imports from FontExplorer X and FontBase follow **Install fonts into Cicero’s Library** too.
 - **Turning a font off** leaves its file in the Library, ready to turn on again. **Move to Trash** removes the file and its family folder if the folder is then empty.
 - **Its fonts are in your library** like the ones in your Fonts folder: under **All Fonts**, and **Active** or **Inactive**. Cicero’s Library itself isn’t in the sidebar.
-- **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library…**. With sync on, this shares it with your other Macs, where it’s off at first.
+- **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library**. With sync on, this shares it with your other Macs, where it’s off at first.
 - **A font from one of your locations** that an earlier version of Cicero copied into the library has two files: the one in its folder and the library’s copy. That’s not a duplicate: Conflicts leaves it alone, and **Use Copy From** counts the copy as being where its original is.
 - **Updating** leaves your files and their activation states alone. If you previously installed into your Fonts folder, new imports still go there. To use your former Library again, turn on **Install fonts into Cicero’s Library**, then click **Change** and choose its folder.
 - **Removing Cicero** leaves active copies in your Fonts folder so your apps can still use them. The original files, including inactive fonts, remain in Cicero’s Library. Files you left in place stay in their own folders.
@@ -128,7 +128,7 @@ In [**Conflicts → Different Versions**](problems.md#different-versions), click
 ### Remove a font or a Mac
 
 - **Move to Trash** removes a shared file on every Mac. Removing the last copy of a shared family also removes its tags, notes, rating and places in folders. To keep the font but stop using it, turn it off.
-- **Keep on This Mac Only…** moves the font out of the shared library into this Mac’s Fonts folder. Your other Macs lose the font. Its tags and notes stay on all Macs.
+- **Keep on This Mac Only** moves the font out of the shared library into this Mac’s Fonts folder. Your other Macs lose the font. Its tags and notes stay on all Macs.
 - To stop syncing on this Mac, turn off **Sync across Macs** in **Preferences → Sync**. Cicero copies the library here first. Choose a folder if asked. If Cicero can’t reach the shared folder, click **Cancel**, reconnect and try again. Otherwise Cicero keeps using the shared folder without copying it. Moving or deleting files there still affects your other Macs.
 - **Remove** next to a Mac under **Macs** disconnects it when it next syncs. It starts with an empty local library and keeps its folders, tags, ratings and notes. Permanently active fonts it can read stay in its Fonts folder. Inactive fonts stay in the shared library. To revoke access, stop sharing the folder through your service. To sync again, [add that Mac again](#add-another-mac).
 
