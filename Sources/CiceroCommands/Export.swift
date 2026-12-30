@@ -28,11 +28,13 @@ public enum ExportCommand {
         if !confirmed {
             let replaces = ActivationEngine.exists(destination.path)
             let size = online.bytes.formatted(.byteCount(style: .file))
+            let old = zip ? "The one there now goes to the Trash, or is deleted for good if the drive has no Trash."
+                : "The one there now goes to the Trash. If the drive has no Trash, it’s only replaced when it’s empty."
             let download = online.paths.isEmpty ? nil : "Cicero downloads \(size) of font files that are online only."
             if replaces {
                 throw CommandError(.needsConfirmation, "\(destination.path) already exists. Add --yes to replace it.",
                                    question: .init(kind: "replace", title: "Replace “\(destination.lastPathComponent)”?",
-                                                   message: ["It’s already in \(folder.path). The one there now goes to the Trash.", download].compactMap(\.self).joined(separator: " ")))
+                                                   message: ["It’s already in \(folder.path). \(old)", download].compactMap(\.self).joined(separator: " ")))
             }
             if let download {
                 throw CommandError(.needsConfirmation, "Some font files are online only. Add --yes to download \(size).",

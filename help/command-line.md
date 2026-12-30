@@ -241,7 +241,7 @@ A smart folder shows the families its rules match. Each `--rule` is a field, a c
 
 `cicero export` copies font files into a new folder in `--to`, named after the family, folder, tag or document: `cicero export Inter --to ~/Desktop` makes `~/Desktop/Inter`. Give families, `--folder`, `--tag` or `--document`, and `--style` for single styles of one family. `--zip` makes a ZIP archive.
 
-When there’s one of that name already, the command asks before it replaces it, and the old one goes to the Trash. It never exports into a folder Cicero reads fonts from. Fonts that come with macOS or an app aren’t exported.
+When there’s one of that name already, the command asks before it replaces it, and the old one goes to the Trash. On a drive without a Trash, like many network drives, an old ZIP archive is deleted for good, and a folder with anything in it isn’t replaced. It never exports into a folder Cicero reads fonts from. Fonts that come with macOS or an app aren’t exported.
 
 ### Names and questions
 

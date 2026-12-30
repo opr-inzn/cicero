@@ -28,7 +28,7 @@ For **All Fonts**, **Active**, **Inactive**, **Temporary**, **Recents** or **Sys
 - Each file once, even when it holds several styles or families. Only the file each style is using, not its other copies.
 - No fonts that come with macOS or an app, and no Adobe Fonts. The message afterwards says how many were left out.
 
-If the place you pick already has something with that name and you choose to replace it, Cicero moves the old one to the Trash once the export is complete; if the export fails or you cancel, the old one stays. It never writes over files, and it won’t replace a folder that holds fonts Cicero uses, like your Fonts folder or one of your locations: choose another name or place.
+If the place you pick already has something with that name and you choose to replace it, Cicero moves the old one to the Trash once the export is complete; if the export fails or you cancel, the old one stays. On a drive without a Trash, like many network drives, an old ZIP archive is deleted for good, and a folder with anything in it isn’t replaced. It never writes over files, and it won’t replace a folder that holds fonts Cicero uses, like your Fonts folder or one of your locations: choose another name or place.
 
 Before you send fonts to someone, check that their licenses allow it.
 
@@ -39,6 +39,8 @@ A backup is one `.cicerobackup` file with everything you set up in Cicero, and y
 1. Choose **File → Back Up Library**, or click **Back Up** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. **Include font files**, checked at first, puts your fonts in the backup too; uncheck it for a backup of your setup alone. Cicero shows how many files that is and how much space they take, like “3,812 files, 2.4 GB”.
 3. Click **Back Up**, pick a place, and click **Back Up**. The name is like “Cicero Backup 2026-10-13” at first.
+
+If you replace an older backup, it goes to the Trash once the new one is complete. On a drive without a Trash, like many network drives, it’s deleted for good. To keep it, give the new backup another name.
 
 A bar shows how it’s going, and **Cancel** stops it. When it’s done, Cicero shows the file in the Finder.
 
