@@ -153,7 +153,6 @@ public actor LibrarySync {
     public var hasRecord: Bool { stored != nil }
     public var deviceID: String? { stored?.session.device }
     private var returning: StoredSync?
-    public private(set) var createdLibrary = false
     public private(set) var unreadableHistory = false
 
     private func clearHistory() {
@@ -412,7 +411,6 @@ public actor LibrarySync {
     }
 
     public func fresh(in library: URL, data: UserData, departing: URL? = nil, omitting: [String: Data] = [:], at date: Date = Date()) async -> Start {
-        createdLibrary = false
         guard before == nil, status != .problem(.newerVersion) else { return .failed(.newerVersion) }
         let token = advance()
         forgetFolder()
@@ -449,7 +447,6 @@ public actor LibrarySync {
         }
         clearHistory()
         (stored, recorded, isSaved, status) = (fresh, data, true, .on)
-        createdLibrary = true
         return .started
     }
 
@@ -497,7 +494,6 @@ public actor LibrarySync {
     // MARK: Turning it on
 
     public func start(in library: URL, data: UserData, replacingLibrary: Bool = false, selected: UUID? = nil, omitting: [String: Data] = [:], at date: Date = Date()) async -> Start {
-        createdLibrary = false
         guard removalRoot == nil else { return .failed(.removed) }
         guard before == nil else { return .failed(.cantWrite) }
         if status == .problem(.newerVersion), stored == nil { return .failed(.newerVersion) }
@@ -553,7 +549,6 @@ public actor LibrarySync {
             guard isSaved else { self.stored?.isOn = false; return .failed(.cantWrite) }
             clearHistory()
             status = .on
-            createdLibrary = true
             return .started
         }
         if let stored, !stored.needsJoin, read.library == [stored.library], stored.heldRemovals != nil || !stored.isOn || !stored.session.changes(in: data).isLargeDeletion {

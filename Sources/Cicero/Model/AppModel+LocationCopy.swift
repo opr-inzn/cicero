@@ -18,7 +18,6 @@ struct LocationCopy {
     let moves: Bool
     var removes = false
     var updates = false
-    var updatedLibrary: FollowedLibrary?
 }
 
 extension AppModel {
@@ -244,7 +243,6 @@ extension AppModel {
             guard model.locationCopy?.isCancelled == false else { return }
             guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
             guard await model.usableFormerLibrary() == copy.former else { return model.showToast(String(localized: "The font library changed. Try again.")) }
-            if let library = copy.updatedLibrary, await model.followedLibrary() != library { return model.updateIsStale = true }
             prepared = await model.prepareLibraryForImport(given, intoLibrary: true)
         }
         guard let start = prepared else {

@@ -9,16 +9,8 @@ extension AppModel {
     func keepsLibraryCurrent(_ id: UUID) -> Bool { followed(id)?.updates == true }
 
     private func followed(_ id: UUID) -> FollowedLocation? {
-        guard let root = data.fontLibrary?.path, let followed = followedLocations[id] else { return followedLocations[id] }
-        return followed.counting(in: FollowedLibrary(path: root, shared: followed.sharedLibrary))
-    }
-
-    func followedLibrary() async -> FollowedLibrary? {
-        guard let root = data.fontLibrary else { return nil }
-        let isOn = syncOn, synced = isOn ? await sync.service?.libraryID : nil
-        guard let library = await FollowedLibrary.read(at: root.url, expecting: synced), data.fontLibrary == root, syncOn == isOn,
-              !isOn || library.shared == synced else { return nil }
-        return library
+        guard let root = data.fontLibrary?.path else { return followedLocations[id] }
+        return followedLocations[id]?.counting(in: root)
     }
 
     func moveFollowed(from old: String?, to new: String) {
@@ -29,19 +21,11 @@ extension AppModel {
         }
     }
 
-    func shareFollowed(as shared: UUID) {
-        guard let root = data.fontLibrary?.path else { return }
-        for (id, var followed) in followedLocations where followed.library == root && followed.sharedLibrary == nil {
-            followed.sharedLibrary = shared
-            setFollowed(id, followed)
-        }
-    }
-
-    func forgetFollowedAnswers(in shared: UUID) {
+    func forgetFollowedAnswers() {
         guard let root = data.fontLibrary?.path else { return }
         for (id, var followed) in followedLocations {
             followed.library = nil
-            setFollowed(id, followed.counting(in: FollowedLibrary(path: root, shared: shared)))
+            setFollowed(id, followed.counting(in: root))
         }
     }
 
@@ -63,10 +47,9 @@ extension AppModel {
 
     func follow(_ copies: [String: String], in folder: WatchedFolder, new: Set<String> = []) async {
         guard !copies.isEmpty, let root = data.fontLibrary?.path else { return }
-        let library = await followedLibrary() ?? FollowedLibrary(path: root, shared: followedLocations[folder.id]?.sharedLibrary)
-        var followed = await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id]?.counting(in: library))
-        let current = followedLocations[folder.id]?.counting(in: library)
-        (followed.updates, followed.deletes, followed.library, followed.sharedLibrary) = (current?.updates, current?.deletes, library.path, library.shared)
+        var followed = await engine.following(copies, in: folder.path, new: new, adding: followed(folder.id))
+        let current = self.followed(folder.id)
+        (followed.updates, followed.deletes, followed.library) = (current?.updates, current?.deletes, root)
         setFollowed(folder.id, followed)
     }
 
@@ -97,22 +80,23 @@ extension AppModel {
     }
 
     private var canFollow: Bool {
-        canCopyLocation && !isWorking && lastEndedScan == scanCount && syncReady && !syncBusy && syncStatus != .problem(.otherLibrary) && !awaitingPrivateLibrary
+        canCopyLocation && !isWorking && lastEndedScan == scanCount && syncReady && !syncBusy && !awaitingPrivateLibrary
             && !isShowingPart && !isShowingPrompt && NSApp.modalWindow == nil
     }
 
-    private func readyToFollow() async -> FollowedLibrary? {
+    private func readyToFollow() async -> Bool {
         for _ in 0..<150 {
-            if canFollow, let library = await followedLibrary(), canFollow { return library }
+            if canFollow { return true }
             try? await Task.sleep(for: .seconds(2))
         }
-        return nil
+        return false
     }
 
     private func checkFollowed(_ folder: WatchedFolder) async {
-        guard let current = await readyToFollow() else { return }
-        setFollowed(folder.id, followedLocations[folder.id]?.counting(in: current))
+        guard await readyToFollow() else { return }
+        setFollowed(folder.id, followed(folder.id))
         guard var changes = await changes(in: folder) else { return }
+        let root = data.fontLibrary
         let id = folder.id, name = folderName(id), sharing = [syncOn, libraryShared]
         let isOff = changes.followed.updates == false
         func nameLeftOut(_ names: [String]) {
@@ -121,10 +105,10 @@ extension AppModel {
         }
         if !isOff { nameLeftOut(changes.leftOut) }
         func isListed(_ model: AppModel) -> Bool {
-            model.data.fontLibrary?.path == current.path && model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
+            model.data.fontLibrary == root && model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
                 && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
         }
-        func isCurrent() async -> Bool { await readyToFollow() == current && [syncOn, libraryShared] == sharing && isListed(self) }
+        func isCurrent() async -> Bool { await readyToFollow() && [syncOn, libraryShared] == sharing && isListed(self) }
         func ask(_ question: @escaping @MainActor () -> (Answer, always: Bool)) async -> (Answer, always: Bool)? {
             guard NSApp.isActive else { return nil }
             let answer = await Self.outsideTasks(question)
@@ -150,12 +134,12 @@ extension AppModel {
                     changes = now
                 }
             }
-            if updates { return await update(changes.changed, new: changes.new, of: changes, in: folder, named: name, library: current) }
+            if updates { return await update(changes.changed, new: changes.new, of: changes, in: folder, named: name) }
         }
         if changes.followed.updates != false, !changes.conflicts.isEmpty {
             let asked = changes
             guard let (answer, _) = await ask({ self.askAboutVersions(asked, in: name) }) else { return }
-            if answer == .yes { return await update(changes.conflicts, new: [], of: changes, in: folder, named: name, library: current) }
+            if answer == .yes { return await update(changes.conflicts, new: [], of: changes, in: folder, named: name) }
             changes.keepLibraryVersions()
             setFollowed(id, changes.followed)
         }
@@ -178,9 +162,8 @@ extension AppModel {
         trashSharedRoot = sharedRoot
         moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
                     note: String(localized: "Deleted from “\(name)”: \(families)"), when: { model in
-            // Data loss: the original can be back since the question, its drive gone, or another library in the same folder.
+            // Data loss: the original can be back since the question, or its drive gone.
             guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
-                  await model.followedLibrary() == current, model.followedLocations[id] == before,
                   gone.allSatisfy({ FileManager.default.fileExists(atPath: $0.copy) }) else {
                 model.checkFollowedLocations()
                 return false
@@ -221,7 +204,7 @@ extension AppModel {
         return changes
     }
 
-    private func update(_ changed: [LocationChanges.Update], new: [String], of changes: LocationChanges, in folder: WatchedFolder, named name: String, library: FollowedLibrary) async {
+    private func update(_ changed: [LocationChanges.Update], new: [String], of changes: LocationChanges, in folder: WatchedFolder, named name: String) async {
         guard !changed.isEmpty || !new.isEmpty, let root = data.fontLibrary?.path, startJob(.movingFonts) else { return }
         let shared = sharedRoot
         holdScans()
@@ -234,7 +217,7 @@ extension AppModel {
                 let files = new + changes.twins.keys
                 let copy = LocationCopy(folder: folder, name: name, root: root, former: nil, files: changes.files, library: changes.inLibrary, readable: files.sorted(),
                                         leftOut: Set(changes.files.keys).subtracting(files), leftOutNames: [], unreadable: 0, identical: changes.twins, bytes: 0,
-                                        moves: false, updates: true, updatedLibrary: library)
+                                        moves: false, updates: true)
                 operation = await copyLocation(copy)
             }
             guard !changed.isEmpty else { return }
@@ -242,7 +225,7 @@ extension AppModel {
             await enqueued { model in
                 guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root, model.data.folders.contains(where: { $0.id == folder.id }),
                       model.locationCopy?.isCancelled == false, await model.sharingStillMatches(shared), await model.prepareActivation() else { return failed = changed.count }
-                guard await model.fontFiles(in: folder, engine: model.engine) == changes.files, await model.followedLibrary() == library else { return model.updateIsStale = true }
+                guard await model.fontFiles(in: folder, engine: model.engine) == changes.files else { return model.updateIsStale = true }
                 guard model.locationCopy?.isCancelled == false else { return failed = changed.count }
                 model.fileStage = .replacing
                 let olds = Set(changed.map(\.replacement.old))
