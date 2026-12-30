@@ -496,7 +496,7 @@ public final class LibraryScanner: Sendable {
         state.withLock { $0.exactStamps }
     }
 
-    public func savedLibrary(records: ActivationRecords, folders: [WatchedFolder] = []) -> Library? {
+    public func savedLibrary(records: ActivationRecords, folders: [WatchedFolder] = [], marking: [WatchedFolder]? = nil) -> Library? {
         Signposts.library.withIntervalSignpost("Restore library") {
             guard let data = try? Data(contentsOf: libraryURL, options: .mappedIfSafe) else { return nil }
             let session = ActivationEngine.currentSession()
@@ -508,7 +508,7 @@ public final class LibraryScanner: Sendable {
                 if let app, records.appFolderOrigins[path] == nil { return .appOnly(app) }
                 return .inactive
             }
-            let saved = decoded?.library.withWatchedFolders(folders), marked = saved?.markingUnread(folders), library = marked ?? saved
+            let saved = decoded?.library.withWatchedFolders(folders), marked = saved?.markingUnread(marking ?? folders), library = marked ?? saved
             let unchanged = asSaved.withLock { $0 } && marked == nil
             let digest = unchanged && decoded?.facesVersion == FaceCache.version ? decoded?.digest : nil
             state.withLock { state in
@@ -2305,7 +2305,7 @@ public final class LibraryScanner: Sendable {
             offlineKnown[path] = families
         }
         let listed = last ?? restored, neverRead = listed?.neverRead ?? []
-        offlinePaths.formUnion(neverRead.union(reach.unread).filter { reach.isUnread($0) || reach.folderPaths.contains($0) }.filter { place in
+        offlinePaths.formUnion(neverRead.union(reach.unread).filter { place in reach.isUnread(place) || reach.folderPaths.contains(where: place.hasPrefix) }.filter { place in
             listed == nil || OutOfReach.isUnread(place, unread: neverRead, read: []) || input.folders.contains { place.hasPrefix($0.path + "/") && listed?.hasRead($0.id) == false }
         })
         var neverOnDisk = Set<String>()
