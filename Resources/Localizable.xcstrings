@@ -11909,12 +11909,12 @@
         }
       }
     },
-    "Keep on This Mac Only…": {
+    "Keep on This Mac Only": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur auf diesem Mac behalten…"
+            "value": "Nur auf diesem Mac behalten"
           }
         }
       }
@@ -13099,16 +13099,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ciceros Bibliothek bewegen"
-          }
-        }
-      }
-    },
-    "Move to Cicero’s Library…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Ciceros Bibliothek bewegen…"
           }
         }
       }
@@ -22611,16 +22601,6 @@
         }
       }
     },
-    "Copy to Cicero’s Library…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "In Ciceros Bibliothek kopieren…"
-          }
-        }
-      }
-    },
     "Copy “%@” to Cicero’s Library?": {
       "localizations": {
         "de": {
@@ -22867,6 +22847,104 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "„%@“ bleibt in Cicero, da nicht alle Schriften kopiert oder umgestellt wurden"
+          }
+        }
+      }
+    },
+    "Nothing to move. Cicero’s Library has another version of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zu bewegen. Ciceros Bibliothek enthält eine andere Version: %@"
+          }
+        }
+      }
+    },
+    "The original files go to the Trash. Their folders stay.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Originaldateien werden in den Papierkorb verschoben. Die Ordner bleiben erhalten."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original files go to the Bin. Their folders stay."
+          }
+        }
+      }
+    },
+    "Move the fonts in “%@” to Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Möchten Sie die Schriften in „%@“ in Ciceros Bibliothek bewegen?"
+          }
+        }
+      }
+    },
+    "Moved 1 font to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift in Ciceros Bibliothek bewegt"
+          }
+        }
+      }
+    },
+    "Moved %@ fonts to Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften in Ciceros Bibliothek bewegt"
+          }
+        }
+      }
+    },
+    "1 original wasn’t moved to the Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Original wurde nicht in den Papierkorb verschoben"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 original wasn’t moved to the Bin"
+          }
+        }
+      }
+    },
+    "%@ originals weren’t moved to the Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Originale wurden nicht in den Papierkorb verschoben"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ originals weren’t moved to the Bin"
+          }
+        }
+      }
+    },
+    "“%@” stays in Cicero, because not all its fonts were moved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ bleibt in Cicero, da nicht alle Schriften bewegt wurden"
           }
         }
       }

@@ -94,7 +94,7 @@ What comes over:
 
 License details stay in FontExplorer X. Cicero opens a copy of its database and copies the fonts, so FontExplorer X and its library stay as they are.
 
-If you imported from FontExplorer X with Cicero 0.10.13 or earlier, Cicero added its Font Library as a location rather than copying the fonts. To copy them in, right-click that location in the sidebar and choose **Copy to Cicero’s Library…**. Your original files stay where they are.
+If you imported from FontExplorer X with Cicero 0.10.13 or earlier, Cicero added its Font Library as a location rather than copying the fonts. To copy them in, right-click that location in the sidebar and choose **Copy to Cicero’s Library**. Your original files stay where they are.
 
 ### FontBase
 
