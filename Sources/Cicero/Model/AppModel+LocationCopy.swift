@@ -156,7 +156,9 @@ extension AppModel {
 
     func fontFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> [String: [Int64]]? {
         let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
-        return await ActivationEngine.everyFontFile(in: folder.url)?.filter { file in !own.contains(where: file.key.hasPrefix) }
+        return await ActivationEngine.everyFontFile(in: folder.url)?.filter { path, _ in
+            !own.contains(where: path.hasPrefix) && WatchedFolder.detectAppName(forPath: path) == nil && !ActiveSource.isAdobeFonts(path)
+        }
     }
 
     private func change(since copy: LocationCopy, engine: ActivationEngine, besides new: Set<String>) async -> String? {
