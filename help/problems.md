@@ -10,8 +10,9 @@ Type in the search field to show only the conflicts whose family name, file name
 
 ## How files are shown
 
+- Each file has its own row. In Extra Copies, each family has a heading over its files.
 - To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash.
-- Right-click a file and choose **Reveal in Finder** to see where it is.
+- Right-click a file and choose **Reveal in Finder** to see it in the Finder.
 - Drag the line to the left of a column header to widen a column across every group, and hold the pointer over cut-off text to read all of it.
 
 Cicero never moves files that come with macOS or an app to the Trash, and never lets you select the last copy of a style. One exception: when the only other copy is from [Adobe Fonts](activating.md#adobe-fonts), you can select yours. Cicero warns you first, because Creative Cloud can remove its copy at any time.
