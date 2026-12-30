@@ -52,7 +52,7 @@ extension AppModel {
             guard !foldersLeaving.contains(copy.folder.id), data.folders.contains(where: { $0.id == copy.folder.id && $0.path == copy.folder.path }) else {
                 return showToast(String(localized: "“\(copy.name)” changed. Try again."))
             }
-            guard job != nil || canCopyLocation else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+            guard syncReady, !syncBusy, job != nil || canCopyLocation else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
             startLocationCopy(copy)
         }
     }
