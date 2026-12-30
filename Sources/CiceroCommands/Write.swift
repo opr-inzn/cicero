@@ -194,7 +194,7 @@ public enum WriteRunner {
             writer.update { $0.addSmartSet(SmartSet(name: trimmed, parentID: parent?.id, matchAll: matchAll, rules: rules)) }
             return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
         case .folderMove(let typed, let typedParent):
-            let folder = try Names.folder(typed, in: writer.data)
+            let folder = try Names.folderToChange(typed, among: Names.folders(in: writer.data))
             let parent = try typedParent.map { try parentFolder($0, in: writer.data) }
             if folder.parentID == parent?.id { return changes(changed: [], unchanged: [folder.path]) }
             if let other = clash(folder.name, in: parent?.id, writer.data) {
