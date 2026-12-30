@@ -344,7 +344,7 @@ import CiceroCore
                             }
                         }
                         guard !on, service || explicit, selected?.id != place.url.path || selected?.library != true else { return [] }
-                        let target = place.library(current: current, service: service, resolvingLinks: false)
+                        let target = place.library(current: current, service: service, resolvingLinks: current.map { Reachability.isOnLocalDisk($0.path) } ?? false)
                         return [Row(place: place, library: false, service: service, target: target)]
                     }
                     let trouble = rows == nil ? .slow : rows?.first?.trouble
@@ -491,7 +491,10 @@ import CiceroCore
                 let refusal = same ? nil : ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
                 guard refusal == nil else { return (url, refusal, .ordinary, false) }
                 let arrival = await SyncPlace.arriving(in: url, search: true, waitForDownloads: false)
-                if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && old.map { SyncPlace.sameFolder(shared, $0) } == true) }
+                if case .ready(let shared) = arrival {
+                    guard let old, SyncPlace.sameFolder(shared, old) else { return (url, nil, arrival, false) }
+                    return (url, nil, .ready(old), recorded)
+                }
                 return (url, nil, arrival, recorded && same && row.resuming)
             }
             guard let (url, refusal, arrival, resume) = result else { return }
