@@ -161,10 +161,11 @@ extension AppModel {
     }
 
     private func locationFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> (files: [String: [Int64]], holdsAdobeFonts: Bool)? {
-        let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
+        let own = [locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)
         guard let files = await ActivationEngine.everyFontFile(in: folder.url) else { return nil }
         let adobes = await ActivationEngine.adobeFiles(among: Array(files.keys), in: folder.url)
-        return (files.filter { file in !adobes.contains(file.key) && !own.contains(where: file.key.hasPrefix) }, !adobes.isEmpty)
+        let leftOut = await ActivationEngine.files(Array(files.keys), of: folder.url, inside: own).union(adobes)
+        return (files.filter { !leftOut.contains($0.key) }, !adobes.isEmpty)
     }
 
     private func change(since copy: LocationCopy, engine: ActivationEngine, besides new: Set<String>) async -> String? {

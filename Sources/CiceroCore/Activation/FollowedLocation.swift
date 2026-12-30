@@ -291,7 +291,9 @@ extension ActivationEngine {
         guard isWhole else { return changes }
         for (name, file) in gone.sorted(by: { $0.key < $1.key }) {
             guard !Task.isCancelled else { return nil }
-            guard !usedElsewhere.contains(file.copy), !changes.followed.files.contains(where: { $0.value.copy == file.copy && present[$0.key] != nil }) else {
+            // Data loss: a file the location leaves out now, as one in a Fonts folder, isn’t deleted.
+            let isLeftOut = !name.hasSuffix("\0") && !Self.isAbsent(folder + "/" + name)
+            guard !isLeftOut, !usedElsewhere.contains(file.copy), !changes.followed.files.contains(where: { $0.value.copy == file.copy && present[$0.key] != nil }) else {
                 changes.followed.files[name] = nil
                 continue
             }

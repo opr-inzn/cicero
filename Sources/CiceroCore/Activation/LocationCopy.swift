@@ -127,6 +127,12 @@ extension ActivationEngine {
     }
 
     @concurrent
+    public static func files(_ files: [String], of folder: URL, inside own: [URL]) async -> Set<String> {
+        let real = FolderPath.realPath(folder.path), prefixes = own.flatMap { [$0.path + "/", FolderPath.realPath($0.path) + "/"] }
+        return Set(files.filter { file in [file, real + file.dropFirst(folder.path.count)].contains { path in prefixes.contains(where: path.hasPrefix) } })
+    }
+
+    @concurrent
     public static func listedPaths(of files: [String], in folder: URL) async -> [String: String] {
         guard let listed = await everyFontFile(in: folder) else { return [:] }
         // By the file, not the path: a placed path can go through a link out of the folder, or have other letter case than the disk.
