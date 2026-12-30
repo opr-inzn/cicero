@@ -182,6 +182,7 @@ final class AppModel {
     @ObservationIgnored var officeFolderCheck: Task<Void, Never>?
     @ObservationIgnored var officeFailed = Set<String>()
     @ObservationIgnored var renames: [String: (path: String, since: SuspendingClock.Instant?)] = [:]
+    @ObservationIgnored var renamedSinceCopy = Set<String>()
     @ObservationIgnored var officeWait = SharedFileWait()
     @ObservationIgnored var officeRecheck: Task<Void, Never>?
     enum FileStage {

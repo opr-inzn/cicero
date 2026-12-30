@@ -74,6 +74,7 @@ extension AppModel {
     }
 
     func followRenamed(_ moved: [String: String]) {
+        renamedSinceCopy.formUnion(moved.values)
         renames = moved.reduce(into: [:]) { next, move in
             next[move.key] = renames[move.key].flatMap { $0.path == move.value ? $0 : nil } ?? (move.value, .now)
         }
