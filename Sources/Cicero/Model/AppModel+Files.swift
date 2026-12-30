@@ -29,7 +29,8 @@ extension AppModel {
 
     func presentAddFontsPanel(intoSelection: Bool) {
         let target = intoSelection ? targetForAddedFiles : nil
-        if let target, let name = placeName(of: target), data.installMethod != .inPlace, dropLocation(for: target) == nil {
+        let location = target.flatMap { dropLocation(for: $0) }
+        if let target, let name = placeName(of: target), location == nil, data.installMethod != .inPlace {
             return showToast(refusal(of: target, named: name))
         }
         let panel = NSOpenPanel()
@@ -37,7 +38,7 @@ extension AppModel {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = Self.fontTypes
-        (panel.prompt, panel.message) = addPanelText(for: target)
+        (panel.prompt, panel.message) = addPanelText(for: target, at: location)
         guard panel.runModal() == .OK else { return }
         open(panel.urls, into: target)
     }
@@ -58,7 +59,7 @@ extension AppModel {
         return String(localized: "Choose font files. Cicero moves them into “\(name)”, where \(app) uses them. The folders they were in stay.")
     }
 
-    private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
+    private func addPanelText(for target: SidebarItem?, at location: DropLocation?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
         case .copy: importsIntoLibrary ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
@@ -78,7 +79,7 @@ extension AppModel {
         case .folder(WatchedFolder.addedFilesID):
             return (String(localized: "Add"), String(localized: "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated."))
         default:
-            guard let target, let location = dropLocation(for: target) else { break }
+            guard let location else { break }
             let message = switch data.installMethod {
             case .copy: Self.copyPanelText(into: location)
             case .move: Self.movePanelText(into: location)
@@ -146,15 +147,12 @@ extension AppModel {
     }
 
     private func refusal(of target: SidebarItem, named name: String) -> String {
-        let folders: [URL] = switch target {
-        case .folder(WatchedFolder.adobeAppsID): WatchedFolder.appFontFolders().map(\.url)
-        case .folder(let id) where library.unavailableFolders[id] == nil: data.folders.filter { $0.id == id }.map(\.url)
-        case .subfolder(let id, let rel) where library.unavailableFolders[id] == nil:
-            data.folders.filter { $0.id == id }.map { $0.url.appendingPathComponent(rel, isDirectory: true) }
-        default: []
+        let isThere = switch target {
+        case .folder(let id), .subfolder(let id, _):
+            availability(ofFolder: id) == nil && silentLocations[id] == nil && topLevelLocations.contains { $0.id == id }
+        default: false
         }
-        return folders.contains { FileManager.default.fileExists(atPath: $0.path) }
-            ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
+        return isThere ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
             : String(localized: "“\(name)” isn’t available, so nothing was added")
     }
 
