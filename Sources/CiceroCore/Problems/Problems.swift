@@ -520,7 +520,7 @@ public enum ProblemDetector {
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
                 if crossGroup.isEmpty {
-                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != String(localized: "Inactive") } ?? allPaths[0]))
+                    states.insert(context.state(of: ([face.face.path] + face.otherCopies).first { context.detail(of: $0) != String(localized: "Inactive") } ?? allPaths[0]))
                 } else {
                     hasCrossPlace = true
                     if allIdentical, !crossGroup.dropFirst().allSatisfy({ context.identical.isIdenticalCopy(crossGroup[0], of: $0) }) {
