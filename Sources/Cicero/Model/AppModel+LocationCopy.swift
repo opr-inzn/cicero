@@ -347,7 +347,7 @@ extension AppModel {
         let moved = await engine.trashOriginals(originals.subtracting(renames.values.map(\.path)), in: checked, records: data.records)
         guard !moved.isEmpty else { return [] }
         forgetFollowed(moved)
-        setFollowed(id, nil)
+        if followedLocations[id]?.isEmpty == true { setFollowed(id, nil) }
         data.records.installedCopies = data.records.installedCopies.filter { !moved.contains($0.key) && !moved.contains($0.value) }
         data.fontFiles.removeAll(where: moved.contains)
         setTemporaryHistory { $0.move { moved.contains($0) ? checked.copies[$0] ?? $0 : $0 } }

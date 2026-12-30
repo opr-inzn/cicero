@@ -13,6 +13,7 @@ extension AppModel {
         followed.updates = keeps ? true : nil
         if !keeps { followed.deletes = nil }
         followed.forgetDeclined()
+        failedDeletions = []
         setFollowed(id, followed)
         checkFollowedLocations()
     }
@@ -117,6 +118,7 @@ extension AppModel {
             changes.keepLibraryVersions()
             setFollowed(id, changes.followed)
         }
+        changes.skipDeleted(failedDeletions)
         guard !changes.deleted.isEmpty else { return }
         var deletes = changes.followed.deletes
         if deletes == nil || deletes == true && changes.asksAboutDeletions {
@@ -124,24 +126,30 @@ extension AppModel {
             guard let (answer, always) = await ask({ self.askToDelete(asked, from: name) }) else { return }
             deletes = answer == .yes
             if always { changes.followed.deletes = deletes }
+            setFollowed(id, changes.followed)
         }
-        let gone = changes.deleted, files = changes.files
-        changes.keepDeleted()
-        guard deletes == true else { return setFollowed(id, changes.followed) }
-        let done = changes.followed, before = followedLocations[id]
+        guard deletes == true else {
+            changes.keepDeleted()
+            return setFollowed(id, changes.followed)
+        }
+        let checked = changes, gone = changes.deleted, files = changes.files, before = followedLocations[id]
         let families = Self.fewNames(Set(gone.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         trashSharedRoot = sharedRoot
         moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
-                    note: String(localized: "Deleted from “\(name)”: \(families)")) { model in
+                    note: String(localized: "Deleted from “\(name)”: \(families)"), when: { model in
             // Data loss: the original can be back since the question, or its drive gone.
             guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
                   gone.allSatisfy({ FileManager.default.fileExists(atPath: $0.copy) }) else {
                 model.checkFollowedLocations()
                 return false
             }
-            model.setFollowed(id, done)
             return true
-        }
+        }, then: { model, failed in
+            var done = checked
+            done.keepDeleted(except: failed)
+            model.setFollowed(id, done.followed)
+            model.failedDeletions.formUnion(failed)
+        })
     }
 
     private func changes(in folder: WatchedFolder) async -> LocationChanges? {
@@ -252,7 +260,7 @@ extension AppModel {
     private func askAboutVersions(_ changes: LocationChanges, in name: String) -> (Answer, always: Bool) {
         let families = Self.fewNames(Set(changes.conflicts.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         return answer(String(localized: "Which version of \(families) do you want to keep in Cicero’s Library?"),
-                      [changes.conflicts.count == 1 ? String(localized: "It changed in “\(name)” and in the Library. The replaced version goes to the Trash.")
+                      [Set(changes.conflicts.flatMap(\.families)).count == 1 ? String(localized: "It changed in “\(name)” and in the Library. The replaced version goes to the Trash.")
                           : String(localized: "They changed in “\(name)” and in the Library. The replaced versions go to the Trash.")],
                       yes: String(localized: "Use Version from “\(name)”"), no: String(localized: "Keep Library Version"), always: nil)
     }

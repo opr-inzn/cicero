@@ -202,6 +202,7 @@ final class AppModel {
     @ObservationIgnored var updatedFromLocation = 0
     @ObservationIgnored var failedFromLocation = 0
     @ObservationIgnored var updateIsStale = false
+    @ObservationIgnored var failedDeletions = Set<String>()
     @ObservationIgnored var updateNotes: [String] = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }

@@ -1555,7 +1555,8 @@ extension AppModel {
         ask { $0.trashPlan = plan }
     }
 
-    func moveToTrash(_ plan: TrashPlan, note: String = "", when isCurrent: @escaping @MainActor (AppModel) async -> Bool = { _ in true }) {
+    func moveToTrash(_ plan: TrashPlan, note: String = "", when isCurrent: @escaping @MainActor (AppModel) async -> Bool = { _ in true },
+                     then finish: @escaping @MainActor (AppModel, Set<String>) -> Void = { _, _ in }) {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
@@ -1588,6 +1589,7 @@ extension AppModel {
             }
             let trashed = result.trashed
             model.forgetFollowed(Set(plan.paths).subtracting(result.failed))
+            finish(model, Set(result.failed))
             if result.succeeded > 0 { TrashSound.play() }
             let unknown = result.succeeded - trashed.count
             #if CICERO_MEASURE

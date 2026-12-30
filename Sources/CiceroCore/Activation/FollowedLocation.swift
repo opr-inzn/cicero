@@ -15,6 +15,7 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
     public var updates: Bool?
     public var deletes: Bool?
 
+    public var isEmpty: Bool { files.isEmpty }
     public var copies: [String] { files.values.map(\.copy) }
 
     public init() {}
@@ -96,10 +97,12 @@ public struct LocationChanges: Sendable {
         conflicts = []
     }
 
-    public mutating func keepDeleted() {
-        for original in deleted.flatMap(\.originals) { followed.files[original] = nil }
+    public mutating func keepDeleted(except failed: Set<String> = []) {
+        for original in deleted.filter({ !failed.contains($0.copy) }).flatMap(\.originals) { followed.files[original] = nil }
         deleted = []
     }
+
+    public mutating func skipDeleted(_ copies: Set<String>) { deleted.removeAll { copies.contains($0.copy) } }
 }
 
 public final class FollowedLocationsFile: Sendable {
