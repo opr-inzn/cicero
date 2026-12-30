@@ -12,7 +12,7 @@ Type in the search field to show only the conflicts whose family name, file name
 
 - The list fills the window, like the font list. Under each group’s explanation are the column names: Name, Path, Version, Modified and Details. They stay at the top while you scroll through the group. The groups marked **Sync** have Name, From, Version, Modified and On This Mac instead, and these scroll with the list. Drag the line to the left of a column name to make that column wider in every group, for example to see a whole folder path. Hold the pointer over a cut text to read all of it.
 - Each file has its own row. In Extra Copies, each family has a heading over its files.
-- To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash.
+- To move files to the Trash, select them with the checkbox next to their names. The bar at the bottom says how many files will go, and **Move to Trash** asks first. You can put the files back from the Trash. For files on a network drive without a Trash, see [Remove fonts from your Mac](activating.md#remove-fonts-from-your-mac).
 - Right-click a file and choose **Reveal in Finder** to see it in the Finder.
 
 Cicero never moves files that come with macOS or an app to the Trash, and never lets you select a file that holds the only copy of a style. A copy from Adobe Fonts doesn’t count as one: Creative Cloud takes it away when the font is deactivated there, so one of your own copies always stays.

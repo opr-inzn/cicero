@@ -1555,7 +1555,7 @@ extension AppModel {
         guard let plan = engine.trashPlan(for: faces, onlineOnly: onlineOnly, removing: families, in: library, title: title, office: data.records.office) else {
             return showToast(String(localized: "Fonts that come with macOS or an app can’t be moved to the Trash"))
         }
-        ask { $0.trashPlan = plan }
+        ask(about: plan)
     }
 
     func moveToTrash(_ plan: TrashPlan, note: String = "", when isCurrent: @escaping @MainActor (AppModel) async -> Bool = { _ in true },
@@ -3667,7 +3667,7 @@ extension AppModel {
         if !problems.contains(where: { $0.kind == .unreadable }) {
             plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
         }
-        ask { [plan] in $0.trashPlan = plan }
+        ask(about: plan)
     }
 }
 

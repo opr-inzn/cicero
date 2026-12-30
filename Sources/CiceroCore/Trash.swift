@@ -90,7 +90,7 @@ public enum Trash {
                   canUseLocalTrash(error, local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly),
                   ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
                   SyncPlace.providerName(for: url.path) == nil else { throw error }
-            guard lacksTrash(url), (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
+            guard lacksTrash(url) == true, (try? fm.temporaryDirectory.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal) == true else { throw error }
             do {
                 let key = URLResourceKey.volumeSupportsExclusiveRenamingKey
                 let exclusive = try? url.resourceValues(forKeys: [key]).allValues[key] as? Bool
@@ -101,14 +101,26 @@ public enum Trash {
         }
     }
 
-    private static func lacksTrash(_ url: URL) -> Bool {
+    static func deletesOriginal(_ url: URL, on drive: String) -> Bool? {
+        guard let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey]),
+              let local = values.volumeIsLocal, let readOnly = values.volumeIsReadOnly else { return nil }
+        guard !local, !readOnly, !isCloudItem(url), ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
+              SyncPlace.providerName(for: url.path) == nil else { return false }
+        guard let lacks = lacksTrash(url) else { return nil }
+        guard lacks else { return false }
+        // macOS also finds no Trash on a drive where it can still make or use one, and only a .Trashes folder shows that.
+        var info = stat()
+        return lstat(drive + ".Trashes", &info) != 0 && errno == ENOENT ? true : nil
+    }
+
+    private static func lacksTrash(_ url: URL) -> Bool? {
         do {
             _ = try FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)
             return false
         } catch let error as CocoaError where error.code == .featureUnsupported {
             guard let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return true }
-            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT || cause.domain == NSOSStatusErrorDomain && cause.code == -120
-        } catch { return false }
+            return cause.domain == NSPOSIXErrorDomain && cause.code == ENOENT || cause.domain == NSOSStatusErrorDomain && cause.code == -120 ? true : nil
+        } catch { return nil }
     }
 
     private static func nativeMove(_ url: URL) throws -> URL? {

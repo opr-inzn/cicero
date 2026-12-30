@@ -226,6 +226,14 @@ public enum Reachability {
         }
     }
 
+    static func networkDrives(of paths: [String], followingLinks: Bool = true) -> [String: String] {
+        guard hasNetworkVolume else { return [:] }
+        return paths.reduce(into: [:]) { drives, path in
+            let mount = followingLinks ? place(of: path).mount : closest(mounts(above: path))
+            if let mount, mount.isNetwork { drives[path] = mount.point }
+        }
+    }
+
     static func drive(of path: String) -> String {
         let place = place(of: path)
         if let mount = place.mount, mount.lowercased.hasPrefix("/volumes/") { return String(mount.point.dropLast()) }

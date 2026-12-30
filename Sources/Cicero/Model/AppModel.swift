@@ -503,6 +503,7 @@ final class AppModel {
     var replacePrompt: DuplicatePrompt?
     var openAppsReplacePrompt: OpenAppsReplacePrompt?
     var trashSharedRoot: String?
+    @ObservationIgnored private var checkingTrash = Set<[String]>()
     var trashPlan: TrashPlan? {
         didSet { if trashPlan != nil { trashSharedRoot = sharedRoot } }
     }
@@ -2344,6 +2345,17 @@ final class AppModel {
         guard isAsking(overActivationSheets: overActivationSheets) else { return show(self) }
         pendingPrompts.insert((overActivationSheets, show), at: next ? 0 : pendingPrompts.endIndex)
         watchPrompts()
+    }
+
+    func ask(about plan: TrashPlan) {
+        guard Reachability.hasNetworkVolume else { return ask { $0.trashPlan = plan } }
+        guard checkingTrash.insert(plan.paths).inserted else { return }
+        Task {
+            var plan = plan
+            plan.drives = await TrashDrives.check(plan.paths)
+            checkingTrash.remove(plan.paths)
+            ask { [plan] in $0.trashPlan = plan }
+        }
     }
 
     private func watchPrompts() {
