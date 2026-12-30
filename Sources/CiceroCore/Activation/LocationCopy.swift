@@ -92,11 +92,11 @@ extension ActivationEngine {
     public func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies, records: ActivationRecords) async -> Set<String> {
         let unused = await unchangedCopies(checked).filter { path, _ in
             originals.contains(path) && !Self.isProtected(path) && WatchedFolder.detectAppName(forPath: path) == nil && !isInFontLibrary(path)
-                && !records.inPlace.contains(path) && records.temporary[path] == nil && records.office[path] == nil && !isOn(path)
+                && !records.inPlace.contains(path) && records.temporary[path] == nil && records.office[path] == nil
         }
         guard await cancelTurningOff(unused.keys) else { return [] }
         return Set(unused.filter { path, copy in
-            checked.stamps[path]?.unchanged(at: path) == true && Self.isIdenticalCopy(path, of: copy) && didTrash(Self.url(path))
+            !isOn(path) && Self.isIdenticalCopy(path, of: copy) && checked.stamps[path]?.unchanged(at: path) == true && didTrash(Self.url(path))
         }.keys)
     }
 

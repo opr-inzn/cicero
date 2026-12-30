@@ -258,7 +258,9 @@ extension AppModel {
     }
 
     private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
+        let renamed = Set(renames.values.map(\.path))
         if copy.moves { await finishRenames(only: Set(checked.copies.keys)) }
+        let unsettled = renamed.subtracting(data.records.inPlace)
         let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
         let found = await Task.detached(priority: .userInitiated) {
             Set(kept.keys.filter { path in
@@ -280,7 +282,7 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
-        let moved = copy.moves ? await trashOriginals(Set(kept.keys), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
+        let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if !moved.isEmpty {
             messages.append(moved.count == 1 ? String(localized: "Moved 1 font to Cicero’s Library") : String(localized: "Moved \(moved.count.plain) fonts to Cicero’s Library"))
