@@ -108,7 +108,7 @@ struct BackupSheet: View {
                     dismiss()
                     return
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
+                if note == nil { NSWorkspace.shared.activateFileViewerSelecting([destination]) }
                 let message = if include, done < fonts.count {
                     String(localized: "Some files were missing. Backed up your library and \(done.plain) of \(fonts.count.plain) font files")
                 } else {

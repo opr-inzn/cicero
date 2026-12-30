@@ -117,10 +117,10 @@ extension AppModel {
         Task {
             guard await downloadFirst(plan.items.flatMap(\.paths), to: .export) else { return }
             do {
-                var message = plan.completionMessage
-                let result = try await FontExporter(support: locations.support).export(plan, to: choice.url, format: choice.format, keeping: kept) { message = message.withFullStop + " " + $0 }
-                NSWorkspace.shared.activateFileViewerSelecting([result])
-                showToast(message)
+                var note: String?
+                let result = try await FontExporter(support: locations.support).export(plan, to: choice.url, format: choice.format, keeping: kept) { note = $0 }
+                if note == nil { NSWorkspace.shared.activateFileViewerSelecting([result]) }
+                showToast(note.map { plan.completionMessage.withFullStop + " " + $0 } ?? plan.completionMessage)
             } catch let refusal as KeptItemError {
                 showToast(refusal.message)
             } catch {

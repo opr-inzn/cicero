@@ -1,5 +1,6 @@
 import CiceroCore
 import Foundation
+import Synchronization
 
 public enum ExportCommand {
     public static func run(targets: ActivationTargets, to: String, zip: Bool, confirmed: Bool, in context: LibraryContext) async throws -> JSON {
@@ -48,8 +49,10 @@ public enum ExportCommand {
         }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let left = Mutex<String?>(nil)
             _ = try await FontExporter(support: context.environment.locations.support).export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
-                                                appFolders: context.environment.appFontFolders) { FileHandle.standardError.write(Data("cicero: \($0)\n".utf8)) }
+                                                appFolders: context.environment.appFontFolders) { note in left.withLock { $0 = note } }
+            if let note = left.withLock({ $0 }) { FileHandle.standardError.write(Data("cicero: \(note)\n".utf8)) }
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
         } catch {
