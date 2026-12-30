@@ -120,14 +120,14 @@ public struct Problem: Identifiable, Hashable, Sendable {
 }
 
 public enum ProblemDetector {
-    public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false,
+    public static func detect(in library: Library, data: UserData, locations: Locations, syncing: Bool = false, versions: Set<String> = [],
                               fileForName: @escaping (String) -> String? = activeFile(named:)) -> [Problem] {
         var context = Context(library: library, data: data, locations: locations, fileForName: fileForName)
         if syncing {
             context.copies.shared = data.fontLibrary?.path
             context.copies.previewOnline = true
         }
-        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
+        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing, versions: versions) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -463,7 +463,7 @@ public enum ProblemDetector {
 
     // MARK: Duplicates
 
-    private static func duplicates(_ context: inout Context, syncing: Bool) -> [Problem] {
+    private static func duplicates(_ context: inout Context, syncing: Bool, versions: Set<String>) -> [Problem] {
         var problems: [Problem] = []
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()
@@ -499,6 +499,7 @@ public enum ProblemDetector {
             var allIdentical = true
             for face in family.rows {
                 let allPaths = [face.face.path] + face.otherCopies
+                guard versions.isDisjoint(with: allPaths) else { continue }
                 // Never the Font Library's files: the library keeps its fonts while they're off, copies of fonts in the user's folders among them.
                 let inactive = allPaths.filter { path in
                     !context.library.activePaths.contains(path) && context.isInWatchedFolder(path) && !(fontLibrary.map(path.hasPrefix) ?? false)

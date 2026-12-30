@@ -205,10 +205,10 @@ extension AppModel {
         return await ActivationRunner.change(faces, on: false, intent: intent, store: store, engine: engine, current: { self.data }, publish: publishActivation)
     }
 
-    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false) async -> ActivationResult {
+    func runWantedSwitch(_ switches: [CopySwitch], trashingCopies: Bool, temporarily: Bool = false, intent: ActiveIntent? = nil) async -> ActivationResult {
         guard !awaitingPrivateLibrary else { return removalInProgress(switches.flatMap { $0.others + [$0.target].compactMap { $0 } }) }
         return await ActivationRunner.switchVersions(switches, trashingCopies: trashingCopies, store: store, engine: engine,
-                                              current: { self.data }, publish: publishActivation, temporarily: temporarily)
+                                              current: { self.data }, publish: publishActivation, temporarily: temporarily, intent: intent)
     }
 
     func runWantedInstall(_ paths: [String], moving: Bool, first: String?, intent: ActiveIntent?, engine: ActivationEngine) async -> ActivationResult {
@@ -529,13 +529,14 @@ extension AppModel {
                     model.finish(ActivationResult(records: records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
                 }
-                var result = await model.runWantedSwitch(switches, trashingCopies: false)
+                let intent = model.activeIntent?.including(styles + switches.flatMap(\.others))
+                var result = await model.runWantedSwitch(switches, trashingCopies: false, intent: intent)
                 if result.failed.isEmpty, result.message.isEmpty {
                     let count = Set(styles.map(\.face.familyName)).count
                     result.message = (count == 1 ? String(localized: "Using copy in \(request.source)") : String(localized: "Using copies in \(request.source)"))
                         + (lockedNote.map { ". \($0)" } ?? "")
                 }
-                let undo = result.failed.isEmpty ? model.undo(restoring: styles + switches.flatMap(\.others), result: result, records: records) : nil
+                let undo = result.failed.isEmpty ? model.undo(restoring: styles + switches.flatMap(\.others), result: result, records: records, syncActive: true) : nil
                 model.finish(result, operation: operation, undo: undo)
             }
         }
@@ -917,7 +918,9 @@ extension AppModel {
                     model.finish(ActivationResult(records: model.data.records, succeeded: 0, failed: [], message: ""), operation: operation)
                     return
                 }
-                var result = await model.runWantedSwitch(plan.switches, trashingCopies: true, temporarily: model.data.activatesTemporarily)
+                let temporarily = model.data.activatesTemporarily
+                let intent = temporarily ? nil : model.activeIntent?.including(plan.switches.flatMap { $0.others + [$0.target].compactMap(\.self) })
+                var result = await model.runWantedSwitch(plan.switches, trashingCopies: true, temporarily: temporarily, intent: intent)
                 if result.failed.isEmpty, result.message.isEmpty {
                     result.message = plan.leavesOtherCopiesOn
                         ? String(localized: "Using copies from \(request.source). Another copy is still active outside Cicero, so apps may use it instead")
@@ -1340,7 +1343,7 @@ extension AppModel {
             guard waitingForLibrary == waiting, data.fontLibrary?.url == current, job == nil else { return }
             let shared: URL?
             switch arrival {
-            case .problem(let issue):
+            case .problem(let issue) where issue != .notDownloaded:
                 if waiting != nil { stopWaitingForLibrary() }
                 return showToast(syncMessage(for: issue))
             case .ambiguous:
@@ -1349,7 +1352,7 @@ extension AppModel {
             case .downloadFolder:
                 if waiting != nil { stopWaitingForLibrary() }
                 return showToast(String(localized: "Download this folder in Finder, then try again."))
-            case .waiting:
+            case .waiting, .problem:
                 if sharing { return showToast(String(localized: "Wait for this folder to download, then try again.")) }
                 if waiting == nil { waitForLibrary(url) }
                 return
@@ -1770,7 +1773,7 @@ extension AppModel {
         guard let relations else { return [] }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
-        var absorbedNames: [String] = []
+        var absorbedNames: [String] = [], stopsFollowing = false
         var alreadyInside: (sub: String, outer: String, id: UUID, rel: String)?
         var alreadyExact: WatchedFolder?
         var turnedOnAdobe = false
@@ -1806,6 +1809,7 @@ extension AppModel {
                 for (inner, rel) in contained {
                     data.absorb(inner, into: outerIndex, relativePath: rel)
                     absorbedNames.append(data.named(inner).localizedDisplayName)
+                    if keepsLibraryCurrent(inner.id) { stopsFollowing = true }
                 }
                 if var order = data.sidebar.order["folders"], let pos = order.firstIndex(of: firstKey) {
                     order[pos] = "folder.\(newFolder.id)"
@@ -1827,7 +1831,7 @@ extension AppModel {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             let scan = rescan()
             let outerName = data.named(added[0]).localizedDisplayName
-            let message = if !absorbedNames.isEmpty, added.count == 1 {
+            var message = if !absorbedNames.isEmpty, added.count == 1 {
                 if absorbedNames.count == 1 {
                     String(localized: "“\(absorbedNames[0])” is now inside “\(outerName)”")
                 } else if absorbedNames.count > 3 {
@@ -1857,6 +1861,7 @@ extension AppModel {
                 if !after.activatesLocationFonts || placesToLookUp(removing: ids, bringingBack: before.folders).isEmpty { return takeOut(self) }
                 enqueueRemoval(of: ids, bringingBack: before.folders) { takeOut($0) }
             }
+            if stopsFollowing { message += ". " + String(localized: "Cicero’s Library no longer follows its changes") }
             let locations = AddedLocations(scan: scan, folders: added, message: message, undo: undo)
             addedLocations = locations
             showToast(message, undo: undo)
@@ -2333,6 +2338,22 @@ extension AppModel {
         data.renameSet(id, to: name)
     }
 
+    func deleteFolders(_ ids: Set<UUID>, smart: Set<UUID>) {
+        guard !ids.isEmpty, !smart.isEmpty else {
+            deleteSets(ids)
+            return deleteSmartSets(smart)
+        }
+        guard !store.isReadOnly else { return showToast(store.readOnlyMessage) }
+        let before = data
+        let names = data.sets.filter { ids.contains($0.id) }.map(\.name) + data.smartSets.filter { smart.contains($0.id) }.map(\.name)
+        deleteSets(ids, undoable: false)
+        deleteSmartSets(smart)
+        let after = data
+        showToast(names.count > 3 ? String(localized: "\(names.count.plain) folders deleted") : String(localized: "\(names.listed()) deleted")) { [weak self] in
+            self?.data.undoChange(from: before, to: after)
+        }
+    }
+
     func deleteSets(_ ids: Set<UUID>, undoable: Bool = true) {
         let removed = data.sets.filter { ids.contains($0.id) }
         guard !removed.isEmpty else { return }
@@ -2746,7 +2767,7 @@ extension AppModel {
         }
         unlisted.formUnion(known ?? [])
         let readsKnown = known == nil && readsKnownFamilies(items)
-        if unlisted.isEmpty, !readsKnown, listed.count <= 200, Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
+        if unlisted.isEmpty, !readsKnown, listed.count <= 200, listed.allSatisfy(Reachability.isOnLocalDisk), Reachability.onlineOnly(among: listed).paths.isEmpty { return work() }
         let reading = tags.union(folders.map(\.uuidString))
         if readsKnown {
             readingKnown.formUnion(reading)
@@ -3491,7 +3512,7 @@ extension AppModel {
 
     func compareAnotherStyle(of id: UUID, besides shown: Set<FaceID>) {
         guard !isCompareFull, let index = compareEntries.firstIndex(where: { $0.id == id }),
-              let family = family(compareEntries[index].familyID) else { return }
+              let family = shownLibrary.family(compareEntries[index].familyID) else { return }
         let style = family.faces.first { !shown.contains($0.id) }?.id
         compareEntries.insert(CompareEntry(familyID: family.id, style: style, tint: nextCompareTint), at: index + 1)
     }

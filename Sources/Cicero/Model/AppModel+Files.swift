@@ -106,8 +106,9 @@ extension AppModel {
         switch selection {
         case .set(let id): return data.sets.contains { $0.id == id } ? selection : nil
         case .tag(let name): return data.tags.contains(name) ? selection : nil
-        case .folder(let id): return id == WatchedFolder.addedFilesID || dropLocation(for: selection) != nil ? selection : nil
-        case .subfolder: return dropLocation(for: selection) != nil ? selection : nil
+        case .folder(let id):
+            return [WatchedFolder.addedFilesID, WatchedFolder.adobeAppsID].contains(id) || data.folders.contains { $0.id == id } ? selection : nil
+        case .subfolder(let id, _): return data.folders.contains { $0.id == id } ? selection : nil
         default: return nil
         }
     }
@@ -243,7 +244,7 @@ extension AppModel {
         let readFolders = readFolders
         let totalCount = urls.count
         Task {
-            let (folders, files, seenFiles, documents, webFonts) = await Task.detached(priority: .userInitiated) { () -> (folders: [URL], files: [String], seen: Set<String>, documents: [URL], webFonts: Set<String>) in
+            let (folders, readable, seenFiles, documents, webFonts) = await Task.detached(priority: .userInitiated) { () -> (folders: [URL], files: [String], seen: Set<String>, documents: [URL], webFonts: Set<String>) in
                 let realFolders = readFolders.compactMap { folder in Self.realPath(folder).map { (folder, $0) } }
                 let lookup = PathLookup(addedFiles: [], libraryPaths: [], folders: readFolders, realFolders: realFolders)
                 let fm = FileManager.default
@@ -270,6 +271,7 @@ extension AppModel {
                 }
                 return (folders, files, seen, documents, webFonts)
             }.value
+            var files = readable
             if let document = documents.first { findFonts(in: document) }
             guard !folders.isEmpty || !files.isEmpty else {
                 guard documents.isEmpty, imports.isEmpty else { return }
@@ -294,6 +296,20 @@ extension AppModel {
             // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
             if let namedPlace, location == nil, data.installMethod != .inPlace {
                 return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
+            }
+            if location == nil, (method ?? data.installMethod) != .inPlace {
+                let lookup = pathLookup()
+                let adobes = Set(files.filter { !lookup.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
+                if !adobes.isEmpty {
+                    files.removeAll(where: adobes.contains)
+                    if adobes.contains(where: { WatchedFolder.detectAppName(forPath: $0) != nil }) {
+                        data.showAdobeAppFolders = true
+                        data.sidebar.hidden.remove(SidebarSection.folders.key)
+                        rescan()
+                    }
+                    showToast(String(localized: "Adobe’s fonts stay in their folder"))
+                    guard !files.isEmpty || !folders.isEmpty else { return }
+                }
             }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {

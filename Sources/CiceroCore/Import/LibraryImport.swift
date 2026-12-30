@@ -69,7 +69,7 @@ public enum LibraryImport {
             }
         }
         if choices.otherFiles {
-            files += imported.otherFiles.filter { FontFormat.isFontFile($0) && !isRead($0) }.map { ($0, $0) }
+            files += imported.otherFiles.filter { FontFormat.isFontFile($0) && !isRead($0) && !WatchedFolder.isAdobes($0) }.map { ($0, $0) }
         }
         return files
     }

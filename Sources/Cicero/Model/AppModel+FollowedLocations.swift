@@ -31,6 +31,13 @@ extension AppModel {
         setFollowed(folder.id, followed)
     }
 
+    func leaveOut(_ paths: Set<String>, of folder: WatchedFolder) async {
+        guard !paths.isEmpty, let followed = followedLocations[folder.id] else { return }
+        let noted = await engine.leavingOut(paths, of: folder.path, in: followed)
+        guard followedLocations[folder.id] == followed else { return }
+        setFollowed(folder.id, noted)
+    }
+
     func forgetFollowed(_ originals: Set<String>) {
         for folder in data.folders {
             guard var followed = followedLocations[folder.id] else { continue }
@@ -119,7 +126,10 @@ extension AppModel {
             setFollowed(id, changes.followed)
         }
         changes.skipDeleted(failedDeletions)
-        guard !changes.deleted.isEmpty else { return }
+        guard !changes.deleted.isEmpty else {
+            if let followed = followedLocations[id] { settledLocations[id] = (changes.files, library.fingerprint, followed) }
+            return
+        }
         var deletes = changes.followed.deletes
         if deletes == nil || deletes == true && changes.asksAboutDeletions {
             let asked = changes
@@ -158,6 +168,7 @@ extension AppModel {
               silentDrive(ofFolder: id) == nil, availability(ofFolder: id) == nil,
               library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
               let first = await fontFiles(in: folder, engine: engine), !followed.matches(first, in: folder.path) else { return nil }
+        if let settled = settledLocations[id], settled.files == first, settled.library == library.fingerprint, settled.followed == followed { return nil }
         try? await Task.sleep(for: .seconds(2))
         guard let files = await fontFiles(in: folder, engine: engine) else { return nil }
         guard files == first else {

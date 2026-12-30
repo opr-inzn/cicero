@@ -683,10 +683,10 @@ private struct TrashBar: View {
             Spacer(minLength: 0)
             if !paths.isEmpty {
                 Button("Deselect All") {
-                    marks = Dictionary(problems.flatMap(\.files).map { ($0.path, false) }, uniquingKeysWith: { first, _ in first })
+                    for file in problems.flatMap(\.files) { marks[file.path] = false }
                 }
             } else if problems.contains(where: { !$0.extraCopies.isEmpty }) {
-                Button("Select Extra Copies") { marks = [:] }
+                Button("Select Extra Copies") { for file in problems.flatMap(\.files) { marks[file.path] = nil } }
                     .help("Select extra copies to move to the Trash, keeping at least one copy of each font.")
             }
             Button(paths.isEmpty ? "Move to Trash" : paths.count == 1 ? "Move 1 File to Trash" : "Move \(paths.count.plain) Files to Trash") {

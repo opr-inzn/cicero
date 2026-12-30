@@ -317,7 +317,10 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
-        if !copy.moves { await follow(kept, in: copy.folder, new: new) }
+        if !copy.moves {
+            await follow(kept, in: copy.folder, new: new)
+            await leaveOut(copy.leftOut, of: copy.folder)
+        }
         let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked, of: copy.folder.id) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if copy.updates {

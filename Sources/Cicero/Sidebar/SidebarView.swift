@@ -899,8 +899,7 @@ private struct SidebarRowMenu: View {
                 ? rows.count == 1 ? String(localized: "Delete Smart Folder") : String(localized: "Delete Smart Folders")
                 : rows.count == 1 ? String(localized: "Delete Folder") : String(localized: "Delete Folders")
             Button(title, systemImage: "trash") {
-                if !sets.isEmpty { model.deleteSets(sets) }
-                if !smartSets.isEmpty { model.deleteSmartSets(smartSets) }
+                model.deleteFolders(sets, smart: smartSets)
             }
         case .tag:
             let names = rows.compactMap(\.tagName)

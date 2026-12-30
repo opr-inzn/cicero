@@ -378,6 +378,7 @@ struct ClassificationMenuItems: View {
 struct FontMoveCommands: View {
     let model: AppModel
     let faces: [LibraryFace]
+    var current: (() -> [LibraryFace])?
 
     var body: some View {
         if !faces.isEmpty {
@@ -386,6 +387,10 @@ struct FontMoveCommands: View {
             let local = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
             if (local || model.syncOn && paths.allSatisfy(model.engine.isInFontLibrary)) && paths.isDisjoint(with: model.data.records.temporary.keys) && !faces.contains(where: \.isMissingFile) {
                 Button(local ? String(localized: "Move to Cicero’s Library") : String(localized: "Keep on This Mac Only"), systemImage: "folder") {
+                    let faces = current?() ?? faces, paths = Set(faces.map(\.face.path))
+                    let isLocal = paths.allSatisfy { $0.hasPrefix(model.locations.userFonts.path + "/") }
+                    guard !paths.isEmpty, isLocal == local, local || paths.allSatisfy(model.engine.isInFontLibrary),
+                          paths.isDisjoint(with: model.data.records.temporary.keys), !faces.contains(where: \.isMissingFile) else { return }
                     let names = Set(faces.map(\.face.familyName))
                     let name = names.count == 1 ? names.first : paths.first.map { URL(fileURLWithPath: $0).lastPathComponent }
                     let title = paths.count == 1 ? String(localized: "“\(name ?? "")”") : String(localized: "\(paths.count.plain) fonts")

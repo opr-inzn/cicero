@@ -195,6 +195,7 @@ final class AppModel {
     @ObservationIgnored var copiedLocation: WatchedFolder?
     var switchingCopies: Set<String> = []
     var followedLocations: [UUID: FollowedLocation] = [:]
+    @ObservationIgnored var settledLocations: [UUID: (files: [String: [Int64]], library: Int, followed: FollowedLocation)] = [:]
     @ObservationIgnored let followedLocationsFile: FollowedLocationsFile
     @ObservationIgnored var followCheck: Task<Void, Never>?
     @ObservationIgnored var isFollowing = false
@@ -1014,7 +1015,7 @@ final class AppModel {
                 let decisions = await self.decisions
                 let syncing = await self.syncOn
                 var previous = await self.library
-                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous) : SharedVersions()
+                let versions = syncing ? SharedVersions(scanned, decisions: decisions, records: snapshot.records, previous: previous, root: snapshot.fontLibrary?.path) : SharedVersions()
                 let library = scanned.excludingVersions(versions.hidden, folders: input.folders)
                 let prepared = await self.prepare(library)
                 MappedFonts.fontsAre(at: scanner.knownStamps().keys)
@@ -1814,8 +1815,8 @@ final class AppModel {
         let versions = versions.paths
         problemsTask = Task { [weak self] in
             let found = await Task.detached(priority: .utility) {
-                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing).filter { problem in
-                    guard [.installedTwice, .duplicates, .sharedNames].contains(problem.kind) else { return true }
+                ProblemDetector.detect(in: library, data: data, locations: locations, syncing: syncing, versions: versions).filter { problem in
+                    guard [.installedTwice, .sharedNames].contains(problem.kind) else { return true }
                     return !problem.files.contains { versions.contains($0.path) }
                 }
             }.value
@@ -1852,8 +1853,10 @@ final class AppModel {
         guard let rule = data.smartRule(for: item, isExcluded: isExcluded),
               !searchRules.contains(where: { $0.field == rule.field && $0.comparison == rule.comparison && $0.value == rule.value }) else { return }
         let opposite = data.smartRule(for: item, isExcluded: !isExcluded)
-        searchRules.removeAll { $0.field == opposite?.field && $0.comparison == opposite?.comparison && $0.value == opposite?.value }
-        searchRules.append(rule)
+        var rules = searchRules
+        rules.removeAll { $0.field == opposite?.field && $0.comparison == opposite?.comparison && $0.value == opposite?.value }
+        rules.append(rule)
+        searchRules = rules
     }
 
     func addSuggestedPlace(_ item: SidebarItem, isExcluded: Bool, title: String) {
