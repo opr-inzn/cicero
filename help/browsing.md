@@ -50,7 +50,7 @@ Cicero remembers the columns you show and their widths. When the window gets nar
 
 ### Grid
 
-One tile per family, with a large sample (“Aa Gg 123”, or your own preview text), the name, with the family’s stars at the right if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), what the family’s styles span, like “9 Weights · 3 Widths” or “8 Weights · 16 Styles”, and, at the bottom right, what kind of fonts it has, like “OTF” or “TTF”, read from the font, as in the Format column. A variable family has a **Variable** tag at the top left (see [Status tags](#status-tags)). Hold the pointer over the caption to read all of it.
+One tile per family, with a large sample (“Aa Gg 123”, or your own preview text), the name, with the family’s stars at the right if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), what the family’s styles span, like “9 Weights · 3 Widths” or “8 Weights · 16 Styles”, and, at the bottom right, what kind of fonts it has, like “OTF” or “TTF”, read from the font, as in the Format column. A variable family has a small symbol of sliders next to it (see [Status tags](#status-tags)). Hold the pointer over the caption to read all of it.
 
 The tiles fit the type: **Size** in [Preview Options](#change-the-preview-text-and-size) makes it bigger or smaller, and the tiles grow and shrink around it. Every font is at the size you chose: the tiles are as wide as the fonts in your library need, monospaced and wide fonts included, and they keep that width in every list and search, so the rows don’t change as you click from one to the next. Only the widest few, like fonts with long swashes or very extended ones, are drawn a little smaller, and they still grow and shrink with the rest. With the Info panel open, every sample is a little smaller, all alike, so the tiles keep their places, and **Size** in Preview Options says how big they are then, like 37 pt for 48; closing the panel brings back your size. Small type gives low tiles, up to five in a row; bigger type gives fewer, bigger tiles, down to one in a row, as wide as your preview text needs. The letters sit on one line across all the tiles, centred in them. However many tiles are in a row, they fill the window’s width, and wider tiles are taller. Opening the Info panel makes them narrower, not fewer.
 
@@ -69,7 +69,7 @@ Small capsules next to a family’s name tell you more about its state:
 | Temporary (with a clock) | On until Cicero quits, all of the family or some of its styles. Expand the family in the list to see which. See [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now) |
 | App Folder (with an app) | On while its app is open, all of the family or some of its styles. See [Turn fonts on with an app](activating.md#turn-fonts-on-with-an-app) |
 
-A green **Variable** tag, with the symbol of sliders, marks a variable family, in the list and grid alike. Hold the pointer over it to see its axes, like “Variable: Weight, Width, Optical Size”, and move them with [Axes](#try-variable-axes) on its font page.
+A small gray symbol of sliders marks a variable family: next to the format at the bottom right of a tile, and in the **Format** column of the list, which is hidden at first. Hold the pointer over it to see its axes, like “Variable: Weight, Width, Optical Size”, and move them with [Axes](#try-variable-axes) on its font page.
 
 ## Search
 

@@ -47,7 +47,7 @@ If your app isn’t in the menu, choose **Other Agent** and paste the message in
 
 If Terminal says “command not found”, your app came without its command. Choose **Other Agent** instead. In the ChatGPT app you can also open **Settings → MCP servers → Add server**, choose **STDIO** and enter the command `/Applications/Cicero.app/Contents/Helpers/cicero` with the argument `mcp`, then click **Save** and **Restart**.
 
-**Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
+**Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. An agent app that has been open since before you updated from Cicero 0.14.0 or earlier needs to be quit and opened again first. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 
 To add Cicero by hand, use these, with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
 
@@ -251,7 +251,7 @@ Names must be exact, but capitals don’t matter. When a name isn’t right, not
 
 ## How up to date it is
 
-- The list of families is the one Cicero saved the last time it looked through your fonts. `cicero status` says when that was. Cicero looks again by itself while it’s open. `cicero status --rescan` looks through your fonts first: while Cicero is open, Cicero does it and saves what it finds; while Cicero is closed, the command does it and saves it, as Cicero would at its next launch.
+- The list of families is the one Cicero saved the last time it looked through your fonts. `cicero status` says when that was. Cicero looks again by itself while it’s open. `cicero status --rescan` looks through your fonts first: while Cicero is open, Cicero does it and saves what it finds; while Cicero is closed, the command does it and saves it, as Cicero would at its next launch. With sync on and Cicero closed, it isn’t saved: only that one answer is new, so open Cicero to update the list.
 - Whether a font is on or off is what macOS says at the moment you run the command.
 - What you change in Cicero is in the command’s answers a moment later. What you change with the command is in its answers at once.
 
