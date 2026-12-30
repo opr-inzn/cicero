@@ -793,7 +793,7 @@ private struct DownloadBar: View {
     @Environment(AppModel.self) private var model
 
     @State private var showFileStage = false
-    @State private var fileStageDelay: DispatchWorkItem?
+    @State private var fileStageChanges = 0
 
     var body: some View {
         let downloads = model.fileDownloads.filter { $0.key != model.quietDownload }.values
@@ -834,13 +834,14 @@ private struct DownloadBar: View {
             }
         }
         .onChange(of: model.currentFileStage != nil, initial: true) { _, working in
-            fileStageDelay?.cancel()
+            fileStageChanges += 1
             showFileStage = false
             guard working else { return }
-            let show = DispatchWorkItem { showFileStage = true }
-            fileStageDelay = show
+            let change = fileStageChanges
             // Not Task.sleep, which wakes on a worker thread: a silent network drive can block all of them, and the line with Cancel would never show.
-            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350), execute: show)
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350)) {
+                if fileStageChanges == change { showFileStage = true }
+            }
         }
         if !downloads.isEmpty {
             let done = downloads.reduce(0) { $0 + $1.files }, total = downloads.reduce(0) { $0 + $1.totalFiles }
