@@ -73,7 +73,7 @@ Microsoft Office only uses fonts that are in a Fonts folder. So when you turn on
 
 **Office shows a new font the second time you open it.** It also takes two launches to stop showing one you turned off.
 
-**Library fonts from before the update** stay on as they were. To give them copies too, click **Make Available** next to **Active fonts in Microsoft Office** in **Preferences → General**. The button shows only when Office is installed and there are fonts to copy. **Cancel** keeps the copies made so far. Then quit the Office app if it’s open, open it, quit it and open it again.
+**Library fonts you turned on in Cicero 0.14.0 or earlier** stay on as they were, without copies. To give them copies too, click **Make Available** next to **Active fonts in Microsoft Office** in **Preferences → General**. The button shows only when Office is installed and there are fonts to copy. **Cancel** keeps the copies made so far. Then quit the Office app if it’s open, open it, quit it and open it again.
 
 These fonts get no copy:
 
@@ -81,7 +81,7 @@ These fonts get no copy:
 - collections with some styles turned off, since copying the file would turn them all on
 - temporary fonts and fonts in an app’s folders
 
-**Fonts in your own locations** have a switch for each location, under **Use active fonts in Microsoft Office** in **Preferences → Locations**, when an Office app is installed. It’s on for locations you add from now on, and off for the ones you had before the update and for a folder around one of them. Turn it off, and the fonts stay on, without copies. If the drive isn’t connected, the copies go once it is. Good to know:
+**Fonts in your own locations** have a switch for each location, under **Use active fonts in Microsoft Office** in **Preferences → Locations**, when an Office app is installed. It starts on for locations you add, and off for the ones you had in Cicero 0.14.0 or earlier and for a folder around one of them. Turn it off, and the fonts stay on, without copies. If the drive isn’t connected, the copies go once it is. Good to know:
 
 - When you save a font there, Cicero renews its copy, but only while Cicero is open. Until then, every app uses the old version. So turn the switch off for a folder where you draw fonts.
 - When you unplug the drive, its fonts stay on. One you turn off meanwhile can go on again only once the drive is back.
@@ -95,7 +95,7 @@ Cicero’s Library is a folder for your fonts, `~/Cicero/Library` at first, with
 
 - **Adding font files** puts each file into its family’s folder and turns it on. A collection with several families goes into the first family’s folder. A file that’s there already isn’t copied twice.
 - **Turning a font off** leaves its file in the Library. **Move to Trash** removes it.
-- **To move a font from your Fonts folder** into the Library, right-click it and choose **Move to Cicero’s Library**. With sync on, your other Macs get it too, where it’s off at first.
+- **To move a font from your Fonts folder** into the Library, turn on that setting or sync, then right-click it and choose **Move to Cicero’s Library**. With sync on, your other Macs get it too, where it’s off at first.
 - **In the sidebar,** its fonts are under **All Fonts**, **Active** and **Inactive**. The Library has no item of its own.
 - **Updating Cicero** leaves your files, and where new fonts go, as they were. To use a former Library again, turn on **Install fonts into Cicero’s Library**, click **Change** and choose its folder.
 - **If you remove Cicero,** active fonts keep a copy in your Fonts folder, so your apps can still use them. The original files stay in the Library.
@@ -325,7 +325,7 @@ To link apps to a folder or location you already have, right-click it and choose
 
 Turn on **Open at login** in **Preferences → General**, or check **Open Cicero at login** in an app folder’s apps window.
 
-- If macOS needs your approval, allow Cicero in **System Settings → General → Login Items**.
+- If macOS needs your approval, allow Cicero in **System Settings → General → Login Items & Extensions**.
 - Cicero has to be in your Applications folder for this. If it isn’t, it offers to move there.
 
 ## Remove fonts from your Mac

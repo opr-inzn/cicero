@@ -7,13 +7,14 @@
 | Shortcut | Command |
 | --- | --- |
 | ⌘, | **Cicero → Preferences** |
-| ⌘O | **File → Add Fonts** (no family selected) |
+| ⌘O | **File → Add Fonts** (nothing selected) |
 | ⇧⌘O | **File → Add Location** |
 | ⇧⌘N | **File → New Folder** |
 | ⌥⌘N | **File → New Smart Folder** |
 | ⇧⌘E | **File → Export Fonts** |
 | ⇧⌘A | **Edit → Deselect All** (the list, the grid, or a font page’s glyphs and styles) |
 | ⌘F | **Edit → Find** |
+| ⌃⌘S | **View → Hide Sidebar** or **Show Sidebar** |
 | ⌘← | **View → Back** (a font page) |
 | ⌥⌘→ | **View → Expand All** (the list) |
 | ⌥⌘← | **View → Collapse All** (the list) |
@@ -25,7 +26,7 @@
 | ⌥⌘↩ | **Fonts → Activate Temporarily**, or **Activate Permanently** with **Default activation** set to **Temporary** in **Preferences → General** |
 | ⌫ | **Fonts → Deactivate** |
 | ⌘Y | **Fonts → Quick Look** |
-| ⌘O or ⌘↓ | **Fonts → Open** (one family selected) |
+| ⌘O or ⌘↓ | **Fonts → Open** (one family or style selected) |
 | ⌘I | **Fonts → Show Info** |
 | ⇧⌘R | **Fonts → Reveal in Finder** |
 | ⌘⌫ | **Fonts → Move to Trash** |
@@ -80,6 +81,7 @@ In **Add Families**:
 | Shortcut | Does |
 | --- | --- |
 | Esc or ⌘← | Goes back to the browser. With glyphs selected, Esc clears the selection first |
+| A character | Goes to its glyph and shows it large |
 | ⌘-click a glyph | Selects it too, or takes it out of the selection |
 | ⇧-click a glyph | Selects every glyph between it and the one you clicked before |
 | ⌘A | Selects every glyph the filter shows |

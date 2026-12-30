@@ -4,9 +4,9 @@
 
 Cicero checks which characters each font has, so you can find fonts for a text, a language or a standard set of characters.
 
-A font only has a character it draws. A trial font often lists characters it leaves out, with empty glyphs for them, and those don’t count; a space, which draws nothing in any font, does.
+A font counts as having a character only if it draws it. Trial fonts often have empty glyphs for characters they leave out, and those don’t count. A space does, though it draws nothing in any font.
 
-It checks each family’s regular upright style. It does this in the background after each scan and remembers the results, so it only has to look at new or changed fonts. Until it’s done, lists that depend on it say “checking characters” in the subtitle.
+Cicero checks each family’s regular upright style, in the background after each scan. It remembers the results, so it only has to look at new or changed fonts. Until it’s done, lists that depend on it say “checking characters” in the subtitle.
 
 ## Character sets
 
@@ -43,7 +43,7 @@ Make a set from the characters you need, like a client’s name or a language’
 
 1. Click **+** next to **Coverage** in the sidebar, or **+** next to **Your Coverage Sets** at the top of **Preferences → Coverage**.
 2. Give it a name.
-3. Under **Characters**, type or paste them. You can also use codes like `U+00C1` or `0x00C1`, and ranges like `U+0100–U+017F`. Spaces and line breaks don’t count, so you can use them to lay things out.
+3. Under **Characters**, type or paste them. You can also use codes like `U+00C1` or `0x00C1`, and ranges like `U+0100–U+017F`. Cicero ignores spaces and line breaks here, so you can use them to separate characters.
 4. Check the characters and their count under **Preview**, and click **Create**.
 
 Your sets appear under **Your Coverage Sets** in the sidebar. To change one, right-click it and choose **Edit Coverage Set**; to remove it, choose **Delete Coverage Set**. In **Preferences → Coverage** you can right-click them too, or click **Edit**; the editor has a **Delete** button as well.

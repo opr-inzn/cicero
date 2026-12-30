@@ -51,15 +51,48 @@ enum DockIcon {
             item.button?.image = MenuBarIcon.image()
             item.button?.target = clickTarget
             item.button?.action = #selector(ClickTarget.clicked)
+            item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         } else if !shows, let statusItem {
             self.statusItem = nil
             NSStatusBar.system.removeStatusItem(statusItem)
         }
     }
 
+    private static func showMenu() {
+        guard let statusItem, let updates = AppDelegate.launchUpdates else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let update = NSMenuItem(title: updates.restartsToUpdate ? String(localized: "Restart to Update") : String(localized: "Check for Updates"), action: #selector(ClickTarget.update), keyEquivalent: "")
+        update.target = clickTarget
+        update.isEnabled = updates.switching == nil && (updates.restartsToUpdate ? AppDelegate.launchModel?.job == nil : updates.isAvailable && updates.canCheckForUpdates)
+        menu.addItem(update)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: String(localized: "Quit \("Cicero")"), action: #selector(NSApplication.terminate), keyEquivalent: ""))
+        // With a menu set, a left click opens it too, so it is set only while it shows.
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
+    }
+
     private final class ClickTarget: NSObject {
         @objc func clicked() {
+            let event = NSApp.currentEvent
+            if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+                DockIcon.showMenu()
+            } else {
+                NSApp.bringForward { DockIcon.openMainWindow() }
+            }
+        }
+
+        @objc func update() {
+            guard let updates = AppDelegate.launchUpdates else { return }
+            // Sparkle saves a date before its window shows, and with the Dock icon hidden that hides Cicero while no window is open.
             NSApp.bringForward { DockIcon.openMainWindow() }
+            if updates.restartsToUpdate {
+                updates.restartToUpdate()
+            } else {
+                updates.checkForUpdates()
+            }
         }
     }
 }

@@ -7,7 +7,7 @@
 Go through these in order:
 
 1. **Is the font on?** Find it in Cicero and look at its switch. A family tagged **Partly Active** has some styles off; open its font page to see which.
-2. **Is it on in every app?** A font tagged **Proofing** or with an app’s name is on in that app only. Click its switch to turn it on everywhere. One tagged **Adobe Fonts** with its switch halfway is on in Adobe apps only: turn it on in Creative Cloud to use it everywhere (see [Adobe Fonts](activating.md#adobe-fonts)). See [Fonts in Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders).
+2. **Is it on in every app?** A font tagged **Proofing** or with an app’s name is on in that app only (see [Fonts in Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders)). Click its switch to turn it on everywhere. One tagged **Adobe Fonts** with its switch halfway is on in Adobe apps only: turn it on in Creative Cloud to use it everywhere (see [Adobe Fonts](activating.md#adobe-fonts)).
 3. **Was it on just for a while?** Fonts turned on temporarily go off when Cicero quits. Fonts from an [app folder](activating.md#turn-fonts-on-with-an-app) are only on while one of the folder’s apps is open and Cicero is running.
 4. **Is it Microsoft Office?** Office apps, like Word and PowerPoint, only use fonts copied into your Fonts folder, and only from the second time they open after the font went on. See [Fonts in Microsoft Office](activating.md#fonts-in-microsoft-office).
 5. **Restart the app.** Most apps see a font as soon as Cicero turns it on, but some only read the font list when they open.
@@ -63,10 +63,6 @@ Fonts you turned on stay on, whether Cicero copied them or uses them where they 
 
 That’s right: its file is still in a Fonts folder, but it’s turned off in macOS, by Cicero or by Font Book. Turn it on in Cicero and Cicero turns it on where it is.
 
-### Why are some fonts tagged System?
-
-They come with macOS, which needs them, so they’re always on. To keep them out of your lists, turn off **Show system fonts** in **Preferences → General**.
-
 ### Which file formats does Cicero read?
 
 OpenType and TrueType fonts (`.otf`, `.ttf`), font collections (`.ttc`, `.otc`) and Mac datafork fonts (`.dfont`).
@@ -77,21 +73,13 @@ Web fonts (`.woff`, `.woff2`) are made for websites, and Adobe apps can’t use 
 
 Files that are kept only in iCloud aren’t on your Mac, and Cicero skips them so it doesn’t download them by reading them. The browser says how many there are: click **Download** to bring them down, and Cicero lists them. See [Folders in the cloud](organizing.md#folders-in-the-cloud-icloud-drive-dropbox-google-drive).
 
-### Why does a font support a language it doesn’t display correctly?
+### Where do I find…?
 
-Cicero checks that a font has the characters a language needs, not that it joins or positions them correctly. See [How Cicero decides a font supports a language](character-sets.md#how-cicero-decides-a-font-supports-a-language).
-
-### How do I move Cicero to a new Mac?
-
-Make a backup with **Include font files** checked, copy the `.cicerobackup` file to the new Mac, install Cicero there and restore it. See [Export, backup and restore](export-and-backup.md).
-
-### Where does Cicero keep its data?
-
-In `~/Library/Application Support/Cicero` and `~/Library/Caches/Cicero`, on your Mac only. Fonts Cicero keeps for you are in `~/Cicero`: its Inactive folder, and Cicero’s Library, unless you moved it. If you use [Sync across Macs](activating.md#sync-across-macs), the folder you chose holds the shared fonts and the hidden **Cicero Sync** folder. See [Privacy](privacy.md).
-
-### How do I report a bug or ask a question?
-
-Choose **Help → Report an Issue on GitHub** to open a new issue on GitHub, with your version of Cicero and macOS already filled in. Say what happened and what you did before it. Without a GitHub account, choose **Help → Report an Issue by Email**: your mail app opens a new email, with your version of Cicero and macOS in it.
+- **Moving to a new Mac:** make a backup with **Include font files** checked and restore it there. See [Export, backup and restore](export-and-backup.md).
+- **Where Cicero keeps its data:** see [What Cicero keeps on your Mac](privacy.md#what-cicero-keeps-on-your-mac).
+- **Fonts tagged System:** they come with macOS and are always on. See [System Fonts](organizing.md#system-fonts).
+- **A language that doesn’t display correctly:** see [How Cicero decides a font supports a language](character-sets.md#how-cicero-decides-a-font-supports-a-language).
+- **Reporting a bug or asking a question:** see [Get more help](README.md#get-more-help).
 
 ### Cicero quit unexpectedly or stopped responding. What now?
 

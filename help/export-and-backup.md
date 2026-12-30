@@ -51,13 +51,13 @@ A bar shows how it’s going, and **Cancel** stops it. When it’s done, Cicero 
 - your ratings and notes, and how many times each family was activated and when last
 - your locations, with their apps, and what you chose next to **When you add a location**
 - the font files you added one at a time, as **Added Fonts**
-- foundry names you changed, and the families you moved to another foundry
+- foundry and classification names you changed, classifications of your own, and the families you moved to another foundry or classification
 - the sidebar: what’s hidden, the order, and which sections are open
-- the settings for how Cicero activates fonts and whether it asks before activating many, **Show system fonts**, **Show fonts from Creative Cloud** and **Show fonts installed for proofing in Adobe apps**
+- the settings for adding and activating fonts, like **When you add font files** and **Default activation**, and for showing system fonts, fonts from Creative Cloud and fonts installed for proofing in Adobe apps
 - which fonts Cicero turned on, and how
 - with **Include font files**: every font file in your library, other copies included, except the ones that come with macOS or an app, and Adobe Fonts
 
-A backup doesn’t hold settings that belong to one Mac: the appearance, **Open at login**, **Dock and menu bar**, the update setting, **Share usage statistics**, the preview options and the list’s columns.
+A backup doesn’t hold settings that belong to one Mac: the appearance, **Classify fonts automatically**, **Open at login**, **Dock and menu bar**, the update setting, **Share usage statistics**, the preview options and the list’s columns.
 
 ## Restore a backup
 
@@ -81,7 +81,7 @@ To bring the setups of two Macs together, back up the first, then restore that b
 - Settings, the sidebar and the fonts that are active stay as they are on this Mac. Only font files the merge puts back are turned on, when they were on in the backup.
 - Locations and added fonts come over only when this Mac has them in the same place.
 
-Merging the same backup again adds nothing new.
+Merging the same backup again adds nothing new. To keep two Macs the same all the time, use [Sync across Macs](activating.md#sync-across-macs) instead.
 
 ### How fonts go back
 
@@ -94,4 +94,4 @@ Merging the same backup again adds nothing new.
 
 ### Going back to an earlier version of Cicero
 
-Cicero 0.14.0 can open a library a later version has saved, but can’t change it. Before Cicero saves your library in the new way for the first time, it keeps your previous setup as **Before Update** in `~/Library/Application Support/Cicero/Backups`. This is a setup file (`.json`), which **Restore Library** can’t open: it only opens `.cicerobackup` files.
+Cicero 0.14.0 can open a library that a later version has saved, but can’t change it. So before a later version saves your library for the first time, it keeps a copy of your earlier setup in `~/Library/Application Support/Cicero/Backups`, with a name that starts with “Before Update”. That’s a setup file (`.json`), not a backup, so **Restore Library** can’t open it.

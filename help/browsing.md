@@ -23,6 +23,7 @@ One row per family, under column headers:
 | Status | The family’s on/off switch |
 | Name | The family name, the color of its [tag](organizing.md#tags), and a status tag when it isn’t simply on or off (see [Status tags](#status-tags)) |
 | Preview | A sample in the font |
+| Last Active | When a temporary font was last on (only in **Temporary**) |
 | Styles | How many styles the family has |
 | Classification | Serif, Sans Serif, Script and so on, from what the font says, the shapes of its letters, or its name (see [Classifications](organizing.md#classifications)) |
 | Foundry | Who made it |
@@ -104,19 +105,17 @@ Combine words to narrow the search: **variable sans** shows the variable sans se
 
 Search for a style, like **italic** or **condensed bold**, and the previews show each family in that style, or the nearest one it has. A font page does too, until you choose a **Style** there. Spell the word out: **it** or **bd** don’t change the previews. A word that’s part of a family’s name counts as its name, as in **avenir next condensed**.
 
-### Filter by style and figures
-
-Click in the search field, and the rules panel opens under the toolbar with a first rule. Choose its field:
-
-- **Weight** or **Width:** one that’s in your library, or everything lighter, heavier, narrower or wider.
-- **Figures:** **Tabular** (all the same width, for columns of numbers), **Proportional** (each as wide as it needs), **Lining** (as tall as capitals) or **Oldstyle** (like lowercase letters, for numbers in text). It also finds families that have them as an OpenType feature, and the previews show them.
-- **Kind:** **Color**, **Italic**, **Monospaced**, **Optical Size** or **Variable**.
-
-With **All**, one style has to match all of these: **Italic** and **Bold** find the families that have a bold italic, and the previews show it.
-
 ### Filter by rules
 
-Each filter is a rule: a field, a comparison and a value, like **Tag is Licensed**. Click **+** to add a rule after it and **−** to remove it. With more than one, choose **All** or **Any**. You can use every field a [smart folder](organizing.md#smart-folders) has.
+Click in the search field, and the rules panel opens under the toolbar with a first rule. Each rule has a field, a comparison and a value, like **Tag is Licensed**. Click **+** to add a rule after it and **−** to remove it. With more than one, choose **All** or **Any**.
+
+You can use every field a [smart folder](organizing.md#smart-folders) has. These also change the previews:
+
+- **Weight** or **Width:** one that’s in your library, or everything lighter, heavier, narrower or wider.
+- **Figures:** **Tabular** (all the same width, for columns of numbers), **Proportional** (each as wide as it needs), **Lining** (as tall as capitals) or **Oldstyle** (like lowercase letters, for numbers in text). It also finds families that have them as an OpenType feature.
+- **Kind:** **Color**, **Italic**, **Monospaced**, **Optical Size** or **Variable**.
+
+With **All**, one style has to match all of these: **Kind is Italic** and **Weight is Bold** find the families that have a bold italic, and the previews show it.
 
 Sidebar items can be filters too, even hidden ones:
 
@@ -250,14 +249,15 @@ Not listed are ligatures of alternates, ligatures that need another feature, and
 
 ## See a font’s details
 
-Click **Info** in the toolbar, or choose **Fonts → Show Info** (⌘I). The Info panel stays open while you browse and when you open a font page. Select a single family to fill it.
+Click **Info** in the toolbar, or choose **Fonts → Show Info** (⌘I). The Info panel stays open while you browse and when you open a font page. Select a single family to see its regular style, or a single style in the expanded list to see that one.
 
-The panel describes the family’s regular style. It shows:
+With [Sync across Macs](activating.md#sync-across-macs) on, a tag says whether the family is **Synced**, **Partly Synced** or **Local**. The panel shows:
 
 - **Note**: your [note](organizing.md#notes) on the family, at the top. Click it to write one.
 - **Status**, and the font’s names: family, style, full name and PostScript name
 - **Tags**: the family’s tags, or **None**. **Change** gives it more or takes them off.
 - **Rating**: five stars to click to give the family a [rating](organizing.md#ratings). Click the one it has again to take the rating away.
+- **Classification**: click **Change** to choose another. When Cicero recognized it by itself, a note says how.
 - version, designer, manufacturer, and the vendor ID: the four letters a foundry registers, like ADBE for Adobe
 - the weight range of a variable font
 - number of glyphs, format, embedding and copyright. **Format** says how the font draws its glyphs, whatever the file’s name ends with: **OpenType TrueType** or **OpenType PostScript**, or **OpenType PostScript (CFF2)** for a variable font with PostScript outlines, and **Font Collection** for a file that holds more fonts. **Embedding** is what the font’s license lets a document do with it, as the font says: **Installable**, **Editable** (the document can be edited with the font in it), **Preview & Print** (viewed and printed, not edited) or **Restricted** (not embedded at all)
@@ -315,7 +315,7 @@ To close the axes, click **Axes** again, press Esc or click somewhere else.
 
 Each axis shows its name and its four-letter tag, like `wdth`, in the order the font gives them. **Reset All** puts them all back. **Optical Size** stays at the font’s own, like every other axis, rather than following the size of the text, until you move it. The axes the font asks apps not to show, like Roboto Flex’s parametric ones or SF Pro’s Width, come last.
 
-Like features, the axes apply to that family wherever Cicero previews it, in the list, grid, Quick Look and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
+Unlike features, the axes apply wherever Cicero previews the family, in the list, grid, Quick Look, Compare and its font page, text and glyphs alike, until Cicero quits. Choosing a style on the font page puts them back.
 
 ## Change the preview text and size
 

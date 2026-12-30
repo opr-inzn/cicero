@@ -2,82 +2,67 @@
 
 [Cicero Help](README.md) › The Cicero CLI
 
-The Cicero CLI (command-line tool) finds, checks and changes the fonts in Cicero’s library from Terminal, from scripts and from AI agents like Claude, ChatGPT or Codex. It answers the way Cicero’s window does: the same search, the same classifications, foundries, tags and folders.
-
-It works while Cicero is closed too. Only `trash`, `import` and `show` open Cicero. It turns fonts on and off, gives families tags, ratings and notes, and puts them in folders.
-
-When a network drive it needs doesn’t answer, a command waits and Control-C can’t stop it. Reconnect the drive to let the command finish, or close the terminal tab or window. macOS may also give up on the drive by itself after a few minutes.
+The Cicero CLI (`cicero`) finds, checks and changes the fonts in your library from Terminal, scripts and AI agents like Claude, ChatGPT or Codex. It uses the same search, classifications, foundries, tags and folders as Cicero’s window, and works while Cicero is closed too. Only `trash`, `import` and `show` open Cicero.
 
 ## Install the CLI
 
-1. Open **Preferences → CLI & MCP** and click **Install**. Cicero needs to be in your Applications folder.
-2. Enter your administrator password if macOS asks for it. Cicero puts a link to the CLI in `/usr/local/bin`, and links to its Tab completion for zsh, bash and fish in `/usr/local/share`.
-3. The tab then says **Installed**. To take it away again, click **Remove**. When it says **Installed from another copy of Cicero**, the CLI works, but belongs to another Cicero on your Mac: click **Use This Copy** to switch.
-4. Open Terminal and type `cicero --help`.
+1. Open **Preferences → CLI & MCP** and click **Install**. Cicero must be in your Applications folder.
+2. Enter your administrator password if macOS asks. Cicero links `cicero` into `/usr/local/bin` and its Tab completion for zsh, bash and fish into `/usr/local/share`.
+3. Open Terminal and run `cicero --help`.
 
-The CLI is inside Cicero (`Cicero.app/Contents/Helpers/cicero`), so it updates with Cicero.
+The CLI lives inside Cicero (`Cicero.app/Contents/Helpers/cicero`), so it updates with the app. To uninstall it, click **Remove** in **Preferences → CLI & MCP**. If the tab says **Installed from another copy of Cicero**, click **Use This Copy** to switch.
 
-If you installed the CLI with an earlier version, the tab may show **Install** again: click it once more to add Tab completion, or its bash and fish parts.
+If you installed the CLI in an earlier version and **Install** shows again, click it once more to install Tab completion.
 
 ### Tab completion
 
-In Terminal, press Tab to complete what you type: commands (`cicero fi` becomes `cicero find`), options, and names from your library: families, styles, tags, folders, locations, foundries, classifications, coverage sets and languages. Press Tab twice to see every choice. `cicero status Hel` and Tab shows the families whose names start with “Hel”.
+Press Tab in Terminal to complete commands (`cicero fi` → `cicero find`), options, and names from your library: families, styles, tags, folders, locations, foundries, classifications, coverage sets and languages. Press Tab twice to list every choice.
 
-Tab completion works in zsh, the shell Terminal uses unless you changed it. macOS has zsh’s completion off. When it’s off on your Mac, click **Turn On** next to **Tab completion** in **Preferences → CLI & MCP**, and Cicero adds this line at the end of the file `.zshrc` in your home folder. Then open a new Terminal window.
-
-```
-autoload -Uz compinit && compinit -i
-```
-
-You can also add the line yourself. To turn it off, take the line out of `.zshrc`.
-
-In fish, Tab completion works when the CLI is installed. Open a new window.
-
-In bash, Tab completion needs bash-completion, which the bash that comes with macOS doesn’t have. Install bash and bash-completion with Homebrew (`brew install bash bash-completion@2`) and turn it on as Homebrew says. Then Tab completes `cicero` too.
+- **zsh** (the default macOS shell): macOS has zsh completion off by default. Click **Turn On** next to **Tab completion** in **Preferences → CLI & MCP** to add `autoload -Uz compinit && compinit -i` to `~/.zshrc`, then open a new Terminal window. Remove that line from `~/.zshrc` to turn it off.
+- **fish:** works as soon as the CLI is installed; open a new window.
+- **bash:** install bash and bash-completion with Homebrew (`brew install bash bash-completion@2`) and enable it as Homebrew instructs.
 
 <a id="use-it-in-claude-and-codex"></a>
 
 ## Use it in AI agents
 
-AI agents can use Cicero through the CLI’s MCP server (Model Context Protocol), `cicero mcp`. The agent then has each command as a tool: `find`, `status`, `coverage`, `compare`, `list`, `activate`, `deactivate`, `rate`, `note`, and `similar`, `features`, `document`, `export`, `location_add`, `trash`, `import`, `show`, and `tag_create`, `tag_add`, `folder_add` and the other `tag` and `folder` commands. It gets the same answers as `--json` gives, and it sees the pictures `compare` draws. Apps without a terminal, like Claude Desktop, can use Cicero this way too.
+AI agents connect to Cicero through its MCP server (`cicero mcp`), which gives them every `cicero` command as a tool (subcommands use underscores, like `tag_add` and `folder_add`). The agent gets the same structured answers as `--json`, and can view the pictures `compare` draws. Apps without a terminal, like Claude Desktop, work this way too.
 
-Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. Then paste it where the text next to the button says. For most apps that’s Terminal, for Claude Desktop the file that **Settings → Developer → Edit Config** opens, and for Grok Build (Cursor) the file `~/.cursor/mcp.json`. If the file already lists other servers, add only the `cicero` line to its `mcpServers`. It works without the CLI installed.
+1. Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. (This works even without the CLI installed.)
+2. Paste it where the text next to the button says: Terminal for most apps, the config file opened by **Settings → Developer → Edit Config** for Claude Desktop, or `~/.cursor/mcp.json` for Grok Build (Cursor). If a JSON file already has other servers, add only the `cicero` entry inside `mcpServers`.
 
-If your app isn’t in the menu, choose **Other Agent** and paste the message in a chat with your agent, which then adds Cicero itself. This works with any agent that can run local MCP servers and change its own settings. Agents that run only on a website, like ChatGPT in the browser, can’t reach Cicero on your Mac.
-
-If Terminal says “command not found”, your app came without its command. Choose **Other Agent** instead. In the ChatGPT app you can also open **Settings → MCP servers → Add server**, choose **STDIO** and enter the command `/Applications/Cicero.app/Contents/Helpers/cicero` with the argument `mcp`, then click **Save** and **Restart**.
+If your app isn’t listed, or Terminal says “command not found”, choose **Other Agent** and paste the prompt into a chat with your agent so it can configure itself. Web-only agents, like ChatGPT in a browser, can’t reach Cicero on your Mac.
 
 **Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. An agent app that has been open since before you updated from Cicero 0.14.0 or earlier needs to be quit and opened again first. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 
-Once it’s set up, ask for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
+Once connected, try asking: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
 
 ### What agents can and can’t do
 
-- **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
-- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts to download that are online only, or an export or picture to replace), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
-- **Only find and check:** use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things.
-- **Cicero doesn’t send font files to the agent.** If the library or export folder syncs, its service copies the files between devices. The agent gets facts about your fonts, the texts in them (like the license), their file names, and the pictures `compare` draws, never the files themselves. `export` copies them straight to the folder you name. Where `--json` gives a font file’s path, the tools give only its name. The agent still sees the paths of your locations, and of what you export. An agent app that can read files on your Mac could still look for font files itself, as for any other file: Cicero asks it not to, but can’t stop it.
-- **Moving fonts to the Trash:** `trash` opens Cicero, and Cicero asks you there. The agent can’t answer for you.
-- **Pictures** from `compare` go in the temporary folder, or where `png` says (not with `--read-only`), and to the agent up to 8000 pixels high and wide. For a larger picture, the agent gets only its path.
-- The agent app starts `cicero mcp` itself and stops it when it quits. Only `trash`, `import` and `show` open Cicero. Each tool reads your library again, so it always has what you changed in Cicero.
+- **Confirmations:** tools tell the agent which actions only read and which make destructive changes. When Cicero requires confirmation (more than 100 families, online-only downloads, or replacing an export or picture), the tool returns the question and changes nothing until the agent asks you and calls again.
+- **Read-only mode:** use `cicero mcp --read-only` instead of `cicero mcp` to expose only commands that find and check.
+- **Cicero never sends font files:** the agent gets facts about your fonts, metadata (such as license text), file names and `compare` pictures, never the font files themselves. `export` copies files straight to the folder you name. If that folder or your library syncs, its service copies the files between devices. Where `--json` includes a font file’s path, MCP tools return only its file name (paths of locations and exports are still included). An agent that can read files on your Mac could still look for font files itself: Cicero asks it not to, but can’t stop it.
+- **Moving fonts to the Trash:** `trash` opens Cicero and asks you in the app. The agent can’t confirm for you.
+- **Pictures:** `compare` writes to the temporary folder (or where `png` says, but not with `--read-only`) and returns the image to the agent up to 8000 pixels per side; larger pictures return only their path.
+- The agent app starts and stops `cicero mcp` itself. Each call reads your current library, and only `trash`, `import` and `show` open Cicero.
 
 ### Add Cicero by hand
 
-Use these with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
+Use `/usr/local/bin/cicero` if you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero` otherwise.
 
-**Claude Code:** in Terminal, type
+**Claude Code:**
 
 ```
 claude mcp add --scope user cicero -- /usr/local/bin/cicero mcp
 ```
 
-**ChatGPT and Codex:** the ChatGPT app for Mac and Codex share their servers. In Terminal, type
+**ChatGPT and Codex** (they share their MCP servers):
 
 ```
 codex mcp add cicero -- /usr/local/bin/cicero mcp
 ```
 
-or add these lines to the file `~/.codex/config.toml`:
+Or add to `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.cicero]
@@ -85,7 +70,9 @@ command = "/usr/local/bin/cicero"
 args = ["mcp"]
 ```
 
-**Claude Desktop:** add `cicero` to `mcpServers` in the file `~/Library/Application Support/Claude/claude_desktop_config.json` (in Claude Desktop: **Settings → Developer → Edit config**), then quit Claude Desktop and open it again:
+In the ChatGPT app, you can also open **Settings → MCP servers → Add server**, choose **STDIO**, enter `/Applications/Cicero.app/Contents/Helpers/cicero` with argument `mcp`, then click **Save** and **Restart**.
+
+**Claude Desktop:** add `cicero` to `mcpServers` in `~/Library/Application Support/Claude/claude_desktop_config.json` (**Settings → Developer → Edit Config**), then quit and reopen Claude Desktop:
 
 ```json
 {
@@ -95,9 +82,9 @@ args = ["mcp"]
 }
 ```
 
-**Grok Build (Cursor):** add the same to the file `~/.cursor/mcp.json`.
+**Grok Build (Cursor):** add the same JSON block to `~/.cursor/mcp.json`.
 
-**Antigravity, Gemini CLI, Pi and Visual Studio Code:** in Terminal, type the line for your app
+**Antigravity, Gemini CLI, Pi and Visual Studio Code:**
 
 ```
 agy mcp add cicero /usr/local/bin/cicero mcp
@@ -106,37 +93,47 @@ pi mcp add cicero -- /usr/local/bin/cicero mcp
 code --add-mcp '{ "name": "cicero", "type": "stdio", "command": "/usr/local/bin/cicero", "args": ["mcp"] }'
 ```
 
-Visual Studio Code has the `code` command only after you choose **Shell Command: Install ‘code’ command in PATH** in its Command Palette.
+Visual Studio Code needs **Shell Command: Install ‘code’ command in PATH** from its Command Palette first.
 
 ## What it can do
 
+Names aren’t case-sensitive (`cicero status inter` works). If a name isn’t found, `cicero` suggests close matches.
+
+### Inspect and search
+
 | Command | What it shows |
 |---|---|
-| `cicero status` | How many families and styles, how many have a style on, when Cicero last looked through your fonts, your locations, and [conflicts](problems.md) |
-| `cicero status Inter` | One family and its styles: on or off, and from where |
-| `cicero status Inter --style Bold` | The same, and one style’s details: version, designer, license, embedding, coverage. A style name or a PostScript name (`Inter-Bold`) |
-| `cicero status Inter --all-styles` | Every style’s details |
-| `cicero find garamond` | Families, found as Cicero’s search field finds them: in names, foundries, designers, classifications, tags and notes. Also in the fonts’ licenses, descriptions and web addresses (`cicero find rosettatype.com`), which the search field doesn’t look in yet |
-| `cicero coverage Inter --set adobe-latin-3` | Whether a family has every character of a [coverage set](character-sets.md), and which it lacks. Exit code 3 when it lacks some |
-| `cicero coverage Inter --text "Grüße, Łódź"` | The same for some text |
-| `cicero compare Inter "Source Sans 3" --text "Ορθόδοξοι υπότιτλοι" --png out.png` | A picture of the same text in each family, under its name, for you or an AI agent to look at (see [Compare](#compare)) |
-| `cicero list families` | Every family. Also `tags`, `folders`, `locations`, `foundries`, `coverage` (the coverage sets and their ids) and `languages` |
-| `cicero similar Inter` | The 12 families in your library that look most like it, the closest first. `--style Bold` compares that style |
-| `cicero features Inter` | The OpenType features you can turn on, with their tags. `--style Bold` for that style |
-| `cicero document Poster.indd` | Which fonts a PDF, InDesign, Illustrator or Photoshop file uses, and whether each is on, off or missing |
-| `cicero activate Inter Roboto` | Turns the families on (also `cicero on`) |
-| `cicero deactivate Inter` | Turns them off (also `cicero off`) |
-| `cicero tag add Licensed Inter` | Gives families a tag. Also `tag create`, `tag remove`, `tag color`, `tag rename` and `tag delete` |
-| `cicero folder add "Client A" Inter` | Puts families in a folder. Also `folder create`, `folder remove`, `folder move`, `folder rename` and `folder delete` |
-| `cicero export Inter --to ~/Desktop` | Copies the font files to a folder (see [Export](#export)) |
-| `cicero location add ~/Fonts` | Adds a folder of fonts as a location |
-| `cicero trash Inter` | Opens Cicero, which asks you before it moves the fonts to the Trash |
-| `cicero import FontExplorer` | Opens Cicero’s import window. Also `FontBase` and `FontBook` |
-| `cicero show conflicts` | Opens Cicero’s [Conflicts](problems.md) page, to clean up extra copies |
-| `cicero rate Inter Roboto --stars 5` | Gives families a rating from 1 to 5 stars |
-| `cicero note Inter "Licensed for the website"` | Writes a family’s note |
+| `cicero status` | Family and style counts, last scan time, locations, and [conflicts](problems.md). Add `--rescan` to scan first |
+| `cicero status Inter` | One family and its styles, their status and source. Add `--style Bold` (or PostScript name `Inter-Bold`) for one style’s details, or `--all-styles` for every style |
+| `cicero find garamond` | Matching families, searching everything Cicero’s search field does plus licenses, descriptions and URLs inside font files (see [Find](#find)) |
+| `cicero coverage Inter --set adobe-latin-3` | Whether a family’s regular style has every character of a [coverage set](character-sets.md), or `--text "Grüße, Łódź"`. Says which it lacks, and exits with code 3 when it lacks some |
+| `cicero compare Inter "Source Sans 3" --png out.png` | A PNG showing the same text in each family or style (see [Compare](#compare)) |
+| `cicero similar Inter` | The 12 closest-looking families in your library. Add `--style Bold` to match that style |
+| `cicero features Inter` | OpenType features and tags for the regular style, or `--style Bold` |
+| `cicero document Poster.indd` | Fonts used by a PDF, InDesign, Illustrator or Photoshop file, and whether each is active, inactive, online only or missing |
+| `cicero list families` | Every family. Also `tags`, `folders`, `locations`, `foundries`, `coverage` (sets and IDs) or `languages` |
 
-Names don’t need capitals: `cicero status inter` works. When a name isn’t quite right, the command says which names are near.
+### Change
+
+| Command | What it does |
+|---|---|
+| `cicero activate <families…>` (alias `on`) | Turns on families, or `--folder "Client A"`, `--tag Licensed`, or `--document Poster.indd`. Add `--style Bold` for one style of a family, more than once for more. Add `--until-quit` for temporary activation (while Cicero is open) |
+| `cicero deactivate <families…>` (alias `off`) | Turns off families, or takes `--style`, `--folder` or `--tag` |
+| `cicero tag create Proofs --color blue` | Creates a tag (omitting `--color` picks the first unused color). Also `tag add <tag> <families…>`, `tag remove`, `tag color <tag> <color>`, `tag rename <tag> <new>`, `tag delete <tags…>` |
+| `cicero folder create "Client A"` | Creates a folder, inside another with `--parent` (up to 5 levels; name a folder in a folder by its path, like `"Client A / Job 12"`), or a smart folder with `--rule` (see [Smart folders](#smart-folders)). Also `folder add`, `folder remove`, `folder move` (`--parent` or `--top-level`), `folder rename`, `folder delete` |
+| `cicero rate <families…> --stars 5` | Sets a 1–5 star rating; `--stars 0` removes it |
+| `cicero note Inter "Licensed for web"` | Replaces a family’s note (`""` clears it). Add `--append` to add the text on a new line |
+| `cicero location add ~/Fonts` | Adds a folder of fonts as a location |
+| `cicero export Inter --to ~/Desktop` | Copies font files to a folder or ZIP archive (see [Export](#export)) |
+| `cicero trash Inter` | Opens Cicero to confirm moving the families to the Trash |
+| `cicero import FontExplorer` | Opens Cicero’s import window (`FontExplorer`, `FontBase` or `FontBook`) |
+| `cicero show conflicts` | Opens Cicero’s [Conflicts](problems.md) page |
+
+Good to know:
+
+- Activated fonts go on where their files are. Fonts a document needs that aren’t in your library are listed under `failed`.
+- `tag create` and `folder create` change nothing when there’s one of that name already (for a folder, in the same place). `tag rename` and `folder rename` stop when the new name is taken.
+- `tag delete` takes the tag off every family. `folder delete` also deletes the folders and smart folders inside the folder. The fonts stay in your library, on or off as they are.
 
 ### Find
 
@@ -196,31 +193,6 @@ The command shows the fonts Cicero’s window shows. When **Preferences → Gene
 
 For example, `cicero status Helvetica --system-fonts`. The options don’t change Cicero’s settings. When `--proofing-fonts` or `--no-proofing-fonts` asks for the opposite of Cicero’s setting, the command looks through your fonts first, which takes a few seconds more.
 
-### Change
-
-| Command | Does |
-|---|---|
-| `cicero activate <families…>`, `--folder "Client A"`, `--tag Licensed` | turns on every style of the families, a folder’s fonts or the families with a tag, where they are, as Cicero does |
-| `cicero activate Inter --style Bold` | turns on one style. Give `--style` more than once for more |
-| `cicero activate --document Poster.indd` | turns on the styles a document uses. Fonts it needs that aren’t in your library are listed under `failed` |
-| `cicero activate … --until-quit` | until Cicero quits. Only while Cicero is open |
-| `cicero deactivate <families…>`, `--style`, `--folder`, `--tag` | turns them off |
-| `cicero tag create Proofs --color blue` | makes a tag; without `--color`, in the first color no tag has. Nothing changes when there’s a tag of that name |
-| `cicero tag add Proofs <families…>`, `tag remove` | gives families the tag, or takes it off them |
-| `cicero tag color Proofs green` | changes the tag’s color |
-| `cicero tag rename Proofs "Proofs 2026"` | renames a tag. The families that have it keep it. Stops when another tag has that name |
-| `cicero tag delete Proofs <tags…>` | deletes tags: they come off every family. The fonts stay |
-| `cicero folder create "Client A"` | makes a folder. Nothing changes when there’s a folder of that name in the same place |
-| `cicero folder create "Job 12" --parent "Client A"` | makes a folder inside another, up to 5 levels deep. Name a folder inside a folder by its path, like `"Client A / Job 12"` |
-| `cicero folder create "Greek Sans" --rule "language is Greek" --rule "class is Sans Serif"` | makes a smart folder (see [Smart folders](#smart-folders)) |
-| `cicero folder move "Job 12" --parent "Client B"`, `--top-level` | moves a folder into another, or out of every folder |
-| `cicero folder add "Client A" <families…>`, `folder remove` | puts every style of the families in the folder, or takes them out |
-| `cicero folder rename "Client A" "Client B"` | renames a folder. Stops when another folder in the same place has that name |
-| `cicero folder delete "Client A" <folders…>` | deletes folders, and the folders and smart folders inside them. Their fonts stay in the library, on or off as they are |
-| `cicero rate <families…> --stars 5` | gives the families 5 stars, as the stars in the Info panel. `--stars 0` takes the rating away |
-| `cicero note Inter "Licensed for the website"` | writes the family’s note, in place of the note there was. `""` takes the note away |
-| `cicero note Inter "Second proof approved" --append` | adds the text after the note, on a new line |
-
 ### Smart folders
 
 A smart folder shows the families its rules match. Each `--rule` is a field, a comparison and a value. A family has to match every rule, or with `--any` one of them.
@@ -262,6 +234,8 @@ Names must be exact, but capitals don’t matter. When a name isn’t right, not
 ## For scripts and agents
 
 Add `--json` to any command. Every answer is one JSON object with `"schema": 1` first. Names are in camelCase, a field without a value is left out (never `null`), and an empty list is written as `[]`. Dates are in UTC, like `"2025-04-02T09:14:00Z"`. Later versions may add fields and new values to fields that have a list of values; a script should ignore what it doesn’t know. Renaming or removing a field would come with `"schema": 2`.
+
+In MCP tools, each command’s options become inputs in camelCase without `--`: `--all-styles` is `allStyles`, and `--system-fonts` is `systemFonts` (`false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its `--help`.
 
 ### A family
 
@@ -334,6 +308,10 @@ An error is `{ "schema": 1, "error": { "code": "notFound", "message": "…", "su
 A family whose files are all online only isn’t in the library until you download them. Commands that name it answer `notFound` and say that it’s online only. `cicero activate` with `--yes` downloads it and turns it on. When some of a family’s styles are online only, `status`, `find` and `list families` say how many font files are, in the text they show.
 
 ## Questions
+
+### Why does a command hang?
+
+When a network drive it needs doesn’t answer, a command waits and Control-C can’t stop it. Reconnect the drive to let the command finish, or close the terminal tab or window. macOS may also give up on the drive by itself after a few minutes.
 
 ### Does the command change anything?
 
