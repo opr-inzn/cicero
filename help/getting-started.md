@@ -133,6 +133,8 @@ You can keep Cicero out of the Dock: open **Preferences → General** and set **
 
 To have Cicero in the Dock and in the menu bar at the same time, choose **Show Both**.
 
+Right-click the icon in the menu bar to choose **Check for Updates** or **Quit Cicero**.
+
 ## Keep Cicero up to date
 
 Cicero checks for new versions each time it opens and every 4 hours while it stays open. It downloads a new version in the background and installs it when you quit Cicero, or when you click **Restart to Update** at the bottom of the sidebar.
