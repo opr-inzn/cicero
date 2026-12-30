@@ -172,7 +172,7 @@ public enum Reachability {
     }
 
     private struct Mount: Sendable {
-        let point: String, lowercased: String, depth: Int, isLocal: Bool, isNetwork: Bool
+        let point: String, lowercased: String, depth: Int, isLocal: Bool, isNetwork: Bool, disk: dev_t
     }
 
     private static func mounts(above path: String) -> [(mount: Mount, isExact: Bool)] {
@@ -227,6 +227,11 @@ public enum Reachability {
     }
 
     public static func forgetMounts() { mountList.withLock { $0 = nil } }
+
+    static func isMounted(_ disk: dev_t) -> Bool {
+        forgetMounts()
+        return mounts().contains { $0.disk == disk }
+    }
 
     static func networkDrives(of paths: [String], followingLinks: Bool = true) -> [String: String] {
         guard hasNetworkVolume else { return [:] }
@@ -296,7 +301,7 @@ public enum Reachability {
             let kind = withUnsafeBytes(of: &entry.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
             let isLocal = entry.f_flags & UInt32(MNT_LOCAL) != 0
             let folder = point.hasSuffix("/") ? point : point + "/"
-            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: isLocal, isNetwork: !isLocal && kind != "autofs")
+            return Mount(point: folder, lowercased: folder.lowercased(), depth: folder.utf8.count { $0 == UInt8(ascii: "/") }, isLocal: isLocal, isNetwork: !isLocal && kind != "autofs", disk: entry.f_fsid.val.0)
         }
         mountList.withLock { $0 = (now, mounts) }
         return mounts

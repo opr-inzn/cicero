@@ -117,9 +117,10 @@ extension AppModel {
         Task {
             guard await downloadFirst(plan.items.flatMap(\.paths), to: .export) else { return }
             do {
-                let result = try await FontExporter(support: locations.support).export(plan, to: choice.url, format: choice.format, keeping: kept)
-                NSWorkspace.shared.activateFileViewerSelecting([result])
-                showToast(plan.completionMessage)
+                var note: String?
+                let result = try await FontExporter(support: locations.support).export(plan, to: choice.url, format: choice.format, keeping: kept) { note = $0 }
+                if note == nil { NSWorkspace.shared.activateFileViewerSelecting([result]) }
+                showToast(note.map { plan.completionMessage.withFullStop + " " + $0 } ?? plan.completionMessage)
             } catch let refusal as KeptItemError {
                 showToast(refusal.message)
             } catch {
@@ -158,7 +159,7 @@ extension AppModel {
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
-                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> Int? {
+                progress: @escaping @Sendable (BackupProgress) -> Void) async throws -> (count: Int, note: String?)? {
         guard startJob(.backingUp) else { return nil }
         defer { endJob(.backingUp) }
         if includeFonts, !(await downloadFirst(fonts.map { ($0.path as NSString).expandingTildeInPath }, to: .backUp, progress: downloading)) { return nil }
@@ -191,8 +192,12 @@ extension AppModel {
     }
 
     func restoreBackup() {
+        guard !isStartingRestore else { return }
+        isStartingRestore = true
         Task {
-            guard await endsLeftoverShare(), let contents = await chooseBackupToRestore() else { return }
+            let isReady = await endsLeftoverShare()
+            isStartingRestore = false
+            guard isReady, let contents = await chooseBackupToRestore() else { return }
             ask { $0.restorePrompt = contents }
         }
     }

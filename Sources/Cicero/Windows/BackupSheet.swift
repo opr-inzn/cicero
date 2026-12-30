@@ -88,7 +88,7 @@ struct BackupSheet: View {
                 if isStopping { dismiss() }
             }
             do {
-                let done = try await model.backUp(to: destination, fonts: fonts, includeFonts: include) { download in
+                let result = try await model.backUp(to: destination, fonts: fonts, includeFonts: include) { download in
                     guard runID == run, task != nil else { return }
                     switch step {
                     case .starting, .downloading: step = .downloading(download)
@@ -99,21 +99,23 @@ struct BackupSheet: View {
                         if runID == run, task != nil { step = .backingUp(progress) }
                     }
                 }
-                guard let done else {
+                guard let (done, note) = result else {
                     step = nil
                     return
                 }
                 guard !Task.isCancelled else {
+                    if let note { model.showToast(note) }
                     dismiss()
                     return
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([destination])
-                if include, done < fonts.count {
-                    model.showToast(String(localized: "Some files were missing. Backed up your library and \(done.plain) of \(fonts.count.plain) font files"))
+                if note == nil { NSWorkspace.shared.activateFileViewerSelecting([destination]) }
+                let message = if include, done < fonts.count {
+                    String(localized: "Some files were missing. Backed up your library and \(done.plain) of \(fonts.count.plain) font files")
                 } else {
-                    model.showToast(include ? done == 1 ? String(localized: "Backed up your library and 1 font file") : String(localized: "Backed up your library and \(done.plain) font files")
-                        : String(localized: "Backed up your library"))
+                    include ? done == 1 ? String(localized: "Backed up your library and 1 font file") : String(localized: "Backed up your library and \(done.plain) font files")
+                        : String(localized: "Backed up your library")
                 }
+                model.showToast(note.map { message.withFullStop + " " + $0 } ?? message)
                 dismiss()
             } catch is CancellationError {
                 dismiss()

@@ -8811,6 +8811,46 @@
         }
       }
     },
+    "Couldn’t write the backup. The old one is still on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung konnte nicht geschrieben werden. Die vorherige liegt noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
+    "Couldn’t write the backup. The old one may still be on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sicherung konnte nicht geschrieben werden. Die vorherige liegt möglicherweise noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
+    "Couldn’t write the file. The old one is still on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht geschrieben werden. Die vorherige liegt noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
+    "Couldn’t write the file. The old one may still be on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht geschrieben werden. Die vorherige liegt möglicherweise noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
     "Counting…": {
       "localizations": {
         "de": {
@@ -20141,6 +20181,26 @@
         }
       }
     },
+    "The old backup is still on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alte Sicherung liegt noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
+    "The old backup may still be on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alte Sicherung liegt möglicherweise noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
     "The old file is in Cicero’s Inactive folder": {
       "localizations": {
         "de": {
@@ -20163,6 +20223,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die alte Datei liegt im Papierkorb"
+          }
+        }
+      }
+    },
+    "The old file is still on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alte Datei liegt noch als versteckte Datei namens „%@“ auf dem Volume."
+          }
+        }
+      }
+    },
+    "The old file may still be on the disk as a hidden file named “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die alte Datei liegt möglicherweise noch als versteckte Datei namens „%@“ auf dem Volume."
           }
         }
       }
