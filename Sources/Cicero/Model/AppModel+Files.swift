@@ -29,6 +29,9 @@ extension AppModel {
 
     func presentAddFontsPanel(intoSelection: Bool) {
         let target = intoSelection ? targetForAddedFiles : nil
+        if let target, let name = placeName(of: target), data.installMethod != .inPlace, dropLocation(for: target) == nil {
+            return showToast(refusal(of: target, named: name))
+        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -132,6 +135,27 @@ extension AppModel {
         default:
             return nil
         }
+    }
+
+    private func placeName(of target: SidebarItem) -> String? {
+        switch target {
+        case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
+        case .subfolder(_, let rel): (rel as NSString).lastPathComponent
+        default: nil
+        }
+    }
+
+    private func refusal(of target: SidebarItem, named name: String) -> String {
+        let folders: [URL] = switch target {
+        case .folder(WatchedFolder.adobeAppsID): WatchedFolder.appFontFolders().map(\.url)
+        case .folder(let id) where library.unavailableFolders[id] == nil: data.folders.filter { $0.id == id }.map(\.url)
+        case .subfolder(let id, let rel) where library.unavailableFolders[id] == nil:
+            data.folders.filter { $0.id == id }.map { $0.url.appendingPathComponent(rel, isDirectory: true) }
+        default: []
+        }
+        return folders.contains { FileManager.default.fileExists(atPath: $0.path) }
+            ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
+            : String(localized: "“\(name)” isn’t available, so nothing was added")
     }
 
     static var pastedFiles: [URL] {
@@ -288,14 +312,9 @@ extension AppModel {
             default:
                 break
             }
-            let namedPlace: String? = switch target {
-            case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
-            case .subfolder(_, let rel): (rel as NSString).lastPathComponent
-            default: nil
-            }
             // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
-            if let namedPlace, location == nil, data.installMethod != .inPlace {
-                return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
+            if let target, let name = placeName(of: target), location == nil, data.installMethod != .inPlace {
+                return showToast(refusal(of: target, named: name))
             }
             let listed = pathLookup()
             let adobes = Set(files.filter { !listed.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
