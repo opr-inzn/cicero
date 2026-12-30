@@ -813,6 +813,20 @@ extension AppModel: SyncHost {
         return await Task.detached(priority: .utility) { store.flush(durably: true) }.value
     }
 
+    private var sharingKnown: Bool {
+        guard officeAvailable, !sync.removing, !syncOn else { return true }
+        if syncOpening != nil && !sync.ready { return false }
+        return data.fontLibrary == nil || sharingPath == data.fontLibrary?.path && sharingCheck == nil
+    }
+
+    func waitUntilSharingKnown() async -> Bool {
+        while !sharingKnown {
+            if Task.isCancelled { return false }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return !Task.isCancelled
+    }
+
     func waitForSync() async -> Bool {
         while !store.isReadOnly, !sync.removing, !(librarySettingsAvailable && sync.service == nil), syncBusy || !syncReady {
             if Task.isCancelled { return false }

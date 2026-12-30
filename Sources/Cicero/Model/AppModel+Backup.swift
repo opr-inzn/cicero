@@ -220,19 +220,26 @@ extension AppModel {
 
     func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void, commit: @escaping () -> Bool) async {
         let canceled = String(localized: "Restore canceled")
-        guard !sync.removing else { return showToast(String(localized: "Finish leaving sync first, in Preferences → Sync")) }
+        let leaving = String(localized: "Finish leaving sync first, in Preferences → Sync")
+        guard !sync.removing else { return showToast(leaving) }
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
+        if fonts {
+            guard await waitUntilSharingKnown() else { return showToast(canceled) }
+            guard !sync.removing else { return showToast(leaving) }
+        }
         let replacesLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty
         let shared = libraryShared ? data.fontLibrary?.path : nil
         var shares = false
         if fonts, let shared,
            case let count = await backup.fontCount(contents, goingInto: shared, fontLibrary: replacesLibrary ? nil : shared), count > 0 {
+            guard !Task.isCancelled else { return showToast(canceled) }
             guard let answer = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
             shares = answer
         }
         guard !Task.isCancelled else { return showToast(canceled) }
         guard await finishShare(stopping: true) else { return }
+        guard !Task.isCancelled else { return showToast(canceled) }
         let backup = backup
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
@@ -252,7 +259,6 @@ extension AppModel {
         guard !Task.isCancelled else { return stop(canceled) }
         if setup == .replace {
             guard commit() else { return stop(canceled) }
-            stopWaitingForLibrary()
             guard await prepareForReplace() else {
                 return stop(fonts ? String(localized: "Couldn’t turn off sync. The font files were restored, but not the setup.") : notStopped)
             }
