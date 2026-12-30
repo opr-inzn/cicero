@@ -179,11 +179,17 @@ extension AppModel {
         trashSharedRoot = sharedRoot
         var plan = engine.trashPlan(for: gone, title: families, in: library, office: data.records.office)
         plan.drives = drives
+        func isUnchanged(_ model: AppModel, listing: Bool = true) async -> Bool {
+            guard model.followedLocations[id] == before, isListed(model) else { return false }
+            guard listing else { return true }
+            return await model.fontFiles(in: folder, engine: model.engine) == files
+        }
         moveToTrash(plan,
                     note: String(localized: "Deleted from “\(name)”: \(families)"), when: { model in
             // Data loss: the original can be back since the question, or its drive gone.
-            guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
-                  gone.allSatisfy({ FileManager.default.fileExists(atPath: $0.copy) }) else {
+            let copies = gone.map(\.copy), isSame = await isUnchanged(model), asked = ContinuousClock.now
+            guard isSame, await Reachability.answer(within: .seconds(30), { copies.allSatisfy { FileManager.default.fileExists(atPath: $0) } }) == true,
+                  await isUnchanged(model, listing: asked.duration(to: .now) > .seconds(1)) else {
                 model.checkFollowedLocations()
                 return false
             }

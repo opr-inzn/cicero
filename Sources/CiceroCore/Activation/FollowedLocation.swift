@@ -354,13 +354,9 @@ extension ActivationEngine {
                 && (library.onlineOnlyFamilies[name] ?? []).allSatisfy(set.contains)
         }
         var plan = TrashPlan(title: title, paths: paths, otherFamilies: [], protectedCount: 0, removedFamilies: removed.sorted(), includesCopies: false)
-        prepareTrash(&plan, in: library, office: office)
         // Data loss: only the version that was compared may go, not one another Mac put there since.
-        for deletion in deletions {
-            plan.stamps[deletion.copy] = deletion.stamp
-            plan.unstamped[deletion.copy] = nil
-            plan.placeholders[deletion.copy] = nil
-        }
+        for deletion in deletions { plan.stamps[deletion.copy] = deletion.stamp }
+        prepareTrash(&plan, in: library, office: office)
         return plan
     }
 }
