@@ -1,6 +1,8 @@
 # Changelog
 
-Each version’s notes here become its release notes on the [releases page](https://github.com/opr-inzn/cicero/releases), and what Cicero shows in **Help → What’s New in Cicero**. Only `## <version>` sections, their paragraphs and their `- ` items show there.
+What’s new in each version of Cicero. To download a version, see the [releases page](https://github.com/opr-inzn/cicero/releases).
+
+<!-- These notes also show on the releases page and in Help → What’s New in Cicero. Use only paragraphs and "- " lists under each version, nothing else shows there. -->
 
 ## Unreleased
 
