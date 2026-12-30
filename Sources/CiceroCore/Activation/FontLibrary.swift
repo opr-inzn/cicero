@@ -355,14 +355,19 @@ extension ActivationEngine {
         if newWasThere && !Self.emptyLibraryFolder(new) { return failure }
         let original = records
         let stagingID = UUID()
-        let move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
+        var move = LibraryMove(old: old, new: new, kept: held.map { ($0 as NSString).lastPathComponent }.sorted(),
                                newWasThere: newWasThere, persistent: persistent, session: session, copy: copy, staging: copy ? stagingID : nil)
-        guard (try? noteLibraryMove(move)) != nil else { return failure }
+        if !copy {
+            move.drive = LibraryMove.Place(driveOf: new)
+            move.files = held.isEmpty ? LibraryMove.Item("", at: old).map { [$0] } : []
+        }
+        guard copy || move.files != nil, (try? noteLibraryMove(move)) != nil else { return failure }
         func failed() async -> ActivationResult {
             _ = await finishLibraryMove(libraryPath: old, records: original)
             return failure
         }
         if copy {
+            let move = move
             do {
                 _ = try await copyLibraryFonts(to: destination, libraryID: libraryID, stagingID: stagingID, progress: progress, staged: { inode in
                     var staged = move
@@ -397,7 +402,13 @@ extension ActivationEngine {
             }
         }
         if !whole {
-            guard Self.moveItems(in: old, to: new, except: Set(move.kept)) else { return await failed() }
+            let whole = Self.moveItems(in: old, to: new, except: Set(move.kept)) { files in
+                move.folder = LibraryMove.Place(new)
+                move.files = files
+                guard move.folder != nil else { throw CocoaError(.fileReadUnknown) }
+                try noteLibraryMove(move)
+            }
+            guard whole else { return await failed() }
             if held.isEmpty { Self.removeEmptyFolders(old) }
         }
         records.installedCopies = Dictionary(records.installedCopies.map { (moved($0.key), moved($0.value)) }, uniquingKeysWith: { first, _ in first })
@@ -451,7 +462,7 @@ extension ActivationEngine {
         return folder
     }
 
-    static func moveItems(in old: String, to new: String, except kept: Set<String>) -> Bool {
+    static func moveItems(in old: String, to new: String, except kept: Set<String>, note: ([LibraryMove.Item]) throws -> Void = { _ in }) -> Bool {
         let fm = FileManager.default
         guard let names = try? Reachability.listing({ try fm.contentsOfDirectory(atPath: old) }),
               (try? fm.createDirectory(atPath: new, withIntermediateDirectories: true)) != nil
@@ -463,54 +474,72 @@ extension ActivationEngine {
         var flags = stat()
         let sync = SyncFolder(library: url(old))
         let hidden = otherDisk && lstat(sync.url.path, &flags) == 0 && flags.st_mode & S_IFMT == S_IFDIR && flags.st_flags & UInt32(UF_HIDDEN) != 0
-        var done: [(from: URL, to: URL)] = []
         var readsAll = true
+        var empty = names.allSatisfy { $0 == ".DS_Store" } ? [url(old)] : []
         // Onto another disk file by file, so a folder is never left half gone.
-        let moves = otherDisk ? items.flatMap { fileMoves($0.from, to: $0.to) { _ in readsAll = false } } : items
+        let moves = otherDisk ? items.flatMap { fileMoves($0.from, to: $0.to, unread: { _ in readsAll = false }, empty: { empty.append($0) }) } : items
         guard readsAll else {
             removeEmptyFolders(new)
             return false
         }
         // A local drive writes everything it holds at one request, a server only the file asked for.
         let isLocal = otherDisk && Reachability.isOnLocalDisk(new)
-        var copies: [(copy: URL, from: URL, to: URL)] = []
+        var emptied: [URL] = []
         do {
-            for (from, to) in moves {
-                try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-                guard otherDisk else {
-                    try moveItem(from, to: to)
-                    done.append((from, to))
-                    continue
+            // A server can list a full folder as empty without an error, but it never removes one.
+            func proveEmpty() throws {
+                guard !Reachability.isOnLocalDisk(old) else { return }
+                for folder in empty {
+                    guard removeIfEmpty(folder.path) else { throw CocoaError(.fileReadUnknown) }
+                    emptied.append(folder)
                 }
-                let copy = try hiddenCopy(of: from, for: to)
-                copies.append((copy, from, to))
-                guard writeThrough(copy.path, toDrive: !isLocal) else { throw CocoaError(.fileWriteUnknown) }
+            }
+            func item(_ from: URL) throws -> LibraryMove.Item {
+                guard let item = LibraryMove.Item(String(from.path.dropFirst(old.count + 1)), at: from.path) else { throw CocoaError(.fileReadUnknown) }
+                return item
             }
             if otherDisk {
+                try note([])
+                var copies: [(copy: URL, from: URL, to: URL)] = [], files: [LibraryMove.Item] = []
+                for (from, to) in moves {
+                    try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    var file = try item(from)
+                    let copy = try hiddenCopy(of: from, for: to)
+                    copies.append((copy, from, to))
+                    guard let stamp = SharedFontStamp(isLocal ? copy.path : from.path) else { throw CocoaError(.fileReadUnknown) }
+                    file.digest = stamp.digest
+                    files.append(file)
+                    guard writeThrough(copy.path, toDrive: !isLocal) else { throw CocoaError(.fileWriteUnknown) }
+                }
+                try proveEmpty()
                 // Before any copy gets its font's name, so a power cut never leaves half a font under it.
                 guard !isLocal || writeThrough(new) else { throw CocoaError(.fileWriteUnknown) }
+                try note(files)
                 for (copy, from, to) in copies {
                     try nameCopy(copy, to)
-                    done.append((from, to))
                     if let added = dateAdded(of: from) { setDateAdded(added, of: to) }
                 }
                 var folders = Set<String>()
-                for (_, to) in done {
+                for (_, _, to) in copies {
                     var folder = to.deletingLastPathComponent()
                     while folder.path.count >= new.count, folders.insert(folder.path).inserted { folder.deleteLastPathComponent() }
                 }
-                _ = writeThrough((new as NSString).deletingLastPathComponent, toDrive: !isLocal)
+                let error = flushError((new as NSString).deletingLastPathComponent, toDrive: !isLocal)
+                // Some drives can't flush a folder, and the user's own can be closed to Cicero: only a write that failed is a reason to stop.
+                guard error == 0 || cantFlush.contains(error) || [EACCES, EPERM, EROFS].contains(error) else { throw CocoaError(.fileWriteUnknown) }
                 guard folders.allSatisfy({ writeThrough($0, toDrive: !isLocal) }), writeThrough(new) else { throw CocoaError(.fileWriteUnknown) }
                 // Only once every copy is on the drive, so a drive that drops before leaves all originals.
-                for (from, to) in done where !removeDuplicate(from.path, keeping: to.path) { throw CocoaError(.fileWriteUnknown) }
+                for (file, (_, from, to)) in zip(files, copies) {
+                    guard file.isFile(at: from.path), removeDuplicate(from.path, keeping: to.path) else { throw CocoaError(.fileWriteUnknown) }
+                }
+            } else {
+                try proveEmpty()
+                try note(moves.map { try item($0.from) })
+                for (from, to) in moves { try moveItem(from, to: to) }
             }
         } catch {
-            for (copy, from, _) in copies { _ = removeDuplicate(copy.path, keeping: from.path) }
-            for (from, to) in done.reversed() where !otherDisk || !removeDuplicate(to.path, keeping: from.path) && isAbsent(from.path) {
-                try? fm.createDirectory(at: from.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? moveItem(to, to: from)
-            }
-            removeEmptyFolders(new)
+            for folder in emptied { try? fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+            _ = removeIfEmpty(new)
             return false
         }
         if hidden && !kept.contains(SyncFolder.name) { SyncFolder(library: url(new)).hide() }
@@ -549,22 +578,29 @@ extension ActivationEngine {
         }
         let saved = standard(libraryPath)
         let done: Bool
+        var cleaned = true
         if saved == standard(move.new) {
             done = Self.diskIsThere(move.new)
             if done { Self.removeHalfCopies(in: move.new, except: []) }
         } else if saved == standard(move.old) {
-            done = await undo(move, records: records)
+            (done, cleaned) = await undo(move, records: records)
         } else {
             done = true
         }
-        if done { forgetLibraryMove() }
+        if done && cleaned {
+            forgetLibraryMove()
+        } else if done, move.undone != true {
+            var undone = move
+            undone.undone = true
+            try? noteLibraryMove(undone)
+        }
         return done
     }
 
-    private func undo(_ move: LibraryMove, records: ActivationRecords) async -> Bool {
+    private func undo(_ move: LibraryMove, records: ActivationRecords) async -> (done: Bool, cleaned: Bool) {
         let fm = FileManager.default
         let old = move.old, new = move.new
-        guard Self.diskIsThere(old) else { return false }
+        guard Self.diskIsThere(old) else { return (false, false) }
         func moved(_ path: String) -> String { new + path.dropFirst(old.count) }
         func isOn(_ path: String) -> Bool { Self.exists(path) && registrar.isActive(Self.url(path)) }
         let connected = Self.diskIsThere(new)
@@ -572,7 +608,7 @@ extension ActivationEngine {
         let error = lstat(new, &folder) == 0 ? 0 : errno
         // A server can stay mounted and answer with errors, and fonts may be only there.
         var complete = connected && Self.diskIsThere(new) && (error == 0 || error == ENOENT)
-        var ownsDestination = complete
+        var ownsDestination = complete, cleaned = true
         if complete, move.copy == true {
             var info = stat()
             // A folder created by somebody else before the exclusive rename is never ours to undo.
@@ -593,7 +629,9 @@ extension ActivationEngine {
             Self.removeEmptyFolders(new)
             if move.newWasThere { try? fm.createDirectory(atPath: new, withIntermediateDirectories: false) }
         }
-        if complete && move.copy != true {
+        if move.copy != true, let files = move.files {
+            (complete, cleaned) = Self.putBack(files, of: move)
+        } else if complete && move.copy != true {
             Self.removeHalfCopies(in: old, except: Set(move.kept))
             Self.removeHalfCopies(in: new, except: [])
             if error == 0, folder.st_mode & S_IFMT == S_IFDIR {
@@ -601,21 +639,9 @@ extension ActivationEngine {
                     && (try? fm.createDirectory(atPath: (old as NSString).deletingLastPathComponent, withIntermediateDirectories: true)) != nil
                     && Self.renameExclusively(new, to: old)
                 if !whole {
-                    for (from, to) in Self.fileMoves(Self.url(new), to: Self.url(old), unread: { _ in complete = false }) {
-                        if Self.exists(to.path) {
-                            if ActivationEngine.isIdenticalCopy(from.path, of: to.path), (try? fm.removeItem(at: from)) != nil { continue }
-                        }
-                        let target = Self.exists(to.path) ? Self.uniqueURL(for: to.lastPathComponent, in: to.deletingLastPathComponent()) : to
-                        do {
-                            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                            try Self.moveItem(from, to: target)
-                        } catch {
-                            complete = false
-                        }
-                    }
-                    Self.removeEmptyFolders(new)
-                    // A server that refuses access can list a full folder as empty, but it never deletes one.
-                    if !Self.isAbsent(new) { complete = false }
+                    complete = Self.merge(new, into: old)
+                    // A server that refuses access can list a full folder as empty, but it lets nothing be made in one.
+                    if !Self.isAbsent(new), !Self.answers(new) || !Self.emptyLibraryFolder(new) { complete = false }
                 }
             }
             if move.newWasThere { try? fm.createDirectory(atPath: new, withIntermediateDirectories: true) }
@@ -625,7 +651,125 @@ extension ActivationEngine {
         let session = move.session.filter { records.temporary[$0] != nil && lost($0) }
         if !persistent.isEmpty { _ = await registerAndConfirm(persistent, scope: .persistent) }
         if !session.isEmpty { _ = await registerAndConfirm(session, scope: .session) }
+        return (complete, complete && cleaned)
+    }
+
+    private static func merge(_ new: String, into old: String) -> Bool {
+        let fm = FileManager.default
+        var complete = true
+        for (from, to) in fileMoves(url(new), to: url(old), unread: { _ in complete = false }) {
+            if exists(to.path) {
+                if isIdenticalCopy(from.path, of: to.path), (try? fm.removeItem(at: from)) != nil { continue }
+            }
+            let target = exists(to.path) ? uniqueURL(for: to.lastPathComponent, in: to.deletingLastPathComponent()) : to
+            do {
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try moveItem(from, to: target)
+            } catch {
+                complete = false
+            }
+        }
+        removeEmptyFolders(new)
         return complete
+    }
+
+    // Another disk can be mounted at the same path: only files the note knows come back, and only from the folder this move made is anything removed.
+    private static func putBack(_ files: [LibraryMove.Item], of move: LibraryMove) -> (done: Bool, cleaned: Bool) {
+        let old = move.old, new = move.new
+        let connected = diskIsThere(new)
+        let isOurs = connected && move.folder != nil && LibraryMove.Place(new)?.isFolder(move.folder) == true
+        let drive = connected ? LibraryMove.Place(driveOf: new) : nil
+        let isDrive = move.drive != nil && drive?.isFolder(move.drive) == true
+        // The top folder of every share has the same inode, so only its date tells two servers apart.
+        let isSurelyDrive = isDrive && drive == move.drive
+        var done = true
+        var missing: [String] = []
+        removeHalfCopies(in: old, except: Set(move.kept))
+        for file in files {
+            let here = file.path.isEmpty ? old : (old as NSString).appendingPathComponent(file.path)
+            let there = file.path.isEmpty ? new : (new as NSString).appendingPathComponent(file.path)
+            let found = move.undone == true || file.isFile(at: here) ? .same : file.found(at: here)
+            if found == .same || found == .other && file.digest != nil && isBeside(file, here) {
+                if isOurs, file.digest != nil { _ = removeDuplicate(there, keeping: here) }
+                continue
+            }
+            guard found != .unknown else {
+                done = false
+                continue
+            }
+            switch connected ? file.found(at: there) : .unknown {
+            case .same:
+                if file.digest == nil, !isDrive || !renameBack(there, to: here) { done = false }
+                if file.digest != nil, !copyBack(file, from: there, to: here, removing: isOurs) { done = false }
+            case .other: if file.digest == nil || !isSurelyDrive { done = false }
+            case .absent: missing.append(there)
+            case .unknown: done = false
+            }
+        }
+        // Somebody else deleted them, once the right drive surely has them no more. A server that refuses access can say that of a file it has.
+        if !missing.isEmpty, !isSurelyDrive || !areGone(missing) { done = false }
+        if isOurs {
+            removeHalfCopies(in: new, except: [])
+            removeEmptyFolders(new)
+        }
+        if done, isDrive, move.newWasThere, isAbsent(new) { try? FileManager.default.createDirectory(atPath: new, withIntermediateDirectories: false) }
+        let isReached = connected && (isAbsent(new) || exists(new) && (!isOurs || answers(new)))
+        return (done, move.folder == nil || isReached)
+    }
+
+    private static func isBeside(_ file: LibraryMove.Item, _ path: String) -> Bool {
+        let folder = (path as NSString).deletingLastPathComponent
+        let names = (try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: folder) })) ?? []
+        return names.contains {
+            var info = stat()
+            let other = (folder as NSString).appendingPathComponent($0)
+            return lstat(other, &info) == 0 && info.st_size == file.size && file.found(at: other) == .same
+        }
+    }
+
+    private static func renameBack(_ there: String, to here: String) -> Bool {
+        let fm = FileManager.default
+        guard (try? fm.createDirectory(atPath: (here as NSString).deletingLastPathComponent, withIntermediateDirectories: true)) != nil else { return false }
+        if isAbsent(here) || removeIfEmpty(here) { return renameExclusively(there, to: here) }
+        if isFolder(there) && isFolder(here) { return merge(there, into: here) }
+        return renameExclusively(there, to: uniqueURL(for: (here as NSString).lastPathComponent, in: url(here).deletingLastPathComponent()).path)
+    }
+
+    private static func copyBack(_ file: LibraryMove.Item, from there: String, to here: String, removing: Bool) -> Bool {
+        let fm = FileManager.default
+        let folder = url(here).deletingLastPathComponent()
+        do {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let target = isAbsent(here) ? url(here) : uniqueURL(for: (here as NSString).lastPathComponent, in: folder)
+            let copy = try hiddenCopy(of: url(there), for: target)
+            do {
+                guard file.found(at: copy.path) == .same, writeThrough(copy.path) else { throw CocoaError(.fileWriteUnknown) }
+                try nameCopy(copy, target)
+            } catch {
+                try? fm.removeItem(at: copy)
+                throw error
+            }
+            if let added = dateAdded(of: url(there)) { setDateAdded(added, of: target) }
+            guard writeThrough(folder.path) else { return false }
+            if removing { _ = removeDuplicate(there, keeping: target.path) }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func answers(_ folder: String) -> Bool {
+        let probe = (folder as NSString).appendingPathComponent(".cicero-check-\(UUID().uuidString)")
+        return mkdir(probe, 0o700) == 0 && rmdir(probe) == 0
+    }
+
+    private static func areGone(_ paths: [String]) -> Bool {
+        let folders = Set(paths.map { path in
+            var folder = (path as NSString).deletingLastPathComponent
+            while isAbsent(folder), folder != "/" { folder = (folder as NSString).deletingLastPathComponent }
+            return folder
+        })
+        return folders.allSatisfy(answers) && paths.allSatisfy(isAbsent) && folders.allSatisfy(answers)
     }
 
     static func removeHalfCopies(in folder: String, except kept: Set<String>) {
@@ -784,4 +928,61 @@ struct LibraryMove: Codable, Equatable, Sendable {
     var copy: Bool?
     var staging: UUID?
     var copyInode: UInt64?
+    var folder: Place?
+    var drive: Place?
+    var files: [Item]?
+    var undone: Bool?
+
+    struct Place: Codable, Equatable, Sendable {
+        var volume: String?
+        var inode: UInt64
+        var created: Int64
+
+        init?(_ path: String) {
+            var info = stat()
+            guard lstat(path, &info) == 0 else { return nil }
+            volume = OfficeCopy.volumeUUID(for: path)
+            inode = info.st_ino
+            created = Int64(info.st_birthtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_birthtimespec.tv_nsec)
+        }
+
+        init?(driveOf path: String) {
+            var folder = path
+            while !ActivationEngine.exists(folder), folder != "/" { folder = (folder as NSString).deletingLastPathComponent }
+            var info = statfs()
+            guard statfs(folder, &info) == 0 else { return nil }
+            self.init(withUnsafeBytes(of: &info.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) })
+        }
+
+        func isFolder(_ other: Self?) -> Bool { volume == other?.volume && inode == other?.inode }
+    }
+
+    struct Item: Codable, Equatable, Sendable {
+        var path: String
+        var inode: UInt64
+        var size: Int64
+        var modified: Int64
+        var digest: Data?
+
+        enum Found { case same, other, absent, unknown }
+
+        init?(_ path: String, at file: String) {
+            var info = stat()
+            guard lstat(file, &info) == 0 else { return nil }
+            (self.path, inode, size) = (path, info.st_ino, info.st_size)
+            modified = Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
+        }
+
+        func isFile(at path: String) -> Bool {
+            guard let now = Self(self.path, at: path) else { return false }
+            return now.inode == inode && (digest == nil || now.size == size && now.modified / 100 == modified / 100)
+        }
+
+        func found(at path: String) -> Found {
+            guard digest != nil else { return isFile(at: path) ? .same : ActivationEngine.isAbsent(path) ? .absent : ActivationEngine.exists(path) ? .other : .unknown }
+            if ActivationEngine.isAbsent(path) { return .absent }
+            guard let stamp = SharedFontStamp(path) else { return .unknown }
+            return stamp.digest == digest ? .same : .other
+        }
+    }
 }

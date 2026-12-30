@@ -1159,18 +1159,25 @@ extension ActivationEngine {
 
     // Before an original is deleted: comparing the copy can read this Mac's cache, and a drive that drops then would leave neither file whole.
     static func writeThrough(_ path: String, toDrive: Bool = true) -> Bool {
+        let error = flushError(path, toDrive: toDrive)
+        return error == 0 || cantFlush.contains(error) && isFolder(path)
+    }
+
+    static let cantFlush = [ENOTSUP, EOPNOTSUPP, ENOTTY, EINVAL, ENOSYS]
+
+    static func flushError(_ path: String, toDrive: Bool) -> Int32 {
         // A server can refuse to flush a file that isn't open for writing.
         var fd = open(path, O_RDWR | O_CLOEXEC)
         if fd < 0 { fd = open(path, O_RDONLY | O_CLOEXEC) }
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return errno }
         defer { close(fd) }
-        let unsupported = [ENOTSUP, EOPNOTSUPP, ENOTTY, EINVAL, ENOSYS]
         if toDrive {
-            if fcntl(fd, F_FULLFSYNC) == 0 { return true }
+            if fcntl(fd, F_FULLFSYNC) == 0 { return 0 }
+            let error = errno
             // After any other error fsync can still answer 0 for data that was lost.
-            guard unsupported.contains(errno) else { return false }
+            guard cantFlush.contains(error) else { return error }
         }
-        return fsync(fd) == 0 || unsupported.contains(errno) && isFolder(path)
+        return fsync(fd) == 0 ? 0 : errno
     }
 
     static func unlock(_ url: URL) {
@@ -1180,14 +1187,16 @@ extension ActivationEngine {
         lchflags(url.path, info.st_flags & ~locked)
     }
 
-    static func fileMoves(_ from: URL, to: URL, unread: (URL) -> Void = { _ in }) -> [(from: URL, to: URL)] {
+    static func fileMoves(_ from: URL, to: URL, unread: (URL) -> Void = { _ in }, empty: (URL) -> Void = { _ in }) -> [(from: URL, to: URL)] {
         guard isFolder(from.path) else { return [(from, to)] }
         guard let names = try? Reachability.listing({ try FileManager.default.contentsOfDirectory(atPath: from.path) }) else {
             unread(from)
             return []
         }
-        return names.filter { $0 != ".DS_Store" }.sorted().flatMap {
-            fileMoves(from.appendingPathComponent($0), to: to.appendingPathComponent($0), unread: unread)
+        let items = names.filter { $0 != ".DS_Store" }.sorted()
+        if items.isEmpty { empty(from) }
+        return items.flatMap {
+            fileMoves(from.appendingPathComponent($0), to: to.appendingPathComponent($0), unread: unread, empty: empty)
         }
     }
 
