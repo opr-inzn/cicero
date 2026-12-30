@@ -576,12 +576,12 @@ struct FontList: View {
                             })
                             .onAppear { if hasPreview { readAhead.around(row.family, in: families) } }
                         if isExpanded {
-                            ForEach(Array(row.family.faces.enumerated()), id: \.element.id) { styleIndex, style in
-                                FontStyleRow(family: row.family, style: style, columns: columns, widths: widths,
+                            ForEach(row.family.faces.enumerated().map { (id: StyleRowID(itemID: row.itemID, faceID: $1.id), index: $0, style: $1) }, id: \.id) { id, styleIndex, style in
+                                FontStyleRow(id: id, family: row.family, style: style, columns: columns, widths: widths,
                                              isStriped: !(visualRow + 1 + styleIndex).isMultiple(of: 2),
                                              model: model, pointer: pointer, moving: moved,
                                              isSelected: model.selectedStyles.contains(SelectedStyle(familyID: row.id, faceID: style.id)))
-                                    .id(StyleRowID(familyID: row.id, faceID: style.id))
+                                    .id(id)
                                     .contentShape(.rect)
                                     .onAppear { if showsCoverage { model.loadCoverage(for: row.family) } }
                                     .onChange(of: showsCoverage ? model.coverageClears : nil) { if showsCoverage { model.loadCoverage(for: row.family) } }
@@ -659,7 +659,7 @@ struct FontList: View {
             .modifier(TakesStartFocus(focused: $focused))
             .modifier(FamilyKeys(order: FamilyOrder(families), anchor: $anchor, proxy: proxy,
                                  onHorizontalArrow: { handleHorizontalArrow($0, in: families) },
-                                 onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: rows.map(\.family), proxy: proxy) }))
+                                 onVerticalArrow: { handleVerticalArrow($0, extending: $1, in: rows, proxy: proxy) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if showsPreviewPane {
@@ -735,7 +735,7 @@ struct FontList: View {
         guard low > 0 else { return nil }
         let row = rows[low - 1], style = place - starts[low - 1] - 1
         if style < 0 { return AnyHashable(row.itemID) }
-        return row.family.faces.indices.contains(style) ? AnyHashable(StyleRowID(familyID: row.id, faceID: row.family.faces[style].id)) : nil
+        return row.family.faces.indices.contains(style) ? AnyHashable(StyleRowID(itemID: row.itemID, faceID: row.family.faces[style].id)) : nil
     }
 
     private func sceneActions(_ columns: [FontListColumn], rows: [FontRow], isEmpty: Bool) -> SceneActions {
@@ -812,7 +812,8 @@ struct FontList: View {
         return true
     }
 
-    private func handleVerticalArrow(_ step: Int, extending: Bool, in families: [Family], proxy: ScrollViewProxy) -> Bool {
+    private func handleVerticalArrow(_ step: Int, extending: Bool, in rows: [FontRow], proxy: ScrollViewProxy) -> Bool {
+        let families = rows.map(\.family)
         guard !families.isEmpty, model.selectedStyle != nil || !expandedIDs.isEmpty else { return false }
         if extending {
             guard let cursor = model.selectedStyle else { return false }
@@ -821,7 +822,9 @@ struct FontList: View {
             let next = index + step
             guard order.indices.contains(next) else { return true }
             selectStyles(from: styleStart, to: order[next], in: order)
-            proxy.scrollTo(StyleRowID(familyID: order[next].familyID, faceID: order[next].faceID))
+            if let row = rows.first(where: { $0.id == order[next].familyID && $0.family.faces.contains { $0.id == order[next].faceID } }) {
+                proxy.scrollTo(StyleRowID(itemID: row.itemID, faceID: order[next].faceID))
+            }
             return true
         }
         if let selected = model.selectedStyle,
@@ -832,7 +835,7 @@ struct FontList: View {
                     if faceIndex + 1 < family.faces.count {
                         let next = family.faces[faceIndex + 1]
                         model.selectedStyle = SelectedStyle(familyID: family.id, faceID: next.id)
-                        proxy.scrollTo(StyleRowID(familyID: family.id, faceID: next.id))
+                        proxy.scrollTo(StyleRowID(itemID: rows[familyIndex].itemID, faceID: next.id))
                     } else {
                         select(familyIndex + 1, in: families, proxy: proxy)
                     }
@@ -841,7 +844,7 @@ struct FontList: View {
                 if faceIndex > 0 {
                     let previous = family.faces[faceIndex - 1]
                     model.selectedStyle = SelectedStyle(familyID: family.id, faceID: previous.id)
-                    proxy.scrollTo(StyleRowID(familyID: family.id, faceID: previous.id))
+                    proxy.scrollTo(StyleRowID(itemID: rows[familyIndex].itemID, faceID: previous.id))
                 } else {
                     select(familyIndex, in: families, proxy: proxy)
                 }
@@ -857,7 +860,7 @@ struct FontList: View {
             let family = families[current]
             if family.faces.count > 1, expandedIDs.contains(family.id), let firstStyle = family.faces.first {
                 model.selectedStyle = SelectedStyle(familyID: family.id, faceID: firstStyle.id)
-                proxy.scrollTo(StyleRowID(familyID: family.id, faceID: firstStyle.id))
+                proxy.scrollTo(StyleRowID(itemID: rows[current].itemID, faceID: firstStyle.id))
                 return true
             }
             return false
@@ -866,7 +869,7 @@ struct FontList: View {
             let previous = families[current - 1]
             if previous.faces.count > 1, expandedIDs.contains(previous.id), let lastStyle = previous.faces.last {
                 model.selectedStyle = SelectedStyle(familyID: previous.id, faceID: lastStyle.id)
-                proxy.scrollTo(StyleRowID(familyID: previous.id, faceID: lastStyle.id))
+                proxy.scrollTo(StyleRowID(itemID: rows[current - 1].itemID, faceID: lastStyle.id))
                 return true
             }
         }
@@ -1428,7 +1431,7 @@ struct ColumnDivider: View {
 }
 
 private struct StyleRowID: Hashable {
-    let familyID: String
+    let itemID: String
     let faceID: FaceID
 }
 
@@ -1774,6 +1777,7 @@ private struct PreviewCell: View {
 }
 
 private struct FontStyleRow: View {
+    let id: StyleRowID
     let family: Family
     let style: LibraryFace
     let columns: [FontListColumn]
@@ -1809,7 +1813,7 @@ private struct FontStyleRow: View {
     private func drawn(_ height: CGFloat) -> some View {
         let waits = columns.contains(.preview) && model.library.onlineOnlyFamilies[family.id]?.contains(style.face.path) != true && FontLoader.shared.wouldWait(for: style.face.path)
         let tag = StatusTag(family: family, style: style)
-        return DrawnRow(id: StyleRowID(familyID: family.id, faceID: style.id), pointer: pointer, columns: columns, widths: widths, height: height,
+        return DrawnRow(id: id, pointer: pointer, columns: columns, widths: widths, height: height,
                         toggle: RowSwitch(position: model.position(of: style, anyCopy: model.shownPlaces.isEmpty), isEnabled: style.canActivate || style.canDeactivate),
                         tag: tag.isShown && !model.showsTemporary ? tag : nil, waits: waits) {
             drawnCell($0, waits: waits)
