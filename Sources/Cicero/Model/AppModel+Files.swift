@@ -409,10 +409,11 @@ extension AppModel {
             let duplicates = await Task.detached(priority: .userInitiated) {
                 AddedDuplicates.find(in: added, library: target, sharedRoot: sharedRoot)
             }.value
+            let drives = await trashDrives(of: duplicates.filter(\.canReplace).flatMap(\.replacements).map(\.old))
             guard keepsLibrary(originalRoot, for: destination, into: location) else { return sharingChanged() }
             guard !duplicates.isEmpty else { return addFontFiles(paths, method: method, into: location, then: then, destination: destination) }
             let prompt = DuplicatePrompt(destination: destination, libraryRoot: originalRoot, paths: paths, duplicates: duplicates, handling: data.duplicateHandling, method: method,
-                                         location: location, then: then, sharedRoot: sharedRoot)
+                                         location: location, then: then, sharedRoot: sharedRoot, drives: drives)
             let handling = data.duplicateHandling
             let chosen = duplicates.map { $0.choice(for: handling) }
             guard !chosen.contains(nil) else {
@@ -436,14 +437,14 @@ extension AppModel {
         guard keepsLibrary(prompt.libraryRoot, for: prompt.destination, into: prompt.location) else { return sharingChanged() }
         let choices = Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first })
         addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method, into: prompt.location,
-                     then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
+                     then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination, drives: prompt.drives)
     }
 
     var installsAddedFiles: Bool { data.installMethod == .copy || data.installMethod == .move }
 
     func addFontFiles(_ paths: [String], resolving duplicates: [AddedDuplicate] = [], choices: [String: DuplicateChoice] = [:],
                       method: InstallMethod? = nil, into location: DropLocation? = nil, then: ((AppModel, Set<String>, AddNote) -> Void)? = nil,
-                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false, destination: InstallDestination? = nil) {
+                      approvedRoot: String? = nil, askedAboutOpenApps: Bool = false, destination: InstallDestination? = nil, drives: TrashDrives? = nil) {
         let destination = destination ?? installDestination
         let originalRoot = data.fontLibrary?.path
         let skipped = duplicates.filter { choices[$0.id] == .skip }
@@ -452,7 +453,7 @@ extension AppModel {
             let prompt = OpenAppsReplacePrompt(apps: apps) { model in
                 guard model.keepsLibrary(originalRoot, for: destination, into: location) else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination, drives: drives)
             }
             return ask(next: true) { $0.openAppsReplacePrompt = prompt }
         }
@@ -465,7 +466,7 @@ extension AppModel {
             let prompt = InstallPrompt(destination: destination, files: asked, offersMove: asked.contains { !lookup.isInReadFolder($0) }, location: location) { model, method in
                 guard model.keepsLibrary(originalRoot, for: destination, into: location) else { return model.sharingChanged() }
                 model.addFontFiles(paths, resolving: duplicates, choices: choices, method: method, into: location, then: then,
-                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination)
+                                   approvedRoot: approvedRoot, askedAboutOpenApps: true, destination: destination, drives: drives)
             }
             return offerInstall(prompt)
         }
@@ -554,7 +555,8 @@ extension AppModel {
                 if !replacements.isEmpty {
                     guard await model.prepareActivation() else { return }
                     model.fileStage = .replacing
-                    let result = await model.engine.replace(replacements, moving: moveFiles, records: model.data.records)
+                    let engine = model.engine, records = model.data.records, moves = moveFiles
+                    let result = await Trash.$asked.withValue(drives) { await engine.replace(replacements, moving: moves, records: records) }
                     model.fileStage = .finishing
                     model.finishReplacing(Set(replaced).subtracting(result.failed), records: result.records, placed: result.placed)
                     if result.failed.isEmpty {

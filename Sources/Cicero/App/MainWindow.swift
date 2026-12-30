@@ -243,7 +243,7 @@ struct MainWindow: View {
 
 extension TrashDrives {
     func notes(for total: Int) -> [String] {
-        let none = none.count, unknown = unknown.count, others = total - none - unknown
+        let none = none.count, unknown = unknown.count, silent = silent.count, others = total - none - unknown - silent
         var parts: [String] = []
         if Set(self.none.values).count > 1 {
             parts.append(String(localized: "\(none.plain) files are on drives that have no Trash. They will be deleted from the drives for everyone who uses them, and copies go to this Mac’s Trash."))
@@ -260,6 +260,10 @@ extension TrashDrives {
             parts.append(unknown == 1
                 ? String(localized: "1 file is on a network drive. If the drive has no Trash, the file will be deleted from it for everyone who uses it, and a copy goes to this Mac’s Trash.")
                 : String(localized: "\(unknown.plain) files are on network drives. If a drive has no Trash, its files will be deleted from it for everyone who uses it, and copies go to this Mac’s Trash."))
+        }
+        if silent > 0 {
+            parts.append(silent == 1 ? String(localized: "1 file is on a network drive that didn’t answer in time. If the drive has no Trash, the file stays where it is.")
+                : String(localized: "\(silent.plain) files are on network drives that didn’t answer in time. If a drive has no Trash, its files stay where they are."))
         }
         if others > 0 {
             parts.append(others == 1 ? String(localized: "The other file moves to the Trash. You can put it back from there.")
@@ -573,6 +577,12 @@ private struct ReplaceAlerts: ViewModifier {
         if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         if several.contains(where: model.replacesSharedFile) {
             lines.append(String(localized: "Replacing files in Cicero’s Library affects every Mac using this folder."))
+        }
+        let replaced = prompt.replaced(Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first }))
+        let drives = prompt.drives.limited(to: replaced)
+        if drives.changesTrash {
+            let takes = replaced.count == 1 ? String(localized: "The added file takes its place.") : String(localized: "The added files take their place.")
+            return (lines + drives.notes(for: replaced.count) + [takes]).joined(separator: " ")
         }
         let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
             ? String(localized: "The file goes to the Trash, and the added one takes its place.")

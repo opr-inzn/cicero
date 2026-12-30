@@ -2361,9 +2361,9 @@ final class AppModel {
         }
     }
 
-    func trashDrives(of paths: [String]) async -> TrashDrives {
+    func trashDrives(of paths: [String], wait: Duration = .seconds(2)) async -> TrashDrives {
         Reachability.forgetMounts()
-        return Reachability.hasNetworkVolume ? await TrashDrives.check(paths) : TrashDrives()
+        return Reachability.hasNetworkVolume ? await TrashDrives.check(paths, wait: wait) : TrashDrives()
     }
 
     private func watchPrompts() {
@@ -2682,6 +2682,11 @@ struct DuplicatePrompt: Identifiable {
     var location: DropLocation?
     var then: (AppModel, Set<String>, AddNote) -> Void
     var sharedRoot: String?
+    var drives = TrashDrives()
+
+    func replaced(_ choices: [String: DuplicateChoice]) -> Set<String> {
+        Set(duplicates.filter { $0.canReplace && choices[$0.id] == .replace }.flatMap(\.replacements).map(\.old))
+    }
 }
 
 struct NewTagRequest: Identifiable {

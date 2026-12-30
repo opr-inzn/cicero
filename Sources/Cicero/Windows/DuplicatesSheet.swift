@@ -35,6 +35,14 @@ struct DuplicatesSheet: View {
                 }
             }
             Divider()
+            if drives.changesTrash {
+                Label(drives.notes(for: replaced.count).joined(separator: " "), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding([.horizontal, .top], 16)
+            }
             HStack(spacing: 12) {
                 if prompt.duplicates.count > 1 {
                     Menu("Choose for All") {
@@ -54,15 +62,21 @@ struct DuplicatesSheet: View {
                         return model.sharingChanged()
                     }
                     model.addFontFiles(prompt.paths, resolving: prompt.duplicates, choices: choices, method: prompt.method,
-                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination)
+                                       into: prompt.location, then: prompt.then, approvedRoot: prompt.sharedRoot, destination: prompt.destination, drives: prompt.drives)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
-        .frame(width: 720, height: min(540, 146 + prompt.duplicates.map(rowHeight).reduce(0, +)))
+        .frame(width: 720, height: min(540, 146 + prompt.duplicates.map(rowHeight).reduce(0, +)) + (prompt.drives.changesTrash ? 64 : 0))
     }
+
+    private var replaced: Set<String> {
+        prompt.replaced(Dictionary(prompt.duplicates.map { ($0.id, choices[$0.id] ?? $0.startingChoice(for: prompt.handling)) }, uniquingKeysWith: { first, _ in first }))
+    }
+
+    private var drives: TrashDrives { prompt.drives.limited(to: replaced) }
 
     private func row(_ duplicate: AddedDuplicate) -> some View {
         HStack(spacing: 12) {
