@@ -326,7 +326,7 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
-    private static func waits(for face: FontFace) -> Bool {
+    static func waits(for face: FontFace) -> Bool {
         FontLoader.shared.wouldWait(for: face.path) && !FontLoader.shared.failedPaths.contains(face.path)
     }
 
@@ -447,6 +447,10 @@ struct GlyphsSection: View {
     }
 
     private func overlay(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
+        AnyView(ReadingFonts(paths: [style.face.path]) { overlayWhenRead(items, solid: solid, style: style) })
+    }
+
+    private func overlayWhenRead(_ items: [GlyphItem], solid: GlyphItem, style: Style) -> AnyView {
         let glyphs = ([solid] + items.filter { $0 != solid }).compactMap { glyph(of: $0, style: style) }
         return AnyView(VStack(spacing: 10) {
             if let glyph = glyphs.first {
@@ -579,7 +583,8 @@ struct GlyphsSection: View {
 
     private func glyph(of cell: Cell, style: Style) -> CGGlyph? {
         switch cell {
-        case .character(let scalar): GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
+        case .character(let scalar):
+            Self.waits(for: style.face) ? nil : GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations))
         case .feature(let glyph): glyph.glyph
         case .alternate(let alternate): alternate.glyph
         case .ligature(let ligature): ligature.glyph

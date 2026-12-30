@@ -47,6 +47,7 @@ public enum LibraryImport {
     public static func fontFiles(_ imported: ImportedLibrary, choices: ImportChoices, data: inout UserData,
                                  locations: Locations) -> [(path: String, source: String)] {
         let isRead = readCheck(data: data, locations: locations)
+        let isAdobes = { (path: String) in WatchedFolder.isAdobes(path) || WatchedFolder.isAdobes(LibraryScanner.realPath(path)) }
         var files: [(path: String, source: String)] = []
         if choices.fontFolder, let folder = imported.fontFolder {
             if WatchedFolder.detectAppName(forPath: folder) != nil {
@@ -65,11 +66,11 @@ public enum LibraryImport {
                     files.append((folder + "/" + file, from.path))
                 }
             } else {
-                files += imported.fontFolderFiles.filter { FontFormat.isFontFile($0) && !isRead($0) }.map { ($0, $0) }
+                files += imported.fontFolderFiles.filter { FontFormat.isFontFile($0) && !isRead($0) && !isAdobes($0) }.map { ($0, $0) }
             }
         }
         if choices.otherFiles {
-            files += imported.otherFiles.filter { FontFormat.isFontFile($0) && !isRead($0) && !WatchedFolder.isAdobes($0) }.map { ($0, $0) }
+            files += imported.otherFiles.filter { FontFormat.isFontFile($0) && !isRead($0) && !isAdobes($0) }.map { ($0, $0) }
         }
         return files
     }

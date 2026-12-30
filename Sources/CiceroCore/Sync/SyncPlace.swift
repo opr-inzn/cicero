@@ -168,17 +168,24 @@ public struct SyncPlace: Hashable, Sendable {
                     visited[folder.path] = .max
                     found.append(Self(name: place.name, url: folder))
                 } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
-                    if left == depth {
-                        let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
-                        if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
+                    let listed = directories(folder, limit: left == depth ? limit : min(limit, 16), local: local)
+                    let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
+                    let isListed = listed.contains {
+                        $0.lastPathComponent.lowercased() == "cicero library" && StoredSync.identity($0.path) == StoredSync.identity(standard.path)
                     }
-                    next += directories(folder, limit: left == depth ? limit : min(limit, 16), local: local)
+                    if !isListed, directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
+                    next += listed
                 }
             }
             level = next
             left -= 1
         }
         return found.sorted { $0.url.path < $1.url.path }
+    }
+
+    public static func holdsNamedLibrary(_ place: URL) -> Bool {
+        func named(_ folder: URL) -> Bool { directory(folder.appendingPathComponent("Cicero Library", isDirectory: true)) }
+        return named(place) || directories(place, limit: 600, local: false).contains { !Reachability.isOnlineOnly($0.path) && named($0) }
     }
 
     public static func sameFolder(_ first: URL, _ second: URL) -> Bool {

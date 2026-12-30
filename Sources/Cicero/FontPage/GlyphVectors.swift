@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 enum GlyphVectors {
     static func outline(_ glyph: CGGlyph?, face: FontFace, weight: Double, variations: [String: Double]) -> GlyphOutline? {
-        glyph.flatMap { GlyphOutline(glyph: $0, font: font(face, weight: weight, variations: variations)) }
+        GlyphsSection.waits(for: face) ? nil : glyph.flatMap { GlyphOutline(glyph: $0, font: font(face, weight: weight, variations: variations)) }
     }
 
     static func font(_ face: FontFace, weight: Double, variations: [String: Double]) -> CTFont {

@@ -522,8 +522,12 @@ import CiceroCore
                     }
                 } else {
                     guard let root = row.target else { message = String(localized: "Couldn’t turn on sync. Try again."); return }
-                    let isArriving = arrival == .possible && root.lastPathComponent != "Cicero Library"
-                        && root.deletingLastPathComponent().path == url.path
+                    let isOwn = old.map { SyncPlace.sameFolder(url, $0) } == true
+                    var isArriving = arrival == .possible && !isOwn
+                    if isArriving, row.service {
+                        guard let holds: Bool = await check({ SyncPlace.holdsNamedLibrary(url) }) else { return }
+                        isArriving = holds
+                    }
                     if isArriving {
                         guard model.canAskAboutSync(revision), model.confirmLibraryDestination(url, starting: true) else { return }
                     }

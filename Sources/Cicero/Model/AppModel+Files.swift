@@ -297,19 +297,17 @@ extension AppModel {
             if let namedPlace, location == nil, data.installMethod != .inPlace {
                 return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
             }
-            if location == nil, (method ?? data.installMethod) != .inPlace {
-                let lookup = pathLookup()
-                let adobes = Set(files.filter { !lookup.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
-                if !adobes.isEmpty {
-                    files.removeAll(where: adobes.contains)
-                    if adobes.contains(where: { WatchedFolder.detectAppName(forPath: $0) != nil }) {
-                        data.showAdobeAppFolders = true
-                        data.sidebar.hidden.remove(SidebarSection.folders.key)
-                        rescan()
-                    }
-                    showToast(String(localized: "Adobe’s fonts stay in their folder"))
-                    guard !files.isEmpty || !folders.isEmpty else { return }
+            let listed = pathLookup()
+            let adobes = Set(files.filter { !listed.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
+            if !adobes.isEmpty {
+                files.removeAll(where: adobes.contains)
+                if adobes.contains(where: { WatchedFolder.detectAppName(forPath: Self.realPath($0) ?? $0) != nil }) {
+                    data.showAdobeAppFolders = true
+                    data.sidebar.hidden.remove(SidebarSection.folders.key)
+                    rescan()
                 }
+                showToast(String(localized: "Adobe’s fonts stay in their folder"))
+                guard !files.isEmpty || !folders.isEmpty else { return }
             }
             let opened = folders.filter { WatchedFolder.detectAppName(forPath: $0.path) == nil }
             guard (method ?? data.installMethod) != .inPlace, !opened.isEmpty else {

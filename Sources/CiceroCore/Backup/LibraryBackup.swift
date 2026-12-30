@@ -323,8 +323,16 @@ public struct LibraryBackup: Sendable {
     // MARK: Restoring
 
     private static func isInside(_ path: String, _ folder: String) -> Bool {
-        let real = { (path: String) in URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().path }
-        return path.hasPrefix(folder + "/") || real((path as NSString).deletingLastPathComponent).appending("/").hasPrefix(real(folder) + "/")
+        // resolvingSymlinksInPath leaves a path whose last folders don't exist as it is, links and all.
+        func real(_ path: String) -> String {
+            var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
+            while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+                missing.insert(url.lastPathComponent, at: 0)
+                url.deleteLastPathComponent()
+            }
+            return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
+        }
+        return path.hasPrefix(folder + "/") || real(path).lowercased().hasPrefix(real(folder).lowercased() + "/")
     }
 
     @concurrent
@@ -337,7 +345,7 @@ public struct LibraryBackup: Sendable {
     }
 
     @concurrent
-    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, keepingOutOf shared: String? = nil, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
+    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, sharedLibrary: String? = nil, shares: Bool = false, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
         let fm = FileManager.default
         var result = FontRestoreResult()
         let data = userData(from: contents, fontLibrary: fontLibrary)
@@ -371,6 +379,7 @@ public struct LibraryBackup: Sendable {
                 }
             }
             // Security: a backup's own fonts never go to other Macs through a shared library without a yes.
+            let shared = shares ? nil : sharedLibrary
             let staysOut = shared.map { Self.isInside(target, $0) } == true
             if !staysOut, Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
                 result.restored += 1
@@ -382,6 +391,10 @@ public struct LibraryBackup: Sendable {
                 continue
             }
             let fallback = fallbackFolder.appendingPathComponent(relative, isDirectory: false).path
+            guard shared.map({ Self.isInside(fallback, $0) }) != true else {
+                result.failed += 1
+                continue
+            }
             if fm.fileExists(atPath: fallback) {
                 result.skipped += 1
                 result.fallbackPaths[target] = fallback
