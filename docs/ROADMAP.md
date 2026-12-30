@@ -37,19 +37,6 @@ server of its own. Then, in this order:
 - If a disk goes away, how long should the other Macs keep a copy? How should a real deletion be distinguished
   from an unavailable folder?
 
-### Sync: choose row by row when joining
-
-**What.** When a Mac joins a synced library and ratings, notes or other items differ, Cicero lists the differences and
-asks once which version wins for all of them. Choosing for each row would let you keep one Mac's rating and the other
-Mac's note.
-
-**How.** Give each row the same choices as the columns, This Mac and Other Mac (or Other Macs).
-Keep the column choices so a long list needs no extra clicks.
-
-**Open.**
-- Which version is chosen for each row at first.
-- Whether it is worth it: the question normally comes once per Mac, and single ratings and notes can be changed later.
-
 ### Vertical text and vertical OpenType features
 
 **What.** Let people view and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on vertical OpenType and AAT features (`vert`, `vrt2`, `vkna`, `vhal`, `vpal`, `valt`, `vkrn`, `vrtr`, `vchw`, vertical kana alternates, and vertical Roman placement) that Cicero hides today because samples are horizontal only.

@@ -661,7 +661,9 @@ struct SyncChoice: View {
 
     var body: some View {
         @Bindable var flow = model.sync
-        let other = flow.multiplePeers ? String(localized: "Other Macs") : String(localized: "Other Mac")
+        let macs = question.macs
+        let others = macs.count > 1 ? String(localized: "Other Macs") : String(localized: "Other Mac")
+        let other = macs.count == 1 ? macs[0].name : others
         VStack(alignment: .leading, spacing: 14) {
             if question.fresh {
                 Text("Start fresh with this Mac?").font(.headline)
@@ -670,13 +672,14 @@ struct SyncChoice: View {
                 Text("Remove \(amount(question.removed)) on all Macs?").font(.headline)
                 Text("Keep the synced version to bring them back on this Mac.")
                 let removals = question.removed.keys.sorted().map { amount([$0: question.removed[$0, default: 0]]) }.filter { !$0.isEmpty }
-                JoinTable(rows: [], removals: removals, other: other, own: $flow.keepOwn)
+                RemovalTable(removals: removals, other: other, own: $flow.keepOwn)
             } else if question.differences.any {
                 let rows = question.differences.rows
                 Text("Which version do you want to keep?").font(.headline)
                 Text(rows.count == 1 ? String(localized: "One thing is different on this Mac. Everything else is kept from both. Cicero saves a backup first.")
                     : String(localized: "\(rows.count.plain) things are different on this Mac. Everything else is kept from both. Cicero saves a backup first."))
-                JoinTable(rows: rows, other: other, own: $flow.keepOwn)
+                    .fixedSize(horizontal: false, vertical: true)
+                JoinRows(rows: rows, macs: macs, other: other, own: $flow.ownRows).disabled(flow.busy)
             } else {
                 Text("Join the other library in this folder?").font(.headline)
                 Text("Everything only one Mac has is kept. Cicero saves a backup of this Mac’s setup first.")
@@ -692,7 +695,7 @@ struct SyncChoice: View {
                 if question.fresh {
                     Button("Start Fresh") { answer(true) }
                 } else if question.removed.isEmpty {
-                    Button("Join") { answer(flow.keepOwn) }.keyboardShortcut(.defaultAction)
+                    Button("Join") { answer(false) }.keyboardShortcut(.defaultAction)
                 } else if flow.keepOwn {
                     Button("Remove on All Macs", role: .destructive) { answer(true) }
                         .buttonStyle(SyncDestructiveButtonStyle())
@@ -728,10 +731,18 @@ private extension SyncSession.Differences.Kind {
     }
 }
 
-private struct JoinTable: View {
-    @Environment(AppModel.self) private var model
-    let rows: [SyncSession.Differences.Row]
-    var removals = [String]()
+private struct ThisMacName: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(AppModel.computer).lineLimit(1).truncationMode(.middle)
+            Text("(this Mac)").foregroundStyle(.secondary).fixedSize()
+        }
+        .help(AppModel.computer)
+    }
+}
+
+private struct RemovalTable: View {
+    let removals: [String]
     let other: String
     @Binding var own: Bool
     @State private var contentWidth: CGFloat?
@@ -740,8 +751,8 @@ private struct JoinTable: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Color.clear.frame(width: 158, height: 1)
-                column(true) { Label { Text("This Mac") } icon: { SyncRadio(selected: own).frame(width: 16, height: 16).allowsHitTesting(false) } }
-                column(false) { Label { Text(other) } icon: { SyncRadio(selected: !own).frame(width: 16, height: 16).allowsHitTesting(false) } }
+                column(true) { Label { ThisMacName() } icon: { SyncRadio(selected: own).frame(width: 16, height: 16).allowsHitTesting(false) } }
+                column(false) { Label { Text(other).lineLimit(1).truncationMode(.middle).help(other) } icon: { SyncRadio(selected: !own).frame(width: 16, height: 16).allowsHitTesting(false) } }
             }
             .labelStyle(.titleAndIcon)
             .font(.subheadline.weight(.medium))
@@ -763,25 +774,10 @@ private struct JoinTable: View {
                         .frame(height: 46)
                         .overlay(alignment: .bottom) { if i < removals.count - 1 { Divider() } }
                     }
-                    ForEach(rows.indices, id: \.self) { i in
-                        let row = rows[i]
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(row.name).lineLimit(1).help(row.name)
-                                Text(row.kind.title).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(width: 158, alignment: .leading)
-                            column(true) { value(row.local, row.kind) }
-                            column(false) { value(row.synced, row.kind) }
-                        }
-                        .padding(.leading, 12)
-                        .frame(height: 46)
-                        .overlay(alignment: .bottom) { if i < rows.count - 1 { Divider() } }
-                    }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
             }
-            .frame(height: CGFloat(min(rows.count + removals.count, 6)) * 46)
+            .frame(height: CGFloat(min(removals.count, 6)) * 46)
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(.background, in: RoundedRectangle(cornerRadius: 8))
@@ -795,6 +791,94 @@ private struct JoinTable: View {
                 .background(own == local ? Color.accentColor.opacity(0.16) : Color.clear)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
+    }
+}
+
+private struct JoinRows: View {
+    typealias Row = SyncSession.Differences.Row
+
+    @Environment(AppModel.self) private var model
+    let rows: [Row]
+    let macs: [LibrarySync.Mac]
+    let other: String
+    @Binding var own: Set<Row.ID>
+
+    private func short(_ name: String) -> String { name.count > 28 ? name.prefix(13) + "…" + name.suffix(13) : name }
+
+    private var useOwn: String {
+        let name = short(AppModel.computer)
+        return String(localized: "Use \(macs.contains { $0.name == AppModel.computer } ? String(localized: "\(name) (this Mac)") : name) for All")
+    }
+
+    private var useOther: String {
+        if macs.count == 1 { return String(localized: "Use \(short(other)) for All") }
+        return macs.isEmpty ? String(localized: "Use Other Mac for All") : String(localized: "Use Other Macs for All")
+    }
+
+    var body: some View {
+        let all = rows.allSatisfy { own.contains($0.id) }
+        VStack(spacing: 6) {
+            if rows.count > 1 {
+                Button { own = all ? [] : Set(rows.map(\.id)) } label: {
+                    ZStack {
+                        Text(useOwn).opacity(all ? 0 : 1)
+                        Text(useOther).opacity(all ? 1 : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            VStack(spacing: 0) {
+                columns(Text("From"), Text("Version"), EmptyView())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(height: 28)
+                Divider().padding(.horizontal, ListRowBackground.contentInset)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(rows) { row in
+                            HStack(spacing: 6) {
+                                Text(row.name).fontWeight(.semibold).truncationMode(.middle).help(row.name)
+                                Text(row.kind.title).foregroundStyle(.secondary).fixedSize()
+                            }
+                            .lineLimit(1)
+                            .padding(.horizontal, ListRowBackground.contentInset)
+                            .padding(.bottom, 6)
+                            .frame(height: 38, alignment: .bottomLeading)
+                            line(row, local: true)
+                            line(row, local: false)
+                        }
+                    }
+                }
+                .frame(height: min(CGFloat(rows.count) * 110, 480))
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+    }
+
+    private func line(_ row: Row, local: Bool) -> some View {
+        let used = own.contains(row.id) == local
+        let name = macs.count > 1 ? macs.first { $0.device == row.source }?.name ?? other : other
+        let source = Label {
+            if local { ThisMacName() } else { Text(name).lineLimit(1).truncationMode(.middle).help(name) }
+        } icon: { Image(systemName: "desktopcomputer") }
+        let action = ZStack(alignment: .trailing) {
+            Button("Use") { if local { own.insert(row.id) } else { own.remove(row.id) } }.opacity(used ? 0 : 1).disabled(used)
+            Text("Used").font(.caption).foregroundStyle(.green).padding(.horizontal, 6).padding(.vertical, 1)
+                .background(.green.opacity(0.12), in: Capsule()).opacity(used ? 1 : 0)
+        }
+        return columns(source, value(local ? row.local : row.synced, row.kind), action.fixedSize())
+            .foregroundStyle(used ? .primary : .secondary)
+            .frame(height: 36)
+            .background { ListRowBackground(isSelected: false, isStriped: !local, joinsAbove: false, joinsBelow: false) }
+    }
+
+    private func columns(_ source: some View, _ version: some View, _ action: some View) -> some View {
+        HStack(spacing: 12) {
+            source.frame(width: 220, alignment: .leading)
+            version.frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(.horizontal, ListRowBackground.contentInset)
     }
 
     @ViewBuilder private func value(_ value: SyncSession.Differences.Value, _ kind: SyncSession.Differences.Kind) -> some View {

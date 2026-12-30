@@ -295,8 +295,8 @@ struct VersionSections: View {
 
     private var affectedMacs: String {
         let others = model.sync.macs
-        guard let first = others.first else { return String(localized: "this Mac") }
-        if others.count == 1 { return String(localized: "\(AppModel.computer) (this Mac) and \(first.name)") }
+        guard !others.isEmpty else { return String(localized: "this Mac") }
+        if others.count <= 3 { return ([String(localized: "\(AppModel.computer) (this Mac)")] + others.map(\.name)).listed() }
         return String(localized: "\(AppModel.computer) (this Mac) and \(others.count.plain) other Macs")
     }
 
