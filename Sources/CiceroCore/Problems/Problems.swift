@@ -127,7 +127,7 @@ public enum ProblemDetector {
             context.copies.shared = data.fontLibrary?.path
             context.copies.previewOnline = true
         }
-        var problems = installedTwice(&context) + sharedNames(&context) + duplicates(&context, syncing: syncing, versions: versions) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
+        var problems = installedTwice(&context, versions: versions) + sharedNames(&context) + duplicates(&context, syncing: syncing, versions: versions) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -293,7 +293,7 @@ public enum ProblemDetector {
 
     // MARK: Installed twice
 
-    private static func installedTwice(_ context: inout Context) -> [Problem] {
+    private static func installedTwice(_ context: inout Context, versions: Set<String>) -> [Problem] {
         var problems: [Problem] = []
         var styles: [[[String]]] = []
         // Only after the trash alert warns that Creative Cloud can take the Adobe Fonts copy left away at any time, losing the font.
@@ -303,7 +303,7 @@ public enum ProblemDetector {
             var copies: [[String]] = []
             var deactivatable: Set<String> = []
             for face in family.faces {
-                let active = ([face.face.path] + face.otherCopies).filter { context.library.activePaths.contains($0) }
+                let active = ([face.face.path] + face.otherCopies).filter { context.library.activePaths.contains($0) && !versions.contains($0) }
                 guard active.count >= 2 else { continue }
                 copies.append(active)
                 for path in active where !paths.contains(path) { paths.append(path) }
