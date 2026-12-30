@@ -4,6 +4,8 @@ Each version’s notes here become its release notes on the [releases page](http
 
 ## Unreleased
 
+Wishing everyone a happy New Year! Thank you for all the support, feedback and suggestions since Cicero’s launch. Here’s what’s been fixed and improved in this last release of 2026. More fixes, improvements and new features are coming in 2027!
+
 - **Copy or move a location to Cicero’s Library:** right-click a location and choose **Copy to Cicero’s Library** to copy all its fonts into the Library. Fonts that are on stay on, now from the Library. Your original files stay where they are, and you can choose to remove the location from Cicero afterwards. **Move to Cicero’s Library** does the same and then puts the original files in the Trash.
 - **Keep the Library up to date with your folder:** after you copy a location to Cicero’s Library, Cicero notices new, changed and deleted fonts in it and asks whether to update the Library. Choose **Always do this** and it happens by itself. With sync on, your other Macs get the changes too.
 - **Your own fonts in Microsoft Office:** active fonts from the locations you add now work in Word, Excel and PowerPoint too. For locations you already have, turn it on in **Preferences → Locations**. You can turn it off for each location there.
