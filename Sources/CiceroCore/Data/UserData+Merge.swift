@@ -22,6 +22,13 @@ extension UserData {
 
     @discardableResult
     public mutating func merge(_ other: UserData, prefersOther: Bool = false, joining: Bool = false, exists: (String) -> Bool) -> MergeSummary {
+        merge(other, joining: joining, prefersOther: { _ in prefersOther ? true : nil }, exists: exists)
+    }
+
+    typealias Preference = (SyncKey) -> Bool?
+
+    @discardableResult
+    mutating func merge(_ other: UserData, joining: Bool, prefersOther: Preference, exists: (String) -> Bool) -> MergeSummary {
         let before = self
         let foundryNames = mergeFoundries(other, prefersOther)
         let classificationNames = mergeClassifications(other, prefersOther)
@@ -59,7 +66,7 @@ extension UserData {
                 var seen = Set<String>()
                 let key = mapped(list)
                 let own = sidebar.order[key] ?? [], incoming = order.map(mapped)
-                sidebar.order[key] = (prefersOther ? incoming + own : own + incoming).filter { seen.insert($0).inserted }
+                sidebar.order[key] = (prefersOther(SyncKey(.order, key)) == true ? incoming + own : own + incoming).filter { seen.insert($0).inserted }
             }
         } else {
             mergeOrder(of: other, setIDs: setIDs, before: before)
@@ -108,37 +115,46 @@ extension UserData {
         sidebar.order = sidebar.order.mapValues { $0.map { keys[$0] ?? $0 } }
     }
 
-    private mutating func mergeFoundries(_ other: UserData, _ prefersOther: Bool) -> [String: String] {
+    private mutating func mergeFoundries(_ other: UserData, _ prefersOther: Preference) -> [String: String] {
         let inUse = Set(foundryRenames.values)
         let new = other.foundryRenames.filter { raw, name in
-            foundryRenames[raw].map { prefersOther && $0 != name } ?? !inUse.contains(raw)
+            foundryRenames[raw].map { prefersOther(SyncKey(.foundryName, raw)) == true && $0 != name } ?? !inUse.contains(raw)
         }
         rename(.foundry, Dictionary(new.sorted { $0.key < $1.key }.map { (foundryRenames[$0.key] ?? $0.key, $0.value) }, uniquingKeysWith: { first, _ in first }),
                in: \.foundryOverrides)
         foundryRenames.merge(new) { _, theirs in theirs }
         let names = Self.names(from: other.foundryRenames, to: foundryRenames, of: Set(foundryRenames.keys).union(other.foundryRenames.keys))
-        foundryOverrides.merge(other.foundryOverrides.mapValues { names[$0] ?? $0 }) { prefersOther ? $1 : $0 }
+        Self.merge(&foundryOverrides, other.foundryOverrides.mapValues { names[$0] ?? $0 }, .foundry, prefersOther)
         return names
     }
 
-    private mutating func mergeClassifications(_ other: UserData, _ prefersOther: Bool) -> [String: String] {
+    private mutating func mergeClassifications(_ other: UserData, _ prefersOther: Preference) -> [String: String] {
         let before = classificationRenames
+        func takes(_ raw: String, _ name: String) -> Bool {
+            let prefers = prefersOther(SyncKey(.classificationName, raw))
+            guard let own = classificationRenames[raw] else { return prefers != false }
+            return prefers == true && own != name
+        }
         while let (raw, name) = Classification.allCases.lazy.compactMap({ kind in other.classificationRenames[kind.rawValue].map { (kind.rawValue, $0) } })
-            .first(where: { classificationRenames[$0.0] == nil || prefersOther && classificationRenames[$0.0] != $0.1 ? !classificationNames.contains($0.1) : false }) {
+            .first(where: { takes($0.0, $0.1) && !classificationNames.contains($0.1) }) {
             classificationRenames[raw] = name
         }
         rename(.classification, Dictionary(classificationRenames.filter { before[$0.key] != $0.value }.sorted { $0.key < $1.key }.map { (before[$0.key] ?? $0.key, $0.value) },
                                            uniquingKeysWith: { first, _ in first }), in: \.classificationOverrides)
         for name in other.classifications where !classificationNames.contains(name) { classifications.append(name) }
         let names = Self.names(from: other.classificationRenames, to: classificationRenames, of: Classification.allCases.map(\.rawValue))
-        classificationOverrides.merge(other.classificationOverrides.mapValues { names[$0] ?? $0 }) { prefersOther ? $1 : $0 }
+        Self.merge(&classificationOverrides, other.classificationOverrides.mapValues { names[$0] ?? $0 }, .familyClassification, prefersOther)
         return names
     }
 
     // MARK: Families
 
-    private mutating func mergeFamilies(_ other: UserData, _ prefersOther: Bool) {
-        for tag in other.orderedTags where prefersOther || !tags.contains(tag) {
+    private static func merge<Value>(_ own: inout [String: Value], _ theirs: [String: Value], _ kind: SyncKey.Kind, _ prefersOther: Preference) {
+        for (name, value) in theirs where own[name] == nil || prefersOther(SyncKey(kind, name)) == true { own[name] = value }
+    }
+
+    private mutating func mergeFamilies(_ other: UserData, _ prefersOther: Preference) {
+        for tag in other.orderedTags where prefersOther(SyncKey(.tag, tag)) == true || !tags.contains(tag) {
             if !tags.contains(tag) { tags.append(tag) }
             tagColors[tag] = other.tagColors[tag]
         }
@@ -147,8 +163,8 @@ extension UserData {
             for name in names where !own.contains(name) { own.append(name) }
             familyTags[family] = own
         }
-        familyRatings.merge(other.familyRatings) { prefersOther ? $1 : $0 }
-        familyNotes.merge(other.familyNotes) { prefersOther ? $1 : $0 }
+        Self.merge(&familyRatings, other.familyRatings, .rating, prefersOther)
+        Self.merge(&familyNotes, other.familyNotes, .note, prefersOther)
         activations.merge(other.activations) { own, theirs in
             ActivationHistory(count: max(own.count, theirs.count), last: [own.last, theirs.last].compactMap { $0 }.max())
         }
@@ -179,11 +195,11 @@ extension UserData {
         return ids
     }
 
-    private mutating func mergeCharacterSets(_ other: UserData, _ prefersOther: Bool) -> [String: String] {
+    private mutating func mergeCharacterSets(_ other: UserData, _ prefersOther: Preference) -> [String: String] {
         var ids: [String: String] = [:]
         for set in other.customCharacterSets {
             if let index = customCharacterSets.firstIndex(where: { $0.id == set.id }) {
-                if prefersOther { customCharacterSets[index] = set }
+                if prefersOther(SyncKey(.characterSet, set.id.uuidString)) == true { customCharacterSets[index] = set }
             } else if let own = customCharacterSets.first(where: { $0.name == set.name && $0.characters == set.characters }) {
                 ids[set.setID] = own.setID
             } else {
@@ -195,7 +211,7 @@ extension UserData {
 
     // MARK: Folders
 
-    private mutating func mergeSets(_ other: UserData, _ prefersOther: Bool) -> [UUID: UUID] {
+    private mutating func mergeSets(_ other: UserData, _ prefersOther: Preference) -> [UUID: UUID] {
         let theirs = Dictionary(other.sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var taken = Set(theirs.keys)
         var ids: [UUID: UUID] = [:]
@@ -227,7 +243,7 @@ extension UserData {
                 }
                 taken.insert(sets[index].id)
                 ids[step.id] = sets[index].id
-                if prefersOther { (sets[index].name, sets[index].parentID) = (step.name, parent) }
+                if prefersOther(SyncKey(.setName, sets[index].id.uuidString)) == true { (sets[index].name, sets[index].parentID) = (step.name, parent) }
                 sets[index].add(families: step.families)
                 let whole = Set(sets[index].families)
                 for (family, styles) in step.styles where !whole.contains(family) && !styles.isEmpty {
@@ -242,7 +258,7 @@ extension UserData {
         return ids
     }
 
-    private mutating func mergeSmartSets(_ other: UserData, _ prefersOther: Bool, setIDs: [UUID: UUID], rules change: (inout SmartRule) -> Void) -> [UUID: UUID] {
+    private mutating func mergeSmartSets(_ other: UserData, _ prefersOther: Preference, setIDs: [UUID: UUID], rules change: (inout SmartRule) -> Void) -> [UUID: UUID] {
         var mapped = [UUID: UUID]()
         var taken = Set(other.smartSets.map(\.id))
         for smart in other.smartSets {
@@ -257,7 +273,7 @@ extension UserData {
             }
             mapped[smart.id] = smartSets[index].id
             taken.insert(smartSets[index].id)
-            guard prefersOther else { continue }
+            guard prefersOther(SyncKey(.smartName, smartSets[index].id.uuidString)) == true else { continue }
             new.id = smartSets[index].id
             smartSets[index] = new
         }

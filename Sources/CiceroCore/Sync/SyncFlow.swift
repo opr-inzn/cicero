@@ -44,6 +44,7 @@ extension UserData {
         let revision: Int
         let action: Action
         var snapshot: LibrarySync.Review?
+        public var macs: [LibrarySync.Mac] = []
         public var differences = SyncSession.Differences()
         public var removed: [String: Int] = [:]
         public var fresh: Bool { action == .fresh }
@@ -51,19 +52,17 @@ extension UserData {
 
     public var status = LibrarySync.Status.off
     public var keepOwn = false
+    public var ownRows = Set<SyncSession.Differences.Row.ID>()
     public var question: Question? {
-        didSet { if question?.id != oldValue?.id { keepOwn = false } }
-    }
-
-    public var multiplePeers: Bool {
-        switch question?.action {
-        case .exchange: return macs.count > 1
-        case .other(let id), .join(_, let id):
-            if let id { return groups[id, default: []].count > 1 }
-            fallthrough
-        default: return groups.values.joined().count > 1
+        didSet {
+            guard question?.id != oldValue?.id else { return }
+            keepOwn = false
+            guard !ownRows.isEmpty else { return }
+            let before = Dictionary(uniqueKeysWithValues: (oldValue?.differences.rows ?? []).map { ($0.id, $0) })
+            ownRows.formIntersection((question?.differences.rows ?? []).filter { before[$0.id] == $0 }.map(\.id))
         }
     }
+
     public private(set) var joining: URL?
     public var networkAvailable = false
     public var busy = false
@@ -581,7 +580,7 @@ extension UserData {
                 let removed = await service.removals(in: current)
                 guard host.data.fontLibrary?.url == url else { return }
                 if removed.isEmpty { question = nil; retry = true; return }
-                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current, in: url), removed: removed)
+                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current, in: url), macs: await service.computers, removed: removed)
                 review()
                 return
             }
@@ -644,7 +643,7 @@ extension UserData {
             await readDetails(service, in: url)
             let next = exchange.status == .on && !exchange.notHere.isEmpty ? LibrarySync.Status.problem(.notDownloaded) : exchange.status
             if case .problem(.largeDeletion) = next {
-                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current), removed: await service.removals)
+                deletion = Question(revision: version, action: .exchange, snapshot: await service.review(current), macs: await service.computers, removed: await service.removals)
                 if question != nil { review() }
             } else { question = nil }
             if let data = exchange.data {
@@ -730,18 +729,18 @@ extension UserData {
                 }
                 let snapshot = await service.review(current)
                 if (differences.any || other || choice != nil) && (choice == nil || question?.differences != differences || question?.snapshot?.states != snapshot.states || question?.snapshot?.libraries != snapshot.libraries) {
-                    question = Question(revision: version, action: action, snapshot: snapshot, differences: differences)
+                    question = Question(revision: version, action: action, snapshot: snapshot, macs: await service.computers(in: id), differences: differences)
                     return
                 }
                 guard host.canApplySync else { blocked = true; return }
-                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, replacingLibrary: other || joining != nil, selected: id, expected: snapshot, at: date, appPath: appPath)
+                result = await service.join(in: url, data: current, prefersOwn: choice ?? false, ownRows: ownRows, replacingLibrary: other || joining != nil, selected: id, expected: snapshot, at: date, appPath: appPath)
             }
         default: return
         }
         switch result {
         case .changed:
             if action == .exchange {
-                deletion = Question(revision: version, action: action, snapshot: await service.review(current), removed: await service.removals(in: current))
+                deletion = Question(revision: version, action: action, snapshot: await service.review(current), macs: await service.computers, removed: await service.removals(in: current))
                 review()
             } else {
                 question = nil
