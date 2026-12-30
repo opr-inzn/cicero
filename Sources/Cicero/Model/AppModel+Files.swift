@@ -182,7 +182,14 @@ extension AppModel {
     private func addFoldersIntoSet(_ sources: [URL], setID: UUID) {
         guard data.sets.contains(where: { $0.id == setID }) else { return }
         Task {
-            let found = await Task.detached(priority: .userInitiated) { sources.map(FolderCopy.fontStructure(in:)) }.value
+            var found = await Task.detached(priority: .userInitiated) { sources.map(FolderCopy.fontStructure(in:)) }.value
+            let places = pathLookup()
+            for (index, source) in sources.enumerated() {
+                let adobes = await ActivationEngine.adobeFiles(among: found[index].flatMap(\.fontPaths), in: source).filter { !places.isListed($0) }
+                guard !adobes.isEmpty else { continue }
+                for group in found[index].indices { found[index][group].fontPaths.removeAll(where: adobes.contains) }
+                found[index].removeAll { $0.fontPaths.isEmpty }
+            }
             // Fonts join the set by their names, which a file still online only doesn't give, also when it stays where it is.
             if !(await downloadFirst(found.flatMap { $0.flatMap(\.fontPaths) }, to: .add)) { return }
             let structures = await Task.detached(priority: .userInitiated) {
@@ -294,7 +301,12 @@ extension AppModel {
             }
             var expandedFiles = files
             var seen = seenFiles
-            let found = await Task.detached(priority: .userInitiated) { opened.flatMap(LibraryScanner.fontFiles(in:)) }.value
+            var found: [String] = []
+            for folder in opened {
+                let files = await Task.detached(priority: .userInitiated) { LibraryScanner.fontFiles(in: folder) }.value
+                let adobes = await ActivationEngine.adobeFiles(among: files, in: folder)
+                found += files.filter { !adobes.contains($0) }
+            }
             let lookup = pathLookup(includingLibraryPaths: false)
             for raw in found {
                 let path = lookup.libraryPath(of: raw)
@@ -522,6 +534,7 @@ extension AppModel {
                     messages.append(result.message)
                     failed = Set(result.failed).union(result.retainedSources)
                     copies = result.placed
+                    if moveFiles { model.forgetFollowed(Set(copies.keys).subtracting(failed)) }
                     if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }
                 if !replacements.isEmpty {
@@ -605,7 +618,7 @@ extension AppModel {
         }
 
         func movableFiles(among paths: [String]) -> Set<String> {
-            Set(paths.filter { addedFiles.contains($0) && !isInReadFolder($0) })
+            Set(paths.filter { addedFiles.contains($0) && !isInReadFolder($0) && !WatchedFolder.isAdobes(AppModel.realPath($0) ?? $0) })
         }
     }
 

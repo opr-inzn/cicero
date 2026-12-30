@@ -1555,11 +1555,13 @@ extension AppModel {
         ask { $0.trashPlan = plan }
     }
 
-    func moveToTrash(_ plan: TrashPlan) {
+    func moveToTrash(_ plan: TrashPlan, note: String = "", when isCurrent: @escaping @MainActor (AppModel) async -> Bool = { _ in true },
+                     then finish: @escaping @MainActor (AppModel, Set<String>) -> Void = { _, _ in }) {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
             guard !model.sync.removing, model.data.fontLibrary?.path == plan.libraryRoot else { return model.sharingChanged() }
+            guard await isCurrent(model) else { return }
             let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
@@ -1586,12 +1588,14 @@ extension AppModel {
                 if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }
             }
             let trashed = result.trashed
+            model.forgetFollowed(Set(plan.paths).subtracting(result.failed))
+            finish(model, Set(result.failed))
             if result.succeeded > 0 { TrashSound.play() }
             let unknown = result.succeeded - trashed.count
             #if CICERO_MEASURE
             model.lastTrashed = trashed
             #endif
-            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
+            model.showToast(note.isEmpty ? result.message : note.withFullStop + " " + result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
             model.rescan()
         }
     }

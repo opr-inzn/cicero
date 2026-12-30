@@ -20,7 +20,7 @@ extension ActivationEngine {
     @concurrent
     public func firstUnreadable(_ files: [String]) async -> String? { files.first { SharedFontStamp($0) == nil } }
 
-    private static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
+    static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
         var found: [String: T] = [:]
         for start in stride(from: 0, to: paths.count, by: 16) where !Task.isCancelled {
             let part = Array(paths[start..<min(start + 16, paths.count)])
@@ -117,6 +117,13 @@ extension ActivationEngine {
     public static func everyFontFile(in folder: URL) async -> [String: [Int64]]? {
         guard let paths = list(folder), case let files = await versions(of: paths), files.count == paths.count else { return nil }
         return files
+    }
+
+    @concurrent
+    public static func adobeFiles(among files: [String], in folder: URL) async -> Set<String> {
+        // The location can be a link to a folder around Adobe’s.
+        let real = LibraryScanner.realPath(folder.path)
+        return Set(files.filter { WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(real + $0.dropFirst(folder.path.count)) })
     }
 
     @concurrent
