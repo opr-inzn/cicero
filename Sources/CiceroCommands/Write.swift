@@ -208,7 +208,7 @@ public enum WriteRunner {
             return changes(changed: [Names.folders(in: writer.data).first { $0.id == folder.id }?.path ?? folder.name], unchanged: [])
         case .folderRename(let typed, let name), .anyFolderRename(let typed, let name):
             let smartToo = if case .anyFolderRename = request.command { true } else { false }
-            let folder = try Names.folder(typed, in: writer.data, smartToo: smartToo)
+            let folder = try Names.folderToChange(typed, among: Names.folders(in: writer.data).filter { smartToo || !$0.isSmart })
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw CommandError.invalid("A folder needs a name.") }
             if trimmed == folder.name { return changes(changed: [], unchanged: [folder.name]) }
@@ -228,7 +228,7 @@ public enum WriteRunner {
             guard !typed.isEmpty else { throw CommandError.invalid("Give at least one folder.") }
             var seen = Set<UUID>()
             let known = Names.folders(in: writer.data).filter { smartToo || !$0.isSmart }
-            let folders = try typed.map { try Names.folder($0, among: known) }.filter { seen.insert($0.id).inserted }
+            let folders = try typed.map { try Names.folderToChange($0, among: known) }.filter { seen.insert($0.id).inserted }
             let smart = Set(folders.filter(\.isSmart).map(\.id)), plain = Set(folders.filter { !$0.isSmart }.map(\.id))
             if !smart.isEmpty { writer.deleteSmartFolders(smart) }
             if !plain.isEmpty { writer.deleteFolders(plain) }

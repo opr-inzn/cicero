@@ -116,6 +116,15 @@ enum Names {
         throw CommandError(.notFound, "No folder is called “\(typed)”.", suggestions: suggestions(for: typed, among: folders.map(\.path)))
     }
 
+    static func folderToChange(_ typed: String, among folders: [Folder]) throws -> Folder {
+        let folder = try folder(typed, among: folders)
+        guard folder.id != UUID(uuidString: typed), !typed.contains("/") else { return folder }
+        let same = folders.filter { fold($0.name) == fold(typed) }
+        guard Set(same.map(\.isSmart)).count > 1 else { return folder }
+        throw CommandError(.ambiguous, "A folder and a smart folder are called “\(typed)”. Use the id: cicero list folders --json shows it.",
+                           suggestions: same.map { $0.id.uuidString })
+    }
+
     static func location(_ typed: String, in data: UserData) throws -> WatchedFolder {
         let folders = data.namedFolders
         if let id = UUID(uuidString: typed), let folder = folders.first(where: { $0.id == id }) { return folder }
