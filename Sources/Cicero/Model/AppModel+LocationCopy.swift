@@ -91,9 +91,9 @@ extension AppModel {
         let former = await usableFormerLibrary()
         var engine = engine
         if root == nil { engine.fontLibrary = former }
-        let list = await fontFiles(in: folder, engine: engine)
+        let list = await locationFiles(in: folder, engine: engine)
         guard !Task.isCancelled else { return nil }
-        guard var files = list else {
+        guard var files = list?.files else {
             showToast(String(localized: "No access to “\(name)”"))
             return nil
         }
@@ -144,7 +144,7 @@ extension AppModel {
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
         return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, library: inLibrary, readable: readable, leftOut: leftOut,
                             leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes,
-                            holdsAdobeFonts: await !ActivationEngine.adobeFiles(among: ActivationEngine.everyFontFile(in: folder.url)?.keys.sorted() ?? [], in: folder.url).isEmpty, moves: moving)
+                            holdsAdobeFonts: list?.holdsAdobeFonts == true, moves: moving)
     }
 
     private func usableFormerLibrary() async -> URL? {
@@ -157,10 +157,14 @@ extension AppModel {
     }
 
     func fontFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> [String: [Int64]]? {
+        await locationFiles(in: folder, engine: engine)?.files
+    }
+
+    private func locationFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> (files: [String: [Int64]], holdsAdobeFonts: Bool)? {
         let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
         guard let files = await ActivationEngine.everyFontFile(in: folder.url) else { return nil }
         let adobes = await ActivationEngine.adobeFiles(among: Array(files.keys), in: folder.url)
-        return files.filter { file in !adobes.contains(file.key) && !own.contains(where: file.key.hasPrefix) }
+        return (files.filter { file in !adobes.contains(file.key) && !own.contains(where: file.key.hasPrefix) }, !adobes.isEmpty)
     }
 
     private func change(since copy: LocationCopy, engine: ActivationEngine, besides new: Set<String>) async -> String? {
