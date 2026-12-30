@@ -1017,6 +1017,10 @@ extension AppModel {
         }
     }
 
+    func warnsBeforeReplacing(_ duplicate: AddedDuplicate, in prompt: DuplicatePrompt) -> Bool {
+        warnsBeforeReplacing(duplicate) || prompt.drives.limited(to: Set(duplicate.replacements.map(\.old))).changesTrash
+    }
+
     func replacesSharedFile(_ duplicate: AddedDuplicate) -> Bool {
         guard let sharedRoot else { return false }
         return duplicate.replacements.contains { $0.old.hasPrefix(sharedRoot + "/") }

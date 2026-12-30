@@ -419,7 +419,7 @@ extension AppModel {
             guard !chosen.contains(nil) else {
                 return ask { $0.duplicatePrompt = prompt }
             }
-            if handling == .replace, duplicates.contains(where: warnsBeforeReplacing) {
+            if handling == .replace, duplicates.contains(where: { warnsBeforeReplacing($0, in: prompt) }) {
                 return ask { $0.replacePrompt = prompt }
             }
             addFontFiles(paths, resolving: duplicates, choices: Dictionary(zip(duplicates.map(\.id), chosen.compactMap(\.self)), uniquingKeysWith: { first, _ in first }),

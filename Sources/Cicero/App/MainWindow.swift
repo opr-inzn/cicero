@@ -562,7 +562,7 @@ private struct ReplaceAlerts: ViewModifier {
     }
 
     private func replaceTitle(_ prompt: DuplicatePrompt) -> String {
-        let warned = prompt.duplicates.filter(model.warnsBeforeReplacing)
+        let warned = prompt.duplicates.filter { model.warnsBeforeReplacing($0, in: prompt) }
         guard warned.count == 1 else {
             return warned.allSatisfy(\.replacesSeveralCopies) ? String(localized: "Replace Fonts in More Than One Place?") : String(localized: "Replace These Fonts?")
         }
@@ -572,7 +572,7 @@ private struct ReplaceAlerts: ViewModifier {
     }
 
     private func replaceMessage(_ prompt: DuplicatePrompt) -> String {
-        let several = prompt.duplicates.filter(model.warnsBeforeReplacing)
+        let several = prompt.duplicates.filter { model.warnsBeforeReplacing($0, in: prompt) }
         var lines = several.prefix(3).map { String(localized: "\($0.family) is \(model.replacedPlaces($0)).") }
         if several.count > 3 { lines.append(String(localized: "And \((several.count - 3).plain) more.")) }
         if several.contains(where: model.replacesSharedFile) {

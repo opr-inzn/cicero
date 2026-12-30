@@ -192,7 +192,7 @@ About replacing:
 - If InDesign, Illustrator or Photoshop is open, Cicero asks first. Those apps keep the old version until they restart, and open documents can show wrong letters, so quit them first.
 - When you replace a font that’s off in your Fonts folder, the new file may have a “2” in its name for a moment, until macOS lets go of the old one. Keep Cicero open until then.
 
-To stop being asked, choose **Add as a Copy**, **Skip** or **Replace Existing Copy** next to **When an added font is already in your library** in **Preferences → General**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, is in one of your own folders, or can’t be replaced file for file.
+To stop being asked, choose **Add as a Copy**, **Skip** or **Replace Existing Copy** next to **When an added font is already in your library** in **Preferences → General**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, is in one of your own folders or on a network drive without a Trash, or can’t be replaced file for file.
 
 When a file you added changes, as when you build a new version of a font you’re making, Cicero reads it again.
 
