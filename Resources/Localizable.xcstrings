@@ -10392,7 +10392,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schließen Sie zuerst das Teilen der Schriften ab oder stoppen Sie es, unter Einstellungen → Synchronisierung"
+            "value": "Schließen Sie das Teilen der Schriften zuerst unter Einstellungen → Synchronisierung ab oder stoppen Sie es"
           }
         }
       }
@@ -20004,7 +20004,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die hinzugefügte Datei tritt an ihre Stelle."
+            "value": "Die hinzugefügte Datei ersetzt die alte Datei."
           }
         }
       }
@@ -20014,7 +20014,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die hinzugefügten Dateien treten an ihre Stelle."
+            "value": "Die hinzugefügten Dateien ersetzen die alten Dateien."
           }
         }
       }
