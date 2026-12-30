@@ -471,19 +471,39 @@ extension ActivationEngine {
             removeEmptyFolders(new)
             return false
         }
-        for (from, to) in moves {
-            do {
+        // A local drive writes everything it holds at one request, a server only the file asked for.
+        let isLocal = otherDisk && Reachability.isOnLocalDisk(new)
+        do {
+            for (from, to) in moves {
                 try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try moveItem(from, to: to)
-                done.append((from, to))
-            } catch {
-                for (from, to) in done.reversed() {
-                    try? fm.createDirectory(at: from.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? moveItem(to, to: from)
+                guard otherDisk else {
+                    try moveItem(from, to: to)
+                    done.append((from, to))
+                    continue
                 }
-                removeEmptyFolders(new)
-                return false
+                let added = dateAdded(of: from)
+                try copyToOtherDisk(from, to: to)
+                done.append((from, to))
+                if let added { setDateAdded(added, of: to) }
+                guard writeThrough(to.path, toDrive: !isLocal) else { throw CocoaError(.fileWriteUnknown) }
             }
+            if otherDisk {
+                var folders = Set<String>()
+                for (_, to) in done {
+                    var folder = to.deletingLastPathComponent()
+                    while folder.path.count >= new.count, folders.insert(folder.path).inserted { folder.deleteLastPathComponent() }
+                }
+                guard folders.allSatisfy({ writeThrough($0, toDrive: !isLocal) }), writeThrough(new) else { throw CocoaError(.fileWriteUnknown) }
+                // Only once every copy is on the drive, so a drive that drops before leaves all originals.
+                for (from, to) in done where !removeDuplicate(from.path, keeping: to.path) { throw CocoaError(.fileWriteUnknown) }
+            }
+        } catch {
+            for (from, to) in done.reversed() where !otherDisk || !removeDuplicate(to.path, keeping: from.path) {
+                try? fm.createDirectory(at: from.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? moveItem(to, to: from)
+            }
+            removeEmptyFolders(new)
+            return false
         }
         if hidden && !kept.contains(SyncFolder.name) { SyncFolder(library: url(new)).hide() }
         if otherDisk { for item in items { removeEmptyFolders(item.from.path) } }
