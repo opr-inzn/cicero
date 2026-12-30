@@ -152,9 +152,9 @@ extension AppModel {
         if let former = copy.former {
             detail.append(String(localized: "The folder “\(SyncPlace.displayPath(former.path))” becomes Cicero’s Library again."))
         }
-        if syncOn {
+        if syncOn, inLibrary < count {
             detail.append(String(localized: "The copies are off on your other Macs at first."))
-        } else if libraryShared {
+        } else if !syncOn, libraryShared, inLibrary < count {
             detail.append(String(localized: "Sync is off on this Mac. Other Macs using this folder will still get the files."))
         }
         let alert = NSAlert()
@@ -258,6 +258,7 @@ extension AppModel {
     }
 
     private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
+        if copy.moves { await finishRenames(only: Set(checked.copies.keys)) }
         let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
         let found = await Task.detached(priority: .userInitiated) {
             Set(kept.keys.filter { path in
@@ -279,7 +280,7 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
-        let moved = copy.moves ? await trashOriginals(checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
+        let moved = copy.moves ? await trashOriginals(Set(kept.keys), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if !moved.isEmpty {
             messages.append(moved.count == 1 ? String(localized: "Moved 1 font to Cicero’s Library") : String(localized: "Moved \(moved.count.plain) fonts to Cicero’s Library"))
@@ -310,9 +311,9 @@ extension AppModel {
         showToast(message())
     }
 
-    private func trashOriginals(_ checked: CheckedCopies) async -> Set<String> {
+    private func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies) async -> Set<String> {
         fileStage = .trashing
-        let moved = await engine.trashOriginals(checked, records: data.records)
+        let moved = await engine.trashOriginals(originals.subtracting(renames.values.map(\.path)), in: checked, records: data.records)
         guard !moved.isEmpty else { return [] }
         data.records.installedCopies = data.records.installedCopies.filter { !moved.contains($0.key) && !moved.contains($0.value) }
         data.fontFiles.removeAll(where: moved.contains)

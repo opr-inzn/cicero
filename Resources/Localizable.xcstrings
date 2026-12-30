@@ -23176,6 +23176,12 @@
             "state": "needs_review",
             "value": "Die Originaldateien werden in den Papierkorb bewegt. Ihre Ordner bleiben erhalten."
           }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original files go to the Bin. Their folders stay."
+          }
         }
       }
     },
@@ -23216,6 +23222,12 @@
             "state": "needs_review",
             "value": "1 Original wurde nicht in den Papierkorb bewegt"
           }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 original wasn’t moved to the Bin"
+          }
         }
       }
     },
@@ -23225,6 +23237,12 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "%@ Originale wurden nicht in den Papierkorb bewegt"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ originals weren’t moved to the Bin"
           }
         }
       }
