@@ -202,6 +202,7 @@ extension AppModel {
 
     private func copyLocation(_ copy: LocationCopy) async -> Int? {
         let files = copy.readable.filter { copy.identical[$0] == nil }, given = files.isEmpty ? copy.readable : files
+        let renamed = Set(renames.values.map(\.path))
         var prepared: ImportStart?
         await enqueued { model in
             guard model.locationCopy?.isCancelled == false else { return }
@@ -252,13 +253,13 @@ extension AppModel {
         if syncOn { await noteOrigins(arrived.intersection(made.keys)) }
         await enqueued { model in
             guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == engine.fontLibrary?.path else { return model.sharingChanged() }
-            await model.useCopies(checked, of: copy, new: arrived.intersection(made.keys), unchecked: unchecked)
+            await model.useCopies(checked, of: copy, new: arrived.intersection(made.keys), unchecked: unchecked, renamed: renamed)
         }
         return operation
     }
 
-    private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
-        let renamed = Set(renames.values.map(\.path))
+    private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int, renamed: Set<String>) async {
+        let renamed = renamed.union(renames.values.map(\.path))
         if copy.moves { await finishRenames(only: Set(checked.copies.keys)) }
         let unsettled = renamed.subtracting(data.records.inPlace)
         let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
