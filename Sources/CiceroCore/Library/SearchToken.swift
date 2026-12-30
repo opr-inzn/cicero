@@ -277,8 +277,6 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
         }
     }
 
-    var isWeight: Bool { kind == 1 }
-
     public static func normalized(_ tokens: [SearchToken]) -> [SearchToken] {
         tokens.indices.filter { index in !tokens[(index + 1)...].contains { $0.kind == tokens[index].kind } }.map { tokens[$0] }
     }
@@ -355,9 +353,7 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }
 
     public static func tokens(in rules: [SmartRule]) -> [SearchToken] {
-        let all = rules.compactMap(SearchToken.init(rule:))
-        let kept = Set(normalized(all) + oneStyle(in: rules))
-        return all.filter(kept.contains)
+        normalized(rules.compactMap(SearchToken.init(rule:)))
     }
 
     public static func oneStyle(in rules: [SmartRule]) -> [SearchToken] {
@@ -386,28 +382,21 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
 
     static func style(of tokens: [SearchToken], over typed: SearchQuery.Style? = nil) -> SearchQuery.Style? {
         var style = typed ?? SearchQuery.Style()
-        var above: Int?, below: Int?
+        let orderedWeights = canonicalWeights.map(\.rank)
         for token in tokens {
             switch token {
             case .italic: style.isItalic = true
             case .weight(let weight), .weightNamed(_, let weight): style.weight = weight
-            case .weightLighterThan(let weight, _): below = min(below ?? weight, weight)
-            case .weightHeavierThan(let weight, _): above = max(above ?? weight, weight)
+            case .weightLighterThan(let weight, _):
+                if weight <= 400, let lighter = orderedWeights.last(where: { $0 < weight }) { style.weight = lighter }
+            case .weightHeavierThan(let weight, _):
+                if weight >= 400, let heavier = orderedWeights.first(where: { $0 > weight }) { style.weight = heavier }
             case .width(let width), .widthNamed(_, let width): style.width = width
             case .widthNarrowerThan(let width, _):
                 if width <= 5 { style.width = min(3, max(1, width - 1)) }
             case .widthWiderThan(let width, _):
                 if width >= 5 { style.width = max(7, min(9, width + 1)) }
             case .tabularFigures, .proportionalFigures, .liningFigures, .oldStyleFigures, .variable, .opticalSize, .color: break
-            }
-        }
-        func fits(_ weight: Int) -> Bool { weight > above ?? .min && weight < below ?? .max }
-        let wanted = style.weight ?? 400
-        if !fits(wanted) {
-            if let nearest = canonicalWeights.map(\.rank).filter(fits).min(by: { abs($0 - wanted) < abs($1 - wanted) }) {
-                style.weight = nearest
-            } else if let above, let below {
-                style.weight = (above + below) / 2
             }
         }
         return style == SearchQuery.Style() ? nil : style
@@ -466,17 +455,13 @@ extension Family {
         if tokens.contains(.proportionalFigures), !faces.contains(where: { $0.face.figures.contains(.proportional) }) { return false }
         if tokens.contains(.liningFigures), !faces.contains(where: { $0.face.figures.contains(.lining) }) { return false }
         if tokens.contains(.oldStyleFigures), !faces.contains(where: { $0.face.figures.contains(.oldStyle) }) { return false }
-        if tokens.contains(.variable), !isVariable { return false }
-        if tokens.contains(.opticalSize), !hasOpticalSize { return false }
-        if tokens.contains(.color), !isColor { return false }
-        return tokens.isEmpty || faces.contains(where: styleCheck(for: tokens))
-    }
-
-    func styleCheck(for tokens: [SearchToken], byName: Bool = false) -> (LibraryFace) -> Bool {
         let variable = tokens.contains(.variable)
         let opticalSize = tokens.contains(.opticalSize)
         let color = tokens.contains(.color)
         let italic = tokens.contains(.italic)
+        if variable, !isVariable { return false }
+        if opticalSize, !hasOpticalSize { return false }
+        if color, !isColor { return false }
         let widthTokens = tokens.filter {
             switch $0 {
             case .width, .widthNamed, .widthNarrowerThan, .widthWiderThan: true
@@ -491,9 +476,9 @@ extension Family {
         }
         let figures: [(SearchToken, Figures)] = [(.tabularFigures, .tabular), (.proportionalFigures, .proportional), (.liningFigures, .lining), (.oldStyleFigures, .oldStyle)]
         let wantedFigures = figures.filter { tokens.contains($0.0) }.map(\.1)
-        return { library in
+        guard italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) + wantedFigures.count > 1 else { return true }
+        return faces.contains { library in
             let face = library.face
-            let weightAxis = byName ? nil : face.weightAxis
             guard wantedFigures.allSatisfy(face.figures.contains) else { return false }
             if variable && face.axes.isEmpty { return false }
             if opticalSize && !face.hasOpticalSize { return false }
@@ -514,7 +499,7 @@ extension Family {
             for token in weightTokens {
                 switch token {
                 case .weight(let target):
-                    if let axis = weightAxis {
+                    if let axis = face.weightAxis {
                         if Double(target) < axis.minimum || Double(target) > axis.maximum { return false }
                     } else if FontFace.weightBucket(SearchToken.ruleWeight(of: face)) != target {
                         return false
@@ -522,13 +507,13 @@ extension Family {
                 case .weightNamed(let key, _):
                     if SearchToken.weightOptionValue(of: face) != key { return false }
                 case .weightLighterThan(let target, _):
-                    if let axis = weightAxis {
+                    if let axis = face.weightAxis {
                         if Int(axis.minimum.rounded()) >= target { return false }
                     } else if Int(SearchToken.ruleWeight(of: face).rounded()) >= target {
                         return false
                     }
                 case .weightHeavierThan(let target, _):
-                    if let axis = weightAxis {
+                    if let axis = face.weightAxis {
                         if Int(axis.maximum.rounded()) <= target { return false }
                     } else if Int(SearchToken.ruleWeight(of: face).rounded()) <= target {
                         return false

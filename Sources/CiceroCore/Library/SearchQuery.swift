@@ -276,19 +276,19 @@ extension Family {
         let color = tokens.contains(.color)
         guard let style = SearchToken.style(of: tokens, over: typed) else {
             let nearest = face(nearestWeight: weight)
-            let mismatch = !tokens.isEmpty && !styleCheck(for: tokens)(nearest)
-            let face = mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color, tokens: tokens) : nearest
+            let mismatch = (variable && nearest.face.axes.isEmpty)
+                || (opticalSize && !nearest.face.hasOpticalSize)
+                || (color && !nearest.face.isColor)
+            let face = mismatch ? face(for: SearchQuery.Style(), weight: weight, variable: variable, opticalSize: opticalSize, color: color) : nearest
             return (face, face.face.drawnWeight(weight))
         }
         guard let named = style.weight else {
-            let face = face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color, tokens: tokens)
+            let face = face(for: style, weight: weight, variable: variable, opticalSize: opticalSize, color: color)
             return (face, face.face.drawnWeight(weight))
         }
-        let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color, tokens: tokens)
-        let weightTokens = tokens.filter(\.isWeight)
+        let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color)
         // Where a variable style of the named weight sits on its axis, as not every font's weight axis is on the OS/2 scale (one has its Light at 450).
-        let isNamed = face.face.weightAxis != nil && (FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
-            || !weightTokens.isEmpty && styleCheck(for: weightTokens, byName: true)(face))
+        let isNamed = face.face.weightAxis != nil && FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
         return (face, isNamed ? face.face.styleWeight : face.face.drawnWeight(Double(named)))
     }
 
@@ -321,14 +321,13 @@ extension Family {
         return found.isItalic == kind.isItalic && found.side == kind.side ? face : nil
     }
 
-    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false, tokens: [SearchToken] = []) -> LibraryFace {
+    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false) -> LibraryFace {
         let letters = faces.filter { !$0.face.isOrnaments }
         var candidates = letters.isEmpty ? faces : letters
         func keep(_ test: (LibraryFace) -> Bool) {
             let kept = candidates.filter(test)
             if !kept.isEmpty { candidates = kept }
         }
-        if !tokens.isEmpty { keep(styleCheck(for: tokens)) }
         if variable { keep { !$0.face.axes.isEmpty } }
         if opticalSize { keep { $0.face.hasOpticalSize } }
         if color { keep { $0.face.isColor } }
@@ -346,7 +345,6 @@ extension Family {
         }
         let least = candidates.map { moved($0.face) }.min()
         keep { moved($0.face) == least }
-        if !tokens.isEmpty { keep(styleCheck(for: tokens, byName: true)) }
         return candidates.min { a, b in
             let (first, second) = (abs(a.face.namedWeight - weight), abs(b.face.namedWeight - weight))
             return first != second ? first < second : abs(widthClass(of: a.face) - 5) < abs(widthClass(of: b.face) - 5)
