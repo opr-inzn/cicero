@@ -28,15 +28,6 @@ server of its own. Then, in this order:
 - What happens to fonts that are on when someone leaves the team or loses access to the folder.
 - How many Macs one library can hold before reading everyone's sync files gets slow.
 
-### Sync fonts from your own folders
-
-**What.** Include selected fonts from a location without having to manage a separate Library copy by hand.
-
-**Open.**
-- Should each location be included separately, and should Cicero follow edits to the original?
-- If a disk goes away, how long should the other Macs keep a copy? How should a real deletion be distinguished
-  from an unavailable folder?
-
 ### Vertical text and vertical OpenType features
 
 **What.** Let people view and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on vertical OpenType and AAT features (`vert`, `vrt2`, `vkna`, `vhal`, `vpal`, `valt`, `vkrn`, `vrtr`, `vchw`, vertical kana alternates, and vertical Roman placement) that Cicero hides today because samples are horizontal only.
