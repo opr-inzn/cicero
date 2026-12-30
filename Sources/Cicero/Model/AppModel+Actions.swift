@@ -1798,14 +1798,14 @@ extension AppModel {
                 alreadyExact = existing
                 continue
             }
+            if let library = data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
+                inLibrary = (url.lastPathComponent, place == .same)
+                continue
+            }
             if let outer = data.folders.first(where: { $0.id != libraryID && relations.relationship(between: $0.path, and: path) == .contains }),
                let rel = relations.relativePath(of: path, inside: outer.path) {
                 let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
                 alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
-                continue
-            }
-            if let library = data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
-                inLibrary = (url.lastPathComponent, place == .same)
                 continue
             }
             var newFolder = WatchedFolder(path: path)

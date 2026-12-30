@@ -247,15 +247,15 @@ public enum WriteRunner {
             }
             let url = URL(fileURLWithPath: path, isDirectory: true)
             guard let relations = await FolderRelations.current(of: [path], among: { writer.data.folders + [writer.data.fontLibrary].compactMap(\.self) }) else { throw stopped }
+            if let library = writer.data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
+                return changes(changed: [], unchanged: [library.path])
+            }
             let library = writer.data.fontLibraryLocation?.id
             if let existing = writer.data.folders.first(where: { folder in
                 let relationship = relations.relationship(between: folder.path, and: path)
                 return relationship == .same || (relationship == .contains && folder.id != library)
             }) {
                 return changes(changed: [], unchanged: [existing.path])
-            }
-            if let library = writer.data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
-                return changes(changed: [], unchanged: [library.path])
             }
             let failed = try await writer.addLocation(url)
             return changes(changed: [path], unchanged: [], failed: failed)
