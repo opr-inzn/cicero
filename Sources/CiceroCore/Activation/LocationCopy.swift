@@ -127,7 +127,8 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public static func files(_ files: [String], of folder: URL, inside own: [URL]) async -> Set<String> {
+    public func ownFiles(among files: [String], in folder: URL) async -> Set<String> {
+        let own = [locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [fontLibrary].compactMap(\.self)
         let real = FolderPath.realPath(folder.path), prefixes = own.flatMap { [$0.path + "/", FolderPath.realPath($0.path) + "/"] }
         return Set(files.filter { file in [file, real + file.dropFirst(folder.path.count)].contains { path in prefixes.contains(where: path.hasPrefix) } })
     }

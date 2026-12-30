@@ -156,7 +156,10 @@ extension ActivationEngine {
         let toRead = present.filter { before.files[$0.key]?.version != files[$0.value] }
         let stamps = Self.inParts(toRead.values.sorted()) { SharedFontStamp($0) }.compactMapValues(\.self)
         var gone = before.files.filter { present[$0.key] == nil }
-        changes.allGone = !gone.isEmpty && gone.count == before.files.count
+        // Data loss: an original in a folder the location leaves out, as a Fonts folder, isn’t deleted, renamed or replaced.
+        let own = await ownFiles(among: gone.keys.map { folder + "/" + $0 }, in: URL(fileURLWithPath: folder, isDirectory: true))
+        for name in gone.keys where own.contains(folder + "/" + name) { (gone[name], changes.followed.files[name]) = (nil, nil) }
+        changes.allGone = !gone.isEmpty && gone.count == changes.followed.files.count
         // Data loss: a file a cloud service hasn’t downloaded yet can be the renamed one that looks deleted.
         let isWhole = toRead.allSatisfy { stamps[$0.value] != nil }
 
@@ -291,9 +294,7 @@ extension ActivationEngine {
         guard isWhole else { return changes }
         for (name, file) in gone.sorted(by: { $0.key < $1.key }) {
             guard !Task.isCancelled else { return nil }
-            // Data loss: a file the location leaves out now, as one in a Fonts folder, isn’t deleted.
-            let isLeftOut = !name.hasSuffix("\0") && !Self.isAbsent(folder + "/" + name)
-            guard !isLeftOut, !usedElsewhere.contains(file.copy), !changes.followed.files.contains(where: { $0.value.copy == file.copy && present[$0.key] != nil }) else {
+            guard !usedElsewhere.contains(file.copy), !changes.followed.files.contains(where: { $0.value.copy == file.copy && present[$0.key] != nil }) else {
                 changes.followed.files[name] = nil
                 continue
             }
