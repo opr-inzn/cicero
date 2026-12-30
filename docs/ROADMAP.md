@@ -1,85 +1,69 @@
 # Roadmap
 
-Features that could come next, roughly in the order they'd come, with how each could work and what's still open.
-Nothing here is promised; the order changes as Cicero does. What's done is in the [changelog](../CHANGELOG.md).
+Features that could come next, roughly in order, with how each could work and what’s still open. Nothing here is promised, and the order changes as Cicero does. What’s already shipped is in the [changelog](../CHANGELOG.md).
 
 ## Next
 
 ### A shared library for teams
 
-**What.** Sync is made for one person with several Macs: everyone who joins a library shares all of it, also tags, notes,
-the Trash and which fonts are on. A studio needs one place for its fonts, while everybody keeps their own setup.
+**What.** Sync is built for one person with several Macs: everyone who joins shares everything, including tags, notes, the Trash and which fonts are on. A studio needs one shared place for its fonts while each person keeps their own setup.
 
-**How.** Start with a library that most people can only read. One person looks after the fonts, everyone else gets
-them. The cloud service or file server already decides who may write to the folder, so Cicero needs no accounts and no
-server of its own. Then, in this order:
-- Which fonts are on stays with each person. A set of fonts for a project can be offered to everyone, and each person
-  turns it on.
-- Tags, ratings, notes and folders come in two kinds: the team's, and your own that nobody else sees.
-- Rights: who may add, replace and delete fonts. Without them, Move to Trash takes a font out for yourself only.
+**How.** Start with a library that most people can only read – one person manages the fonts and everyone else gets them. The cloud service or file server already controls who can write to the folder, so Cicero needs no accounts and no server of its own. Then, in order:
+
+- Which fonts are on stays per person. A project folder can be offered to everyone, and each person turns it on when needed.
+- Tags, ratings, notes and folders come in two kinds: the team’s, and your own private ones.
+- Rights: who may add, replace and delete fonts. Without them, Move to Trash removes a font for you only.
 - People, not only Macs: who added, changed or deleted a font, and when.
-- One person decides between two versions of a font. The others see which one was chosen.
-- A history of deleted and replaced fonts, so someone else's deletion can be taken back.
-- Licenses: how many people may use a font and who does, together with the Vault.
+- One person chooses between conflicting versions of a font, and everyone else sees the decision.
+- A history of deleted and replaced fonts so someone else’s deletion can be undone.
+- Seat tracking – how many people may use a font and who does – together with the Vault.
 
 **Open.**
-- Your own library and the team's side by side: Cicero has one Library today.
-- Whether a read-only Mac can write its own sync file, or needs a place outside the shared folder for it.
-- What happens to fonts that are on when someone leaves the team or loses access to the folder.
-- How many Macs one library can hold before reading everyone's sync files gets slow.
+
+- Keeping your personal library and a team library side by side (Cicero has one Library today).
+- Whether a read-only Mac can write its own sync file, or needs a separate place outside the shared folder.
+- What happens to active fonts when someone leaves the team or loses access to the folder.
+- How many Macs one shared library can support before reading everyone’s sync files slows down.
 
 ### Vertical text and vertical OpenType features
 
-**What.** Let people view and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on vertical OpenType and AAT features (`vert`, `vrt2`, `vkna`, `vhal`, `vpal`, `valt`, `vkrn`, `vrtr`, `vchw`, vertical kana alternates, and vertical Roman placement) that Cicero hides today because samples are horizontal only.
+**What.** View and edit East Asian sample text top-to-bottom (right-to-left columns), and turn on the vertical OpenType and AAT features (such as vertical alternates, kana alternates and vertical spacing) that Cicero hides today because samples are horizontal only.
 
 **How.**
-- Add a writing-direction toggle (horizontal or vertical) on the font page's sample bar, shown when a font has vertical metrics (`vhea`/`vmtx`) or vertical features.
-- Lay out the sample editor vertically when vertical mode is on (`NSTextView` vertical layout orientation, `kCTVerticalFormsAttributeName`, and right-to-left column flow), and adjust line height, tracking, alignment, and height sizing for columns instead of horizontal lines.
-- Unhide the vertical feature tags and AAT types in `FontFeatures` when vertical mode is active (or show them under a Vertical section in the Features panel).
-- Render vertical feature previews in `FeatureSamples` with vertical glyph forms so each vertical checkbox can show its before/after sample.
-- Show vertical advance and vertical origin (`vmtx`/`VORG`) in the glyph popover when a font defines them.
+
+- Add a horizontal/vertical toggle to the font page’s sample bar when a font has vertical metrics or vertical features.
+- Lay out the sample text in right-to-left vertical columns when vertical mode is on, adapting leading, tracking, alignment and height sizing for columns.
+- Show vertical OpenType and AAT features in the **Features** panel when vertical mode is active, with vertical before-and-after previews.
+- Show vertical advance and vertical origin in the glyph popover when a font defines them.
 
 **Open.**
-- Whether vertical mode is saved per family, per font page session, or also offered in the browser's grid and list cards.
-- Whether vertical features stay hidden while the sample is horizontal, or appear disabled with a note to switch to vertical text.
-- How TextKit 2 handles vertical `NSTextView` editing, input methods (IME), and accent marks for changed glyphs, or whether vertical mode needs a dedicated CoreText view or TextKit 1 fallback.
+
+- Whether vertical mode is saved per family or per font page session, and whether grid and list cards should offer it too.
+- Whether vertical features stay hidden while text is horizontal, or appear disabled with a hint to switch to vertical text.
+- Whether macOS’s built-in vertical text editing handles input methods (IME) and changed-glyph accents reliably, or whether vertical mode needs a custom text view.
 
 ### Vault
 
-**What.** A place for your fonts' licenses and the files that come with them that Cicero can't use: license PDFs,
-receipts, web fonts (WOFF and WOFF2) and the ZIP a foundry sends. One family can have several licenses, one for each
-client: Söhne for one client with all 12 styles, and for another with only 2 styles of an older version. Dropping a web
-font now only says Cicero can't use it, and licenses are kept only as tags and notes.
+**What.** A place for font licenses and the extra files foundries send that Cicero can’t activate: license PDFs, receipts, web fonts (WOFF and WOFF2) and foundry ZIPs. One family can have several licenses, one per client – for instance, all 12 styles for one client and 2 styles of an older version for another. Today, dropping a web font only says Cicero can’t use it, and licenses live in tags and notes.
 
 **How.**
-- Vault is an item in the sidebar's Library section, listing licenses grouped by owner. A license has an owner (a name
-  you type, with the ones used before suggested), a name, kinds (Desktop, Web, App, Trial, Other), a project or domain,
-  a date, an end date, a note, its files and the styles it covers.
-- Dropping files or a ZIP on Vault, or Save in Vault on the web font toast, opens a sheet. Cicero copies the files into
-  ~/Cicero/Vault/Owner/License (it never moves the originals), unpacks a ZIP, guesses the kinds from the files (OTF
-  gives Desktop, WOFF2 gives Web) and links each font file to its style in the library, style by style, not by family.
-- A license's page shows its details, the styles it covers with the library's version beside each, and its files, with
-  Quick Look and Show in Finder.
-- The Info panel lists a family's licenses, each with its owner and how many of the styles it covers, never only
-  "Licensed". A license that covers only some styles is marked.
-- The Vault's fonts aren't in the library: not scanned, listed or turned on. Conflicts, Replace and Move to Trash never
-  touch them. Deleting a license moves it and its files to the Trash, with Undo. Files stay exactly as they came.
-- Back Up Library gets "Include the Vault", on by default, with its count and size: the license PDFs are the proof.
+
+- **Vault** appears in the sidebar’s Library section, listing licenses grouped by owner. Each license records an owner, name, license kinds (Desktop, Web, App, Trial, Other), project or domain, a date, an end date, a note, its files and the styles it covers.
+- Dropping files or a ZIP on Vault (or clicking **Save in Vault** on the web-font notice) copies the files into `~/Cicero/Vault/Owner/License` without touching the originals, unpacks ZIPs, guesses kinds from file types (OTF → Desktop, WOFF2 → Web) and links each font file to its style in the library, style by style, not by family.
+- A license’s page shows its details, the styles it covers alongside the library’s version of each, and its files with Quick Look and Show in Finder.
+- The Info panel lists a family’s licenses with their owners and how many styles each covers, marking partial licenses rather than showing only “Licensed”.
+- Vault fonts stay separate from the library: never scanned, activated, or touched by Conflicts, Replace or Move to Trash. Deleting a license moves its files to the Trash, with Undo.
+- **Back Up Library** adds **Include the Vault**, on by default, with its file count and size: the license PDFs are the proof.
 
 **Open.**
-- Whether a ZIP is kept too, next to its unpacked files, so everything stays as it came, at twice the space.
-- Whether one Vault item is enough, or each owner gets its own sidebar item.
-- Whether the font page's styles table shows whom each style is licensed for.
-- Whether Cicero can read the names in WOFF and WOFF2 files to link them, or links web fonts through the desktop fonts
-  next to them.
-- Later, not in the first version: turning on a license's own version of a font for an old job (through Use Copy
-  From), and exporting one owner's files for a developer or a printer. Installing fonts from the Vault stays out until
-  then, since an old version could replace a newer one.
+
+- Whether to keep a ZIP alongside its unpacked files (preserving everything as received, at twice the disk space).
+- Whether one Vault item in the sidebar is enough, or each owner should get its own item.
+- Whether the font page’s Styles list should show whom each style is licensed for.
+- Whether Cicero should read metadata inside WOFF/WOFF2 files to link them, or link web fonts via the desktop fonts beside them.
+- Later, not in the first version: activating a license’s own older font version through **Use Copy from**, and exporting one owner’s files for a developer or printer. Installing fonts from the Vault stays out until then, since an old version could replace a newer one.
 
 ## Not planned
 
-Buying fonts inside Cicero, font subscription and rental services, and team servers with accounts.
-Cicero has no accounts. Sync uses the folder and service you choose.
-
-A version for Windows, and a universal app for Macs with Intel processors: Cicero runs on macOS 15 or later on Apple
-silicon only.
+- Buying, subscribing to or renting fonts inside Cicero, and hosted team servers with accounts. Cicero has no accounts; sync uses the folder and service you choose.
+- A Windows version, or Intel Mac support. Cicero requires macOS 15 or later on Apple silicon.

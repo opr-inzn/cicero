@@ -126,7 +126,7 @@ Cloud services can keep files *online only*: the Finder shows them, but their co
 - **A font that was on before** goes on again once it’s back. New fonts go on only with **Activate Fonts** chosen in **Preferences → Locations**, and never by themselves in a location set to **Activate with Apps**.
 - **To keep them on your Mac,** right-click the folder in the Finder and choose **Make Available Offline**, **Available offline** or **Keep Downloaded**, depending on the service. Otherwise the service may take them off again.
 
-The first time Cicero looks in a cloud folder, macOS asks whether it may. If you said no, the location says “Cicero isn’t allowed to read it”: allow it in **System Settings → Privacy & Security → Files and Folders**, then click **Try Again**.
+The first time Cicero looks in a cloud folder, macOS asks whether it may. If you said no, select the location in the sidebar and click **Open Privacy & Security**, or click **Allow** next to it in **Preferences → Locations**. Allow Cicero under **Files & Folders**, then click **Try Again**.
 
 ### Folders on a server or an external disk
 
@@ -137,19 +137,9 @@ Add a folder on a network disk or a USB drive like any other location.
 - **Fonts someone else adds to a server folder** show up when you come back to Cicero after a minute or more, or when you choose **Fonts → Rescan Library** (⌘R).
 - **“Can’t be found”** means the folder moved or was deleted. Remove the location, and add the folder again from its new place.
 
-### The same font from several clients
-
-When a font is in more than one folder, like a copy from each client, right-click the family and choose **Use Copy from** to choose which copy is on. See [Use another copy of a font](activating.md#use-another-copy-of-a-font).
-
 ## Added Fonts
 
-Next to **When you add font files** in **Preferences → General**, choose what happens to files you add:
-
-- **Copy** or **Move** installs them into your Fonts folder, or into Cicero’s Library with **Install fonts into Cicero’s Library** on, and turns them on.
-- **Leave Files in Place** lists them where they are, without turning them on, together as **Added Fonts** under **Locations**. When you turn one on, it stays where it is.
-- **Ask Each Time** lets you choose as you add them.
-
-To install files that are under **Added Fonts**, open them again with **Copy** or **Move**. See [Copy or use in place](activating.md#copy-or-use-in-place).
+Font files you add with **Leave Files in Place** are listed where they are, together as **Added Fonts** under **Locations**. They’re off until you turn them on. To install them later, open them again with **Copy** or **Move**. You choose between these next to **When you add font files** in **Preferences → General**; see [Copy or use in place](activating.md#copy-or-use-in-place).
 
 ### Add font files
 
@@ -172,7 +162,7 @@ What you’re looking at decides where the fonts go:
 
 They’re always added as usual when you open them from the Finder, use the menu of Cicero’s icon in the Dock, or have another window in front, like Compare or Preferences. With **Leave Files in Place**, or on **Added Fonts**, a dropped folder becomes a location. If a location’s folder isn’t available, nothing is copied or moved, and Cicero says so.
 
-Cicero reads OpenType, TrueType, font collections and datafork TrueType, but not web fonts (WOFF and WOFF2).
+Cicero reads OpenType, TrueType, font collections and datafork TrueType, but not web fonts (WOFF and WOFF2). See [Which file formats does Cicero read?](troubleshooting.md#which-file-formats-does-cicero-read)
 
 ### Fonts already in your library
 
