@@ -918,6 +918,8 @@ public final class LibraryScanner: Sendable {
             let fontLibraryPath = input.folders.first(where: { $0.id == WatchedFolder.fontLibraryID })?.path
             let inFontLibrary = fontLibraryPath.map { path.hasPrefix($0 + "/") } ?? false
             let folders = input.folders.filter { path.hasPrefix($0.path + "/") && (!inFontLibrary || $0.id == WatchedFolder.fontLibraryID) }
+            // Reached through a link inside another location, whose own scan doesn't follow it.
+            if folders.count > 1, folders.contains(where: { !FolderPath.leadsInside(path, $0.path) }) { return nil }
             let adobe = locations.adobeFontsInAdobeApps.flatMap { isIn($0) ? $0 : nil }
             let added = input.files.contains(path)
             guard fontsFolder != nil || !folders.isEmpty || adobe != nil || added else { return nil }

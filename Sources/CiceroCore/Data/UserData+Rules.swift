@@ -418,7 +418,8 @@ extension UserData {
                 guard inner.id != outer.id, !removed.contains(inner.id), inner.isSwitched(like: outer) else { continue }
                 let rel: String?
                 if inner.path.hasPrefix(outer.path + "/") {
-                    rel = String(inner.path.dropFirst(outer.path.count + 1))
+                    // A link on the way may lead out of the outer folder, where its scan never goes, so the inner one's fonts would leave the library. With the drive unplugged, that can't be seen.
+                    rel = FolderPath.leadsInside(inner.path, outer.path) && !Reachability.isOnUnpluggedDrive(inner.path) ? String(inner.path.dropFirst(outer.path.count + 1)) : nil
                 } else if let outerPlace = localPlace(outerIndex), let innerPlace = localPlace(innerIndex),
                           let inside = FolderPath.relativePath(of: innerPlace, ifInside: outerPlace),
                           FolderPath.relationship(between: outer.url, and: inner.url) == .contains {

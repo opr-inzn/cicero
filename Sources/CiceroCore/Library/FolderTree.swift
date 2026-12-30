@@ -239,7 +239,14 @@ public enum FolderPath {
         return real == base ? [base + "/"] : [base + "/", real + "/"]
     }
 
+    static func leadsInside(_ path: String, _ folder: String) -> Bool {
+        // A link still works when its target is written in other capitals than the folder has.
+        (Reachability.followingLinks(path) + "/").lowercased().hasPrefix((Reachability.followingLinks(folder) + "/").lowercased())
+    }
+
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
+        // Before macOS is asked: to it, a link lies in the folder that holds it, wherever it leads.
+        if item.path.hasPrefix(directory.path + "/"), !leadsInside(item.path, directory.path) { return .other }
         let servers = [directory, item].map { pathOnServer($0.path).map(Reachability.mountPoint(of:)) }
         if servers[0] != servers[1] {
             let outer = realPath(directory.path), inner = realPath(item.path)
