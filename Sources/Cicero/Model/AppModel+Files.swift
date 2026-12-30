@@ -423,7 +423,7 @@ extension AppModel {
                 return ask { $0.replacePrompt = prompt }
             }
             addFontFiles(paths, resolving: duplicates, choices: Dictionary(zip(duplicates.map(\.id), chosen.compactMap(\.self)), uniquingKeysWith: { first, _ in first }),
-                         method: method, into: location, then: then, destination: destination)
+                         method: method, into: location, then: then, destination: destination, drives: drives)
         }
     }
 
