@@ -170,7 +170,14 @@ extension AppModel {
 
     // MARK: Restore
 
+    private func refusesWhileSharing() -> Bool {
+        guard data.pendingShare != nil else { return false }
+        showToast(String(localized: "Finish or stop sharing fonts first, in Preferences → Sync"))
+        return true
+    }
+
     func restoreBackup() {
+        guard !refusesWhileSharing() else { return }
         Task {
             guard let contents = await chooseBackupToRestore() else { return }
             ask { $0.restorePrompt = contents }
@@ -222,34 +229,33 @@ extension AppModel {
         let canceled = String(localized: "Restore canceled")
         let leaving = String(localized: "Finish leaving sync first, in Preferences → Sync")
         guard !sync.removing else { return showToast(leaving) }
-        guard startJob(.restoring) else { return }
+        guard !refusesWhileSharing(), startJob(.restoring) else { return }
         defer { endJob(.restoring) }
         if fonts {
             guard await waitUntilSharingKnown() else { return showToast(canceled) }
             guard !sync.removing else { return showToast(leaving) }
         }
-        let replacesLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty
-        let shared = libraryShared ? data.fontLibrary?.path : nil
+        let backup = backup, current = data
+        let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
+        let library = current.fontLibrary?.path, isShared = libraryShared, waiting = waitingForLibrary, merges = setup == .merge
+        let places = await Reachability.answer(within: .seconds(30)) {
+            backup.places(for: contents, fontLibrary: fontLibrary, library: library, isShared: isShared, waiting: waiting, fonts: fonts, merging: merges)
+        }
+        guard !Task.isCancelled else { return showToast(canceled) }
+        guard let places else { return showToast(String(localized: "A drive didn’t answer in time, so nothing was restored. Check your drives and try again.")) }
         var shares = false
-        if fonts, let shared,
-           case let count = await backup.fontCount(contents, goingInto: shared, fontLibrary: replacesLibrary ? nil : shared), count > 0 {
-            guard !Task.isCancelled else { return showToast(canceled) }
-            guard let answer = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
+        if places.sharedFonts > 0 {
+            guard let answer = await Self.outsideTasks({ self.asksToShare(places.sharedFonts) }) else { return }
             shares = answer
         }
         guard !Task.isCancelled else { return showToast(canceled) }
-        guard await finishShare(stopping: true) else { return }
-        guard !Task.isCancelled else { return showToast(canceled) }
-        let backup = backup
-        let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
 
         let notStopped = String(localized: "Couldn’t turn off sync. Nothing was restored.")
         if setup == .replace, !(await waitForSync()) { return showToast(Task.isCancelled ? canceled : notStopped) }
         guard !Task.isCancelled else { return showToast(canceled) }
-        let fontLibrary = replacesLibrary ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
-        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, sharedLibrary: shared, shares: shares, progress: progress) }
+        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepingOutOf: places.unclear + (shares ? [] : places.shared), progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
         let stop = { [self] (message: String) in
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
@@ -267,8 +273,8 @@ extension AppModel {
         let restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary,
                                        fallbackPaths: fontResult?.fallbackPaths ?? [:])
         let formerLibrary = current.fontLibraryPath
-        let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
-        let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value
+        let placed = (fontResult?.restoredPaths ?? []).union(fontResult?.fallbackPaths.values.map { $0 } ?? [])
+        let isPresent = { (path: String) in places.present.contains(path) || placed.contains { $0 == path || $0.hasPrefix(path + "/") } }
         await enqueued { [restored] model in
             guard commit() else { return stop(canceled) }
             model.stopWaitingForLibrary()
@@ -281,7 +287,7 @@ extension AppModel {
                    data.keepFontLibraryAsLocation(hasFonts: true) != nil {
                     data.sidebar.hidden.remove(SidebarSection.folders.key)
                 }
-                summary = data.merge(restored, exists: present.contains)
+                summary = data.merge(restored, exists: isPresent)
                 let gone = Set(model.data.folders.map(\.id)).subtracting(data.folders.map(\.id))
                 model.data = data
                 model.deselect { $0.location.map { gone.contains($0.id) } ?? false }

@@ -1078,7 +1078,7 @@ extension LibrarySync {
             guard !engine.isOn(item.path) else { return .active }
             guard paths.compactMap({ SharedFontStamp.Attributes($0.path) }) == verified else { return .attributes }
             do {
-                _ = try Trash.$deletesOriginals.withValue(drives?.covers(item.path) != false) { try Trash.move(url, support: support) }
+                _ = try Trash.$asked.withValue(drives) { try Trash.move(url, support: support) }
                 return nil
             } catch let error as NSError {
                 let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError

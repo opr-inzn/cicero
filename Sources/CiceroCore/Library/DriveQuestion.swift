@@ -54,3 +54,42 @@ public final class DriveQuestion: Sendable {
         waiting.forEach { $0.resume() }
     }
 }
+
+extension Reachability {
+    public static func answer<T: Sendable>(within wait: Duration, _ ask: @escaping @Sendable () -> T) async -> T? {
+        let reply = Reply<T>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                reply.wait(continuation)
+                let thread = Thread { reply.give(ask()) }
+                thread.name = "Cicero drive answer"
+                thread.stackSize = 1 << 21
+                thread.start()
+                Task {
+                    try? await Task.sleep(for: wait)
+                    reply.give(nil)
+                }
+            }
+        } onCancel: { reply.give(nil) }
+    }
+
+    private final class Reply<T: Sendable>: Sendable {
+        private let state = Mutex<(waiting: CheckedContinuation<T?, Never>?, isGiven: Bool)>((nil, false))
+
+        func wait(_ continuation: CheckedContinuation<T?, Never>) {
+            let isGiven = state.withLock { state in
+                if !state.isGiven { state.waiting = continuation }
+                return state.isGiven
+            }
+            if isGiven { continuation.resume(returning: nil) }
+        }
+
+        func give(_ value: T?) {
+            let waiting = state.withLock { state in
+                defer { state = (nil, true) }
+                return state.waiting
+            }
+            waiting?.resume(returning: value)
+        }
+    }
+}

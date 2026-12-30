@@ -73,8 +73,8 @@ public enum Trash {
         return denied(error) || (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(denied) == true
     }
 
-    // Data loss: with false, a file on a drive without a Trash stays, as nobody was told that its original would be deleted there.
-    @TaskLocal public static var deletesOriginals = true
+    // Data loss: after a question, only the very file it was about may be deleted from a drive without a Trash.
+    @TaskLocal public static var asked: TrashDrives?
 
     @discardableResult
     public static func move(_ url: URL, support: URL = Locations.standard.support) throws -> URL? {
@@ -87,7 +87,7 @@ public enum Trash {
             return try nativeMove(url)
         } catch {
             let fm = FileManager.default
-            guard deletesOriginals, !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
+            guard asked.map({ $0.files[url.path] != nil }) != false, !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
                   (error as? CocoaError)?.code == .featureUnsupported,
                   let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey]),
                   canUseLocalTrash(error, local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly),
@@ -102,11 +102,6 @@ public enum Trash {
                 }, trash: nativeMove)
             } catch { throw CocoaError(.fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: error]) }
         }
-    }
-
-    static func isLink(_ url: URL) -> Bool {
-        var info = stat()
-        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK
     }
 
     static func canCopyHere(from folder: URL) -> Bool {
@@ -194,7 +189,7 @@ public enum Trash {
         phase = "rename check"
         try probe(url.deletingLastPathComponent())
         phase = "source read"
-        guard let original = SharedFontStamp(url.path) else { throw CocoaError(.fileReadUnknown) }
+        guard let original = SharedFontStamp(url.path), asked.map({ $0.files[url.path].map(original.attributes.sameFile) == true }) != false else { throw CocoaError(.fileReadUnknown) }
         phase = "temporary copy"
         let folder = temporary.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

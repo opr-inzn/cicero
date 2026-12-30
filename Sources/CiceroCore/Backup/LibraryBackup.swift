@@ -322,30 +322,75 @@ public struct LibraryBackup: Sendable {
 
     // MARK: Restoring
 
-    private static func isInside(_ path: String, _ folder: String) -> Bool {
+    private static func realPath(_ path: String) -> String {
         // resolvingSymlinksInPath leaves a path whose last folders don't exist as it is, links and all.
-        func real(_ path: String) -> String {
-            var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
-            while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
-                missing.insert(url.lastPathComponent, at: 0)
-                url.deleteLastPathComponent()
+        var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
+        while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+            missing.insert(url.lastPathComponent, at: 0)
+            url.deleteLastPathComponent()
+        }
+        return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
+    }
+
+    private static func isInside(_ path: String, _ folder: String) -> Bool {
+        path.hasPrefix(folder + "/") || realPath(path).lowercased().hasPrefix(realPath(folder).lowercased() + "/")
+    }
+
+    public struct Places: Sendable {
+        public var shared: [String] = []
+        public var unclear: [String] = []
+        public var sharedFonts = 0
+        public var present: Set<String> = []
+    }
+
+    public func places(for contents: BackupContents, fontLibrary: String?, library: String?, isShared: Bool, waiting: String?, fonts: Bool, merging: Bool) -> Places {
+        let fm = FileManager.default
+        var places = Places()
+        if merging {
+            let data = userData(from: contents, fontLibrary: fonts ? fontLibrary : nil)
+            places.present = Set((data.folders.map(\.path) + data.fontFiles).filter { fm.fileExists(atPath: $0) })
+        }
+        guard fonts else { return places }
+        let current = library.map { Self.realPath($0).lowercased() }
+        if isShared, let library { places.shared.append(library) }
+        if let waiting { places.unclear.append(waiting) }
+        var checked = Set<String>()
+        func check(_ path: String) {
+            var folder = Self.realPath(path)
+            while folder.count > 1, checked.insert(folder.lowercased()).inserted {
+                var info = stat()
+                if folder.lowercased() != current {
+                    if lstat(folder + "/" + SyncFolder.name, &info) == 0 { places.shared.append(folder) }
+                    else if errno != ENOENT, errno != ENOTDIR { places.unclear.append(folder) }
+                }
+                folder = (folder as NSString).deletingLastPathComponent
             }
-            return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
         }
-        return path.hasPrefix(folder + "/") || real(path).lowercased().hasPrefix(real(folder).lowercased() + "/")
-    }
-
-    @concurrent
-    public func fontCount(_ contents: BackupContents, goingInto folder: String, fontLibrary: String?) async -> Int {
+        // A library still arriving from a cloud service can lack the folder that shows it's shared.
+        let saved = fontLibraries(of: contents, restoringInto: nil).restored
+        if !saved.isEmpty {
+            check(saved)
+            let real = Self.realPath(saved)
+            if real.lowercased() != current, !places.shared.contains(real), SyncPlace.providerName(for: real + "/") != nil || ActivationEngine.cloudService(ofPath: real + "/") != nil {
+                places.unclear.append(saved)
+            }
+        }
         let libraries = fontLibraries(of: contents, restoringInto: fontLibrary)
-        return contents.manifest.fonts.count { font in
-            guard font.archivePath != nil, case let target = restoredPath(expand(font.path), libraries: libraries) else { return false }
-            return Self.isInside(target, folder) && !FileManager.default.fileExists(atPath: target)
+        let targets = contents.manifest.fonts.filter { $0.archivePath != nil }.map { restoredPath(expand($0.path), libraries: libraries) }
+        let byFolder = Dictionary(grouping: targets) { ($0 as NSString).deletingLastPathComponent }
+        for (folder, targets) in byFolder {
+            check(folder)
+            if let fallback = fallbackPath(for: targets[0]) { check((fallbackFolder.path + "/" + fallback as NSString).deletingLastPathComponent) }
         }
+        for targets in byFolder.values {
+            guard places.shared.contains(where: { Self.isInside(targets[0], $0) }), !places.unclear.contains(where: { Self.isInside(targets[0], $0) }) else { continue }
+            places.sharedFonts += targets.count { !fm.fileExists(atPath: $0) }
+        }
+        return places
     }
 
     @concurrent
-    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, sharedLibrary: String? = nil, shares: Bool = false, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
+    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, keepingOutOf shared: [String] = [], progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
         let fm = FileManager.default
         var result = FontRestoreResult()
         let data = userData(from: contents, fontLibrary: fontLibrary)
@@ -379,8 +424,7 @@ public struct LibraryBackup: Sendable {
                 }
             }
             // Security: a backup's own fonts never go to other Macs through a shared library without a yes.
-            let shared = shares ? nil : sharedLibrary
-            let staysOut = shared.map { Self.isInside(target, $0) } == true
+            let staysOut = shared.contains { Self.isInside(target, $0) }
             if !staysOut, Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
                 result.restored += 1
                 result.restoredPaths.insert(target)
@@ -391,7 +435,7 @@ public struct LibraryBackup: Sendable {
                 continue
             }
             let fallback = fallbackFolder.appendingPathComponent(relative, isDirectory: false).path
-            guard shared.map({ Self.isInside(fallback, $0) }) != true else {
+            guard !shared.contains(where: { Self.isInside(fallback, $0) }) else {
                 result.failed += 1
                 continue
             }
