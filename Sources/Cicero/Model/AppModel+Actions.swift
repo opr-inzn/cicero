@@ -1764,7 +1764,7 @@ extension AppModel {
     }
 
     func folderRelations(of urls: [URL]) async -> FolderRelations? {
-        await FolderRelations.current(of: urls.map(\.standardizedFileURL.path)) { data.folders }
+        await FolderRelations.current(of: urls.map(\.standardizedFileURL.path)) { data.folders + [data.fontLibrary].compactMap(\.self) }
     }
 
     @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>, relations: FolderRelations?) -> [WatchedFolder] {
@@ -1782,6 +1782,7 @@ extension AppModel {
         var absorbedNames: [String] = [], stopsFollowing = false
         var alreadyInside: (sub: String, outer: String, id: UUID, rel: String)?
         var alreadyExact: WatchedFolder?
+        var inLibrary: (name: String, isLibrary: Bool)?
         var turnedOnAdobe = false
         let before = data
         let libraryID = data.fontLibraryLocation?.id
@@ -1801,6 +1802,10 @@ extension AppModel {
                let rel = relations.relativePath(of: path, inside: outer.path) {
                 let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
                 alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
+                continue
+            }
+            if let library = data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
+                inLibrary = (url.lastPathComponent, place == .same)
                 continue
             }
             var newFolder = WatchedFolder(path: path)
@@ -1892,6 +1897,9 @@ extension AppModel {
         } else if turnedOnAdobe {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
+        } else if let inLibrary {
+            let library = folderName(WatchedFolder.fontLibraryID)
+            showToast(inLibrary.isLibrary ? String(localized: "“\(library)” is already a location") : String(localized: "“\(inLibrary.name)” is already in “\(library)”"))
         }
         return []
     }
