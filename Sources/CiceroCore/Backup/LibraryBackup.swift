@@ -323,8 +323,16 @@ public struct LibraryBackup: Sendable {
     // MARK: Restoring
 
     private static func isInside(_ path: String, _ folder: String) -> Bool {
-        let real = { (path: String) in URL(fileURLWithPath: path, isDirectory: true).resolvingSymlinksInPath().path }
-        return path.hasPrefix(folder + "/") || real((path as NSString).deletingLastPathComponent).appending("/").hasPrefix(real(folder) + "/")
+        // resolvingSymlinksInPath leaves a path whose last folders don't exist as it is, links and all.
+        func real(_ path: String) -> String {
+            var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
+            while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+                missing.insert(url.lastPathComponent, at: 0)
+                url.deleteLastPathComponent()
+            }
+            return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
+        }
+        return path.hasPrefix(folder + "/") || real(path).lowercased().hasPrefix(real(folder).lowercased() + "/")
     }
 
     @concurrent

@@ -50,7 +50,7 @@ struct LigaturesSection: View {
         }.map { $0 - ligatures.startIndex }
         let shown = Array(ligatures)
         let actions = GridRowActions(open: { popover = (group.tag, shown[$0]) },
-                                     details: { AnyView(details(shown[$0], in: group).environment(model)) },
+                                     details: { AnyView(detailsWhenRead(shown[$0], in: group).environment(model)) },
                                      closed: { popover = nil }, menu: { menu(shown[$0], in: group) },
                                      item: { .ligature(tag: group.tag, shown[$0]) }, vector: vector, hasOutline: hasOutline, copyVectors: copyVectors,
                                      copyCharacters: copyCharacters, overlay: overlay, selection: selection, help: { shown[$0].text })
@@ -74,6 +74,10 @@ struct LigaturesSection: View {
             items.append(GridMenuItem(title: String(localized: "Copy Unicode")) { GlyphsSection.copy(CharacterCodes.unicode(character), shown: CharacterCodes.unicode(character), model: model) })
         }
         return items
+    }
+
+    private func detailsWhenRead(_ ligature: Ligature, in group: LigatureGroup) -> some View {
+        ReadingFonts(paths: [face.path]) { details(ligature, in: group) }
     }
 
     private func details(_ ligature: Ligature, in group: LigatureGroup) -> some View {
