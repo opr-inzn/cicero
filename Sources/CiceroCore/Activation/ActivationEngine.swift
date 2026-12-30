@@ -1089,7 +1089,7 @@ public struct ActivationEngine: Sendable {
         plan.libraryRoot = fontLibrary?.path
         for path in plan.paths {
             if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }
-            if plan.stamps[path] == nil { plan.stamps[path] = library.sharedStamps[path] }
+            plan.stamps[path] = library.sharedStamps[path]
             if syncing && isInFontLibrary(path), plan.stamps[path] == nil {
                 if let attributes = SharedFontStamp.Attributes(path) { plan.unstamped[path] = attributes }
                 else { plan.placeholders[path] = SharedFontStamp.Attributes(path, online: true) }
