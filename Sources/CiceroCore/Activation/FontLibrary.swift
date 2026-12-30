@@ -200,10 +200,24 @@ extension ActivationEngine {
         return missing
     }
 
+    // Data loss: without a UUID on both disks nothing proves the copy is on the disk it went to, so no original may be removed.
+    public static func movesByCopying(_ library: URL, to destination: URL) -> Bool {
+        let place = existingFolder(for: destination)
+        var info = stat()
+        if lstat(library.path, &info) == 0, info.st_dev == disk(of: place.path) { return false }
+        return [library, place].contains { OfficeCopy.volumeUUID(for: $0.resolvingSymlinksInPath().path) == nil }
+    }
+
+    private static func existingFolder(for destination: URL) -> URL {
+        var place = destination
+        while !exists(place.path), place.path != "/" { place.deleteLastPathComponent() }
+        return place
+    }
+
     private struct CopyChange: Error { let name: String }
 
     @concurrent
-    public func copyLibraryFonts(to destination: URL, libraryID: UUID? = nil, stagingID: UUID = UUID(), progress: Progress? = nil,
+    public func copyLibraryFonts(to destination: URL, libraryID: UUID? = nil, stagingID: UUID = UUID(), moving: Bool = false, progress: Progress? = nil,
                                  staged: (@Sendable (UInt64) throws -> Void)? = nil,
                                  report: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Int {
         let fm = FileManager.default
@@ -261,6 +275,7 @@ extension ActivationEngine {
                             try fm.removeItem(at: copy)
                             throw CopyChange(name: name)
                         }
+                        if moving, let added = Self.dateAdded(of: file) { Self.setDateAdded(added, of: copy) }
                     }
                     originals[name] = stamp
                     if index % 50 == 49 || index + 1 == files.count { report?(index + 1, files.count) }
@@ -293,7 +308,7 @@ extension ActivationEngine {
             if existed { try? fm.createDirectory(at: destination, withIntermediateDirectories: false) }
             throw POSIXError(.EIO)
         }
-        try JSONEncoder().encode(snapshot).write(to: JoinOffer.OriginalFiles.file(locations.support, libraryID), options: .atomic)
+        if !moving { try JSONEncoder().encode(snapshot).write(to: JoinOffer.OriginalFiles.file(locations.support, libraryID), options: .atomic) }
         return originals.count
     }
 
@@ -338,12 +353,16 @@ extension ActivationEngine {
             }
             return ActivationResult(records: records, succeeded: 0, failed: [], message: "")
         }
-        let copy = copy || (!shared && SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile))
+        let leaving = copy || (!shared && SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile))
+        let staying = !leaving && Self.movesByCopying(fontLibrary, to: destination)
+        let copy = leaving || staying
         let old = fontLibrary.path, new = destination.path
         let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
         let held = locations.inactiveFolders.map(\.path).filter { $0.hasPrefix(old + "/") }
         guard held.allSatisfy({ ($0 as NSString).deletingLastPathComponent == old }) else { return failure }
-        if !copy, let folder = Self.unreadFolder(in: old, movingTo: destination, except: held) {
+        // Data loss: a second copy of a synced library would split the Macs between two libraries.
+        if staying && shared { return failure }
+        if !leaving, let folder = Self.unreadFolder(in: old, movingTo: destination, except: held) {
             return ActivationResult(records: records, succeeded: 0, failed: [old],
                                     message: String(localized: "Couldn’t move Cicero’s Library: “\(folder)” can’t be read. Check its permissions and try again."))
         }
@@ -364,17 +383,17 @@ extension ActivationEngine {
         }
         if copy {
             do {
-                _ = try await copyLibraryFonts(to: destination, libraryID: libraryID, stagingID: stagingID, progress: progress, staged: { inode in
+                _ = try await copyLibraryFonts(to: destination, libraryID: libraryID, stagingID: stagingID, moving: staying, progress: progress, staged: { inode in
                     var staged = move
                     staged.copyInode = inode
                     try noteLibraryMove(staged)
                 }, report: report)
             }
             catch let change as CopyChange {
-                forgetLibraryMove()
+                if Self.diskIsThere(new) { forgetLibraryMove() }
                 return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy “\(change.name)”. Check that it’s downloaded and try again."))
             } catch {
-                forgetLibraryMove()
+                if Self.diskIsThere(new) { forgetLibraryMove() }
                 return ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t copy Cicero’s Library. Nothing was changed."))
             }
         } else if newWasThere && !Self.removeIfEmpty(new) { return await failed() }
@@ -423,27 +442,27 @@ extension ActivationEngine {
         if !copy && firstPlaces.contains(fontLibrary.standardizedFileURL.path) {
             _ = Self.removeIfEmpty(fontLibrary.deletingLastPathComponent().path)
         }
-        if copy {
+        if leaving {
             if !failedRegistration.isEmpty || progress?.isCancelled == true { return await failed() }
             return ActivationResult(records: records, succeeded: 1, failed: [], message: String(localized: "Copied Cicero’s Library to \(place)"))
         }
-        let message = failedRegistration.isEmpty
-            ? String(localized: "Cicero’s Library moved to \(place)")
+        var message = failedRegistration.isEmpty
+            ? (staying ? String(localized: "Copied Cicero’s Library to \(place)") : String(localized: "Cicero’s Library moved to \(place)"))
             : (failedRegistration.count == 1
                 ? String(localized: "Cicero’s Library moved to \(place), but 1 font couldn’t be reactivated")
                 : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count.plain) fonts couldn’t be reactivated"))
+        if staying { message += ". " + String(localized: "The old folder stays at \((old as NSString).abbreviatingWithTildeInPath)") }
         return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
     }
 
     private func finishedEarlierMove(records: ActivationRecords) async -> Bool {
         guard let fontLibrary else { return false }
-        return await finishLibraryMove(libraryPath: fontLibrary.path, records: records)
+        let move = (try? Data(contentsOf: libraryMoveJournal)).flatMap { try? JSONDecoder().decode(LibraryMove.self, from: $0) }
+        return await finishLibraryMove(libraryPath: fontLibrary.path, records: records) || move?.copy == true
     }
 
     private static func unreadFolder(in library: String, movingTo destination: URL, except held: [String]) -> String? {
-        var place = destination
-        while !exists(place.path), place.path != "/" { place.deleteLastPathComponent() }
-        guard disk(of: place.path) != disk(of: library) else { return nil }
+        guard disk(of: existingFolder(for: destination).path) != disk(of: library) else { return nil }
         var folder: String?
         _ = fileMoves(url(library), to: destination) { unread in
             if folder == nil, !held.contains(where: { unread.path == $0 || unread.path.hasPrefix($0 + "/") }) { folder = unread.lastPathComponent }

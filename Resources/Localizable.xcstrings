@@ -20273,6 +20273,16 @@
         }
       }
     },
+    "The old folder stays at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Der bisherige Ordner bleibt unter %@ erhalten"
+          }
+        }
+      }
+    },
     "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.": {
       "localizations": {
         "de": {
