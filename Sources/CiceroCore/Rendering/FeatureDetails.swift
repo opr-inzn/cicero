@@ -62,7 +62,7 @@ public struct FeatureDetails: Sendable {
         return Task.isCancelled ? nil : details(first, control.choosing(first, in: []), [])
     }
 
-    public func excerpt(of text: String, face: FontFace) -> (text: String, changes: Bool) {
+    public func excerpt(of text: String, face: FontFace) -> (text: String, changes: Bool?) {
         let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
         let off = FontLoader.shared.font(face, size: 12, features: offFeatures, cached: false)
         let on = FontLoader.shared.font(face, size: 12, features: onFeatures, cached: false)
@@ -76,11 +76,12 @@ public struct FeatureDetails: Sendable {
         }
         guard !words.isEmpty else { return ("", false) }
         let opening = excerpt(from: 0)
-        if Self.changes(opening, from: off, to: on) { return (opening, true) }
-        for start in words.indices.prefix(200) where !Task.isCancelled && Self.changes(String(words[start].prefix(Self.excerptLength)), from: off, to: on) {
+        let changes = Self.changes(opening, from: off, to: on)
+        if changes == true { return (opening, true) }
+        for start in words.indices.prefix(200) where !Task.isCancelled && Self.changes(String(words[start].prefix(Self.excerptLength)), from: off, to: on) == true {
             return (excerpt(from: start), true)
         }
-        return (opening, false)
+        return (opening, changes)
     }
 
     private static let excerptLength = 26
@@ -94,9 +95,9 @@ public struct FeatureDetails: Sendable {
         "ordn": ["1a", "2o"],
     ]
 
-    private static func changes(_ text: String, from off: CTFont, to on: CTFont) -> Bool {
+    private static func changes(_ text: String, from off: CTFont, to on: CTFont) -> Bool? {
         let name = CTFontCopyPostScriptName(off) as String
-        guard let before = FeatureSamples.drawing(text, in: off, named: name), let after = FeatureSamples.drawing(text, in: on, named: name) else { return false }
+        guard let before = FeatureSamples.drawing(text, in: off, named: name), let after = FeatureSamples.drawing(text, in: on, named: name) else { return nil }
         return before != after
     }
 
@@ -104,13 +105,13 @@ public struct FeatureDetails: Sendable {
         if tag == "calt" { return [] }
         let off = FontLoader.shared.font(face, size: 12, features: off, cached: false)
         let on = FontLoader.shared.font(face, size: 12, features: on, cached: false)
-        let known = (tag.flatMap { textsByTag[$0] } ?? []).filter { changes($0, from: off, to: on) }
+        let known = (tag.flatMap { textsByTag[$0] } ?? []).filter { changes($0, from: off, to: on) == true }
         if !known.isEmpty { return known }
         let written = pairs.lazy.compactMap(\.text)
         func rank(_ text: String) -> Int { text.allSatisfy(\.isASCII) ? text.allSatisfy(\.isLetter) ? 0 : 1 : 2 }
         let ordered = (0...2).flatMap { order in written.filter { rank($0) == order } }
         var seen = Set<String>(), found: [String] = []
-        for text in ordered.prefix(500) where seen.insert(text).inserted && changes(text, from: off, to: on) {
+        for text in ordered.prefix(500) where seen.insert(text).inserted && changes(text, from: off, to: on) == true {
             guard !Task.isCancelled else { return [] }
             found.append(text)
             if found.count == mostTexts { break }
