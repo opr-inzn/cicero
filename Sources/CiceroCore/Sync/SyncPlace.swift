@@ -215,10 +215,10 @@ public struct SyncPlace: Hashable, Sendable {
         return ActivationEngine.libraryArrival(in: url)
     }
 
-    public func startFolder(current: URL?, service: Bool, resolvingLinks: Bool = true) -> URL {
+    public func startFolder(current: URL?, service: Bool, askingServers: Bool = true) -> URL {
         guard let current else { return url }
         func path(_ folder: URL) -> String {
-            resolvingLinks ? folder.resolvingSymlinksInPath().path : folder.path
+            askingServers ? folder.resolvingSymlinksInPath().path : Reachability.followingLinks(folder.path)
         }
         let root = path(url)
         let library = path(current)
@@ -234,9 +234,9 @@ public struct SyncPlace: Hashable, Sendable {
         return folder
     }
 
-    public func library(current: URL?, service: Bool, resolvingLinks: Bool = true) -> URL {
+    public func library(current: URL?, service: Bool, askingServers: Bool = true) -> URL {
         guard let current else { return destination(service: service) }
-        let start = startFolder(current: current, service: service, resolvingLinks: resolvingLinks)
+        let start = startFolder(current: current, service: service, askingServers: askingServers)
         return start.path == current.path ? start : destination(service: service)
     }
 
