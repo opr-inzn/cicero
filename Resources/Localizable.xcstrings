@@ -12455,16 +12455,6 @@
         }
       }
     },
-    "They were in Cicero’s Library, which your Macs now share. Keep on This Mac puts them in a folder of their own instead.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie waren in Ciceros Bibliothek, die sich Ihre Macs jetzt teilen. „Auf diesem Mac behalten“ legt sie stattdessen in einem eigenen Ordner ab."
-          }
-        }
-      }
-    },
     "Update Cicero’s Library from “%@”?": {
       "localizations": {
         "de": {
@@ -12541,6 +12531,16 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Verwendet"
+          }
+        }
+      }
+    },
+    "Your Macs now share Cicero’s Library. Keep on This Mac uses a separate folder on this Mac instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Macs teilen sich jetzt Ciceros Bibliothek. Mit „Auf diesem Mac behalten“ wird stattdessen ein eigener lokaler Ordner verwendet."
           }
         }
       }

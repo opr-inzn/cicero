@@ -207,7 +207,7 @@ extension AppModel {
     private func asksToShare(_ count: Int) -> Bool? {
         let alert = NSAlert()
         alert.messageText = count == 1 ? String(localized: "Share 1 font from this backup with your other Macs?") : String(localized: "Share \(count.plain) fonts from this backup with your other Macs?")
-        alert.informativeText = String(localized: "They were in Cicero’s Library, which your Macs now share. Keep on This Mac puts them in a folder of their own instead.")
+        alert.informativeText = String(localized: "Your Macs now share Cicero’s Library. Keep on This Mac uses a separate folder on this Mac instead.")
         alert.addButton(withTitle: String(localized: "Keep on This Mac"))
         alert.addButton(withTitle: String(localized: "Share"))
         alert.addButton(withTitle: String(localized: "Cancel"))

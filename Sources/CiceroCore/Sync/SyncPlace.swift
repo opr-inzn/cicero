@@ -181,6 +181,11 @@ public struct SyncPlace: Hashable, Sendable {
         return found.sorted { $0.url.path < $1.url.path }
     }
 
+    public static func holdsNamedLibrary(_ place: URL) -> Bool {
+        func named(_ folder: URL) -> Bool { directory(folder.appendingPathComponent("Cicero Library", isDirectory: true)) }
+        return named(place) || directories(place, limit: 600, local: false).contains { !Reachability.isOnlineOnly($0.path) && named($0) }
+    }
+
     public static func sameFolder(_ first: URL, _ second: URL) -> Bool {
         first.path == second.path || first.resolvingSymlinksInPath().path == second.resolvingSymlinksInPath().path
     }
