@@ -133,8 +133,8 @@ extension AppModel {
         let unreadable = Set(files.keys).subtracting(faces.keys)
         leftOut.formUnion(unreadable)
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
-        if !moving { await follow(identical.filter { inLibrary[$0.value] != nil && !leftOut.contains($0.key) }, in: folder) }
         guard readable.contains(where: { moving || identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
+            await follow(identical.filter { inLibrary[$0.value] != nil && !leftOut.contains($0.key) }, in: folder)
             showToast(names.isEmpty ? readable.count == 1 ? String(localized: "This font is already in Cicero’s Library") : String(localized: "These fonts are already in Cicero’s Library")
                 : moving ? String(localized: "Nothing to move. Cicero’s Library has another version of \(Self.fewNames(names))")
                 : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
@@ -308,7 +308,7 @@ extension AppModel {
         let left = Set(copy.files.keys).subtracting(kept.keys).subtracting(copy.leftOut).count, copied = new.intersection(kept.values).count
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
-        if !copy.moves { await follow(kept, in: copy.folder) }
+        if !copy.moves { await follow(kept, in: copy.folder, new: new) }
         let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if copy.updates {
@@ -347,6 +347,7 @@ extension AppModel {
         let moved = await engine.trashOriginals(originals.subtracting(renames.values.map(\.path)), in: checked, records: data.records)
         guard !moved.isEmpty else { return [] }
         forgetFollowed(moved)
+        if let id = copiedLocation?.id { setFollowed(id, nil) }
         data.records.installedCopies = data.records.installedCopies.filter { !moved.contains($0.key) && !moved.contains($0.value) }
         data.fontFiles.removeAll(where: moved.contains)
         setTemporaryHistory { $0.move { moved.contains($0) ? checked.copies[$0] ?? $0 : $0 } }

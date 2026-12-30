@@ -4,7 +4,7 @@ import CiceroCore
 extension AppModel {
     private enum Answer { case yes, no }
 
-    func canKeepLibraryCurrent(_ id: UUID) -> Bool { data.fontLibrary != nil && followedLocations[id]?.isEmpty == false }
+    func canKeepLibraryCurrent(_ id: UUID) -> Bool { data.fontLibrary != nil && followedLocations[id] != nil }
 
     func keepsLibraryCurrent(_ id: UUID) -> Bool { followedLocations[id]?.updates == true }
 
@@ -17,15 +17,15 @@ extension AppModel {
         checkFollowedLocations()
     }
 
-    private func setFollowed(_ id: UUID, _ followed: FollowedLocation?) {
+    func setFollowed(_ id: UUID, _ followed: FollowedLocation?) {
         guard !store.isReadOnly, followedLocations[id] != followed else { return }
         followedLocations[id] = followed
         followedLocationsFile.save(followedLocations)
     }
 
-    func follow(_ copies: [String: String], in folder: WatchedFolder) async {
-        let followed = await engine.following(copies, in: folder.path, adding: followedLocations[folder.id])
-        if !followed.isEmpty { setFollowed(folder.id, followed) }
+    func follow(_ copies: [String: String], in folder: WatchedFolder, new: Set<String> = []) async {
+        guard !copies.isEmpty else { return }
+        setFollowed(folder.id, await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id]))
     }
 
     func forgetFollowed(_ originals: Set<String>) {
@@ -44,7 +44,7 @@ extension AppModel {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             isFollowing = true
-            for folder in data.folders where followedLocations[folder.id]?.isEmpty == false && followedLocations[folder.id]?.updates != false {
+            for folder in data.folders where followedLocations[folder.id].map({ $0.updates != false }) == true {
                 await checkFollowed(folder)
             }
             isFollowing = false
@@ -73,9 +73,11 @@ extension AppModel {
         if !changes.leftOut.isEmpty {
             showToast(String(localized: "Not copied from “\(name)”, because Cicero’s Library has another version: \(Self.fewNames(changes.leftOut))"))
         }
-        func isCurrent() -> Bool {
-            [syncOn, libraryShared] == sharing && data.folders.contains { $0.id == id && $0.path == folder.path } && canFollow
+        func isListed(_ model: AppModel) -> Bool {
+            model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
+                && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
         }
+        func isCurrent() -> Bool { [syncOn, libraryShared] == sharing && isListed(self) && canFollow }
         func ask(_ question: @escaping @MainActor () -> (Answer, always: Bool)) async -> (Answer, always: Bool)? {
             guard NSApp.isActive else { return nil }
             let answer = await Self.outsideTasks(question)
@@ -110,14 +112,23 @@ extension AppModel {
             deletes = answer == .yes
             if always { changes.followed.deletes = deletes }
         }
-        let gone = changes.deleted
+        let gone = changes.deleted, files = changes.files
         changes.keepDeleted()
-        setFollowed(id, changes.followed)
-        guard deletes == true else { return }
+        guard deletes == true else { return setFollowed(id, changes.followed) }
+        let done = changes.followed, before = followedLocations[id]
         let families = Self.fewNames(Set(gone.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         trashSharedRoot = sharedRoot
         moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
-                    note: String(localized: "Deleted from “\(name)”: \(families)"))
+                    note: String(localized: "Deleted from “\(name)”: \(families)")) { model in
+            // Data loss: the original can be back since the question, or its drive gone.
+            guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files else {
+                model.followsAgain = true
+                model.checkFollowedLocations()
+                return false
+            }
+            model.setFollowed(id, done)
+            return true
+        }
     }
 
     private func changes(in folder: WatchedFolder) async -> LocationChanges? {
@@ -171,8 +182,10 @@ extension AppModel {
                 let done = olds.subtracting(result.failed)
                 model.finishReplacing(done, records: result.records, placed: result.placed)
                 if model.syncOn { await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 })) }
-                await model.follow(Dictionary(changed.filter { done.contains($0.replacement.old) }
-                    .map { ($0.replacement.added, result.placed[$0.replacement.old] ?? $0.replacement.old) }, uniquingKeysWith: { first, _ in first }), in: folder)
+                if var followed = model.followedLocations[folder.id] {
+                    followed.follow(changed.filter { done.contains($0.replacement.old) }, placed: result.placed, in: root)
+                    model.setFollowed(folder.id, followed)
+                }
                 (replaced, failed) = (done.count, changed.count - done.count)
             }
         }
@@ -183,6 +196,7 @@ extension AppModel {
         endJob(.movingFonts)
         if var followed = followedLocations[folder.id], failed > 0 || updatedFromLocation < new.count {
             followed.decline(changes)
+            followed.keepLibraryVersions(of: changes.conflicts.filter { conflict in changed.contains { $0.original == conflict.original } })
             setFollowed(folder.id, followed)
         }
         releaseScans()

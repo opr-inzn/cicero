@@ -19,6 +19,7 @@ public enum DuplicateVersion: Sendable {
 
 public struct FileReplacement: Hashable, Sendable {
     var stamp: SharedFontStamp?
+    var incoming: Data?
     public let old: String
     public let added: String
 

@@ -45,7 +45,7 @@ extension ActivationEngine {
                 goingInOff[staged.path] = replacement
                 continue
             }
-            if let (new, trashed) = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp, leftInTrash: { leftInTrash += 1 }) {
+            if let (new, trashed) = replaceInPlace(old, with: Self.url(replacement.added), expected: replacement.stamp, incoming: replacement.incoming, leftInTrash: { leftInTrash += 1 }) {
                 done.append(replacement)
                 if let trashed { replacedOriginals[new] = trashed.path }
                 if new != replacement.old { placed[replacement.old] = new }
@@ -225,7 +225,7 @@ extension ActivationEngine {
 
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
-    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil,
+    func replaceInPlace(_ old: URL, with added: URL, expected: SharedFontStamp? = nil, incoming digest: Data? = nil,
                         leftInTrash: () -> Void = {}, checkpoint: (Trash.Step) throws -> Void = { _ in }) -> (String, URL?)? {
         let fm = FileManager.default
         let name = Self.replacementName(of: old, by: added)
@@ -233,7 +233,7 @@ extension ActivationEngine {
             ? old : Self.uniqueURL(for: isInFontLibrary(old.path) ? Self.libraryName(name) : name, in: old.deletingLastPathComponent())
         let source = Self.realFile(added)
         guard let original = SharedFontStamp(old.path), expected == nil || original == expected,
-              let incoming = SharedFontStamp(source.path) else { return nil }
+              let incoming = SharedFontStamp(source.path), digest == nil || incoming.digest == digest else { return nil }
         let token = UUID().uuidString
         let staged = old.deletingLastPathComponent().appendingPathComponent(Self.replacementPrefix + token, isDirectory: false)
         let note = replacingNotes.appendingPathComponent(token + ".json", isDirectory: false)

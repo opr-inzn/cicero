@@ -81,6 +81,16 @@
         }
       }
     },
+    "%@ changed fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ geänderte Schriften"
+          }
+        }
+      }
+    },
     "%@ Classifications": {
       "localizations": {
         "de": {
@@ -221,6 +231,16 @@
         }
       }
     },
+    "%@ fonts from “%@” couldn’t be updated in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften aus „%@“ konnten in Ciceros Bibliothek nicht aktualisiert werden"
+          }
+        }
+      }
+    },
     "%@ Foundries": {
       "localizations": {
         "de": {
@@ -251,12 +271,42 @@
         }
       }
     },
+    "%@ keep using the old version until they restart": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verwenden weiterhin die alte Version, bis sie neu gestartet werden"
+          }
+        }
+      }
+    },
+    "%@ keeps using the old version until it restarts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verwendet weiterhin die alte Version, bis die App neu gestartet wird"
+          }
+        }
+      }
+    },
     "%@ Locations": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Speicherorte"
+          }
+        }
+      }
+    },
+    "%@ new fonts": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ neue Schriften"
           }
         }
       }
@@ -2241,6 +2291,16 @@
         }
       }
     },
+    "1 changed font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 geänderte Schrift"
+          }
+        }
+      }
+    },
     "1 Extra Copy": {
       "localizations": {
         "de": {
@@ -2307,6 +2367,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Schriftdatei, die in der Sicherung fehlt"
+          }
+        }
+      }
+    },
+    "1 font from “%@” couldn’t be updated in Cicero’s Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift aus „%@“ konnte in Ciceros Bibliothek nicht aktualisiert werden"
+          }
+        }
+      }
+    },
+    "1 new font": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 neue Schrift"
           }
         }
       }
@@ -4447,6 +4527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alternativen"
+          }
+        }
+      }
+    },
+    "Always do this for “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für „%@“ immer so vorgehen"
           }
         }
       }
@@ -8783,6 +8873,16 @@
         }
       }
     },
+    "Delete %@ fonts from Cicero’s Library too?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften auch aus Ciceros Bibliothek löschen?"
+          }
+        }
+      }
+    },
     "Delete 1 Classification": {
       "localizations": {
         "de": {
@@ -8799,6 +8899,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Zeichensatz löschen"
+          }
+        }
+      }
+    },
+    "Delete 1 font from Cicero’s Library too?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift auch aus Ciceros Bibliothek löschen?"
           }
         }
       }
@@ -8909,6 +9019,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tags löschen"
+          }
+        }
+      }
+    },
+    "Deleted from “%@”: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus „%@“ gelöscht: %@"
           }
         }
       }
@@ -11609,6 +11729,22 @@
         }
       }
     },
+    "It changed in “%@” and in the Library. The replaced version goes to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift wurde in „%@“ und in der Bibliothek geändert. Die ersetzte Version geht in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It changed in “%@” and in the Library. The replaced version goes to the Bin."
+          }
+        }
+      }
+    },
     "It goes away on %@. The version you use stays.": {
       "localizations": {
         "de": {
@@ -11875,6 +12011,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beide behalten"
+          }
+        }
+      }
+    },
+    "Keep Library Up to Date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliothek aktuell halten"
+          }
+        }
+      }
+    },
+    "Keep Library Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bibliotheksversion behalten"
           }
         }
       }
@@ -12229,12 +12385,106 @@
         }
       }
     },
+    "The font goes to the Trash and disappears from all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift geht in den Papierkorb und verschwindet von allen Ihren Macs."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The font goes to the Bin and disappears from all your Macs."
+          }
+        }
+      }
+    },
+    "The font goes to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schrift geht in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The font goes to the Bin."
+          }
+        }
+      }
+    },
+    "The fonts go to the Trash and disappear from all your Macs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften gehen in den Papierkorb und verschwinden von allen Ihren Macs."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fonts go to the Bin and disappear from all your Macs."
+          }
+        }
+      }
+    },
+    "The fonts go to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften gehen in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fonts go to the Bin."
+          }
+        }
+      }
+    },
     "The location stays in Cicero.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "needs_review",
             "value": "Der Speicherort bleibt in Cicero."
+          }
+        }
+      }
+    },
+    "Update Cicero’s Library from “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek aus „%@“ aktualisieren?"
+          }
+        }
+      }
+    },
+    "Updated %@ fonts from “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften aus „%@“ aktualisiert"
+          }
+        }
+      }
+    },
+    "Updated 1 font from “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift aus „%@“ aktualisiert"
           }
         }
       }
@@ -12265,6 +12515,16 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Für alle die anderen Macs verwenden"
+          }
+        }
+      }
+    },
+    "Use Version From “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version aus „%@“ verwenden"
           }
         }
       }
@@ -13757,6 +14017,16 @@
         }
       }
     },
+    "No longer in “%@”: %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr in „%@“: %@."
+          }
+        }
+      }
+    },
     "No Matching Fonts": {
       "localizations": {
         "de": {
@@ -14163,6 +14433,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht enthalten in"
+          }
+        }
+      }
+    },
+    "Not copied from “%@”, because Cicero’s Library has another version: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht aus „%@“ kopiert, weil Ciceros Bibliothek eine andere Version enthält: %@"
           }
         }
       }
@@ -15069,6 +15349,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mac wurde entfernt"
+          }
+        }
+      }
+    },
+    "Replaced versions go to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ersetzte Versionen gehen in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaced versions go to the Bin."
           }
         }
       }
@@ -16629,6 +16925,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihr anderer Mac verwendet eine andere Bibliothek"
+          }
+        }
+      }
+    },
+    "Your other Macs get the changes too.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre anderen Macs erhalten die Änderungen ebenfalls."
           }
         }
       }
@@ -20881,6 +21187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Beim Hinzufügen von Schriftdateien"
+          }
+        }
+      }
+    },
+    "Which version of %@ do you want to keep in Cicero’s Library?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Welche Version von %@ möchten Sie in Ciceros Bibliothek behalten?"
           }
         }
       }

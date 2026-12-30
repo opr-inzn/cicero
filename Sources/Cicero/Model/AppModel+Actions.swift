@@ -1555,11 +1555,12 @@ extension AppModel {
         ask { $0.trashPlan = plan }
     }
 
-    func moveToTrash(_ plan: TrashPlan, note: String = "") {
+    func moveToTrash(_ plan: TrashPlan, note: String = "", when isCurrent: @escaping @MainActor (AppModel) async -> Bool = { _ in true }) {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
             guard !model.sync.removing, model.data.fontLibrary?.path == plan.libraryRoot else { return model.sharingChanged() }
+            guard await isCurrent(model) else { return }
             let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
