@@ -71,7 +71,7 @@ Bug reports, sample fonts, sample texts, ideas and pull requests are all welcome
 
 ## Roadmap
 
-Coming next: a **shared library for teams**, and more ways to sync the fonts in your own folders. How they could work, what comes later and what’s still open is in the [roadmap](docs/ROADMAP.md).
+Coming next: a **shared library for teams**. After that, **vertical text** for East Asian fonts, and a **Vault** for your font licenses. How they could work and what’s still open is in the [roadmap](docs/ROADMAP.md).
 
 ## Privacy
 
