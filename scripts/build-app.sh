@@ -35,6 +35,7 @@ fi
 # SwiftPM's build system links without telling clang which SDK it is, so the app would say it was built with the SDK of its deployment target (15), and a newer macOS would give it that release's look and behaviour. Hand the SDK to the link step too.
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 BUILD=(swift build -c "$CONFIGURATION" --arch arm64 -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDK")
+[[ $CONFIGURATION == release ]] && BUILD+=(-Xswiftc -Osize -Xlinker -no_exported_symbols)
 [[ "${MEASURE:-}" == 1 ]] && BUILD+=(-Xswiftc -DCICERO_MEASURE)
 [[ "${SIGN_IDENTITY:--}" == "-" ]] && BUILD+=(-Xswiftc -DCICERO_DEV)
 "${BUILD[@]}"
@@ -93,7 +94,7 @@ cp CHANGELOG.md "$APP/Contents/Resources/"
 cp Resources/GlyphsInfo-LICENSE.txt "$APP/Contents/Resources/"
 
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
-ditto "$BIN_DIR/Sparkle.framework" "$SPARKLE"
+ditto --arch arm64 "$BIN_DIR/Sparkle.framework" "$SPARKLE"
 rm -rf "$SPARKLE/XPCServices" "$SPARKLE/Versions/B/XPCServices"
 cp .build/artifacts/sparkle/Sparkle/LICENSE "$APP/Contents/Resources/Sparkle-LICENSE.txt"
 
