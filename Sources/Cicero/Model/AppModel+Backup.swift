@@ -236,22 +236,26 @@ extension AppModel {
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
 
+        let notStopped = String(localized: "Couldn’t turn off sync. Nothing was restored.")
+        if setup == .replace, !(await waitForSync()) { return showToast(Task.isCancelled ? canceled : notStopped) }
         guard !Task.isCancelled else { return showToast(canceled) }
-        stopWaitingForLibrary()
-        if setup == .replace, !(await prepareForReplace(begin: fonts ? { !Task.isCancelled } : commit)) {
-            if Task.isCancelled { showToast(canceled) }
-            return
-        }
         let fontLibrary = replacesLibrary ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
         if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepingOutOf: keepOut, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
-        let stop = { [self] in
+        let stop = { [self] (message: String) in
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
             if fontResult != nil { rescanQuietly() }
-            showToast(canceled)
+            showToast(message)
         }
-        guard !Task.isCancelled else { return stop() }
+        guard !Task.isCancelled else { return stop(canceled) }
+        if setup == .replace {
+            guard commit() else { return stop(canceled) }
+            stopWaitingForLibrary()
+            guard await prepareForReplace() else {
+                return stop(fonts ? String(localized: "Couldn’t turn off sync. The font files were restored, but not the setup.") : notStopped)
+            }
+        }
 
         let restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary,
                                        fallbackPaths: fontResult?.fallbackPaths ?? [:])
@@ -259,7 +263,8 @@ extension AppModel {
         let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
         let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value
         await enqueued { [restored] model in
-            guard commit() else { return stop() }
+            guard commit() else { return stop(canceled) }
+            model.stopWaitingForLibrary()
             var summary = UserData.MergeSummary()
             switch setup {
             case .merge:
