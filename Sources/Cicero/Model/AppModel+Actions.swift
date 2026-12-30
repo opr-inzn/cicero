@@ -3024,7 +3024,10 @@ extension AppModel {
         for index in data.smartSets.indices where data.smartSets[index].leafRules.contains(where: matches) {
             data.smartSets[index].removeRules(where: matches)
         }
-        for setID in setIDs { data.sidebar.forget("charset.\(setID)") }
+        for setID in setIDs {
+            data.sidebar.forget("charset.\(setID)")
+            stopSorting(by: .characterSet(setID))
+        }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
 

@@ -1155,11 +1155,7 @@ struct FontList: View {
     }
 
     private func setShown(_ shown: Bool, _ column: FontListColumn) {
-        if !shown, model.sortColumn == column {
-            let keepsOwnOrder = model.shownSort == nil
-            model.sort(by: .name)
-            model.keepsOwnOrder = keepsOwnOrder
-        }
+        if !shown { model.stopSorting(by: column) }
         if column.isStandard {
             hiddenColumns = Self.updating(hiddenColumns, column, adding: !shown)
         } else {
