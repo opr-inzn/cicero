@@ -418,7 +418,9 @@ extension UserData {
                 guard inner.id != outer.id, !removed.contains(inner.id), inner.isSwitched(like: outer) else { continue }
                 let rel: String?
                 if inner.path.hasPrefix(outer.path + "/") {
-                    rel = String(inner.path.dropFirst(outer.path.count + 1))
+                    // A link on the way may lead out of the outer folder, where its scan never goes, so the inner one's fonts would leave the library.
+                    let staysInside = Reachability.followingLinks(inner.path).hasPrefix(Reachability.followingLinks(outer.path) + "/")
+                    rel = staysInside ? String(inner.path.dropFirst(outer.path.count + 1)) : nil
                 } else if let outerPlace = localPlace(outerIndex), let innerPlace = localPlace(innerIndex),
                           let inside = FolderPath.relativePath(of: innerPlace, ifInside: outerPlace),
                           FolderPath.relationship(between: outer.url, and: inner.url) == .contains {

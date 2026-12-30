@@ -206,6 +206,8 @@ public enum Reachability {
         return place.mount?.isNetwork == true ? place.path : nil
     }
 
+    static func followingLinks(_ path: String) -> String { place(of: path).path }
+
     private static let lookups = DispatchQueue(label: "Cicero drive lookup", qos: .userInitiated)
 
     public static func networkDrives(of paths: [UUID: String]) async -> [UUID: String] {
