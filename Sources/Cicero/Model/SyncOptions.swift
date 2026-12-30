@@ -548,7 +548,8 @@ import CiceroCore
                     }
                     let asked = fonts
                     guard model.canAskAboutSync(revision), let share = askAboutFonts(asked, active: model.shareActive) else { return }
-                    guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
+                    let inPlace = root.path == old?.path
+                    guard let files: [String] = await check({ inPlace ? [] : old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
                     guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
                     guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
                         message = String(localized: "Couldn’t turn on sync. Try again.")
@@ -580,9 +581,11 @@ import CiceroCore
                         message = String(localized: "The fonts in your Fonts folder changed. Try again.")
                         return
                     }
-                    guard await model.transfer(share ? paths : [], intoLibrary: true, destination: root) else {
-                        if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
-                        return
+                    if share || !inPlace {
+                        guard await model.transfer(share ? paths : [], intoLibrary: true, destination: root) else {
+                            if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
+                            return
+                        }
                     }
                 }
                 if !resume, UserDefaults.standard.bool(forKey: "sync.hasRecord") { await model.runSync(.newLibrary(old), omitting: omissions) }
