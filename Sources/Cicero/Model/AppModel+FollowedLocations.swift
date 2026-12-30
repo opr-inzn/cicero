@@ -25,7 +25,9 @@ extension AppModel {
 
     func follow(_ copies: [String: String], in folder: WatchedFolder, new: Set<String> = []) async {
         guard !copies.isEmpty, data.fontLibrary != nil else { return }
-        setFollowed(folder.id, await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id]))
+        var followed = await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id])
+        (followed.updates, followed.deletes) = (followedLocations[folder.id]?.updates, followedLocations[folder.id]?.deletes)
+        setFollowed(folder.id, followed)
     }
 
     func forgetFollowed(_ originals: Set<String>) {
@@ -44,7 +46,7 @@ extension AppModel {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             isFollowing = true
-            for folder in data.folders where followedLocations[folder.id].map({ $0.updates != false }) == true {
+            for folder in data.folders where followedLocations[folder.id] != nil {
                 await checkFollowed(folder)
             }
             isFollowing = false
@@ -70,7 +72,8 @@ extension AppModel {
     private func checkFollowed(_ folder: WatchedFolder) async {
         guard await readyToFollow(), var changes = await changes(in: folder) else { return }
         let id = folder.id, name = folderName(id), sharing = [syncOn, libraryShared]
-        if !changes.leftOut.isEmpty {
+        let isOff = changes.followed.updates == false
+        if !isOff, !changes.leftOut.isEmpty {
             showToast(String(localized: "Not copied from “\(name)”, because Cicero’s Library has another version: \(Self.fewNames(changes.leftOut))"))
         }
         func isListed(_ model: AppModel) -> Bool {
@@ -84,7 +87,7 @@ extension AppModel {
             return await isCurrent() ? answer : nil
         }
 
-        if changes.hasUpdates, !changes.isDeclined {
+        if !isOff, changes.hasUpdates, !changes.isDeclined {
             var updates = changes.followed.updates == true
             if !updates {
                 let asked = changes
@@ -95,13 +98,16 @@ extension AppModel {
                 setFollowed(id, changes.followed)
                 if updates {
                     guard let now = await self.changes(in: folder) else { return }
+                    if !always, now.replacesMore(than: asked) {
+                        followsAgain = true
+                        return
+                    }
                     changes = now
                 }
             }
             if updates { return await update(changes.changed, new: changes.new, of: changes, in: folder, named: name) }
-            guard !(changes.followed.updates == false) else { return }
         }
-        if !changes.conflicts.isEmpty {
+        if changes.followed.updates != false, !changes.conflicts.isEmpty {
             let asked = changes
             guard let (answer, _) = await ask({ self.askAboutVersions(asked, in: name) }) else { return }
             if answer == .yes { return await update(changes.conflicts, new: [], of: changes, in: folder, named: name) }
@@ -182,6 +188,7 @@ extension AppModel {
                 guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root, model.data.folders.contains(where: { $0.id == folder.id }),
                       model.locationCopy?.isCancelled == false, await model.sharingStillMatches(shared), await model.prepareActivation() else { return failed = changed.count }
                 guard await model.fontFiles(in: folder, engine: model.engine) == changes.files else { return model.updateIsStale = true }
+                guard model.locationCopy?.isCancelled == false else { return failed = changed.count }
                 model.fileStage = .replacing
                 let olds = Set(changed.map(\.replacement.old))
                 switched = !model.library.activePaths.isDisjoint(with: olds)

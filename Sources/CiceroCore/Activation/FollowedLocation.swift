@@ -78,6 +78,10 @@ public struct LocationChanges: Sendable {
 
     public var hasUpdates: Bool { !new.isEmpty || !changed.isEmpty }
     public var isDeclined: Bool { pending.allSatisfy { followed.declined[$0.key] == $0.value } }
+    public func replacesMore(than asked: Self) -> Bool {
+        !Set(changed.map { [$0.original, $0.replacement.old] }).isSubset(of: asked.changed.map { [$0.original, $0.replacement.old] })
+    }
+
     public var asksAboutDeletions: Bool { deleted.count > 10 || allGone || deleted.contains { !$0.isOwnCopy } }
 
     public mutating func decline() { followed.decline(self) }
@@ -125,9 +129,10 @@ extension ActivationEngine {
         let stamps = Self.inParts(Array(Set(copies.keys).union(copies.values))) { SharedFontStamp($0) }.compactMapValues(\.self)
         for (path, copy) in copies {
             guard let stamp = stamps[path], stamps[copy]?.digest == stamp.digest else { continue }
-            let name = String(path.dropFirst(folder.count + 1))
-            followed.files[name] = .init(digest: stamp.digest, version: stamp.attributes.version, copy: String(copy.dropFirst(root.count + 1)),
-                                         fonts: Self.keys(path), isOwnCopy: new.contains(copy) || followed.files[name]?.isOwnCopy == true)
+            let name = String(path.dropFirst(folder.count + 1)), place = String(copy.dropFirst(root.count + 1)), before = followed.files[name]
+            let isKnown = before?.copy == place && before?.digest == stamp.digest && before?.isOwnCopy == true
+            followed.files[name] = .init(digest: stamp.digest, version: stamp.attributes.version, copy: place, fonts: Self.keys(path),
+                                         isOwnCopy: new.contains(copy) || isKnown)
             followed.declined[name] = nil
         }
         return followed
