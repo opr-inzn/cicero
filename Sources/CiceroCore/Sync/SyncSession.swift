@@ -34,13 +34,16 @@ public struct SyncSession: Sendable {
             public let text: String
             public var rules: [SmartRule] = []
             public var matchAll = true
+            var ids: [String] = []
         }
 
-        public struct Row: Equatable, Sendable {
+        public struct Row: Identifiable, Equatable, Sendable {
+            public let id: String
             public let kind: Kind
             public let name: String
             public let local: Value
             public let synced: Value
+            public let source: String?
         }
 
         public fileprivate(set) var rows: [Row] = []
@@ -184,25 +187,46 @@ public struct SyncSession: Sendable {
         return apply(to: data, appPath: appPath)
     }
 
-    public mutating func join(_ library: SyncState, data: UserData, prefersOwn: Bool, at date: Date = Date(),
+    public mutating func join(_ library: SyncState, data: UserData, prefersOwn: Bool, ownRows: Set<Differences.Row.ID> = [], at date: Date = Date(),
                               appPath: (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) -> UserData {
+        let prefers = prefersOwn ? { _ in true } : Self.preference(ownRows, joining: library, data: data)
         state = SyncState()
         receive([library])
-        var joined = apply(to: data, appPath: appPath)
-        Self.mergeForJoin(&joined, data, prefersOwn)
+        let there = apply(to: data, appPath: appPath)
+        var joined = there
+        Self.mergeForJoin(&joined, data, prefers)
+        if !prefersOwn && !ownRows.isEmpty { Self.followFoundries(&joined, data, there, prefers) }
         record(joined, at: date)
         return apply(to: joined, appPath: appPath)
     }
 
-    private static func mergeForJoin(_ joined: inout UserData, _ local: UserData, _ prefersOwn: Bool) {
-        if prefersOwn {
-            let apps = Dictionary(local.sets.map { ($0.id, $0.apps) }, uniquingKeysWith: { first, _ in first })
-            for i in joined.sets.indices {
-                guard let own = apps[joined.sets[i].id], own.isEmpty || joined.sets[i].apps.isEmpty else { continue }
-                joined.sets[i].apps = own
+    private static func preference(_ ownRows: Set<Differences.Row.ID>, joining library: SyncState, data: UserData) -> UserData.Preference {
+        guard !ownRows.isEmpty else { return { _ in nil } }
+        let rows = Set(differences(joining: library, data: data).rows.map(\.id))
+        return !rows.isEmpty && rows.isSubset(of: ownRows) ? { _ in true } : { rows.contains($0.text) ? ownRows.contains($0.text) : nil }
+    }
+
+    private static func mergeForJoin(_ joined: inout UserData, _ local: UserData, _ prefersOwn: UserData.Preference) {
+        let apps = Dictionary(local.sets.map { ($0.id, $0.apps) }, uniquingKeysWith: { first, _ in first })
+        for i in joined.sets.indices {
+            let id = joined.sets[i].id
+            guard let own = apps[id], own.isEmpty || joined.sets[i].apps.isEmpty, prefersOwn(SyncKey(.setName, id.uuidString)) == true else { continue }
+            joined.sets[i].apps = own
+        }
+        joined.merge(local, joining: true, prefersOther: prefersOwn, exists: { _ in false })
+    }
+
+    // Two foundries can share one name, so the name alone doesn't say which one's row a font without a row of its own follows.
+    private static func followFoundries(_ joined: inout UserData, _ local: UserData, _ there: UserData, _ prefersOwn: UserData.Preference) {
+        let raws = Set(local.foundryRenames.keys).union(there.foundryRenames.keys).sorted()
+        for (family, here) in local.foundryOverrides where prefersOwn(SyncKey(.foundry, family)) == nil {
+            guard let theirs = there.foundryOverrides[family] else { continue }
+            if let raw = raws.first(where: { (local.foundryRenames[$0] ?? $0) == here && (there.foundryRenames[$0] ?? $0) == theirs }) {
+                joined.foundryOverrides[family] = joined.foundryRenames[raw] ?? raw
+            } else if here == theirs {
+                joined.foundryOverrides[family] = here
             }
         }
-        joined.merge(local, prefersOther: prefersOwn, joining: true, exists: { _ in false })
     }
 
     public static func differences(joining library: SyncState, data: UserData) -> Differences {
@@ -211,19 +235,27 @@ public struct SyncSession: Sendable {
         let there = session.apply(to: data, appPath: usualAppPath), own = SyncState.values(of: data), theirs = session.shown
         func joined(_ prefersOwn: Bool) -> JoinPreview {
             var joined = there
-            Self.mergeForJoin(&joined, data, prefersOwn)
+            Self.mergeForJoin(&joined, data) { _ in prefersOwn ? true : nil }
             return JoinPreview(joined)
         }
         let synced = joined(false), local = joined(true)
         var items: [SyncKey: Differences.Kind] = [:]
+        var sources: [SyncKey: SyncStamp] = [:]
+        var linked = Set<SyncKey>()
         for key in Set(local.values.keys).union(synced.values.keys) where local.values[key] != synced.values[key] {
             guard let (kind, parts) = key.parsed else { continue }
+            var row = key
             switch kind {
             case .rating: items[key] = .rating
             case .note: items[key] = .note
             case .tag: items[key] = .tag
-            case .setName, .setParent, .setApp: items[SyncKey(.setName, parts[0])] = .folder
-            case .smartName, .smartParent, .smartRules: items[SyncKey(.smartName, parts[0])] = .smart
+            case .setName, .setParent, .setApp:
+                row = SyncKey(.setName, parts[0])
+                items[row] = .folder
+                if kind == .setApp { linked.insert(row) }
+            case .smartName, .smartParent, .smartRules:
+                row = SyncKey(.smartName, parts[0])
+                items[row] = .smart
             case .characterSet: items[key] = .coverage
             case .foundryName: items[key] = .foundry
             case .classificationName, .classification: items[key] = .classification
@@ -234,19 +266,28 @@ public struct SyncSession: Sendable {
                 if !names.contains(where: { $0.value == here && theirs[SyncKey(field, $0.key)] == there }) {
                     items[key] = kind == .foundry ? .foundry : .classification
                 }
-            case .order, .setFamily, .setStyle, .familyTag: break
+            case .order, .setFamily, .setStyle, .familyTag: continue
+            }
+            if let stamp = session.state.entries[key]?.stamp { sources[row] = max(sources[row] ?? stamp, stamp) }
+        }
+        if !linked.isEmpty {
+            for (key, entry) in session.state.entries where key.kind == .setApp {
+                guard let id = key.parsed?.parts[0], case let row = SyncKey(.setName, id), linked.contains(row) else { continue }
+                sources[row] = max(sources[row] ?? entry.stamp, entry.stamp)
             }
         }
         var result = Differences()
         for (key, kind) in items.sorted(by: { $0.key.text < $1.key.text }) {
             guard let id = key.parsed?.parts.first else { continue }
+            let entry = session.state.entries[key].flatMap { $0.isDeleted ? nil : $0 }
+            let source = entry == nil && [.folder, .smart].contains(kind) ? nil : sources[key] ?? entry?.stamp
             let name: String
             switch kind {
             case .folder, .smart: name = local.values[key] ?? synced.values[key] ?? "–"
             case .coverage: name = local.coverage[id]?.name ?? synced.coverage[id]?.name ?? "–"
             default: name = id
             }
-            result.rows.append(.init(kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id)))
+            result.rows.append(.init(id: key.text, kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id), source: source?.device))
         }
         result.rows.sort {
             if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
@@ -259,21 +300,23 @@ public struct SyncSession: Sendable {
         let values: [SyncKey: String]
         let smart: [String: SmartSet]
         let coverage: [String: CustomCharacterSet]
-        let apps: [String: [String]]
+        let apps: [String: [LinkedApp]]
 
         init(_ data: UserData) {
             values = SyncState.values(of: data)
             smart = Dictionary(data.smartSets.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
             coverage = Dictionary(data.customCharacterSets.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
-            apps = Dictionary(data.sets.map { ($0.id.uuidString, $0.apps.map(\.name)) }, uniquingKeysWith: { first, _ in first })
+            apps = Dictionary(data.sets.map { ($0.id.uuidString, $0.apps) }, uniquingKeysWith: { first, _ in first })
         }
 
-        func folderPath(_ id: String, smart: Bool = false) -> String? {
+        func folderPath(_ id: String, smart: Bool = false, ids: inout [String]) -> String? {
+            ids.append(id)
             guard let name = values[SyncKey(smart ? .smartName : .setName, id)] else { return nil }
             var names = [name], seen: Set<String> = [id]
             var parent = values[SyncKey(smart ? .smartParent : .setParent, id)]
             while let next = parent, seen.insert(next).inserted, let name = values[SyncKey(.setName, next)] {
                 names.append(name)
+                ids.append(next)
                 parent = values[SyncKey(.setParent, next)]
             }
             return names.reversed().joined(separator: " › ")
@@ -283,17 +326,20 @@ public struct SyncSession: Sendable {
             guard let text = values[key] else { return .init(text: key.kind == .classificationName ? Classification.localizedName(id) : "") }
             switch key.kind {
             case .setName, .smartName:
-                let path = folderPath(id, smart: key.kind == .smartName) ?? text
+                var ids: [String] = []
+                let path = folderPath(id, smart: key.kind == .smartName, ids: &ids) ?? text
                 guard key.kind == .smartName, var set = smart[id] else {
-                    return .init(text: ([path] + (apps[id] ?? [])).joined(separator: " · "))
+                    let apps = apps[id] ?? []
+                    return .init(text: ([path] + apps.map(\.name)).joined(separator: " · "), ids: ids + apps.map(\.bundleID))
                 }
                 set.updateRules { rule in
-                    if rule.field == .set { rule.value = folderPath(rule.value) ?? "–" }
+                    if rule.field == .set { rule.value = folderPath(rule.value, ids: &ids) ?? "–" }
                     if rule.field == .characterSet, rule.value.hasPrefix("custom.") {
+                        ids.append(rule.value)
                         rule.value = coverage[String(rule.value.dropFirst(7))]?.name ?? "–"
                     }
                 }
-                return .init(text: path, rules: set.rules, matchAll: set.matchAll)
+                return .init(text: path, rules: set.rules, matchAll: set.matchAll, ids: ids)
             case .characterSet:
                 guard let set = coverage[id] else { return .init(text: "") }
                 return .init(text: set.name + " · " + set.characters)

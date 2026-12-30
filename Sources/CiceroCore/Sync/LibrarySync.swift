@@ -103,11 +103,13 @@ public actor LibrarySync {
         public let device: String
     }
 
-    var computers: [Mac] {
+    var computers: [Mac] { stored.map { computers(in: $0.library) } ?? [] }
+
+    func computers(in library: UUID?) -> [Mac] {
         var newest = [String: Mac]()
         for (key, item) in seen {
             guard let device = item.file?.device, device != stored?.session.device, !item.ignored,
-                  item.library == stored?.library, let name = item.name else { continue }
+                  item.library == library ?? item.library, let name = item.name else { continue }
             if let old = newest[device], (old.changed ?? .distantPast, old.id) >= (item.changed ?? .distantPast, key) { continue }
             newest[device] = Mac(id: key, name: name, changed: item.changed, device: device)
         }
@@ -567,7 +569,7 @@ public actor LibrarySync {
         return .joins(SyncSession.differences(joining: there, data: data))
     }
 
-    public func join(in library: URL, data: UserData, prefersOwn: Bool, replacingLibrary: Bool = false, selected: UUID? = nil, expected: Review? = nil, at date: Date = Date(),
+    public func join(in library: URL, data: UserData, prefersOwn: Bool, ownRows: Set<SyncSession.Differences.Row.ID> = [], replacingLibrary: Bool = false, selected: UUID? = nil, expected: Review? = nil, at date: Date = Date(),
                      appPath: @Sendable (_ bundleID: String, _ name: String) -> String = SyncSession.usualAppPath) async -> Join {
         guard removalRoot == nil else { return .failed(.removed) }
         guard before == nil else { return .failed(.cantWrite) }
@@ -598,7 +600,7 @@ public actor LibrarySync {
             let resumed = wait ? data : previous.session.sync(data, with: [state], at: date, appPath: appPath)
             return stage(data, joining: previous, joined: resumed, date: date)
         }
-        return stage(data, in: library, id: id, state: state, prefersOwn: prefersOwn, date: date, appPath: appPath)
+        return stage(data, in: library, id: id, state: state, prefersOwn: prefersOwn, ownRows: ownRows, date: date, appPath: appPath)
     }
 
     private func combined(_ id: UUID) -> SyncState {
@@ -609,14 +611,14 @@ public actor LibrarySync {
         return state
     }
 
-    private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
+    private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, ownRows: Set<SyncSession.Differences.Row.ID>, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         if stored?.removedHere == true || state.removed(joining.session.device) { joining.session = SyncSession(hardware: hardware) }
         joining.activeDisabled = stored?.activeDisabled
         joining.lastFolder = library.path
         joining.hasWritten = true
         joining.chosenLibrary = groups.count > 1 ? id : nil
-        let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, at: date, appPath: appPath)
+        let joined = joining.session.join(state, data: data, prefersOwn: prefersOwn, ownRows: ownRows, at: date, appPath: appPath)
         return stage(data, joining: joining, joined: joined, date: date)
     }
 

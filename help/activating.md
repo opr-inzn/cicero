@@ -113,7 +113,7 @@ With sync off, click **Change** next to **Cicero’s Library** in **Preferences 
 
 1. On the other Mac, open **Preferences → Sync**. In the menu next to **Cicero’s Library**, choose the shared library if it’s listed. For a network drive, choose **Another Folder** and select the same folder you chose on the first Mac. You can also use **Another Folder** if your cloud library isn’t listed. Turn on **Sync across Macs**.
 2. If asked, clear the checkbox to keep this Mac’s own fonts here. To share them later, open **Preferences → Sync** and click **Details** next to the fonts only on this Mac.
-3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, choose **This Mac** or **Other Mac** (or **Other Macs**) for all the differences and click **Join**.
+3. Cicero backs up this Mac’s setup and keeps what only one Mac has. If anything differs, click **Use** next to the version you want to keep for each difference, or use the button above the list to choose one Mac for all of them. Then click **Join**. Unless you choose otherwise, the shared library’s version is kept.
 
 ### What changes on your other Macs
 

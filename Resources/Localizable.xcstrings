@@ -71,16 +71,6 @@
         }
       }
     },
-    "%@ (this Mac) and %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (dieser Mac) und %@"
-          }
-        }
-      }
-    },
     "%@ (this Mac) and %@ other Macs": {
       "localizations": {
         "de": {
@@ -2177,6 +2167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@er"
+          }
+        }
+      }
+    },
+    "(this Mac)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "(dieser Mac)"
           }
         }
       }
@@ -12235,6 +12235,46 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Der Speicherort bleibt in Cicero."
+          }
+        }
+      }
+    },
+    "Use %@ for All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Für alle „%@“ verwenden"
+          }
+        }
+      }
+    },
+    "Use Other Mac for All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Für alle den anderen Mac verwenden"
+          }
+        }
+      }
+    },
+    "Use Other Macs for All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Für alle die anderen Macs verwenden"
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Verwendet"
           }
         }
       }
