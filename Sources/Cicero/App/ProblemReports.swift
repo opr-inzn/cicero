@@ -195,11 +195,12 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         if !kind.isEmpty { note["Cicero.problemKind"] = kind }
         let images = body["usedImages"] as? [[String: Any]] ?? []
         let threads = body["threads"] as? [[String: Any]] ?? []
-        if let index = images.firstIndex(where: { $0["name"] as? String == "Cicero" }),
-           let uuid = images[index]["uuid"] as? String,
-           let thread = threads.first(where: { $0["triggered"] as? Bool == true }) {
-            let offsets = (thread["frames"] as? [[String: Any]] ?? []).filter { $0["imageIndex"] as? Int == index }.compactMap { $0["imageOffset"] as? Int }
-            note["Cicero.problemPlace"] = place(uuid, offsets)
+        if let thread = threads.first(where: { $0["triggered"] as? Bool == true }) {
+            note["Cicero.problemPlace"] = place((thread["frames"] as? [[String: Any]] ?? []).compactMap { frame in
+                guard let index = frame["imageIndex"] as? Int, images.indices.contains(index), ownBinaries.contains(images[index]["name"] as? String ?? ""),
+                      let uuid = images[index]["uuid"] as? String, let offset = frame["imageOffset"] as? Int else { return nil }
+                return (uuid, offset)
+            })
         }
         return note
     }
@@ -227,24 +228,26 @@ final class ProblemReports: NSObject, MXMetricManagerSubscriber, NSSharingServic
         case (false, true): innermostFirst = path
         default: return note
         }
-        var uuid: String?
-        var offsets: [Int] = []
-        for current in innermostFirst where offsets.count < placesSent {
-            if current["binaryName"] as? String == "Cicero", let id = current["binaryUUID"] as? String, uuid == nil || uuid == id,
-               let offset = current["offsetIntoBinaryTextSegment"] as? Int {
-                uuid = id
-                offsets.append(offset)
-            }
-        }
-        if let uuid { note["Cicero.problemPlace"] = place(uuid, offsets) }
+        note["Cicero.problemPlace"] = place(innermostFirst.compactMap { frame in
+            guard ownBinaries.contains(frame["binaryName"] as? String ?? ""), let uuid = frame["binaryUUID"] as? String,
+                  let offset = frame["offsetIntoBinaryTextSegment"] as? Int else { return nil }
+            return (uuid, offset)
+        })
         return note
     }
 
     private nonisolated static let placesSent = 6
 
-    private nonisolated static func place(_ uuid: String, _ offsets: [Int]) -> String? {
-        guard !offsets.isEmpty else { return nil }
-        return uuid.replacingOccurrences(of: "-", with: "").lowercased() + ":" + offsets.prefix(placesSent).map { String($0, radix: 16) }.joined(separator: ",")
+    private nonisolated static let ownBinaries: Set<String> = ["Cicero", "libCiceroShared.dylib"]
+
+    private nonisolated static func place(_ frames: [(uuid: String, offset: Int)]) -> String? {
+        var parts: [(uuid: String, offsets: [String])] = []
+        for frame in frames.prefix(placesSent) {
+            let uuid = frame.uuid.replacingOccurrences(of: "-", with: "").lowercased()
+            if parts.last?.uuid != uuid { parts.append((uuid, [])) }
+            parts[parts.count - 1].offsets.append(String(frame.offset, radix: 16))
+        }
+        return parts.isEmpty ? nil : parts.map { $0.uuid + ":" + $0.offsets.joined(separator: ",") }.joined(separator: ";")
     }
 
     private nonisolated static func save(_ text: String, named name: String) -> Bool {

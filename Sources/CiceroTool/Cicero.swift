@@ -3,7 +3,6 @@ import CiceroCommands
 import CiceroCore
 import Foundation
 
-@main
 struct Cicero: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "cicero",
@@ -18,9 +17,9 @@ struct Cicero: AsyncParsableCommand {
                       Rate.self, Note.self, Export.self, Trash.self, Import.self, Show.self, MCPServer.self]
     )
 
-    static func main() async {
+    @MainActor
+    static func run(_ arguments: [String]) async {
         Reachability.stopDownloads()
-        let arguments = Array(CommandLine.arguments.dropFirst())
         var command: ParsableCommand
         do {
             command = try parseAsRoot(arguments)
