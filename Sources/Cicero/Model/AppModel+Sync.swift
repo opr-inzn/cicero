@@ -814,7 +814,7 @@ extension AppModel: SyncHost {
     }
 
     func prepareForReplace() async -> Bool {
-        guard !store.isReadOnly else { return false }
+        guard !store.isReadOnly, !sync.removing else { return false }
         if librarySettingsAvailable && sync.service == nil {
             let current = data, support = locations.support
             let saved = await Task.detached { SyncStore.prepareForReplace(current, support: support) }.value

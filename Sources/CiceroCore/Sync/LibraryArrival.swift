@@ -12,7 +12,8 @@ extension ActivationEngine {
             return try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
         }
         func ready(_ root: URL) -> LibraryArrival {
-            guard let files = children(SyncFolder(library: root).url) else { return .waiting }
+            let folder = SyncFolder(library: root).url
+            guard let files = children(folder) else { return onlineOnly(folder.path) ? .problem(.notDownloaded) : .waiting }
             var valid = false, downloading = false, damaged = false
             for file in files where file.lastPathComponent.hasPrefix(".") && file.lastPathComponent.hasSuffix(".cicerosync.icloud") {
                 downloading = true
@@ -52,7 +53,7 @@ extension ActivationEngine {
         }
         var info = stat()
         guard lstat(folder.path, &info) == 0 else { return .problem(errno == ENOENT ? .folderMissing : .noAccess) }
-        guard !onlineOnly(folder.path) else { return hasMarker(folder) ? .waiting : .downloadFolder }
+        guard !onlineOnly(folder.path) else { return hasMarker(folder) ? .problem(.notDownloaded) : .downloadFolder }
         guard let items = children(folder) else { return .problem(.noAccess) }
         if hasMarker(folder) { return ready(folder) }
         let folders = items.filter { !$0.lastPathComponent.hasPrefix(".") && isFolder($0.path) }

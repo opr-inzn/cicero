@@ -14,7 +14,7 @@ extension AppModel {
                 attempts += 1
                 let arrival = await SyncPlace.arriving(in: url, search: joining)
                 guard !Task.isCancelled, let self, waitingForLibrary == url.path else { return }
-                if arrival == .downloadFolder && !joining {
+                if arrival == .downloadFolder && (!joining || attempts >= 3) {
                     stopWaitingForLibrary()
                     return showToast(String(localized: "Download this folder in Finder, then try again."))
                 }

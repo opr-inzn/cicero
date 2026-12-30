@@ -36,7 +36,7 @@ extension AppModel {
 
     func activeSender(_ changes: [ActiveFont]) -> String {
         let devices = Set(changes.map(\.stamp.device))
-        if devices.count == 1, let id = devices.first, let mac = sync.macs.first(where: { $0.id == id + ".cicerosync" }) { return mac.name }
+        if devices.count == 1, let id = devices.first, let mac = sync.macs.first(where: { $0.device == id }) { return mac.name }
         return String(localized: "another Mac")
     }
 

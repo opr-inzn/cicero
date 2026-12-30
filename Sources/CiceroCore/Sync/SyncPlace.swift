@@ -193,7 +193,11 @@ public struct SyncPlace: Hashable, Sendable {
             if places.count > 1 { return .ambiguous }
             if let match = places.first { url = match.url }
         }
-        let arrival = ActivationEngine.libraryArrival(in: url)
+        var arrival = ActivationEngine.libraryArrival(in: url)
+        if waitForDownloads, arrival == .downloadFolder {
+            _ = try? Reachability.listing { try FileManager.default.contentsOfDirectory(atPath: url.path) }
+            arrival = ActivationEngine.libraryArrival(in: url)
+        }
         guard waitForDownloads, arrival == .problem(.notDownloaded) else { return arrival }
         let folder = SyncFolder(library: ActivationEngine.sharedLibrary(in: url) ?? url)
         guard let names = try? folder.names() else { return arrival }

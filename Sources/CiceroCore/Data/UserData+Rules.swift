@@ -120,7 +120,7 @@ extension UserData {
     }
 
     public mutating func deleteTags(_ names: Set<String>) {
-        tagRenames = tagRenames?.filter { !names.contains($0.value) }
+        tagRenames = tagRenames?.filter { !names.contains($0.key) && !names.contains($0.value) }
         tags.removeAll(where: names.contains)
         for (family, tags) in familyTags where tags.contains(where: names.contains) {
             let left = tags.filter { !names.contains($0) }

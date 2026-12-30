@@ -9,6 +9,18 @@ struct SyncedRules: Codable {
     var matchAll: Bool
     var rules: [SmartRule]
 
+    init(matchAll: Bool, rules: [SmartRule]) {
+        self.matchAll = matchAll
+        self.rules = rules
+    }
+
+    init?(value: String) {
+        guard let rules = decoded(SyncedRules.self, value) else { return nil }
+        self = rules
+    }
+
+    var value: String { json(self) }
+
     static func renamingTags(in value: String, _ name: (String) -> String) -> String? {
         guard value.contains("\"tag\""), var rules = decoded(SyncedRules.self, value) else { return nil }
         var changed = false

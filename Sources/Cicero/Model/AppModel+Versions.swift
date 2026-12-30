@@ -41,7 +41,7 @@ extension AppModel {
     func sourceMac(_ item: SharedVersions.Item) -> String {
         guard let device = decisions.origins[item.digest] else { return String(localized: "Unknown") }
         if device == versionDevice { return String(localized: "\(Self.computer) (this Mac)") }
-        return sync.macs.first { $0.id == device + ".cicerosync" }?.name ?? String(localized: "Unknown")
+        return sync.macs.first { $0.device == device }?.name ?? String(localized: "Unknown")
     }
 
     func chooseVersions(_ answers: [String: String], expected: [SharedVersions.Group], all: Bool = false) {
