@@ -79,6 +79,7 @@ Closing every window leaves Cicero running, so app folders and Adobe documents' 
     Undo on the toast, and their smart folder rules then name the subfolder (`<location id>/<path>`). One with other apps stays a location of its own, so
     no font turns on or off. A library saved before is put together the same way as it's read
     (`UserData.absorbNestedFolders`). A location reached through a link that leads out of the other one stays its own.
+    Versions that merged it left it out of the saved scan: its fonts then come back as they were, not as new ones.
     Cicero's own "Added Fonts" (doc) appears here when it has fonts, the files added one at a time (see Opening and
     adding files; row menu: Reveal in Finder, which selects them). Never its Inactive folder (Inactive lists those
     fonts) nor its Font Library (see Activation), which takes the place of ~/Library/Fonts.

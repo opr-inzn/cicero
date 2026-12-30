@@ -244,6 +244,14 @@ public enum FolderPath {
         (Reachability.followingLinks(path) + "/").lowercased().hasPrefix((Reachability.followingLinks(folder) + "/").lowercased())
     }
 
+    static func staysApart(_ path: String, from folder: String) -> Bool {
+        !leadsInside(path, folder) || Reachability.isOnUnpluggedDrive(path)
+    }
+
+    static func apartInAnother(_ folders: [WatchedFolder]) -> [WatchedFolder] {
+        folders.filter { inner in folders.contains { inner.path.hasPrefix($0.path + "/") && staysApart(inner.path, from: $0.path) } }
+    }
+
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
         // Before macOS is asked: to it, a link lies in the folder that holds it, wherever it leads.
         if item.path.hasPrefix(directory.path + "/"), !leadsInside(item.path, directory.path) { return .other }
