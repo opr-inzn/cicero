@@ -79,10 +79,10 @@ If you turn on [Sync across Macs](help/activating.md#sync-across-macs), your fon
 
 ## Credits
 
-- Language data: [Hyperglot](https://github.com/rosettatype/hyperglot) by Rosetta, Apache License 2.0.
-- Character sets: [Latin S–XL](https://github.com/koeberlin/Latin-Character-Sets) by Christoph Koeberlin (MIT), [Adobe Latin](https://github.com/adobe-type-tools/adobe-latin-charsets) by Adobe (MIT), the [Google Fonts glyph sets](https://github.com/googlefonts/glyphsets) (Apache License 2.0), and Unicode block data from the [Unicode Character Database](https://www.unicode.org/ucd/) (Unicode License V3).
-- Order of Latin, Greek and Cyrillic letters: the glyph names, categories and scripts of [GlyphsInfo](https://github.com/schriftgestalt/GlyphsInfo) by Georg Seifert, BSD 3-Clause License.
-- Updates: [Sparkle](https://sparkle-project.org).
-- Typefaces: [Mischief](https://www.lucasportron.com) by Lucas Portron and [ABC Areal](https://abcdinamo.com/typefaces/areal) by Dinamo.
+- **Languages:** [Hyperglot](https://github.com/rosettatype/hyperglot) by Rosetta ([license](Resources/Languages-LICENSE.txt))
+- **Character sets:** [Latin S–XL](https://github.com/koeberlin/Latin-Character-Sets) by Christoph Koeberlin, [Adobe Latin](https://github.com/adobe-type-tools/adobe-latin-charsets), [Google Fonts glyph sets](https://github.com/googlefonts/glyphsets) and the [Unicode Character Database](https://www.unicode.org/ucd/) ([licenses](Resources/CharacterSets-LICENSES.txt))
+- **Letter order:** [GlyphsInfo](https://github.com/schriftgestalt/GlyphsInfo) by Georg Seifert ([license](Resources/GlyphsInfo-LICENSE.txt))
+- **Updates:** [Sparkle](https://sparkle-project.org)
+- **Typefaces:** [Mischief](https://www.lucasportron.com) by Lucas Portron and [ABC Areal](https://abcdinamo.com/typefaces/areal) by Dinamo
 
-Cicero is released under the [MIT License](LICENSE). The bundled data keeps its own licenses, included in the app: Hyperglot’s in [Languages-LICENSE.txt](Resources/Languages-LICENSE.txt), and the character set sources’ (MIT, Apache License 2.0 and Unicode License V3) in [CharacterSets-LICENSES.txt](Resources/CharacterSets-LICENSES.txt), and GlyphsInfo’s in [GlyphsInfo-LICENSE.txt](Resources/GlyphsInfo-LICENSE.txt). Sparkle comes with its own license.
+Cicero is released under the [MIT License](LICENSE). The projects above keep their own licenses.
