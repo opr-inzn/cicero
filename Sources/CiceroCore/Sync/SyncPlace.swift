@@ -168,9 +168,13 @@ public struct SyncPlace: Hashable, Sendable {
                     visited[folder.path] = .max
                     found.append(Self(name: place.name, url: folder))
                 } else if left > 0 && !Reachability.isOnlineOnly(folder.path) {
+                    let listed = directories(folder, limit: left == depth ? limit : min(limit, 16), local: local)
                     let standard = folder.appendingPathComponent("Cicero Library", isDirectory: true)
-                    if directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
-                    next += directories(folder, limit: left == depth ? limit : min(limit, 16), local: local)
+                    let isListed = listed.contains {
+                        $0.lastPathComponent.lowercased() == "cicero library" && StoredSync.identity($0.path) == StoredSync.identity(standard.path)
+                    }
+                    if !isListed, directory(standard), !local || Reachability.isOnLocalDisk(standard.path) { next.append(standard) }
+                    next += listed
                 }
             }
             level = next
