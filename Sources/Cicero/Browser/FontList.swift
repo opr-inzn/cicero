@@ -599,7 +599,7 @@ struct FontList: View {
                                         }
                                     }
                                     .contextMenu {
-                                        let targets = selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: rows.map(\.family))
+                                        let targets = selectedStyleTargets(including: SelectedStyle(familyID: row.id, faceID: style.id), in: families)
                                         if targets.count > 1 {
                                             StyleMenu(styles: targets, model: model)
                                         } else {

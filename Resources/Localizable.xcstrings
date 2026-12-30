@@ -6349,6 +6349,22 @@
         }
       }
     },
+    "Cicero can’t write to “%@”, so nothing was added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kann nicht in „%@“ schreiben, daher wurde nichts hinzugefügt"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero can’t write to “%@”, so nothing was added"
+          }
+        }
+      }
+    },
     "Cicero couldn’t be copied next to this one.": {
       "localizations": {
         "de": {

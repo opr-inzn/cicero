@@ -1830,6 +1830,8 @@ final class AppModel {
 
     var searchTokens: [SearchToken] { searchMatchAll ? SearchToken.tokens(in: searchRules) : [] }
 
+    var searchStyleRules: [SearchToken] { searchMatchAll ? searchRules.compactMap(SearchToken.init(rule:)) : [] }
+
     func openSuggestedFamily(id: String, name: String) {
         lastTyped = name
         isOpeningSuggestion = true

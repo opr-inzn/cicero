@@ -292,6 +292,18 @@ extension Family {
         return (face, isNamed ? face.face.styleWeight : face.face.drawnWeight(Double(named)))
     }
 
+    public func previewStyle(for query: SearchQuery, tokens: [SearchToken], meeting rules: [SearchToken]) -> (face: LibraryFace, weight: Double) {
+        let found = previewStyle(for: query, tokens: tokens)
+        func isStatic(_ face: FontFace) -> Bool { face.weightAxis == nil && face.axes.isEmpty }
+        guard !rules.isEmpty, isStatic(found.face.face), !matches(rules, only: found.face) else { return found }
+        let fitting = faces.filter { isStatic($0.face) && matches(rules, only: $0) }
+        guard !fitting.isEmpty else { return found }
+        let typed = query.isEmpty ? nil : query.style(forFamilyNamed: [id.lowercased(), name.lowercased()])
+        let style = SearchToken.style(of: tokens, over: typed) ?? SearchQuery.Style()
+        let weight = Double(style.weight ?? 400)
+        return (face(for: style, weight: weight, among: fitting), weight)
+    }
+
     public func kind(of face: LibraryFace) -> SearchQuery.Style {
         let width = widthClass(of: face.face)
         return SearchQuery.Style(isItalic: face.face.isItalic, width: width == 5 ? nil : width)
@@ -321,7 +333,8 @@ extension Family {
         return found.isItalic == kind.isItalic && found.side == kind.side ? face : nil
     }
 
-    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false) -> LibraryFace {
+    public func face(for style: SearchQuery.Style, weight: Double, variable: Bool = false, opticalSize: Bool = false, color: Bool = false, among fitting: [LibraryFace]? = nil) -> LibraryFace {
+        let faces = fitting ?? self.faces
         let letters = faces.filter { !$0.face.isOrnaments }
         var candidates = letters.isEmpty ? faces : letters
         func keep(_ test: (LibraryFace) -> Bool) {
