@@ -240,7 +240,8 @@ public enum FolderPath {
     }
 
     static func leadsInside(_ path: String, _ folder: String) -> Bool {
-        (Reachability.followingLinks(path) + "/").hasPrefix(Reachability.followingLinks(folder) + "/")
+        // A link still works when its target is written in other capitals than the folder has.
+        (Reachability.followingLinks(path) + "/").lowercased().hasPrefix((Reachability.followingLinks(folder) + "/").lowercased())
     }
 
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
