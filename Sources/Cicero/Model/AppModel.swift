@@ -194,6 +194,13 @@ final class AppModel {
     var locationCopy: Task<Void, Never>?
     @ObservationIgnored var copiedLocation: WatchedFolder?
     var switchingCopies: Set<String> = []
+    var followedLocations: [UUID: FollowedLocation] = [:]
+    @ObservationIgnored let followedLocationsFile: FollowedLocationsFile
+    @ObservationIgnored var followCheck: Task<Void, Never>?
+    @ObservationIgnored var isFollowing = false
+    @ObservationIgnored var followsAgain = false
+    @ObservationIgnored var updatedFromLocation = 0
+    @ObservationIgnored var updateNotes: [String] = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }
         if checkingAdditions > 0 { return .preparing }
@@ -618,6 +625,8 @@ final class AppModel {
         store = UserDataStore(locations: locations)
         temporaryHistoryFile = TemporaryHistoryFile(support: locations.support)
         temporaryHistory = temporaryHistoryFile.load()
+        followedLocationsFile = FollowedLocationsFile(support: locations.support)
+        followedLocations = followedLocationsFile.load()
         appLock = LaunchWait.lock(support: locations.support)
         launchEngine = ActivationEngine(locations: locations)
         languages = LanguageCatalog(contentsOf: Bundle.main.url(forResource: "Languages", withExtension: "json"))
@@ -709,6 +718,7 @@ final class AppModel {
             MainActor.assumeIsolated {
                 self?.showRemoteChanges()
                 self?.askDrives()
+                self?.checkFollowedLocations()
                 if self?.syncOn == true {
                     self?.pollSync(activated: true)
                 } else { self?.scheduleSync() }
@@ -867,6 +877,7 @@ final class AppModel {
             isQuitting = true
             data.records = engine.endUntilQuit(data.records)
             temporaryHistoryFile.flush()
+            followedLocationsFile.flush()
             engine.clearTemporaryCopies(data)
         }
         #if CICERO_MEASURE
@@ -1237,7 +1248,10 @@ final class AppModel {
         }
         dropExpectations(confirmedBy: id)
         mergeExpectations()
-        if applied { showOpenedFiles(after: id) }
+        if applied {
+            showOpenedFiles(after: id)
+            checkFollowedLocations()
+        }
         appSets.scanEnded()
     }
 

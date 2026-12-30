@@ -803,6 +803,10 @@ private struct SidebarRowMenu: View {
                             .disabled(isBusy)
                         Button("Move to Cicero’s Library", systemImage: "folder") { model.requestLocationCopy(id, moving: true) }
                             .disabled(isBusy)
+                        if model.canKeepLibraryCurrent(id) {
+                            Toggle("Keep Library Up to Date", systemImage: "arrow.triangle.2.circlepath",
+                                   isOn: Binding { model.keepsLibraryCurrent(id) } set: { model.setKeepsLibraryCurrent(id, $0) })
+                        }
                     }
                 }
             }

@@ -1,0 +1,250 @@
+import AppKit
+import CiceroCore
+
+extension AppModel {
+    private enum Answer { case yes, no }
+
+    func canKeepLibraryCurrent(_ id: UUID) -> Bool { data.fontLibrary != nil && followedLocations[id]?.isEmpty == false }
+
+    func keepsLibraryCurrent(_ id: UUID) -> Bool { followedLocations[id]?.updates == true }
+
+    func setKeepsLibraryCurrent(_ id: UUID, _ keeps: Bool) {
+        guard var followed = followedLocations[id] else { return }
+        followed.updates = keeps ? true : nil
+        followed.deletes = nil
+        followed.forgetDeclined()
+        setFollowed(id, followed)
+        checkFollowedLocations()
+    }
+
+    private func setFollowed(_ id: UUID, _ followed: FollowedLocation?) {
+        guard !store.isReadOnly, followedLocations[id] != followed else { return }
+        followedLocations[id] = followed
+        followedLocationsFile.save(followedLocations)
+    }
+
+    func follow(_ copies: [String: String], in folder: WatchedFolder) async {
+        let followed = await engine.following(copies, in: folder.path, adding: followedLocations[folder.id])
+        if !followed.isEmpty { setFollowed(folder.id, followed) }
+    }
+
+    func forgetFollowed(_ originals: Set<String>) {
+        for folder in data.folders {
+            guard var followed = followedLocations[folder.id] else { continue }
+            followed.forget(originals, in: folder.path)
+            setFollowed(folder.id, followed)
+        }
+    }
+
+    func checkFollowedLocations() {
+        guard !followedLocations.isEmpty, !store.isReadOnly else { return }
+        guard !isFollowing else { return followsAgain = true }
+        followCheck?.cancel()
+        followCheck = Task {
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            isFollowing = true
+            for folder in data.folders where followedLocations[folder.id]?.isEmpty == false && followedLocations[folder.id]?.updates != false {
+                await checkFollowed(folder)
+            }
+            isFollowing = false
+            guard followsAgain else { return }
+            followsAgain = false
+            checkFollowedLocations()
+        }
+    }
+
+    private var canFollow: Bool {
+        canCopyLocation && !isWorking && lastEndedScan == scanCount && syncReady && !syncBusy && !awaitingPrivateLibrary
+            && !isShowingPart && !isShowingPrompt && NSApp.modalWindow == nil
+    }
+
+    private func readyToFollow() async -> Bool {
+        for _ in 0..<150 {
+            if canFollow { return true }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        return false
+    }
+
+    private func checkFollowed(_ folder: WatchedFolder) async {
+        guard await readyToFollow(), var changes = await changes(in: folder) else { return }
+        let id = folder.id, name = folderName(id), sharing = [syncOn, libraryShared]
+        if !changes.leftOut.isEmpty {
+            showToast(String(localized: "Not copied from “\(name)”, because Cicero’s Library has another version: \(Self.fewNames(changes.leftOut))"))
+        }
+        func isCurrent() -> Bool {
+            [syncOn, libraryShared] == sharing && data.folders.contains { $0.id == id && $0.path == folder.path } && canFollow
+        }
+        func ask(_ question: @escaping @MainActor () -> (Answer, always: Bool)) async -> (Answer, always: Bool)? {
+            guard NSApp.isActive else { return nil }
+            let answer = await Self.outsideTasks(question)
+            return isCurrent() ? answer : nil
+        }
+
+        if changes.hasUpdates, !changes.isDeclined {
+            var updates = changes.followed.updates == true
+            if !updates {
+                let asked = changes
+                guard let (answer, always) = await ask({ self.askToUpdate(asked, from: name) }) else { return }
+                updates = answer == .yes
+                if always { changes.followed.updates = updates }
+                if !updates { changes.decline() }
+                setFollowed(id, changes.followed)
+            }
+            if updates { return await update(changes.changed, new: changes.new, of: changes, in: folder, named: name) }
+            guard !(changes.followed.updates == false) else { return }
+        }
+        if !changes.conflicts.isEmpty {
+            let asked = changes
+            guard let (answer, _) = await ask({ self.askAboutVersions(asked, in: name) }) else { return }
+            if answer == .yes { return await update(changes.conflicts, new: [], of: changes, in: folder, named: name) }
+            changes.keepLibraryVersions()
+            setFollowed(id, changes.followed)
+        }
+        guard !changes.deleted.isEmpty else { return }
+        var deletes = changes.followed.deletes
+        if deletes == nil || deletes == true && changes.asksAboutDeletions {
+            let asked = changes
+            guard let (answer, always) = await ask({ self.askToDelete(asked, from: name) }) else { return }
+            deletes = answer == .yes
+            if always { changes.followed.deletes = deletes }
+        }
+        let gone = changes.deleted
+        changes.keepDeleted()
+        setFollowed(id, changes.followed)
+        guard deletes == true else { return }
+        let families = Self.fewNames(Set(gone.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        trashSharedRoot = sharedRoot
+        moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
+                    note: String(localized: "Deleted from “\(name)”: \(families)"))
+    }
+
+    private func changes(in folder: WatchedFolder) async -> LocationChanges? {
+        let id = folder.id, engine = engine
+        guard let root = data.fontLibrary, let followed = followedLocations[id], data.folders.contains(where: { $0.id == id && $0.path == folder.path }), !foldersLeaving.contains(id),
+              silentDrive(ofFolder: id) == nil, availability(ofFolder: id) == nil,
+              library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
+              let first = await fontFiles(in: folder, engine: engine) else { return nil }
+        try? await Task.sleep(for: .seconds(2))
+        guard let files = await fontFiles(in: folder, engine: engine) else { return nil }
+        guard files == first else {
+            followsAgain = true
+            return nil
+        }
+        guard let inLibrary = await ActivationEngine.everyFontFile(in: root.url) else { return nil }
+        let elsewhere = Set(data.folders.filter { $0.id != id }.compactMap { followedLocations[$0.id] }.flatMap(\.copies))
+        let changes = await engine.changes(in: folder.path, files: files, inLibrary: inLibrary.filter { engine.isInFontLibrary($0.key) }, since: followed,
+                                           usedElsewhere: elsewhere, locations: data.folders.map(\.path), library: library)
+        guard let changes, followedLocations[id] == followed, data.fontLibrary == root, canFollow else {
+            followsAgain = true
+            return nil
+        }
+        setFollowed(id, changes.followed)
+        return changes
+    }
+
+    private func update(_ changed: [LocationChanges.Update], new: [String], of changes: LocationChanges, in folder: WatchedFolder, named name: String) async {
+        guard let root = data.fontLibrary?.path, startJob(.movingFonts) else { return }
+        let shared = sharedRoot
+        holdScans()
+        fileStage = .preparing
+        (updatedFromLocation, updateNotes) = (0, [])
+        var replaced = 0, failed = 0, switched = false, operation: Int?
+        let task = Task {
+            if !new.isEmpty {
+                let copy = LocationCopy(folder: folder, name: name, root: root, former: nil, files: changes.files, library: changes.inLibrary, readable: new.sorted(),
+                                        leftOut: Set(changes.files.keys).subtracting(new), leftOutNames: [], unreadable: 0, identical: [:], bytes: 0,
+                                        moves: false, updates: true)
+                operation = await copyLocation(copy)
+            }
+            guard !changed.isEmpty, !Task.isCancelled else { return }
+            await enqueued { model in
+                guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root, model.data.folders.contains(where: { $0.id == folder.id }),
+                      await model.fontFiles(in: folder, engine: model.engine) == changes.files,
+                      await model.sharingStillMatches(shared), await model.prepareActivation() else { return failed = changed.count }
+                model.fileStage = .replacing
+                let olds = Set(changed.map(\.replacement.old))
+                switched = !model.library.activePaths.isDisjoint(with: olds)
+                let result = await model.engine.replace(changed.map(\.replacement), moving: false, records: model.data.records)
+                model.fileStage = .finishing
+                let done = olds.subtracting(result.failed)
+                model.finishReplacing(done, records: result.records, placed: result.placed)
+                if model.syncOn { await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 })) }
+                await model.follow(Dictionary(changed.filter { done.contains($0.replacement.old) }
+                    .map { ($0.replacement.added, result.placed[$0.replacement.old] ?? $0.replacement.old) }, uniquingKeysWith: { first, _ in first }), in: folder)
+                (replaced, failed) = (done.count, changed.count - done.count)
+            }
+        }
+        locationCopy = task
+        await task.value
+        locationCopy = nil
+        fileStage = nil
+        endJob(.movingFonts)
+        if var followed = followedLocations[folder.id], failed > 0 || updatedFromLocation < new.count {
+            followed.decline(changes)
+            setFollowed(folder.id, followed)
+        }
+        releaseScans()
+        let scan = rescan(), count = replaced + updatedFromLocation
+        if let operation { settle(operation, after: scan) }
+        var messages: [String] = []
+        if count > 0 { messages.append(count == 1 ? String(localized: "Updated 1 font from “\(name)”") : String(localized: "Updated \(count.plain) fonts from “\(name)”")) }
+        let left = failed + new.count - updatedFromLocation
+        if left > 0 {
+            messages.append(left == 1 ? String(localized: "1 font from “\(name)” couldn’t be updated in Cicero’s Library")
+                : String(localized: "\(left.plain) fonts from “\(name)” couldn’t be updated in Cicero’s Library"))
+        }
+        if switched, replaced > 0, case let apps = openAppsKeepingFonts, !apps.isEmpty { messages.append(Self.keepsOldVersion(apps)) }
+        if count > 0 || !task.isCancelled { showToast((messages + updateNotes).map(\.withFullStop).joined(separator: " ")) }
+        await waitForScan(scan)
+        switchingCopies = []
+    }
+
+    private static func keepsOldVersion(_ apps: [String]) -> String {
+        apps.count == 1 ? String(localized: "\(apps[0]) keeps using the old version until it restarts")
+            : String(localized: "\(apps.listed()) keep using the old version until they restart")
+    }
+
+    private func askToUpdate(_ changes: LocationChanges, from name: String) -> (Answer, always: Bool) {
+        var parts: [String] = [], detail: [String] = []
+        if case let n = changes.new.count, n > 0 { parts.append(n == 1 ? String(localized: "1 new font") : String(localized: "\(n.plain) new fonts")) }
+        if case let n = changes.changed.count, n > 0 { parts.append(n == 1 ? String(localized: "1 changed font") : String(localized: "\(n.plain) changed fonts")) }
+        detail.append(parts.listed().withFullStop)
+        if !changes.changed.isEmpty { detail.append(String(localized: "Replaced versions go to the Trash.")) }
+        if syncOn { detail.append(String(localized: "Your other Macs get the changes too.")) }
+        return answer(String(localized: "Update Cicero’s Library from “\(name)”?"), detail, yes: String(localized: "Update"), no: String(localized: "Not Now"), always: name)
+    }
+
+    private func askAboutVersions(_ changes: LocationChanges, in name: String) -> (Answer, always: Bool) {
+        let families = Self.fewNames(Set(changes.conflicts.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        return answer(String(localized: "Which version of \(families) do you want to keep in Cicero’s Library?"),
+                      [String(localized: "It changed in “\(name)” and in the Library. The replaced version goes to the Trash.")],
+                      yes: String(localized: "Use Version From “\(name)”"), no: String(localized: "Keep Library Version"), always: nil)
+    }
+
+    private func askToDelete(_ changes: LocationChanges, from name: String) -> (Answer, always: Bool) {
+        let count = changes.deleted.count
+        let families = Self.fewNames(Set(changes.deleted.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        var detail = [String(localized: "No longer in “\(name)”: \(families).")]
+        detail.append(syncOn ? count == 1 ? String(localized: "The font goes to the Trash and disappears from all your Macs.")
+                : String(localized: "The fonts go to the Trash and disappear from all your Macs.")
+            : count == 1 ? String(localized: "The font goes to the Trash.") : String(localized: "The fonts go to the Trash."))
+        return answer(count == 1 ? String(localized: "Delete 1 font from Cicero’s Library too?") : String(localized: "Delete \(count.plain) fonts from Cicero’s Library too?"),
+                      detail, yes: String(localized: "Move to Trash"), no: String(localized: "Keep"), always: changes.asksAboutDeletions ? nil : name)
+    }
+
+    private func answer(_ title: String, _ detail: [String], yes: String, no: String, always name: String?) -> (Answer, always: Bool) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail.joined(separator: " ")
+        if let name {
+            alert.showCheckbox()
+            alert.suppressionButton?.title = String(localized: "Always do this for “\(name)”")
+        }
+        alert.addButton(withTitle: yes)
+        alert.addButton(withTitle: no).keyEquivalent = "\u{1b}"
+        let isYes = alert.runModal() == .alertFirstButtonReturn
+        return (isYes ? .yes : .no, name != nil && alert.suppressionButton?.state == .on)
+    }
+}

@@ -1084,7 +1084,7 @@ public struct ActivationEngine: Sendable {
         return plan
     }
 
-    private func prepareTrash(_ plan: inout TrashPlan, in library: Library, office: [String: OfficeCopy]) {
+    func prepareTrash(_ plan: inout TrashPlan, in library: Library, office: [String: OfficeCopy]) {
         plan.libraryRoot = fontLibrary?.path
         for path in plan.paths {
             if library.unavailableOfficeSources.contains(path) { plan.officeSources[path] = office[path] }

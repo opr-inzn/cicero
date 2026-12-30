@@ -1555,7 +1555,7 @@ extension AppModel {
         ask { $0.trashPlan = plan }
     }
 
-    func moveToTrash(_ plan: TrashPlan) {
+    func moveToTrash(_ plan: TrashPlan, note: String = "") {
         guard !store.isReadOnly, !refusesWhileReading() else { return }
         let shared = trashSharedRoot
         enqueue { model in
@@ -1586,12 +1586,13 @@ extension AppModel {
                 if let open = model.openFamilyID, plan.removedFamilies.contains(open) { model.openFamilyID = nil }
             }
             let trashed = result.trashed
+            model.forgetFollowed(Set(plan.paths).subtracting(result.failed))
             if result.succeeded > 0 { TrashSound.play() }
             let unknown = result.succeeded - trashed.count
             #if CICERO_MEASURE
             model.lastTrashed = trashed
             #endif
-            model.showToast(result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
+            model.showToast(note.isEmpty ? result.message : note.withFullStop + " " + result.message, undo: trashed.isEmpty ? nil : { [weak model] in model?.putBack(trashed, unknown: unknown, as: before, forgotten: result.failed.isEmpty) })
             model.rescan()
         }
     }

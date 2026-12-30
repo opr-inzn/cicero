@@ -20,7 +20,7 @@ extension ActivationEngine {
     @concurrent
     public func firstUnreadable(_ files: [String]) async -> String? { files.first { SharedFontStamp($0) == nil } }
 
-    private static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
+    static func inParts<T: Sendable>(_ paths: [String], read: @Sendable (String) -> T) -> [String: T] {
         var found: [String: T] = [:]
         for start in stride(from: 0, to: paths.count, by: 16) where !Task.isCancelled {
             let part = Array(paths[start..<min(start + 16, paths.count)])
