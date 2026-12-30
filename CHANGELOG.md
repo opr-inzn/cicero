@@ -21,6 +21,7 @@ Wishing everyone a happy New Year! Thank you for all the support, feedback and s
 - **Update track from your download:** a version you download yourself now sets the update track, Nightly for a nightly and Stable for a stable version.
 - **Font names in the preview text:** in **Preview Options**, choose **Family Name** or **Style Name** under **Variables** in **Presets** to insert a {family} or {style} placeholder at the cursor. In every preview, each font shows its own family or style name in that spot. Save the text as a preset to use it again.
 - **Leave the Dock:** in **Preferences → General**, set **Dock and menu bar** to **Hide Dock Icon**. Cicero then has an icon in the menu bar, and is in the Dock only while one of its windows is open. Click the icon in the menu bar to see its window again. To have both icons, choose **Show Both**.
+- **Right-click the menu bar icon:** choose **Check for Updates** or **Quit Cicero** from its menu.
 - **No Specimens view:** Cicero now browses your library as a list or a grid. If you were in Specimens, the window opens in the grid.
 - **More in the list:** show the **Version**, **Designer** and **Location** columns from the right-click menu of the column headers. The number of styles shows after each family’s name. Choose **View → Fit Columns to Window** to make all columns fit.
 - **Expand or collapse all families:** in the list, choose **View → Expand All** (⌥⌘→) to see the styles of every family, and **View → Collapse All** (⌥⌘←) to hide them again.
