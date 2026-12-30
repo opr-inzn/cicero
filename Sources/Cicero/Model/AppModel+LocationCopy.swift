@@ -27,10 +27,33 @@ extension AppModel {
             model.locationCopy = Task {
                 let read = await model.readLocation(id), cancelled = Task.isCancelled
                 model.locationCopy = nil
-                guard var copy = read, !cancelled, model.confirmLocationCopy(&copy) else { return }
-                guard model.data.fontLibrary?.path == copy.root else { return model.sharingChanged() }
-                model.startLocationCopy(copy)
+                guard let copy = read, !cancelled else { return }
+                model.askLocationCopy(copy)
             }
+        }
+    }
+
+    private func askLocationCopy(_ asked: LocationCopy) {
+        let sharing = [syncOn, libraryShared]
+        locationCopy = Task {
+            // Not from this task: while the alert is open, no other main-actor task would run and requests from the CLI would fail.
+            let answer: LocationCopy? = await withCheckedContinuation { continuation in
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated {
+                        var copy = asked
+                        continuation.resume(returning: self.confirmLocationCopy(&copy) ? copy : nil)
+                    }
+                }
+            }
+            let cancelled = Task.isCancelled
+            locationCopy = nil
+            guard let copy = answer, !cancelled else { return }
+            guard data.fontLibrary?.path == copy.root, [syncOn, libraryShared] == sharing else { return sharingChanged() }
+            guard !foldersLeaving.contains(copy.folder.id), data.folders.contains(where: { $0.id == copy.folder.id && $0.path == copy.folder.path }) else {
+                return showToast(String(localized: "“\(copy.name)” changed. Try again."))
+            }
+            guard syncReady, !syncBusy, job != nil || canCopyLocation else { return showToast(String(localized: "Cicero is still changing fonts. Try again when it’s done.")) }
+            startLocationCopy(copy)
         }
     }
 
