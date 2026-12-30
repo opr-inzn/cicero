@@ -409,6 +409,9 @@ extension ActivationRunner {
             result.heldByOtherApp = true
             result.message = result.failed.count == 1 ? String(localized: "Another app activated this font. Deactivate it there, or log out.")
                 : String(localized: "Another app activated these fonts. Deactivate them there, or log out.")
+            if result.succeeded > 0 {
+                result.message = ActivationEngine.message("Deactivated", "deactivate", succeeded: result.succeeded, failed: result.failed.count) + ". " + result.message
+            }
         }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(faces) {

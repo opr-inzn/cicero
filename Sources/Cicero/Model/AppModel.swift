@@ -21,6 +21,7 @@ final class AppModel {
     @ObservationIgnored private var commandRequests: CommandRequests?
     @ObservationIgnored var showLibraryWindow: () -> Void = {}
     @ObservationIgnored var isStartingImport = false
+    @ObservationIgnored var isStartingRestore = false
     private(set) var lastEndedScan = 0
     @ObservationIgnored private var lastAppliedScan = 0
     @ObservationIgnored var importWatchTask: Task<Void, Never>?
