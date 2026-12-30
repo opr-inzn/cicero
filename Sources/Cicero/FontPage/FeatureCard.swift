@@ -376,8 +376,15 @@ private struct FeatureFonts {
         func font(_ features: [FeatureSetting]) -> CTFont {
             FontLoader.shared.font(subject.face, size: FeaturePiece.size, weight: isShown ? weight : nil, variations: variations, features: features)
         }
-        off = font(details.offFeatures)
-        on = font(details.onFeatures)
+        let controls = subject.control.isFigurePair ? model.pageFeatures.features(ensuring: subject.face)?.flatMap(\.controls) ?? [] : []
+        if let other = controls.first(where: { $0.isFigurePair && $0.id != subject.control.id }) {
+            let choices = FeatureChoices(model: model, family: subject.family, face: subject.face)
+            off = font(choices.figureFeatures(for: details.off, in: subject.control, other: other))
+            on = font(choices.figureFeatures(for: subject.choice, in: subject.control, other: other))
+        } else {
+            off = font(details.offFeatures)
+            on = font(details.onFeatures)
+        }
         plain = font([])
     }
 }
@@ -400,7 +407,10 @@ private struct FeaturePreviewTab: View {
     private var pageText: String {
         let family = subject.family
         let tester = StyleTesterStore.shared.shown(in: family, whole: model.library.family(family.id) ?? family).first
-        return model.scriptSamples.text(tester?.text ?? TesterTextStore.shared.text, for: subject.face, long: true)
+        let saved = tester?.text ?? TesterTextStore.shared.text
+        let shown = model.scriptSamples.text(saved, for: subject.face, long: true)
+        guard shown != saved, let own = TesterTextStore.shared.ownScript, own.family == family.id else { return shown }
+        return own.text
     }
 
     var body: some View {

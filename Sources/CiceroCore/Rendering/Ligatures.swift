@@ -580,6 +580,8 @@ public struct FeatureGlyph: Hashable, Sendable {
     public let isAlternate: Bool
     public let languages: [String]
     public let setName: String?
+    public var otherTags: [String] = []
+    public var otherNames: [String] = []
 
     public init(glyph: CGGlyph, character: UInt32, feature: String, alongWith: [String] = [], alongWithNames: [String]? = nil,
                 isAlternate: Bool = false, languages: [String] = [], setName: String? = nil) {

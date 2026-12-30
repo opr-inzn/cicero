@@ -51,7 +51,7 @@ struct GlyphGridRow: View {
     @State private var place = RowPlace()
 
     var body: some View {
-        let font = FontLoader.shared.font(face, size: GlyphsSection.glyphSize, weight: weight, variations: variations)
+        let font = GlyphsSection.rowFont(face, weight: weight, variations: variations)
         let room = Self.room(for: cells, in: font)
         let drawing = GridRowDrawing(cells: cells, columns: columns, face: face, generation: generation, weight: weight,
                                      variations: variations, padding: padding, selected: selected, marked: marked, room: room)

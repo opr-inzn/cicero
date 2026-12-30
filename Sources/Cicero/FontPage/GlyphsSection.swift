@@ -326,8 +326,14 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
+    static func rowFont(_ face: FontFace, weight: Double, variations: [String: Double]) -> CTFont {
+        let loader = FontLoader.shared
+        if loader.wouldWait(for: face.path), !loader.failedPaths.contains(face.path) { return NSFont.systemFont(ofSize: glyphSize) }
+        return loader.font(face, size: glyphSize, weight: weight, variations: variations)
+    }
+
     private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>, dots: Bool) -> GlyphGridRow {
-        let font = FontLoader.shared.font(style.face, size: Self.glyphSize, weight: style.weight, variations: style.variations)
+        let font = Self.rowFont(style.face, weight: style.weight, variations: style.variations)
         let open = open
         let hasLigatures = cells.contains { if case .ligature = $0 { true } else { false } }
         let actions = GridRowActions(open: { open.cell = cells[$0] },
@@ -390,7 +396,7 @@ struct GlyphsSection: View {
                 .buttonStyle(StillPushButtonStyle())
             case .feature(let glyph):
                 metrics(glyph.glyph, cell: cell, style: style)
-                caption(glyph.character, names: glyph.featureNames, tags: glyph.featureTags)
+                caption(glyph.character, names: glyph.featureNames + glyph.otherNames, tags: glyph.featureTags + glyph.otherTags)
                 CharacterCodesGrid(scalar: glyph.character)
                 VStack {
                     let shown = Self.shown(glyph.character)
@@ -702,7 +708,7 @@ struct GlyphsSection: View {
         return sections.compactMap { section in
             let characters = section.scalars.filter { filter.matches($0) || !shownAlternates(of: $0, filter).isEmpty }
             let glyphs = section.glyphs.filter { glyph in
-                filter.matches(glyph.character) || zip(glyph.featureNames, glyph.featureTags).contains { filter.matches(feature: $0, tag: $1) }
+                filter.matches(glyph.character) || zip(glyph.featureNames + glyph.otherNames, glyph.featureTags + glyph.otherTags).contains { filter.matches(feature: $0, tag: $1) }
             }
             let ligatures = section.ligatures.filter { matches($0, filter) || filter.matches(feature: $0.localizedFormName, tag: "locl") }
             return characters.isEmpty && glyphs.isEmpty && ligatures.isEmpty ? nil

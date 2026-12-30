@@ -42,7 +42,8 @@ struct GlyphMetrics: View {
             CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &bounds, 1)
             var advance = CGSize.zero
             CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
-            width = advance.width.rounded()
+            if ![bounds.minX, bounds.minY, bounds.width, bounds.height].allSatisfy({ $0.isFinite && abs($0) < 1e9 }) { bounds = .zero }
+            width = advance.width.isFinite && abs(advance.width) < 1e9 ? advance.width.rounded() : 0
             let capHeight = CTFontGetCapHeight(font).rounded()
             var lines: [(value: CGFloat, names: [String])] = [("Cap Height", capHeight), ("x-Height", CTFontGetXHeight(font).rounded()),
                                                               ("Baseline", 0), ("Descender", -CTFontGetDescent(font).rounded())]
