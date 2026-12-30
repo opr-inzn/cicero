@@ -364,14 +364,18 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }
 
     private static func isRange(_ tokens: [SearchToken]) -> Bool {
-        var above: Int?, below: Int?
+        var above: Int?, below: Int?, exact: Int?
         for token in tokens {
             switch token {
             case .weightHeavierThan(let target, _), .widthWiderThan(let target, _): above = max(above ?? target, target)
             case .weightLighterThan(let target, _), .widthNarrowerThan(let target, _): below = min(below ?? target, target)
+            case .weight(let target), .weightNamed(_, let target), .width(let target), .widthNamed(_, let target):
+                guard exact == nil else { return false }
+                exact = target
             default: return false
             }
         }
+        if let exact { return exact > above ?? .min && exact < below ?? .max }
         guard let above, let below else { return true }
         return above + 1 < below
     }
