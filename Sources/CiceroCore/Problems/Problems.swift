@@ -498,8 +498,7 @@ public enum ProblemDetector {
             var hasCrossPlace = false
             var allIdentical = true
             for face in family.rows {
-                let allPaths = [face.face.path] + face.otherCopies
-                guard versions.isDisjoint(with: allPaths) else { continue }
+                let allPaths = ([face.face.path] + face.otherCopies).filter { !versions.contains($0) }
                 // Never the Font Library's files: the library keeps its fonts while they're off, copies of fonts in the user's folders among them.
                 let inactive = allPaths.filter { path in
                     !context.library.activePaths.contains(path) && context.isInWatchedFolder(path) && !(fontLibrary.map(path.hasPrefix) ?? false)
@@ -521,7 +520,7 @@ public enum ProblemDetector {
                 guard !spares.isEmpty || !crossGroup.isEmpty else { continue }
                 styles += 1
                 if crossGroup.isEmpty {
-                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != String(localized: "Inactive") } ?? face.face.path))
+                    states.insert(context.state(of: allPaths.first { context.detail(of: $0) != String(localized: "Inactive") } ?? allPaths[0]))
                 } else {
                     hasCrossPlace = true
                     if allIdentical, !crossGroup.dropFirst().allSatisfy({ context.identical.isIdenticalCopy(crossGroup[0], of: $0) }) {

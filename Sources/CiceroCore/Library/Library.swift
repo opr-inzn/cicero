@@ -566,6 +566,20 @@ public final class LibraryScanner: Sendable {
         return library.map { ($0, saved) }
     }
 
+    public func versions(in library: Library, decisions: FontDecisions, records: ActivationRecords, root: String) -> SharedVersions {
+        var library = library
+        if library.sharedNames.isEmpty, let data = try? Data(contentsOf: sharedURL), let saved = SharedFontStamp.decode(data) {
+            let away = library.offlinePaths.union(library.onlineOnlyFiles.values.joined())
+            let stamps = saved.filter { !away.contains($0.key) }
+            library.unavailableOfficeSources = Set(records.office.keys.filter { stamps[$0] == nil })
+            library.sharedStamps = stamps
+            for (path, file) in loadCache() where path.hasPrefix(root + "/") && stamps[path] == nil && (away.contains(path) || records.office[path] == nil) {
+                for face in file.faces { library.unavailableStyles[SharedActivation.key(face), default: []].insert(path) }
+            }
+        }
+        return SharedVersions(library, decisions: decisions, records: records, previous: .empty, root: root)
+    }
+
     public func flush() {
         saving.sync { saveCacheIfNeeded() }
     }

@@ -37,13 +37,19 @@ struct GlyphMetrics: View {
             let unitsPerEm = CGFloat(CTFontGetUnitsPerEm(FontLoader.shared.font(face, size: 12, weight: weight, variations: variations)))
             units = unitsPerEm > 0 ? unitsPerEm : 1000
             font = FontLoader.shared.font(face, size: units, weight: weight, variations: variations)
+            func checked(_ bounds: CGRect) -> CGRect {
+                [bounds.minX, bounds.minY, bounds.width, bounds.height].allSatisfy { $0.isFinite && abs($0) < 1e9 } ? bounds : .zero
+            }
+            func checked(_ advance: CGSize) -> CGFloat {
+                advance.width.isFinite && abs(advance.width) < 1e9 ? advance.width.rounded() : 0
+            }
             var glyph = glyph
             var bounds = CGRect.zero
             CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &bounds, 1)
             var advance = CGSize.zero
             CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
-            if ![bounds.minX, bounds.minY, bounds.width, bounds.height].allSatisfy({ $0.isFinite && abs($0) < 1e9 }) { bounds = .zero }
-            width = advance.width.isFinite && abs(advance.width) < 1e9 ? advance.width.rounded() : 0
+            bounds = checked(bounds)
+            width = checked(advance)
             let capHeight = CTFontGetCapHeight(font).rounded()
             var lines: [(value: CGFloat, names: [String])] = [("Cap Height", capHeight), ("x-Height", CTFontGetXHeight(font).rounded()),
                                                               ("Baseline", 0), ("Descender", -CTFontGetDescent(font).rounded())]
@@ -61,6 +67,7 @@ struct GlyphMetrics: View {
             self.lines = lines
             var others = [CGRect](repeating: .zero, count: behind.count)
             CTFontGetBoundingRectsForGlyphs(font, .horizontal, behind, &others, behind.count)
+            others = others.map(checked)
             var advances = [CGSize](repeating: .zero, count: behind.count)
             CTFontGetAdvancesForGlyphs(font, .horizontal, behind, &advances, behind.count)
             let ink = ([bounds] + others).filter { !$0.isEmpty }.reduce(CGRect.null) { $0.union($1) }
@@ -71,7 +78,7 @@ struct GlyphMetrics: View {
             scale = (GlyphsSection.metricsHeight - GlyphMetrics.topRoom - GlyphMetrics.bottomRoom) / max(span, units / 2, 1)
             let tallest = (GlyphMetrics.screen?.height ?? 900) * 0.6
             height = min(((top - bottom) * scale).rounded(.up) + GlyphMetrics.topRoom + GlyphMetrics.bottomRoom, max(tallest, GlyphsSection.metricsHeight))
-            let spans = [(bounds, width)] + zip(others, advances.map { $0.width.rounded() })
+            let spans = [(bounds, width)] + zip(others, advances.map(checked))
             let edges = spans.map { box, advance in (min(0, box.isEmpty ? 0 : box.minX), max(advance, box.isEmpty ? 0 : box.maxX)) }
             left = edges.map(\.0).min() ?? 0
             right = edges.map(\.1).max() ?? 0
