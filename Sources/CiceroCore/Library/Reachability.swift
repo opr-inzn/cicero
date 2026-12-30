@@ -208,6 +208,12 @@ public enum Reachability {
 
     static func followingLinks(_ path: String) -> String { place(of: path).path }
 
+    static func isOnUnpluggedDrive(_ path: String) -> Bool {
+        let place = place(of: path)
+        // Not for a connected server: disconnectedVolume asks it, and one that stopped answering would hold up the launch.
+        return place.mount?.isLocal != false && disconnectedVolume(of: place.path) != nil
+    }
+
     private static let lookups = DispatchQueue(label: "Cicero drive lookup", qos: .userInitiated)
 
     public static func networkDrives(of paths: [UUID: String]) async -> [UUID: String] {

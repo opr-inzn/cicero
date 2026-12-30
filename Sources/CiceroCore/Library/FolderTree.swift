@@ -239,11 +239,15 @@ public enum FolderPath {
         return real == base ? [base + "/"] : [base + "/", real + "/"]
     }
 
+    static func leadsInside(_ path: String, _ folder: String) -> Bool {
+        Reachability.followingLinks(path).hasPrefix(Reachability.followingLinks(folder) + "/")
+    }
+
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
         let servers = [directory, item].map { pathOnServer($0.path).map(Reachability.mountPoint(of:)) }
         if servers[0] != servers[1] {
             let outer = realPath(directory.path), inner = realPath(item.path)
-            return inner == outer ? .same : inner.hasPrefix(outer + "/") || item.path.hasPrefix(directory.path + "/") ? .contains : .other
+            return inner == outer ? .same : inner.hasPrefix(outer + "/") || leadsInside(item.path, directory.path) ? .contains : .other
         }
         var relationship: FileManager.URLRelationship = .other
         do {
@@ -253,7 +257,7 @@ public enum FolderPath {
             let a = directory.standardizedFileURL.path
             let b = item.standardizedFileURL.path
             if a == b { return .same }
-            if b.hasPrefix(a + "/") { return .contains }
+            if b.hasPrefix(a + "/") { return leadsInside(b, a) ? .contains : .other }
             let ra = LibraryScanner.realPath(a), rb = LibraryScanner.realPath(b)
             if ra == rb { return .same }
             if rb.hasPrefix(ra + "/") { return .contains }
