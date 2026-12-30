@@ -731,7 +731,9 @@ extension AppModel: SyncHost {
         }
         let former = data.fontLibrary?.path
         let wasOn = syncOn, previous = syncStatus
+        let library = await sync.service?.libraryID
         await sync.run(action, on: self, quiet: quiet, omitting: omitting)
+        if case .newLibrary = action {} else if let library, let joined = await sync.service?.libraryID, joined != library { forgetFollowedAnswers() }
         if !quiet, sync.question != nil, let revision, revision != syncOptions.windowRevision {
             showToast(String(localized: "Open Preferences → Sync to continue."))
         }

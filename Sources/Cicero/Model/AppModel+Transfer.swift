@@ -45,6 +45,7 @@ extension AppModel {
             var engine = model.engine
             var records = model.data.records
             var active = model.shareActive
+            var movedLibrary = false
             if offer != nil {
                 let on = await Task.detached(priority: .utility) { [engine] in paths.filter { engine.isOn($0) } }.value
                 active.formUnion(on)
@@ -63,6 +64,7 @@ extension AppModel {
                         let moved = await engine.moveFontLibrary(to: destination, records: records)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                         records = moved.records
+                        movedLibrary = moved.succeeded > 0 && !model.libraryShared
                     }
                     engine.fontLibrary = destination
                     if paths.isEmpty { try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true) }
@@ -116,6 +118,7 @@ extension AppModel {
                     model.showToast(String(localized: "Couldn’t save the move. Check the disk and reopen Cicero."))
                     return
                 }
+                if movedLibrary, let target { model.moveFollowed(from: root?.path, to: target.path) }
                 guard !model.sync.removing else { return }
                 guard await engine.finishTransfer(records: records) else {
                     model.data.pendingShare?.paused = true

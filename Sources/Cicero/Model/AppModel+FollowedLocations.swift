@@ -6,10 +6,31 @@ extension AppModel {
 
     func canKeepLibraryCurrent(_ id: UUID) -> Bool { data.fontLibrary != nil && followedLocations[id] != nil }
 
-    func keepsLibraryCurrent(_ id: UUID) -> Bool { followedLocations[id]?.updates == true }
+    func keepsLibraryCurrent(_ id: UUID) -> Bool { followed(id)?.updates == true }
+
+    private func followed(_ id: UUID) -> FollowedLocation? {
+        guard let root = data.fontLibrary?.path else { return followedLocations[id] }
+        return followedLocations[id]?.counting(in: root)
+    }
+
+    func moveFollowed(from old: String?, to new: String) {
+        guard let old else { return }
+        for (id, var followed) in followedLocations where followed.library == old {
+            followed.library = new
+            setFollowed(id, followed)
+        }
+    }
+
+    func forgetFollowedAnswers() {
+        guard let root = data.fontLibrary?.path else { return }
+        for (id, var followed) in followedLocations {
+            followed.library = nil
+            setFollowed(id, followed.counting(in: root))
+        }
+    }
 
     func setKeepsLibraryCurrent(_ id: UUID, _ keeps: Bool) {
-        guard var followed = followedLocations[id] else { return }
+        guard var followed = followed(id) else { return }
         followed.updates = keeps ? true : nil
         if !keeps { followed.deletes = nil }
         followed.forgetDeclined()
@@ -25,9 +46,10 @@ extension AppModel {
     }
 
     func follow(_ copies: [String: String], in folder: WatchedFolder, new: Set<String> = []) async {
-        guard !copies.isEmpty, data.fontLibrary != nil else { return }
-        var followed = await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id])
-        (followed.updates, followed.deletes) = (followedLocations[folder.id]?.updates, followedLocations[folder.id]?.deletes)
+        guard !copies.isEmpty, let root = data.fontLibrary?.path else { return }
+        var followed = await engine.following(copies, in: folder.path, new: new, adding: followed(folder.id))
+        let current = self.followed(folder.id)
+        (followed.updates, followed.deletes, followed.library) = (current?.updates, current?.deletes, root)
         setFollowed(folder.id, followed)
     }
 
@@ -71,7 +93,10 @@ extension AppModel {
     }
 
     private func checkFollowed(_ folder: WatchedFolder) async {
-        guard await readyToFollow(), var changes = await changes(in: folder) else { return }
+        guard await readyToFollow() else { return }
+        setFollowed(folder.id, followed(folder.id))
+        guard var changes = await changes(in: folder) else { return }
+        let root = data.fontLibrary
         let id = folder.id, name = folderName(id), sharing = [syncOn, libraryShared]
         let isOff = changes.followed.updates == false
         func nameLeftOut(_ names: [String]) {
@@ -80,7 +105,7 @@ extension AppModel {
         }
         if !isOff { nameLeftOut(changes.leftOut) }
         func isListed(_ model: AppModel) -> Bool {
-            model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
+            model.data.fontLibrary == root && model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
                 && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
         }
         func isCurrent() async -> Bool { await readyToFollow() && [syncOn, libraryShared] == sharing && isListed(self) }
@@ -145,9 +170,12 @@ extension AppModel {
             }
             return true
         }, then: { model, failed in
-            var done = checked
-            done.keepDeleted(except: failed)
-            model.setFollowed(id, done.followed)
+            if let current = model.followedLocations[id] {
+                var done = checked
+                done.followed = current
+                done.keepDeleted(except: failed)
+                model.setFollowed(id, done.followed)
+            }
             model.failedDeletions.formUnion(failed)
         })
     }
