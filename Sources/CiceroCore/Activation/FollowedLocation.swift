@@ -68,6 +68,7 @@ public struct LocationChanges: Sendable {
     public let inLibrary: [String: [Int64]]
     public var followed: FollowedLocation
     public internal(set) var new: [String] = []
+    public internal(set) var twins: [String: String] = [:]
     public internal(set) var changed: [Update] = []
     public internal(set) var conflicts: [Update] = []
     public internal(set) var deleted: [Deletion] = []
@@ -266,7 +267,7 @@ extension ActivationEngine {
                 changes.leftOut += Self.names(read(path))
                 changes.followed.declined[name] = stamp.digest
             } else {
-                changes.new.append(path)
+                if let first = changes.new.first(where: { stamps[$0]?.digest == stamp.digest }) { changes.twins[path] = first } else { changes.new.append(path) }
                 changes.pending[name] = stamp.digest
             }
         }

@@ -170,8 +170,9 @@ extension AppModel {
         var replaced = 0, failed = 0, switched = false, operation: Int?
         let task = Task {
             if !new.isEmpty {
-                let copy = LocationCopy(folder: folder, name: name, root: root, former: nil, files: changes.files, library: changes.inLibrary, readable: new.sorted(),
-                                        leftOut: Set(changes.files.keys).subtracting(new), leftOutNames: [], unreadable: 0, identical: [:], bytes: 0,
+                let files = new + changes.twins.keys
+                let copy = LocationCopy(folder: folder, name: name, root: root, former: nil, files: changes.files, library: changes.inLibrary, readable: files.sorted(),
+                                        leftOut: Set(changes.files.keys).subtracting(files), leftOutNames: [], unreadable: 0, identical: changes.twins, bytes: 0,
                                         moves: false, updates: true)
                 operation = await copyLocation(copy)
             }
