@@ -240,26 +240,26 @@ public enum FolderPath {
     }
 
     static func leadsInside(_ path: String, _ folder: String) -> Bool {
-        Reachability.followingLinks(path).hasPrefix(Reachability.followingLinks(folder) + "/")
+        (Reachability.followingLinks(path) + "/").hasPrefix(Reachability.followingLinks(folder) + "/")
     }
 
     public static func relationship(between directory: URL, and item: URL) -> FileManager.URLRelationship? {
+        // Before macOS is asked: to it, a link lies in the folder that holds it, wherever it leads.
+        if item.path.hasPrefix(directory.path + "/"), !leadsInside(item.path, directory.path) { return .other }
         let servers = [directory, item].map { pathOnServer($0.path).map(Reachability.mountPoint(of:)) }
         if servers[0] != servers[1] {
             let outer = realPath(directory.path), inner = realPath(item.path)
-            return inner == outer ? .same : inner.hasPrefix(outer + "/") || leadsInside(item.path, directory.path) ? .contains : .other
+            return inner == outer ? .same : inner.hasPrefix(outer + "/") || item.path.hasPrefix(directory.path + "/") ? .contains : .other
         }
         var relationship: FileManager.URLRelationship = .other
         do {
             try FileManager.default.getRelationship(&relationship, ofDirectoryAt: directory.standardizedFileURL, toItemAt: item.standardizedFileURL)
-            // To macOS, a link lies in the folder that holds it, wherever it leads.
-            if relationship == .contains, item.path.hasPrefix(directory.path + "/"), !realPath(item.path).hasPrefix(realPath(directory.path) + "/") { return .other }
             return relationship
         } catch {
             let a = directory.standardizedFileURL.path
             let b = item.standardizedFileURL.path
             if a == b { return .same }
-            if b.hasPrefix(a + "/") { return leadsInside(b, a) ? .contains : .other }
+            if b.hasPrefix(a + "/") { return .contains }
             let ra = LibraryScanner.realPath(a), rb = LibraryScanner.realPath(b)
             if ra == rb { return .same }
             if rb.hasPrefix(ra + "/") { return .contains }
