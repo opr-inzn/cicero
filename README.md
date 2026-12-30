@@ -50,13 +50,11 @@ If something breaks or feels wrong, [open an issue](https://github.com/opr-inzn/
 
 ## Help wanted: fonts beyond Latin
 
-Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, and the classifications Cicero reads from the shapes of letters only measure Latin ones. Cicero doesn’t support vertical writing yet: text is always set horizontally, so the Features panel leaves out vertical features, like the vertical forms of Japanese and Chinese fonts.
-
-If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, your help would be very welcome. Try Cicero with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing: a preview that shows the wrong script, text that runs the wrong way, glyphs grouped in a way that makes no sense for your script, or a coverage set you’d need. Sample fonts, sample texts and pull requests are welcome too: see [Contributing](CONTRIBUTING.md).
+Cicero has mostly been tried with Latin fonts. If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, try it with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing. Vertical text isn’t supported yet.
 
 ## Help wanted: translations
 
-Do you speak German, French, Spanish or Italian? [Review Cicero’s translations](https://cicero.maximilianinzinger.com/translations/) in your browser: approve the texts that read well, correct the ones that don’t, and click **Submit review**. You don’t need an account, and even one correction helps. To help with another language, [open an issue](https://github.com/opr-inzn/cicero/issues/new).
+Do you speak German, French, Spanish or Italian? [Review Cicero’s translations](https://cicero.maximilianinzinger.com/translations/) in your browser, without an account. Even one correction helps. For another language, [open an issue](https://github.com/opr-inzn/cicero/issues/new).
 
 ## Contributing
 
