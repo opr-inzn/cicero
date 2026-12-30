@@ -139,7 +139,7 @@ Add a folder on a network disk or a USB drive like any other location.
 
 ### The same font from several clients
 
-When a font is in more than one folder, like a copy from each client, right-click the family and choose **Use Copy From** to choose which copy is on. See [Use another copy of a font](activating.md#use-another-copy-of-a-font).
+When a font is in more than one folder, like a copy from each client, right-click the family and choose **Use Copy from** to choose which copy is on. See [Use another copy of a font](activating.md#use-another-copy-of-a-font).
 
 ## Added Fonts
 
@@ -166,7 +166,7 @@ What you’re looking at decides where the fonts go:
 | --- | --- |
 | A folder or a tag | are added as usual and join the folder or get the tag |
 | A location | are copied or moved into its folder. They go on only with **Activate Fonts** chosen next to **When you add a location**. With **Leave Files in Place**, they stay where they are, under **Added Fonts** |
-| Proofing | go into Adobe’s Fonts folder, usually `/Library/Application Support/Adobe/Fonts` |
+| Proofing | are copied or moved into Adobe’s Fonts folder, usually `/Library/Application Support/Adobe/Fonts`. With **Leave Files in Place**, they stay where they are, under **Added Fonts** |
 | Added Fonts | are listed where they are |
 | Anything else | are added as usual |
 
@@ -179,7 +179,7 @@ Cicero reads OpenType, TrueType, font collections and datafork TrueType, but not
 When a file you add has fonts your library already has from another file, like a newer version, Cicero asks what to do with each family:
 
 - **Skip** leaves the file out.
-- **Add as Copy** adds it next to your copy. Switch between them with [Use Copy From](activating.md#use-another-copy-of-a-font).
+- **Add as Copy** adds it next to your copy. Switch between them with [Use Copy from](activating.md#use-another-copy-of-a-font).
 - **Replace Existing** moves your copy to the Trash and puts the new file in its place, under the same name. It stays on or off as it was, and keeps its folders and tags.
 
 The sheet shows which versions you have and where, and whether the new file is **Newer**, **Older**, the **Same Version** or the **Same File**. **Replace Existing** is chosen at first for newer files that can replace yours, **Add as Copy** for newer ones that can’t, and **Skip** for the rest. **Choose for All** sets them all at once. **Cancel** adds nothing.
@@ -342,7 +342,7 @@ Cicero sorts families into Serif, Sans Serif, Monospaced, Script, Ornamental, Sy
 4. The font’s PANOSE numbers, another way fonts can say what they are.
 5. With **Classify fonts automatically** on in **Preferences → General**: the family’s name, with Apple Intelligence on macOS 26, or else the shapes of its letters, when Cicero is sure enough. Both happen on your Mac, and the Info panel says which one it was.
 
-A family none of them can place stays Unclassified. Cicero asks about step 5 when you first use it. Turn it off, and the classifications it made go away.
+A family none of them can place stays Unclassified. Until you choose, click **Classify Fonts** at the top of **Classifications** in the sidebar to turn step 5 on. Turn it off in Preferences, and the classifications it made go away.
 
 - **Make your own classification:** click **+** next to **Classifications**, or choose **Classification → New Classification** from a family’s right-click menu.
 - **Put a family in another classification:** drag it there in the sidebar, or right-click it and choose one from **Classification**. Your choice stays, also through updates. **Automatic** undoes it.

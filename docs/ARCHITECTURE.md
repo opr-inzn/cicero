@@ -26,7 +26,7 @@ Dependencies: Sparkle for updates (app only), Swift Argument Parser for the comm
 
 ## The core
 
-Plain Swift and CoreText with Swift 6 strict concurrency. Every public type is `Sendable`.
+Plain Swift and CoreText with Swift 6 strict concurrency.
 
 ### Model and library
 
@@ -49,7 +49,7 @@ Plain Swift and CoreText with Swift 6 strict concurrency. Every public type is `
 
 `ActivationEngine` copies, registers, deactivates and trashes fonts. It takes and returns `ActivationRecords`, so the app owns the state. `FontRegistrar` hides CoreText, so tests never touch the system.
 
-- Every change goes through macOS’s font service and waits for it. A file counts only once the service reports it active, so when an operation returns, every app has the result.
+- Every change goes through macOS’s font service and waits for it. A file counts only once the service reports it active.
 - Files in a Fonts folder are turned off where they are with `CTFontManagerEnableFontDescriptors`, as Font Book does. Others are unregistered, before they move.
 - `FontLibrary.swift` handles Cicero’s Library: family folders, checks of the destination, and moves.
 - For Microsoft Office, a font that’s on for good from the Library or a location can have a copy in the user’s Fonts folder. `ActivationRecords.office` ties the two together, and the scanner shows them as one font. Verify the copy before removing it, and never remove an unrelated file at the same path.
@@ -66,7 +66,7 @@ Plain Swift and CoreText with Swift 6 strict concurrency. Every public type is `
 - **`LigatureGroup`** and `GSUBSubstitutions` read ligatures from the font’s tables. They check every offset, so a damaged table gives fewer ligatures, never a crash.
 - **`DocumentFonts`** reads the fonts a PDF, IDML, InDesign, Illustrator or Photoshop file uses, and `FontMatcher` finds them in the library.
 - **`FontExporter`** and **`LibraryBackup`** build exports and backups in a private folder on the destination’s disk and move them into place once complete.
-- **`LibraryImport`** adds what `FontExplorerImport`, `FontBaseImport` and `FontBookImport` read from the other app. It only ever adds, and reads a copy of the other app’s database.
+- **`LibraryImport`** adds what `FontExplorerImport`, `FontBaseImport` and `FontBookImport` read from the other app. It only ever adds to Cicero, and never changes the other app’s library.
 - **`AppLocation`** moves Cicero to the Applications folder.
 
 ### Measuring
@@ -87,16 +87,16 @@ Rules for changing it:
 - **Exchange:** it needs the app lock and writable user data. Check the revision, the root, availability and editing state again in `receiveSync`, and discard stale work. Save the user data before you commit the exchange.
 - **Showing isn’t editing:** `SyncSession` compares with the last values shown, so displaying a repaired folder tree doesn’t create an edit.
 - **Joining** backs up the local setup, keeps what only one side has and uses one side for each difference. It never replays old switches.
-- **Large deletions pause** (`SyncSession.Changes.isLargeDeletion`): ten or more items, or a hundred or more memberships, when that’s at least a quarter of them all.
+- **Large deletions pause** (`SyncSession.Changes.isLargeDeletion`): ten or more items that are at least a quarter of all items, or a hundred or more memberships that are at least a quarter of all memberships.
 - **Trashing a shared font** removes its shared file. The last shared copy of a family takes its tags, notes and folders with it, but a family that’s only on this Mac keeps them.
-- **Versions:** keep the active copy while the chosen version is unavailable or an open app prevents the switch. Before cleaning up, check the kept version and its upload.
-- **Leaving:** turning sync off copies the Library and leaves the shared folder intact. Restoring with Replace stops sync first. For a removed Mac, `LibraryDeparture` saves the private root and `UserData.departure` together, so an interruption can resume.
+- **Versions:** keep the active copy while the chosen version is unavailable or an open app prevents the switch. Before cleaning up, check the kept version and its upload. An upload seen as incomplete blocks cleanup until it’s confirmed. Only when the service never said so may no answer count as uploaded, after a delay.
+- **Leaving:** turning sync off leaves the shared folder intact and copies the Library to a private folder, when the shared one can be reached. Restoring with Replace stops sync first. For a removed Mac, `LibraryDeparture` saves the private root and `UserData.departure` together, so an interruption can resume.
 
 ## The cicero command
 
 - **Commands never print.** Each is a function that takes its options and a `LibraryContext` and returns a `JSON` value or throws a `CommandError`. `CiceroTool` prints it, as JSON or as text.
 - **Reading.** `LibraryContext` loads what the app saved and answers with the core’s own filters, as the app does. An unreadable user-data.json stops the command rather than being set aside.
-- **Changing.** `WriteDispatcher` checks `app.lock`. While Cicero is open, the command leaves a request in `Requests/`, and the app makes the change. While it’s closed, the command holds the lock and makes the change itself (`ClosedAppWriter`). It first saves what each font should be, so the next holder of the lock can finish an interrupted change.
+- **Changing.** `WriteDispatcher` checks `app.lock`. While Cicero is open, the command leaves a request in `Requests/`, and the app makes the change. While it’s closed, the command holds the lock and makes the change itself (`ClosedAppWriter`). While another command holds it, the command waits. `trash`, `import` and `show` always open Cicero. Before turning fonts on or off, `ClosedAppWriter` saves what each font should be, so the next holder of the lock can finish an interrupted change.
 - **MCP.** `cicero mcp` makes a tool of each command from its Argument Parser definition. It continues as `cicero-mcp`, the same process, so Activity Monitor shows it by that name.
 - **Tests** move Cicero’s files with environment variables (`ToolEnvironment`).
 
@@ -120,8 +120,8 @@ The app runs on macOS 15. What it uses of macOS 26 is behind `#available`, mostl
 
 ### Safety
 
-- Files Cicero removes go to the Trash. It never deletes the only copy of a font: `SpareCopies` decides, and `moveToTrash` asks it again right before trashing.
-- Exports, backups and restores never write over a file, and never replace a folder that holds fonts Cicero uses. A replaced export goes to the Trash.
+- Fonts Cicero removes go to the Trash. Conflicts only offers spare copies: `SpareCopies` decides, and `moveToTrash` asks it again right before trashing. Only Move to Trash, which the user confirms, takes the last copy.
+- A restore never writes over a file. An export or backup never replaces a folder that holds fonts Cicero uses. A replaced export or backup goes to the Trash. On a disk without one, it’s deleted for good, so never a font or a folder with anything in it (`ItemReplacement`).
 - Trust nothing in a backup, a document or another app’s library. A restore puts back only font files, and only into font locations.
 - Everything that trashes takes the trash as a parameter, so tests never touch the user’s.
 - What Cicero sends, and when, is in [Privacy](../help/privacy.md). Keep the two in step.
@@ -135,7 +135,7 @@ The app runs on macOS 15. What it uses of macOS 26 is behind `#available`, mostl
 ### Long lists
 
 - Use lazy stacks for families, never `Table` or `List`: AppKit’s tables make every row whenever an accessibility client walks the window, which blocks the main thread for minutes.
-- Draw a row as one `Canvas`, not a view for each cell (`RowCanvas`, `GlyphGridRow`). Separate cells dropped fast scrolling from 120 to 30 frames a second. Clicks are told apart by place, and only the row under a resting pointer has real cells.
+- Draw a row as one `Canvas`, not a view for each cell (`RowCanvas`, `GlyphGridRow`). Separate cells dropped fast scrolling from 120 to 30 frames a second. Clicks are told apart by place, and only the row under a resting pointer has real cells. A live control or `onHover` on every row halves the speed again.
 - Never put a lazy stack or grid inside another, and only put rows of about one height in one. Otherwise the stack’s guesses of its height swing, and the page lays itself out again and again at full CPU.
 - No SwiftUI accessibility elements for each cell. SwiftUI kept hundreds for every row, and one font page grew to 1.4 GB.
 - No `GeometryReader` over the rows. On macOS 15 it left rows undrawn. Get a cell’s frame from the row’s AppKit view instead (`CellPopover`).

@@ -338,7 +338,7 @@ Click **Preview Options** in the toolbar:
 
 A font with none of your text’s letters, like an Arabic font for Latin text, shows text in its own script instead.
 
-The preview text also applies to Quick Look and font pages. The Compare window has its own text and size, and font pages have their own size, leading, tracking and alignment.
+The preview text also applies to Quick Look. The Compare window has its own text and size, and font pages have their own text, size, leading, tracking and alignment.
 
 ## Compare fonts
 

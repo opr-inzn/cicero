@@ -64,7 +64,7 @@ Cicero can bring over what you set up in FontExplorer X Pro, FontBase or Font Bo
 ### FontExplorer X
 
 1. Quit FontExplorer X, as it turns its fonts on and off itself.
-2. Choose **File → Import from FontExplorer X**. Cicero finds its library on this Mac by itself. If it isn’t here, or to import another one, click **Choose Another** and pick the database (FontExplorer X.fexdb) or a backup made with **File → Local Backup** in FontExplorer X (`.fexconfig` or `.fexbackup`).
+2. Choose **File → Import from FontExplorer X**. Cicero finds its library on this Mac by itself. If it isn’t here, pick the database (FontExplorer X.fexdb) or a backup made with **File → Local Backup** in FontExplorer X (`.fexconfig` or `.fexbackup`). To import another one, click **Choose Another Library**.
 3. Uncheck what you don’t want, and click **Import**.
 
 What comes over:
@@ -91,7 +91,7 @@ What stays behind: PostScript Type 1 fonts, font suitcases and web fonts (WOFF),
 
 ### FontBase
 
-1. Choose **File → Import from FontBase**. Cicero finds its library on this Mac by itself. For one from another Mac, click **Choose Another** and pick its FontBase folder, from Library/Application Support in that Mac’s home folder.
+1. Choose **File → Import from FontBase**. Cicero finds its library on this Mac by itself. If it isn’t here, pick a FontBase folder. For one from another Mac, click **Choose Another Folder** and pick its FontBase folder, from Library/Application Support in that Mac’s home folder.
 2. If FontBase is open, click **Quit FontBase**. It saves its library as it quits.
 3. Uncheck what you don’t want, and click **Import**.
 
@@ -107,7 +107,7 @@ FontBase turns a font on by copying it into `~/Library/Fonts/FontBase`. If it le
 
 ### Font Book
 
-Choose **File → Import from Font Book**. Each collection you made becomes a folder with its families and styles, leaving out the fonts you took out of it in Font Book. The ones Font Book comes with, like Fun and Web, start unchecked, and smart collections stay behind. To import collections from another Mac, click **Choose Another** and pick their `.collection` files, from Library/FontCollections in that Mac’s home folder.
+Choose **File → Import from Font Book**. Each collection you made becomes a folder with its families and styles, leaving out the fonts you took out of it in Font Book. The ones Font Book comes with, like Fun and Web, start unchecked, and smart collections stay behind. To import collections from another Mac, click **Choose Other Collections** and pick their `.collection` files, from Library/FontCollections in that Mac’s home folder.
 
 ### Importing many fonts
 

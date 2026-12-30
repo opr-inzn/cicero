@@ -45,7 +45,7 @@ Cicero follows changes by itself: it looks again when fonts are turned on or off
 
 Turning a font off leaves a file in your Fonts folder where it is. Files that were in an app’s font folder are in Cicero’s **Inactive** folder, `~/Cicero/Inactive`. To find a font’s file, right-click the family and choose **Reveal in Finder**.
 
-When you choose another copy with **Use Copy From**, a copy Cicero had installed goes to the Trash if the original is still there. The original stays where it was.
+When you choose another copy with **Use Copy from**, a copy Cicero had installed goes to the Trash if the original is still there. The original stays where it was.
 
 See [Turn fonts off](activating.md#turn-fonts-off).
 

@@ -35,7 +35,7 @@ Right-click a location in the sidebar and choose **Activate**, **Activate Tempor
 
 To have the fonts of every location you add go on by themselves, choose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**:
 
-- Fonts you put in such a location later go on too.
+- Fonts you put in any of your locations later go on too, except in one set to **Activate with Apps**.
 - A font you turn off stays off, also after its disk was unplugged or a cloud service brought the file back.
 - Fonts already in a location keep their state when you change the setting.
 
@@ -73,7 +73,7 @@ Microsoft Office only uses fonts that are in a Fonts folder. So when you turn on
 
 **Office shows a new font the second time you open it.** It also takes two launches to stop showing one you turned off.
 
-**Library fonts from before the update** stay on as they were. To give them copies too, click **Make Available** next to **Active fonts in Microsoft Office** in **Preferences → General**. The button shows only when Office is installed and there are fonts to copy. **Cancel** keeps the copies made so far. Then open and quit the Office app twice.
+**Library fonts from before the update** stay on as they were. To give them copies too, click **Make Available** next to **Active fonts in Microsoft Office** in **Preferences → General**. The button shows only when Office is installed and there are fonts to copy. **Cancel** keeps the copies made so far. Then quit the Office app if it’s open, open it, quit it and open it again.
 
 These fonts get no copy:
 
@@ -81,7 +81,7 @@ These fonts get no copy:
 - collections with some styles turned off, since copying the file would turn them all on
 - temporary fonts and fonts in an app’s folders
 
-**Fonts in your own locations** have a switch for each location, under **Use active fonts in Microsoft Office** in **Preferences → Locations**, when an Office app is installed. It’s on for locations you add from now on, and off for the ones you had before the update and for a folder around one of them. Turn it off, and the fonts stay on, without copies. Good to know:
+**Fonts in your own locations** have a switch for each location, under **Use active fonts in Microsoft Office** in **Preferences → Locations**, when an Office app is installed. It’s on for locations you add from now on, and off for the ones you had before the update and for a folder around one of them. Turn it off, and the fonts stay on, without copies. If the drive isn’t connected, the copies go once it is. Good to know:
 
 - When you save a font there, Cicero renews its copy, but only while Cicero is open. Until then, every app uses the old version. So turn the switch off for a folder where you draw fonts.
 - When you unplug the drive, its fonts stay on. One you turn off meanwhile can go on again only once the drive is back.
@@ -108,7 +108,7 @@ Cicero’s Library is a folder for your fonts, `~/Cicero/Library` at first, with
 An empty folder becomes the library. In a folder with other things in it, Cicero makes a new folder named **Cicero Library**. Some places need care:
 
 - **Not possible:** a Fonts folder, Cicero’s own folders, and a folder in one of your locations.
-- **In a cloud folder,** the service can take files off your Mac to make room, and those fonts can stop working. Cicero warns you first; click **Use Anyway** to go on. Your Desktop and Documents folders may sync too. To keep the fonts on your Mac, right-click the library in the Finder and choose your cloud service’s option to keep it downloaded. If some are online only, click **Download** in Cicero.
+- **In a cloud folder,** the service can take files off your Mac to make room, and those fonts can stop working. Cicero warns you first; click **Use Anyway** to go on. Your Desktop and Documents folders may sync too. To keep the fonts on your Mac, right-click the library in the Finder and choose your cloud service’s option to keep it downloaded. If some are online only, click **Download** in **All Fonts** or **Preferences → General**.
 - **On an external disk,** the fonts are off while the disk isn’t connected.
 - **In Documents, Desktop or Downloads,** macOS asks once whether Cicero may use the folder. See [Privacy](privacy.md#when-macos-asks-for-permission).
 
@@ -159,7 +159,7 @@ If the folder is missing, reconnect the network drive or external disk, or open 
 
 ## Use another copy of a font
 
-When the same font is in more than one place, like a copy from each client, right-click the family and choose **Use Copy From** to choose which copy is on. For one style, right-click the style on the font page.
+When the same font is in more than one place, like a copy from each client, right-click the family and choose **Use Copy from** to choose which copy is on. For one style, right-click the style on the font page.
 
 The menu lists the folders the copies are in, with each one’s version. The one in use is checked. When you pick another:
 
@@ -176,7 +176,8 @@ Cicero remembers which copy was on and turns the same one on again next time. Ea
 Select a location, a folder inside one, **Proofing**, **Adobe Fonts** or **Added Fonts**, and the switches show whether the files *in that place* are on. **All Fonts**, **Active**, **Inactive** and your **Folders** show each family across your whole library.
 
 - Turning a font on in a location while another copy is on asks first, then turns the other copy off. A copy in your Fonts folder is turned off where it is, not deleted.
-- When Cicero can’t turn the other copy off, because it belongs to macOS, all users, another app or Adobe Fonts, this copy stays off, and a message says where the active one is. The same happens with **Activate Temporarily**.
+- When Cicero can’t turn the other copy off, because it belongs to macOS, all users, another app, an app’s font folder or Adobe Fonts, this copy stays off, and a message says where the active one is.
+- **Activate Temporarily** leaves this copy off whenever another copy is on.
 - Turning a font off in a location leaves copies elsewhere as they are.
 
 ## Turn a font on just for now
@@ -189,11 +190,11 @@ To try a font, turn it on until Cicero quits:
 
 Nothing is copied. The family gets a blue **Temporary** tag with a clock, also when only some of its styles are on this way. If Cicero quits unexpectedly, it turns the fonts off the next time it opens. To keep a temporary font on, right-click it and choose **Activate Permanently**.
 
-**See your temporary fonts:** while there are any, click **Temporary** in the sidebar. Right-click it to keep them all (**Activate Permanently**) or turn them all off (**Deactivate**). Styles that are on for good don’t change.
+**See your temporary fonts:** click **Temporary** in the sidebar. It’s there while any are on or were on in the last 7 days. Right-click it to keep them all (**Activate Permanently**) or turn them all off (**Deactivate**). Styles that are on for good don’t change.
 
-**Find them again later:** **Temporary** also has **Last 7 Days**, with the styles you had on, the latest first. Click a switch to turn one on again, or **Activate Last Session** for everything that was still on when Cicero last quit. Cicero never turns them on by itself.
+**Find them again later:** **Temporary** also has **Last 7 Days**, with the styles you had on, the latest first. Click a switch to turn one on until Cicero quits again, or **Activate Last Session** for everything that was still on when Cicero last quit. Cicero never turns them on by itself.
 
-**Always turn fonts on this way:** set **Default activation** to **Temporary** in **Preferences → General**. Switches, **Activate** and **Activate All** then turn fonts on until Cicero quits, and the menus have **Activate Permanently** (⌥⌘↩) in place of **Activate Temporarily**. **Use Copy From** follows the setting too, unless the copy it replaces is on for good. The setting doesn’t change fonts that are already on, font files you add, app folders, locations whose fonts go on by themselves, or the `cicero` command.
+**Always turn fonts on this way:** set **Default activation** to **Temporary** in **Preferences → General**. Switches, **Activate** and **Activate All** then turn fonts on until Cicero quits, and the menus have **Activate Permanently** (⌥⌘↩) in place of **Activate Temporarily**. **Use Copy from** follows the setting too, unless the copy it replaces is on for good. The setting doesn’t change fonts that are already on, font files you add, app folders, locations whose fonts go on by themselves, or the `cicero` command.
 
 ## Turn fonts off
 
@@ -238,7 +239,7 @@ Some fonts belong to macOS or another app. Their switch is dimmed, and holding t
 
 The fonts you turn on in Adobe Fonts are on in every app. Cicero lists them with a purple **Adobe Fonts** tag, and together as **Adobe Fonts** under **Locations**. To hide them, turn off **Show fonts from Creative Cloud** in **Preferences → General**.
 
-Adobe apps can also turn on Adobe Fonts by themselves, for instance for a document. Those are on in Adobe apps only: their switch sits halfway, and their styles say **Active in Adobe Apps**.
+Adobe apps can also turn on Adobe Fonts by themselves, for instance for a document. Those are on in Adobe apps only: their switch sits halfway, and their styles say **Active in Adobe apps**.
 
 Only Creative Cloud can turn these fonts on and off, so their switches don’t move. Click **Manage in Adobe Fonts** on the font page, or choose it from the right-click menu, to open the family’s page on the Adobe Fonts website. When Cicero can’t find that page, the button says **Manage in Creative Cloud** and opens the Creative Cloud app. Cicero’s lists follow what you change there.
 
@@ -281,7 +282,7 @@ To see which fonts a document needs, and turn on the ones you have:
 1. Choose **File → Find Fonts in Document** and pick the document, or drag it from the Finder onto Cicero’s window.
 2. Cicero lists every font the document uses, missing ones first:
    - **Active** (a green check): apps have it. The status says how, like “Active” or “Installed with macOS”.
-   - **Active in Adobe Apps** (a red check): it’s in a folder Adobe apps load fonts from by themselves, so only they have it, like the fonts you [proof in Adobe apps](#fonts-in-adobe-apps-folders). Click **Activate in All Apps** to turn it on everywhere.
+   - **Active in Adobe apps** (a red check): it’s in a folder Adobe apps load fonts from by themselves, so only they have it, like the fonts you [proof in Adobe apps](#fonts-in-adobe-apps-folders). Click **Activate in All Apps** to turn it on everywhere.
    - **Inactive** (a dashed circle): it’s in your library but inactive. Click **Activate**.
    - **Online only** (a cloud): its family is in your library, but the cloud service keeps its files off your Mac. Click **Download** to bring them down; the font then shows as active or inactive.
    - **Missing** (an orange triangle): it isn’t in your library. To add it, find its file and [add it](organizing.md#add-font-files) as any font file; the font then shows as active or inactive.
@@ -332,7 +333,7 @@ Turn on **Open at login** in **Preferences → General**, or check **Open Cicero
 1. Select families and press ⌘⌫ (**Fonts → Move to Trash**), or right-click a family and choose **Move to Trash**. For one style, right-click it on the font page and choose **Move Style to Trash**.
 2. Read the alert and click **Move to Trash**.
 
-Cicero turns the fonts off and moves all their files to the Trash, copies in other folders and online-only files included. If a file also holds other families, the alert names them. The families leave your folders too, unless you removed only one of several styles. Files that come with macOS or an app stay where they are.
+Cicero turns the fonts off and moves all their files to the Trash, copies in other folders and online-only files included. If a file also holds other families, the alert names them. The families leave your folders too, unless they have other styles left. Files that come with macOS or an app stay where they are.
 
 With sync on, this removes the fonts on all your Macs. See [Remove a font or a Mac](#remove-a-font-or-a-mac) first.
 
