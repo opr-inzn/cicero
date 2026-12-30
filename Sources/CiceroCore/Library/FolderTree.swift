@@ -252,6 +252,8 @@ public enum FolderPath {
         var relationship: FileManager.URLRelationship = .other
         do {
             try FileManager.default.getRelationship(&relationship, ofDirectoryAt: directory.standardizedFileURL, toItemAt: item.standardizedFileURL)
+            // To macOS, a link lies in the folder that holds it, wherever it leads.
+            if relationship == .contains, item.path.hasPrefix(directory.path + "/"), !realPath(item.path).hasPrefix(realPath(directory.path) + "/") { return .other }
             return relationship
         } catch {
             let a = directory.standardizedFileURL.path
