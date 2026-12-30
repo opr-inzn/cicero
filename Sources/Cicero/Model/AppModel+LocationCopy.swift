@@ -246,7 +246,7 @@ extension AppModel {
         if let first = start.first { made[first] = given.first }
         if let change = await change(since: copy, engine: engine, besides: Set(made.keys)), !Task.isCancelled {
             _ = await engine.removeCopies(made)
-            if !copy.updates { showToast(change) }
+            if copy.updates { updateIsStale = true } else { showToast(change) }
             return nil
         }
         fileStage = .copying(0, files.count)
@@ -312,7 +312,7 @@ extension AppModel {
         let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if copy.updates {
-            updatedFromLocation = copied
+            (updatedFromLocation, failedFromLocation) = (copied, left)
         } else if !moved.isEmpty {
             messages.append(moved.count == 1 ? String(localized: "Moved 1 font to Cicero’s Library") : String(localized: "Moved \(moved.count.plain) fonts to Cicero’s Library"))
         } else if copied > 0 {
@@ -321,7 +321,7 @@ extension AppModel {
             messages.append(copy.readable.count == 1 ? String(localized: "This font was already in Cicero’s Library")
                 : String(localized: "These fonts were already in Cicero’s Library"))
         }
-        if left > 0 { messages.append(left == 1 ? String(localized: "1 font wasn’t copied") : String(localized: "\(left.plain) fonts weren’t copied")) }
+        if left > 0, !copy.updates { messages.append(left == 1 ? String(localized: "1 font wasn’t copied") : String(localized: "\(left.plain) fonts weren’t copied")) }
         if stayed > 0 {
             messages.append(stayed == 1 ? String(localized: "1 original wasn’t moved to the Trash")
                 : String(localized: "\(stayed.plain) originals weren’t moved to the Trash"))

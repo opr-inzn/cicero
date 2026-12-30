@@ -24,7 +24,7 @@ extension AppModel {
     }
 
     func follow(_ copies: [String: String], in folder: WatchedFolder, new: Set<String> = []) async {
-        guard !copies.isEmpty else { return }
+        guard !copies.isEmpty, data.fontLibrary != nil else { return }
         setFollowed(folder.id, await engine.following(copies, in: folder.path, new: new, adding: followedLocations[folder.id]))
     }
 
@@ -93,7 +93,7 @@ extension AppModel {
                 if always { changes.followed.updates = updates }
                 if !updates { changes.decline() }
                 setFollowed(id, changes.followed)
-                if updates, await fontFiles(in: folder, engine: engine) != changes.files {
+                if updates {
                     guard let now = await self.changes(in: folder) else { return }
                     changes = now
                 }
@@ -161,11 +161,12 @@ extension AppModel {
     }
 
     private func update(_ changed: [LocationChanges.Update], new: [String], of changes: LocationChanges, in folder: WatchedFolder, named name: String) async {
-        guard let root = data.fontLibrary?.path, startJob(.movingFonts) else { return }
+        guard !changed.isEmpty || !new.isEmpty, let root = data.fontLibrary?.path, startJob(.movingFonts) else { return }
         let shared = sharedRoot
         holdScans()
         fileStage = .preparing
-        (updatedFromLocation, updateNotes) = (0, [])
+        (updatedFromLocation, failedFromLocation, updateNotes, updateIsStale) = (0, new.count, [], false)
+        copiedLocation = folder
         var replaced = 0, failed = 0, switched = false, operation: Int?
         let task = Task {
             if !new.isEmpty {
@@ -174,11 +175,12 @@ extension AppModel {
                                         moves: false, updates: true)
                 operation = await copyLocation(copy)
             }
-            guard !changed.isEmpty, !Task.isCancelled else { return }
+            guard !changed.isEmpty else { return }
+            guard !Task.isCancelled else { return failed = changed.count }
             await enqueued { model in
                 guard !model.awaitingPrivateLibrary, model.data.fontLibrary?.path == root, model.data.folders.contains(where: { $0.id == folder.id }),
-                      await model.fontFiles(in: folder, engine: model.engine) == changes.files,
-                      await model.sharingStillMatches(shared), await model.prepareActivation() else { return failed = changed.count }
+                      model.locationCopy?.isCancelled == false, await model.sharingStillMatches(shared), await model.prepareActivation() else { return failed = changed.count }
+                guard await model.fontFiles(in: folder, engine: model.engine) == changes.files else { return model.updateIsStale = true }
                 model.fileStage = .replacing
                 let olds = Set(changed.map(\.replacement.old))
                 switched = !model.library.activePaths.isDisjoint(with: olds)
@@ -199,7 +201,9 @@ extension AppModel {
         locationCopy = nil
         fileStage = nil
         endJob(.movingFonts)
-        if var followed = followedLocations[folder.id], failed > 0 || updatedFromLocation < new.count {
+        let left = updateIsStale ? 0 : failed + failedFromLocation
+        if updateIsStale { followsAgain = true }
+        if var followed = followedLocations[folder.id], left > 0 {
             followed.decline(changes)
             followed.keepLibraryVersions(of: changes.conflicts.filter { conflict in changed.contains { $0.original == conflict.original } })
             setFollowed(folder.id, followed)
@@ -209,13 +213,12 @@ extension AppModel {
         if let operation { settle(operation, after: scan) }
         var messages: [String] = []
         if count > 0 { messages.append(count == 1 ? String(localized: "Updated 1 font from “\(name)”") : String(localized: "Updated \(count.plain) fonts from “\(name)”")) }
-        let left = failed + new.count - updatedFromLocation
         if left > 0 {
             messages.append(left == 1 ? String(localized: "1 font from “\(name)” couldn’t be updated in Cicero’s Library")
                 : String(localized: "\(left.plain) fonts from “\(name)” couldn’t be updated in Cicero’s Library"))
         }
         if switched, replaced > 0, case let apps = openAppsKeepingFonts, !apps.isEmpty { messages.append(Self.keepsOldVersion(apps)) }
-        if count > 0 || !task.isCancelled { showToast((messages + updateNotes).map(\.withFullStop).joined(separator: " ")) }
+        if !messages.isEmpty, count > 0 || !task.isCancelled { showToast((messages + updateNotes).map(\.withFullStop).joined(separator: " ")) }
         await waitForScan(scan)
         switchingCopies = []
     }
@@ -231,7 +234,7 @@ extension AppModel {
         if case let n = changes.changed.count, n > 0 { parts.append(n == 1 ? String(localized: "1 changed font") : String(localized: "\(n.plain) changed fonts")) }
         detail.append(parts.listed().withFullStop)
         if !changes.changed.isEmpty { detail.append(String(localized: "Replaced versions go to the Trash.")) }
-        if syncOn { detail.append(String(localized: "Your other Macs get the changes too.")) }
+        if syncOn || libraryShared { detail.append(String(localized: "Your other Macs get the changes too.")) }
         return answer(String(localized: "Update Cicero’s Library from “\(name)”?"), detail, yes: String(localized: "Update"), no: String(localized: "Not Now"), always: name)
     }
 
@@ -246,7 +249,7 @@ extension AppModel {
         let count = changes.deleted.count
         let families = Self.fewNames(Set(changes.deleted.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         var detail = [String(localized: "No longer in “\(name)”: \(families).")]
-        detail.append(syncOn ? count == 1 ? String(localized: "The font goes to the Trash and disappears from all your Macs.")
+        detail.append(syncOn || libraryShared ? count == 1 ? String(localized: "The font goes to the Trash and disappears from all your Macs.")
                 : String(localized: "The fonts go to the Trash and disappear from all your Macs.")
             : count == 1 ? String(localized: "The font goes to the Trash.") : String(localized: "The fonts go to the Trash."))
         return answer(count == 1 ? String(localized: "Delete 1 font from Cicero’s Library too?") : String(localized: "Delete \(count.plain) fonts from Cicero’s Library too?"),

@@ -200,6 +200,8 @@ final class AppModel {
     @ObservationIgnored var isFollowing = false
     @ObservationIgnored var followsAgain = false
     @ObservationIgnored var updatedFromLocation = 0
+    @ObservationIgnored var failedFromLocation = 0
+    @ObservationIgnored var updateIsStale = false
     @ObservationIgnored var updateNotes: [String] = []
     var currentFileStage: FileStage? {
         if let fileStage { return fileStage }

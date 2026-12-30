@@ -59,9 +59,9 @@ public struct LocationChanges: Sendable {
     public struct Deletion: Sendable {
         public let copy: String
         public let families: [String]
-        let original: String
+        var originals: [String]
         let stamp: SharedFontStamp
-        let isOwnCopy: Bool
+        var isOwnCopy: Bool
     }
 
     public let files: [String: [Int64]]
@@ -87,7 +87,7 @@ public struct LocationChanges: Sendable {
     }
 
     public mutating func keepDeleted() {
-        for deletion in deleted { followed.files[deletion.original] = nil }
+        for original in deleted.flatMap(\.originals) { followed.files[original] = nil }
         deleted = []
     }
 }
@@ -143,7 +143,7 @@ extension ActivationEngine {
         var gone = before.files.filter { present[$0.key] == nil }
         changes.allGone = !gone.isEmpty && gone.count == before.files.count
         // Data loss: a file a cloud service hasn’t downloaded yet can be the renamed one that looks deleted.
-        let isWhole = toRead.allSatisfy { before.files[$0.key] != nil || stamps[$0.value] != nil }
+        let isWhole = toRead.allSatisfy { stamps[$0.value] != nil }
 
         var differs: [(name: String, stamp: SharedFontStamp)] = []
         for (name, path) in toRead.sorted(by: { $0.key < $1.key }) {
@@ -156,7 +156,8 @@ extension ActivationEngine {
             let isMoved = before.files.contains { other, moved in other != name && moved.digest == stamp.digest && (gone[other] != nil || differs.contains { $0.name == other }) }
             let fonts = Self.keys(path)
             guard isMoved || !fonts.isEmpty && fonts.isDisjoint(with: file.fonts) else { continue }
-            let replaced = name + "\0"
+            var replaced = name + "\0"
+            while changes.followed.files[replaced] != nil { replaced += "\0" }
             gone[replaced] = file
             changes.followed.files[replaced] = file
             changes.followed.files[name] = nil
@@ -238,7 +239,7 @@ extension ActivationEngine {
             }
             let rivals = wanted[file.copy, default: []].compactMap { present[$0].flatMap { stamps[$0]?.digest } }
             let stays = changes.followed.files.contains { $0.key != name && $0.value.copy == file.copy && present[$0.key] != nil && !altered.contains($0.key) }
-            guard Set(rivals).count == 1, !stays, !usedElsewhere.contains(file.copy) else { continue }
+            guard Set(rivals).count == 1, !stays, !usedElsewhere.contains(String(target.path.dropFirst(root.count + 1))) else { continue }
             var replacement = FileReplacement(old: target.path, added: path)
             replacement.stamp = target.stamp
             replacement.incoming = stamp.digest
@@ -252,10 +253,12 @@ extension ActivationEngine {
             }
         }
 
-        let families = Set(newcomers.flatMap { read(present[$0]!).map(\.familyName) })
-        let unlisted = await unlistedFiles(inLibrary.keys.sorted(), in: library) + library.filesToCheck(for: families).filter { inLibrary[$0] != nil }
+        let unlisted = newcomers.isEmpty ? [] : await unlistedFiles(inLibrary.keys.sorted(), in: library)
+        // A Library file that isn’t downloaded can hold another version of a new font, and can’t be read to find out.
+        let isKnown = unlisted.allSatisfy { SharedFontStamp.Attributes($0) != nil }
+        newcomers.removeAll { name in !isKnown || library.filesToCheck(for: Set(read(present[name]!).map(\.familyName))).contains { inLibrary[$0] != nil } }
         let others = await filesWithOtherVersions(Dictionary(uniqueKeysWithValues: newcomers.map { (present[$0]!, read(present[$0]!)) }), library: library,
-                                                  unlisted: await readFonts(newcomers.isEmpty ? [] : unlisted))
+                                                  unlisted: await readFonts(unlisted))
         for name in newcomers {
             guard let path = present[name], let stamp = stamps[path] else { continue }
             if others.contains(path) {
@@ -268,6 +271,7 @@ extension ActivationEngine {
             }
         }
 
+        changes.leftOut = Set(changes.leftOut).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         guard isWhole else { return changes }
         for (name, file) in gone.sorted(by: { $0.key < $1.key }) {
             guard !Task.isCancelled else { return nil }
@@ -284,8 +288,11 @@ extension ActivationEngine {
             }
             if isKept {
                 changes.followed.files[name] = nil
-            } else if !changes.deleted.contains(where: { $0.copy == path }) {
-                changes.deleted.append(.init(copy: path, families: Self.names(held), original: name, stamp: there, isOwnCopy: file.isOwnCopy))
+            } else if let index = changes.deleted.firstIndex(where: { $0.copy == path }) {
+                changes.deleted[index].originals.append(name)
+                changes.deleted[index].isOwnCopy = changes.deleted[index].isOwnCopy && file.isOwnCopy
+            } else {
+                changes.deleted.append(.init(copy: path, families: Self.names(held), originals: [name], stamp: there, isOwnCopy: file.isOwnCopy))
             }
         }
         return changes
