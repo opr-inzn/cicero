@@ -24,7 +24,7 @@ Cicero looks for fonts in these places:
 
 - the fonts that come with macOS, and every font macOS has turned on
 - your Fonts folder, `~/Library/Fonts`, and the one for all users, `/Library/Fonts`
-- Adobe Fonts that Adobe apps turned on by themselves
+- Adobe Fonts from Creative Cloud, also the ones Adobe apps turned on by themselves
 - the folders Adobe apps load fonts from (see [Fonts in Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders))
 
 Looking changes nothing: no font is turned on, off, copied or moved until you ask. A small capsule at the bottom right shows how far Cicero is. Later scans are quick, because Cicero remembers what it read.
@@ -87,7 +87,6 @@ Classifications, ratings and notes you already have in Cicero stay as they are.
 What stays behind: PostScript Type 1 fonts, font suitcases and web fonts (WOFF), macOS’s own fonts, and license details. FontExplorer X and its files stay as they are.
 
 - **From another Mac:** the database needs its Font Library where it was, in your home folder or on a connected disk. If it isn’t there, Cicero says where it looked. Put it there and import again. A `.fexbackup` with fonts brings them along.
-- **If you imported with Cicero 0.10.13 or earlier,** the Font Library was added as a location. To copy its fonts into Cicero’s Library, turn on **Install fonts into Cicero’s Library** in **Preferences → General**, then right-click that location and choose **Copy to Cicero’s Library**.
 
 ### FontBase
 

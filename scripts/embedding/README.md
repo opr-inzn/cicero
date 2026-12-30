@@ -1,59 +1,64 @@
 # Letter embeddings
 
-How Resources/LetterEmbedding.mlpackage is made: the model similar fonts use next to the letter measurements (see
-`LetterEmbedding` and docs/ARCHITECTURE.md, Coverage and similarity). It learns from Google Fonts' families, OFL, Apache and UFL only, and with --extra from other repositories, MIT too,
-read straight from their files: nothing is installed or activated, and no font goes into the repository or the model's
-package.
+How `Resources/LetterEmbedding.mlpackage` is trained: the Core ML model used alongside `LetterMeasurements` for Similar Fonts and automatic classification (see `LetterEmbedding` and [Architecture](../../docs/ARCHITECTURE.md#coverage-and-similarity)).
 
-Keep the fonts, the Python environment and the work folder outside the repository, the fonts in a folder of their own,
-and run Python on them with `-I`:
+It trains on open-license fonts read straight from disk: Google Fonts under OFL, Apache and UFL, plus optional MIT/OFL/Apache repositories via `--extra`. Nothing is installed or activated, and no font files go into this repository or the exported model.
+
+## Setup
+
+Keep the font clones, Python virtual environment and work folder outside this repository, and run Python with `-I` (isolated mode):
 
 ```sh
 T=~/Downloads/cicero-training
 git clone --depth 1 https://github.com/google/fonts "$T/google-fonts"
 python3 -m venv "$T/venv" && "$T/venv/bin/pip" install torch numpy coremltools
+```
 
-# The families and styles to draw (optionally adding extra verified OFL/Apache/MIT repos with --extra), then the letters drawn with Cicero's own LetterImages.swift.
-swiftc -O -parse-as-library scripts/embedding/inspect-fonts.swift -o /tmp/inspect-fonts
-"$T/venv/bin/python" -I scripts/embedding/prepare.py "$T/google-fonts" "$T/work" --extra "$T/extra-fonts"
-swiftc -O -parse-as-library scripts/embedding/render-letters.swift Sources/CiceroCore/Similarity/LetterImages.swift -o /tmp/render-letters
+## Train and export
+
+```sh
+# 1. Build the font manifest and families list from Google Fonts.
+"$T/venv/bin/python" -I scripts/embedding/prepare.py "$T/google-fonts" "$T/work"
+
+# 2. Render the 19 training letters with Cicero’s own LetterImages.swift.
+swiftc -O -parse-as-library scripts/embedding/render-letters.swift \
+    Sources/CiceroCore/Similarity/LetterImages.swift -o /tmp/render-letters
 /tmp/render-letters "$T/work/manifest.json" "$T/work/letters"
 
-# Optionally each style's letter measurements, for the model to learn to tell them: the tests' EmbeddingEvaluation
-# writes them to measurements.tsv (CICERO_EMBEDDING_WORK="$T/work" swift test --filter EmbeddingEvaluation).
-
-# The model in Resources: ResNet + cross-letter attention (--arch resnet), 19 letters, measurement-aware soft targets (--soft 2), learned from every family (--fold -1).
-"$T/venv/bin/python" -I scripts/embedding/train.py train "$T/work" --measurements "$T/work/measurements.tsv" \
+# 3. Train the shipping architecture (ResNet + cross-letter attention) on all families,
+#    fit the classification head, and export to Core ML.
+"$T/venv/bin/python" -I scripts/embedding/train.py train "$T/work" \
     --arch resnet --epochs 60 --fold -1 --soft 2 --instance 0.3
 "$T/venv/bin/python" -I scripts/embedding/train.py classify "$T/work"
 "$T/venv/bin/python" -I scripts/embedding/train.py export "$T/work" Resources/LetterEmbedding.mlpackage
 ```
 
-`classify` fits a small classifier on the embedding as it is, for Cicero's guesses of classifications: serif, sans
-serif, script or ornamental, from Google's category, stroke and tags (see `label` in train.py). It says how often it's
-right on the held-out families, and how often when it's sure, which `ClassificationGuesses.letterLikelihood` goes by.
+Two optional inputs:
 
-It learns designs: a family's uprights at one width and optical size (the normal one, and condensed and expanded, small
-and large ones of a variable font with those axes) or its italics, each a design of its own, that the others of the
-family, and its siblings named for another size, width or kind (DM Serif Display and Text, Roboto Mono and Roboto),
-share a batch with, so that slant, width and optical size count. Next to the letters it gets their advances
-(letters-advances.f32), which the squares, each letter centred by its ink, don't show: how wide a face sets its
-letters, and that a monospaced one sets them all as wide. `--stretch` adds designs drawn narrower and wider than they are, which made width
-count a little more and italics less in round two; it's off. The model in Resources learns designs of a kind alike
-(`--soft 2`): as close as their Google tags of kind are alike, an upright and an italic less so, still telling each
-design from the others (`--instance 0.3`). Held-out families' nearest designs share their tags far more often with it
-(0.48 against 0.38, with the measurements), and in a library of commercial fonts more of the families it lists were
-judged alike. The other ways to learn that train.py's
-docstring lists are off, as they did no better: weights and widths as one design (`--invariant`), more text faces
-(`--mix`), stronger soft targets (`--soft 4`), a smaller model (`--together small`) and averaged weights (`--ema`); and words
-set in a line each next to the letters (`--strips`, from letters-strips.u8) and the h and o drawn three times as
-large (`--details`, from letters-details.u8), which a model then needs in the app too: `LetterEmbedding` draws them
-for a model with a `strips` or `details` input.
+- **Extra repositories (`--extra`):** to include additional verified OFL/Apache/MIT font repositories in `$T/extra-fonts`, compile the font inspector first and pass `--extra`:
+  ```sh
+  swiftc -O -parse-as-library scripts/embedding/inspect-fonts.swift -o /tmp/inspect-fonts
+  "$T/venv/bin/python" -I scripts/embedding/prepare.py "$T/google-fonts" "$T/work" --extra "$T/extra-fonts"
+  ```
+- **Letter measurements (`--measurements`):** if you have the private test suite, generate `$T/work/measurements.tsv` with `CICERO_EMBEDDING_WORK="$T/work" swift test --filter EmbeddingEvaluation` and pass `--measurements "$T/work/measurements.tsv"` to `train.py train`. The model in `Resources` learned from them, so train with them to match it.
 
-Training takes about a quarter of an hour on an M1 Pro. Every tenth epoch it prints how it does on the designs of the
-tenth of the families it doesn't learn from (`--fold`, 0 to 9, or -1 to learn from them all, with none left to judge it
-on; one tenth's scores vary more than a change makes them,
-so compare several): how often a style's nearest other style is its own design's; how much
-the ten nearest upright designs share an upright one's Google tags and category; how many of the ten nearest are
-upright, for an upright design, and italic, for an italic one; and how far apart in width the ten nearest are, in
-`SimilarFonts`' steps. A new model changes every family's embedding: raise `MeasurementIndex.version` with it.
+## After exporting
+
+A new model changes every family’s embedding vector. Raise `MeasurementIndex.version` in `Sources/CiceroCore/Similarity/MeasurementIndex.swift` whenever you replace `Resources/LetterEmbedding.mlpackage`, so existing caches recompute.
+
+## How training works
+
+- **Designs:** a family’s uprights at a given width and optical size (including condensed/expanded and small/large variable instances) or its italics each form one design. Sibling families named for a width, size or style (like DM Serif Display and Text, or Roboto and Roboto Mono) share batches, so that slant, width and optical size count.
+- **Inputs:** 19 rendered letters (each centered by its ink in a 64×64 square) plus their horizontal advances (`letters-advances.f32`), so the model can see letter width and monospaced spacing.
+- **Objectives:** `--soft 2` pulls designs with similar Google style tags together while `--instance 0.3` keeps each design distinct.
+- **Classification head (`classify`):** trains a small classifier on the frozen embedding for Serif, Sans Serif, Script and Ornamental from Google’s metadata (see `label` in `train.py`). It says how often it’s right on the held-out families, and how often when it’s sure: `ClassificationGuesses.letterLikelihood` goes by that.
+- **Other flags:** `train.py` also documents experimental flags (`--stretch`, `--invariant`, `--mix`, `--together small`, `--ema`, `--strips`, `--details`) that are off, as they did no better. Note that `--strips` and `--details` add extra Core ML inputs, which `LetterEmbedding` detects automatically.
+
+## Evaluating
+
+Training takes about 15 minutes on an M1 Pro. Every 10 epochs, `train.py` evaluates on the held-out 10% of families (`--fold 0` through `9`; `--fold -1` trains on all families with no holdout). Because a single fold’s scores vary more than small model tweaks, compare across several folds. Reported metrics:
+
+- How often a style’s nearest neighbor belongs to the same design.
+- How closely the 10 nearest upright designs share Google tags and category.
+- Upright/italic purity among the 10 nearest neighbors.
+- Mean width difference among the 10 nearest neighbors, in `SimilarFonts` steps.

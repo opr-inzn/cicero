@@ -13,7 +13,7 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 3. **[Activating fonts](activating.md)**\
    [How it works](activating.md#how-activation-works) · [Fonts in a document](activating.md#turn-on-the-fonts-a-document-uses) · [Copy or use in place](activating.md#copy-or-use-in-place) · [Microsoft Office](activating.md#fonts-in-microsoft-office) · [Cicero’s Library](activating.md#ciceros-library) · [Sync across Macs](activating.md#sync-across-macs) · [Just for now](activating.md#turn-a-font-on-just-for-now) · [Turn fonts off](activating.md#turn-fonts-off) · [The Inactive folder](activating.md#the-inactive-folder) · [Adobe Fonts](activating.md#adobe-fonts) · [Fonts in Adobe apps’ folders](activating.md#fonts-in-adobe-apps-folders) · [App folders](activating.md#turn-fonts-on-with-an-app) · [Open at login](activating.md#open-cicero-at-login)
 4. **[Organizing your library](organizing.md)**\
-   [The sidebar](organizing.md#the-sidebar) · [Locations](organizing.md#locations) · [Added Fonts](organizing.md#added-fonts) · [Folders](organizing.md#folders) · [Smart folders](organizing.md#smart-folders) · [Tags](organizing.md#tags) · [Foundries](organizing.md#foundries) · [Classifications](organizing.md#classifications) · [System Fonts](organizing.md#system-fonts)
+   [The sidebar](organizing.md#the-sidebar) · [Locations](organizing.md#locations) · [Added Fonts](organizing.md#added-fonts) · [Folders](organizing.md#folders) · [Smart folders](organizing.md#smart-folders) · [Tags](organizing.md#tags) · [Ratings](organizing.md#ratings) · [Notes](organizing.md#notes) · [Foundries](organizing.md#foundries) · [Classifications](organizing.md#classifications) · [System Fonts](organizing.md#system-fonts)
 5. **[Character sets and languages](character-sets.md)**\
    [Character sets](character-sets.md#character-sets) · [Your own sets](character-sets.md#make-your-own-coverage-set) · [Character Toolbox](character-sets.md#the-character-toolbox) · [Languages](character-sets.md#how-cicero-decides-a-font-supports-a-language)
 6. **[Conflicts](problems.md)**\
@@ -23,7 +23,7 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 8. **[Troubleshooting](troubleshooting.md)**\
    [An app doesn’t see a font](troubleshooting.md#an-app-doesnt-see-a-font) · [Font caches](troubleshooting.md#clear-the-font-caches) · [Rebuild Library](troubleshooting.md#rescan-or-rebuild-the-library) · [FAQ](troubleshooting.md#questions-and-answers)
 9. **[The Cicero CLI](command-line.md)**\
-   [Install it](command-line.md#install-the-cli) · [What it can do](command-line.md#what-it-can-do) · [Find](command-line.md#find) · [For scripts and agents](command-line.md#for-scripts-and-agents)
+   [Install it](command-line.md#install-the-cli) · [Use it in AI agents](command-line.md#use-it-in-ai-agents) · [What it can do](command-line.md#what-it-can-do) · [Find](command-line.md#find) · [For scripts and agents](command-line.md#for-scripts-and-agents)
 10. **[Keyboard shortcuts](keyboard-shortcuts.md)**
 11. **[Privacy](privacy.md)**
 
