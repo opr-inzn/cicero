@@ -618,7 +618,7 @@ extension AppModel {
         }
 
         func movableFiles(among paths: [String]) -> Set<String> {
-            Set(paths.filter { addedFiles.contains($0) && !isInReadFolder($0) })
+            Set(paths.filter { addedFiles.contains($0) && !isInReadFolder($0) && !WatchedFolder.isAdobes(AppModel.realPath($0) ?? $0) })
         }
     }
 
