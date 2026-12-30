@@ -274,7 +274,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 - The deployment target is macOS 15. What Cicero uses of macOS 26 (glass, bars over scroll views, exact line
   heights, drop sessions and configurations, the on-device language model) is behind `#available(macOS 26, *)`,
   mostly in small modifiers in `Components/Compatibility.swift` (`glass(in:)`, `topBar`, `outsideFileDrops(isOver:perform:)`, …) that
-  give macOS 15 what it has instead, so call sites read the same for both. The SPEC's "macOS 15" lists them.
+  give macOS 15 what it has instead, so call sites read the same for both.
 - A soft top scroll edge on macOS 26 (AppKit's private `NSScrollPocket`, which samples the brightness under it)
   makes the toolbar's glass over it light or dark from what it sees. After a switch to Dark, AppKit set the
   toolbar view's appearance to VibrantDark and, half a second later, back to VibrantLight, and kept it until

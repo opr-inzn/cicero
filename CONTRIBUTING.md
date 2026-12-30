@@ -12,7 +12,7 @@ Thank you for helping! You don’t have to write code.
 ## With code
 
 1. **Agree on larger changes first.** [Open an issue](https://github.com/opr-inzn/cicero/issues/new/choose) before you put time into one. Small fixes don’t need it.
-2. **Find your way around.** [ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code, and [SPEC.md](docs/SPEC.md) how each part of the app behaves.
+2. **Find your way around.** [ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code, and the [user guide](help/README.md) how the app behaves.
 3. **Build and try it.** See below.
 4. **Open a pull request** against `main`, with one change in each.
 
