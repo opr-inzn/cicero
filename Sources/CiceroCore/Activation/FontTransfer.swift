@@ -493,28 +493,23 @@ extension ActivationEngine {
         } catch { return false }
     }
 
-    @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords) async -> Int? {
-        guard await finishTransfer(records: records) else { return nil }
-        guard let group = offer.group(in: locations.support) else { return offer.movedToTrash }
-        let receipt = group.appendingPathExtension("count")
+    @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords) async -> Bool {
+        guard await finishTransfer(records: records) else { return false }
+        guard let group = offer.group(in: locations.support) else { return true }
         let fm = FileManager.default
         do {
             let parent = group.deletingLastPathComponent()
-            if Self.exists(parent.path), try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { return nil }
+            if Self.exists(parent.path), try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true { return false }
             if Self.exists(group.path) {
-                guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return nil }
-                let count = try fm.contentsOfDirectory(at: group, includingPropertiesForKeys: nil, options: .skipsHiddenFiles).count
-                try JSONEncoder().encode(count).write(to: receipt, options: .atomic)
-                guard UserDataStore.syncToDisk(receipt) else { return nil }
+                guard try group.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { return false }
+                _ = try fm.contentsOfDirectory(atPath: group.path)
                 if let moved = try trash(group), moved.lastPathComponent != group.lastPathComponent,
                    moved.lastPathComponent.hasPrefix(group.lastPathComponent) {
                     let numbered = Self.uniqueURL(for: group.lastPathComponent, in: moved.deletingLastPathComponent())
                     try? fm.moveItem(at: moved, to: numbered)
                 }
-                return count
             }
-            if Self.exists(receipt.path) { return try JSONDecoder().decode(Int.self, from: Data(contentsOf: receipt)) }
-            return 0
-        } catch { return nil }
+            return true
+        } catch { return false }
     }
 }

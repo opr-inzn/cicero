@@ -44,17 +44,7 @@ extension ActivationEngine {
     @concurrent
     public func settle(_ sources: Set<String>? = nil, records: ActivationRecords,
                        progress: (@Sendable (Int, Int) -> Void)? = nil) async -> SettleResult {
-        let requested = sources ?? Set(records.unsettled.keys)
-        var remaining = Dictionary(uniqueKeysWithValues: requested.compactMap { p in records.unsettled[p].map { (p, $0) } })
-        var expanded = true
-        while expanded {
-            expanded = false
-            for entry in remaining.values {
-                for dep in entry.after where remaining[dep] == nil {
-                    if let depEntry = records.unsettled[dep] { remaining[dep] = depEntry; expanded = true }
-                }
-            }
-        }
+        var remaining = sources.map { paths in records.unsettled.filter { paths.contains($0.key) } } ?? records.unsettled
         guard !remaining.isEmpty else {
             progress?(0, 0)
             return SettleResult(records: records)

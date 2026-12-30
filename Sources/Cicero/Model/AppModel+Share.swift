@@ -340,7 +340,7 @@ extension AppModel {
         var finished = false
         await enqueued { model in
             guard let pending = model.data.pendingShare, await model.saveSync(),
-                  await model.engine.finishSharing(pending, records: model.data.records) != nil,
+                  await model.engine.finishSharing(pending, records: model.data.records),
                   model.data.pendingShare == pending else { return }
             model.engine.clearTransfer(&model.data.records)
             if let former = pending.former, let id = model.data.shareLocation,
@@ -353,9 +353,11 @@ extension AppModel {
                 model.data.pendingShare = pending
                 return
             }
-            let support = model.locations.support
+            let support = model.locations.support, library = model.library
             let (shared, failures) = await Task.detached(priority: .utility) {
                 pending.forgetCache(in: support)
+                var pending = pending
+                pending.nameLeftOut(in: library)
                 return (pending.sharedFamilies, pending.failures)
             }.value
             model.syncOptions.shareFailures = failures

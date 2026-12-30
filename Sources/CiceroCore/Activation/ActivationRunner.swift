@@ -432,7 +432,7 @@ extension ActivationEngine {
     fileprivate func planChange(_ faces: [LibraryFace], on: Bool, records: ActivationRecords, restoring earlier: ActivationRecords?) async
         -> (wishes: [String: UnsettledEntry], separate: [LibraryFace], switched: [FaceID: String], origins: [String: String]) {
         var resolved = records
-        let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, versions: faces, switched: [:])
+        let plan = on ? resolveActivationTargets(faces, records: &resolved) : (targets: faces, switched: [:])
         let (permanent, separate) = splitActivation(plan.targets, on: on, records: resolved)
         var wishes = await UnsettledEntry.capture(Set(permanent.map(\.face.path)), wantOn: on, restoring: earlier, current: records)
         if on, let earlier {

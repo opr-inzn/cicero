@@ -433,12 +433,10 @@ private struct LocationSwitchAlert: ViewModifier {
         let others = model.activeCopyPlaces(otherCopies)
         let oneOther = Set(otherCopies.map(model.activeCopyPlace)).count <= 1 && request.plan.switches.allSatisfy { $0.others.count <= 1 }
         let source = request.source
-        let first = switch (families.count <= 1 ? families.first : nil, families.count <= 1, oneOther) {
-        case (let family?, _, true): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copy \(others).")
-        case (let family?, _, false): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copies \(others).")
-        case (nil, true, true): String(localized: "Activating the copy of this font in \(source) will deactivate the active copy \(others).")
-        case (nil, true, false): String(localized: "Activating the copy of this font in \(source) will deactivate the active copies \(others).")
-        case (nil, false, _): String(localized: "Activating the copies of \(families.listed()) in \(source) will deactivate the active copies \(others).")
+        let first = switch (families.count == 1 ? families.first : nil, oneOther) {
+        case (let family?, true): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copy \(others).")
+        case (let family?, false): String(localized: "Activating the copy of \(family) in \(source) will deactivate the active copies \(others).")
+        case (nil, _): String(localized: "Activating the copies of \(families.listed()) in \(source) will deactivate the active copies \(others).")
         }
         var parts = [first]
         if !request.plan.alsoTurnsOff.isEmpty {
@@ -458,8 +456,8 @@ private struct LocationSwitchAlert: ViewModifier {
         if !request.plan.locked.isEmpty {
             let locked = model.familyNames(of: request.plan.locked.map(\.face))
             let places = model.activeCopyPlaces(request.plan.locked.flatMap(\.copies))
-            parts.append(locked.count <= 1
-                ? locked.first.map { String(localized: "\($0) is active \(places) and will not change.") } ?? String(localized: "This font is active \(places) and will not change.")
+            parts.append(locked.count == 1
+                ? String(localized: "\(locked[0]) is active \(places) and will not change.")
                 : String(localized: "\(locked.listed()) are active \(places) and will not change."))
         }
         return parts.joined(separator: " ")

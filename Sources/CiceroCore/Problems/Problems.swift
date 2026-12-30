@@ -9,19 +9,18 @@ public enum ProblemKind: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .installedTwice: String(localized: "Installed Twice")
+        case .installedTwice, .duplicates: String(localized: "Extra Copies")
         case .sharedNames: String(localized: "Shared Style Names")
         case .missing: String(localized: "Missing Files")
         case .unreadable: String(localized: "Damaged or Unreadable Files")
         case .external: String(localized: "Unavailable Fonts")
-        case .duplicates: String(localized: "Duplicates")
         }
     }
 
     public var explanation: String {
         switch self {
-        case .installedTwice:
-            String(localized: "The same font is active from more than one file. macOS uses only one of them, so apps may get an older version. Keep one and remove the other copies. Selected files go to the Trash.")
+        case .installedTwice, .duplicates:
+            String(localized: "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.")
         case .sharedNames:
             String(localized: "Some fonts, often variable ones, give styles a short name like “Bold”. When two active fonts share a name, macOS assigns it to only one, so a document may open in the wrong font. Usually you don’t need to do anything. If a document uses the wrong font, deactivate the one you don’t need or get a newer version.")
         case .missing:
@@ -30,8 +29,6 @@ public enum ProblemKind: String, CaseIterable, Sendable {
             String(localized: "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash.")
         case .external:
             String(localized: "These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. Connect the disk or make the location available again, or forget them if it’s gone for good.")
-        case .duplicates:
-            String(localized: "The same font appears in more than one file. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.")
         }
     }
 }
@@ -62,8 +59,6 @@ public struct ProblemFile: Hashable, Sendable {
 public enum ProblemFix: Hashable, Sendable {
     case reveal([String])
     case deactivate([FaceID])
-    // Never protected paths, and only spare copies (every face in them, of every family, has a copy in another file), or files nothing can read.
-    case trash([String])
     case forgetInPlace(String)
     case forgetInstalledCopy(String)
     case removeFromSet(UUID, family: String)
@@ -73,7 +68,6 @@ public enum ProblemFix: Hashable, Sendable {
         switch self {
         case .reveal: String(localized: "Reveal")
         case .deactivate: String(localized: "Deactivate")
-        case .trash(let paths): paths.count == 1 ? String(localized: "Move to Trash") : String(localized: "Move Extra Copies to Trash")
         case .forgetInPlace, .forgetInstalledCopy: String(localized: "Forget")
         case .removeFromSet: String(localized: "Forget Family")
         case .removeFromAdobeFonts: String(localized: "Manage in Adobe Fonts")
@@ -307,32 +301,19 @@ public enum ProblemDetector {
         for family in context.library.families {
             var paths: [String] = []
             var copies: [[String]] = []
-            var deactivatable: [String: FaceID] = [:]
+            var deactivatable: Set<String> = []
             for face in family.faces {
                 let active = ([face.face.path] + face.otherCopies).filter { context.library.activePaths.contains($0) }
                 guard active.count >= 2 else { continue }
                 copies.append(active)
                 for path in active where !paths.contains(path) { paths.append(path) }
-                if face.canDeactivate, deactivatable[face.face.path] == nil { deactivatable[face.face.path] = face.id }
-                for copy in face.copies where copy.libraryFace.canDeactivate && deactivatable[copy.face.path] == nil {
-                    deactivatable[copy.face.path] = copy.face.id
-                }
+                for copy in [face] + face.copies.map(\.libraryFace) where copy.canDeactivate { deactivatable.insert(copy.face.path) }
             }
             guard !paths.isEmpty, !paths.allSatisfy(ActivationEngine.isProtected) else { continue }
             paths.sort()
-            var fileFixes: [String: [ProblemFix]] = [:]
-            for path in paths {
-                var fixes: [ProblemFix] = [.reveal([path])]
-                if let id = deactivatable[path] {
-                    fixes.append(.deactivate([id]))
-                } else if ActiveSource.isAdobeFonts(path) {
-                    fixes.append(.removeFromAdobeFonts([path]))
-                } else if !ActivationEngine.isProtected(path), context.copies.areSpare([path]) {
-                    // Not when the file also holds styles, or other families, that are nowhere else.
-                    fixes.append(.trash([path]))
-                }
-                fileFixes[path] = fixes
-            }
+            let fileFixes = Dictionary(uniqueKeysWithValues: paths.map { path in
+                (path, ActiveSource.isAdobeFonts(path) && !deactivatable.contains(path) ? [ProblemFix.reveal([path]), .removeFromAdobeFonts([path])] : [.reveal([path])])
+            })
             let files = paths.map { context.file($0) }
             let trashable = paths.filter { !ActivationEngine.isProtected($0) && context.copies.areSpare([$0]) }
             let remaining = paths.filter { !trashable.contains($0) && !ActivationEngine.isProtected($0) && !ActiveSource.isAdobeFonts($0) }
@@ -606,7 +587,7 @@ public enum ProblemDetector {
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,
                 summary: summary,
                 files: files,
-                fixes: extras.isEmpty ? [] : [.trash(extras)],
+                fixes: [],
                 fileFixes: Dictionary(uniqueKeysWithValues: paths.map { ($0, [ProblemFix.reveal([$0])]) }),
                 extraCopies: extras,
                 copyGroups: groups,
@@ -677,13 +658,11 @@ public enum ProblemDetector {
 
     private static func unreadable(_ context: inout Context) -> [Problem] {
         context.library.unreadableFiles.map { path in
-            var fixes: [ProblemFix] = [.reveal([path])]
-            if !ActivationEngine.isProtected(path) { fixes.append(.trash([path])) }
-            return Problem(
+            Problem(
                 id: "unreadable.\(path)", kind: .unreadable, title: (path as NSString).lastPathComponent,
                 summary: context.detail(of: path) + ".",
                 files: [ProblemFile(path: path, version: nil, modified: Context.modified(path), detail: context.detail(of: path))],
-                fixes: fixes, fileFixes: [:],
+                fixes: [.reveal([path])], fileFixes: [:],
                 trashable: ActivationEngine.isProtected(path) ? [] : [path]
             )
         }

@@ -7,7 +7,6 @@ struct TemporaryLists {
     let allByID: [String: Family]
     let onByID: [String: Family]
     let earlier: [Family]
-    let earlierByID: [String: Family]
 }
 
 enum LastActive {
@@ -74,8 +73,7 @@ extension AppModel {
         all += order.map { earlier[$0].whole }.filter { onByID[$0.id] == nil }
         let sorted = order.map { earlier[$0].family }
         let lists = TemporaryLists(key: key, all: all, allByID: Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
-                                   onByID: onByID, earlier: sorted,
-                                   earlierByID: Dictionary(sorted.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
+                                   onByID: onByID, earlier: sorted)
         temporaryListsCache = lists
         return lists
     }

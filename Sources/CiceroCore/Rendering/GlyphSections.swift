@@ -673,12 +673,6 @@ public struct GlyphSection: Identifiable, Sendable {
         return PrivateUseNames(groups: groups, characters: bases)
     }
 
-    public static func privateUseNames(in font: CTFont, coverage: ScalarRanges) -> PrivateUseNames {
-        let collected = collectPrivateUse(in: font, coverage: coverage)
-        guard !collected.named.isEmpty else { return .none }
-        return resolvePrivateUse(collected, characters: LigatureGroup.characterGlyphs(of: font, needed: collected.needed))
-    }
-
     static func isLetter(_ character: UInt32) -> Bool {
         switch Unicode.Scalar(character)?.properties.generalCategory {
         // Not modifier letters: Unicode counts accents like ˆ as ones.

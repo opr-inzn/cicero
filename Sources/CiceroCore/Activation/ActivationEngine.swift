@@ -883,11 +883,11 @@ public struct ActivationEngine: Sendable {
         Dictionary(chosen.filter { $0.0.path != $0.1.face.path }.map { ($0.0, $0.1.face.path) }, uniquingKeysWith: { first, _ in first })
     }
 
-    public func resolveActivationTargets(_ rows: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], versions: [LibraryFace], switched: [FaceID: String]) {
+    public func resolveActivationTargets(_ rows: [LibraryFace], records: inout ActivationRecords) -> (targets: [LibraryFace], switched: [FaceID: String]) {
         let faces = rows.map { $0.first() }
         followRenamedOrigins(of: faces, records: &records)
         let versions = versionsToTurnOn(faces.map { installedCopy(of: $0, records: records) }, records: records)
-        return (Self.uniqueByPath(versions).filter(\.canActivate), versions, Self.switches(Array(zip(rows.map(\.id), versions))))
+        return (Self.uniqueByPath(versions).filter(\.canActivate), Self.switches(Array(zip(rows.map(\.id), versions))))
     }
 
     @concurrent
@@ -1719,9 +1719,6 @@ public struct ActivationEngine: Sendable {
                 case "install": String(localized: "\(done) installed")
                 case "move": String(localized: "\(done) moved")
                 case "copy": String(localized: "\(done) copied")
-                case "switch": String(localized: "\(done) switched")
-                case "update": String(localized: "\(done) updated")
-                case "replace": String(localized: "\(done) replaced")
                 default: "\(done) \(past.lowercased())"
                 }
             }
@@ -1732,9 +1729,6 @@ public struct ActivationEngine: Sendable {
                 case "install": String(localized: "Installed")
                 case "move": String(localized: "Moved")
                 case "copy": String(localized: "Copied")
-                case "switch": String(localized: "Switched")
-                case "update": String(localized: "Updated")
-                case "replace": String(localized: "Replaced")
                 default: past
                 }
             }
@@ -1744,9 +1738,6 @@ public struct ActivationEngine: Sendable {
             case "install": String(localized: "Installed \(succeeded.plain) files")
             case "move": String(localized: "Moved \(succeeded.plain) files")
             case "copy": String(localized: "Copied \(succeeded.plain) files")
-            case "switch": String(localized: "Switched \(succeeded.plain) files")
-            case "update": String(localized: "Updated \(succeeded.plain) files")
-            case "replace": String(localized: "Replaced \(succeeded.plain) files")
             default: "\(past) \(succeeded.plain) files"
             }
         }
@@ -1758,8 +1749,6 @@ public struct ActivationEngine: Sendable {
                 case "install": String(localized: "Couldn’t install \(undone)")
                 case "move": String(localized: "Couldn’t move \(undone)")
                 case "copy": String(localized: "Couldn’t copy \(undone)")
-                case "switch": String(localized: "Couldn’t switch \(undone)")
-                case "update": String(localized: "Couldn’t update \(undone)")
                 case "replace": String(localized: "Couldn’t replace \(undone)")
                 default: "Couldn’t \(verb) \(undone)"
                 }
@@ -1797,7 +1786,6 @@ public struct ActivationEngine: Sendable {
         case "copy": String(localized: "Couldn’t copy \(failed.plain) of \(total.plain) files")
         case "switch": String(localized: "Couldn’t switch \(failed.plain) of \(total.plain) files")
         case "update": String(localized: "Couldn’t update \(failed.plain) of \(total.plain) files")
-        case "replace": String(localized: "Couldn’t replace \(failed.plain) of \(total.plain) files")
         default: "Couldn’t \(verb) \(failed) of \(total) files"
         }
     }

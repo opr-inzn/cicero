@@ -96,17 +96,7 @@ struct FeatureChoices {
     }
 
     func turnOff(_ control: FontFeatureGroup.Control) {
-        if !control.isSwitch, control.choices[0].setting != nil { choose(control.choices[0], in: control) } else { toDefault(control) }
-    }
-
-    func chosen(_ control: FontFeatureGroup.Control) -> String { control.chosen(in: settings).id }
-
-    func choose(id: String, in control: FontFeatureGroup.Control) {
-        if let choice = control.choices.first(where: { $0.id == id }) { choose(choice, in: control) }
-    }
-
-    func choose(_ choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) {
-        change(to: choosing(choice, in: control, over: search))
+        if !control.isSwitch, control.choices[0].setting != nil { change(to: choosing(control.choices[0], in: control, over: search)) } else { toDefault(control) }
     }
 
     func reset() { change(to: []) }
@@ -163,15 +153,14 @@ private struct FeatureList: View {
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
         groups.flatMap { group in
-            checkboxed(group).flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
+            group.controls.filter { !$0.isSwitch }.flatMap { control in control.choices.dropFirst().map { FeatureSamples.Shown(control: control, choice: $0) } }
                 + group.controls.filter(\.isSwitch).map { FeatureSamples.Shown(control: $0, choice: $0.choices[1]) }
         }
     }
 
     private func controls(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ found: SamplePair.Found) -> some View {
         let samples = found.pairs
-        let blocks = Self.checkboxed(group)
-        let pickers = group.controls.filter { !$0.isSwitch && !blocks.map(\.id).contains($0.id) }
+        let blocks = group.controls.filter { !$0.isSwitch }
         let isFigures = group.kind == .figures
         let figurePairs = isFigures ? blocks.filter(\.isFigurePair) : []
         func pairs(_ controls: [FontFeatureGroup.Control]) -> [SamplePair.Images] {
@@ -208,16 +197,6 @@ private struct FeatureList: View {
                     .toggleStyle(.checkbox)
                     .disabled(choices.isDisabled(choice, in: control))
                     .modifier(row(control, choice))
-                }
-            }
-            if !pickers.isEmpty {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
-                    ForEach(pickers) { control in
-                        GridRow {
-                            Text(FontFeatureGroup.shownName(control.name)).lineLimit(1).gridColumnAlignment(.trailing)
-                            picker(control, choices)
-                        }
-                    }
                 }
             }
             if !blocks.isEmpty, group.controls.contains(where: \.isSwitch) { Divider() }
@@ -259,26 +238,6 @@ private struct FeatureList: View {
 
     private func row(_ control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice) -> FeatureRow {
         FeatureRow(subject: .init(family: family, face: face, control: control, choice: choice), card: card, panel: panel)
-    }
-
-    private static func checkboxed(_ group: FontFeatureGroup) -> [FontFeatureGroup.Control] {
-        group.controls.filter { !$0.isSwitch && $0.choices.contains { $0.setting == nil } }
-    }
-
-    private func picker(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices) -> some View {
-        Menu {
-            Picker(FontFeatureGroup.shownName(control.name), selection: Binding { choices.chosen(control) } set: { choices.choose(id: $0, in: control) }) {
-                ForEach(control.choices) { choice in
-                    let name = FontFeatureGroup.shownName(choice.name)
-                    Text(choice.tag.map { "\(name)  \($0)" } ?? name).tag(choice.id)
-                }
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
-        } label: {
-            Text(FontFeatureGroup.shownName(control.chosen(in: choices.settings).name))
-        }
-        .fixedSize()
     }
 
     private func label(_ name: String, tag: String?, sample: SamplePair.Images?, column: SamplePair.Columns?, isDefault: Bool = false) -> some View {

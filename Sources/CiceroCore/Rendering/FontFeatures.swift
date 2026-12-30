@@ -327,7 +327,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                         var name = type == Int(kLigaturesType) ? ligatureName(option.name)
                             : (option.name == "On" ? typeName : option.name)
                         if figureTypes.contains(type), option.tag == nil {
-                            if changesFigureText(face, settings: [on, off]), let mapped = figureSwitchName(type: type, option: option) {
+                            if type == Int(kVerticalPositionType), changesFigureText(face, settings: [on, off]), let mapped = positionName(for: option) {
                                 name = mapped
                             } else {
                                 targetKind = .alternates
@@ -1147,15 +1147,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         return control
     }
 
-    private static func figureSwitchName(type: Int, option: AATOption) -> String? {
-        switch type {
-        case Int(kVerticalPositionType): positionName(for: option)
-        case Int(kFractionsType): fractionName(for: option)
-        case Int(kNumberCaseType), Int(kNumberSpacingType): fallbackFigureName(type: type, option: option)
-        default: nil
-        }
-    }
-
     private static func switchSettings(type: Int, options: [AATOption]) -> [FeatureSetting] {
         options.flatMap { [FeatureSetting(type: type, selector: $0.selector), FeatureSetting(type: type, selector: $0.selector + 1)] }
     }
@@ -1303,16 +1294,6 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     }
 
     private static let choiceNames: [String: String] = [
-            "onum": String(localized: "Oldstyle"),
-            "lnum": String(localized: "Lining"),
-            "tnum": String(localized: "Tabular"),
-            "pnum": String(localized: "Proportional"),
-            "sups": String(localized: "Superior"),
-            "subs": String(localized: "Inferior"),
-            "sinf": String(localized: "Scientific Inferior"),
-            "ordn": String(localized: "Ordinals"),
-            "frac": String(localized: "Diagonal"),
-            "afrc": String(localized: "Stacked"),
             "smcp": String(localized: "Small Caps"),
             "pcap": String(localized: "Petite Caps"),
             "c2sc": String(localized: "Small Caps"),

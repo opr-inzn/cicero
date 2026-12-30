@@ -129,13 +129,8 @@ extension AppModel {
                 }
                 if destination != nil {
                     engine.forgetLibraryMove()
-                } else if let offer {
+                } else if offer != nil {
                     if sharing != nil { succeeded = true; model.rescanQuietly(); return }
-                    if let former = offer.former, let id = changed.shareLocation,
-                       await Task.detached(operation: { !ActivationEngine.hasFontFiles(in: URL(fileURLWithPath: former)) }).value {
-                        model.data.folders.removeAll { $0.id == id && $0.path == former }
-                        model.data.shareLocation = nil
-                    }
                     model.showToast(String(localized: "Finished sharing this Mac’s fonts."))
                 } else if returning.isEmpty {
                     let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })

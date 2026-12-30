@@ -93,7 +93,7 @@ extension ActivationEngine {
         guard var plan = result.departure, !plan.finished else { return result }
         guard await finishTransfer(records: plan.records, departing: plan.roots) else { throw CocoaError(.fileWriteUnknown) }
         if let offer = plan.offer {
-            guard await finishSharing(offer, records: plan.records) != nil else { throw CocoaError(.fileWriteUnknown) }
+            guard await finishSharing(offer, records: plan.records) else { throw CocoaError(.fileWriteUnknown) }
         }
         try JoinOffer.checkpoint("transfer")
         if let folder = result.fontLibrary?.url {

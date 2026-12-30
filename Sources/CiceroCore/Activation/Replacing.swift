@@ -195,42 +195,6 @@ extension ActivationEngine {
             guard UserDataStore.syncDirectory(folder) else { throw CocoaError(.fileWriteUnknown) }
         }
 
-        @discardableResult
-        func complete(_ note: URL) -> Bool {
-            var recovered = false
-            if !ActivationEngine.isAbsent(staged) {
-                guard let stage = SharedFontStamp(staged) else { return false }
-                let digest = ready ?? incoming
-                let token = note.deletingPathExtension().lastPathComponent
-                let ours = UUID(uuidString: token) != nil && (staged as NSString).lastPathComponent == ActivationEngine.replacementPrefix + token
-                if ready == nil, let incoming, incoming != stage.digest, ours {
-                    guard stage.unchanged(at: staged), unlink(staged) == 0 else { return false }
-                } else if digest == stage.digest || original == nil {
-                    let current = SharedFontStamp(old)
-                    guard current != nil || ActivationEngine.isAbsent(old) else { return false }
-                    let duplicate = current == stage || [source, new].compactMap { $0 }.contains { $0 != staged && SharedFontStamp($0) == stage }
-                    let unchanged = original != nil && current?.digest == original
-                    if unchanged && !duplicate {
-                        guard let date = try? note.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-                              date.timeIntervalSinceNow <= -7 * 86400,
-                              current?.unchanged(at: old) == true else { return false }
-                    }
-                    guard stage.unchanged(at: staged) else { return false }
-                    if duplicate || unchanged {
-                        guard unlink(staged) == 0 else { return false }
-                    } else {
-                        let folder = ActivationEngine.url(old).deletingLastPathComponent()
-                        let name = (new ?? old) as NSString
-                        let target = ActivationEngine.uniqueURL(for: name.lastPathComponent, in: folder)
-                        guard (try? Trash.exclusive(ActivationEngine.url(staged), target)) != nil else { return false }
-                        recovered = true
-                    }
-                }
-            }
-            try? FileManager.default.removeItem(at: note)
-            return recovered
-        }
-
         func rollback() -> Bool {
             guard let trashed, let original, SharedFontStamp(trashed)?.digest == original,
                   ActivationEngine.isAbsent(old) else { return false }
@@ -240,6 +204,24 @@ extension ActivationEngine {
     }
 
     private static let replacementPrefix = ".cicero-replacing-"
+
+    private func complete(_ change: Replacing, _ note: URL) {
+        let staged = change.staged
+        if !Self.isAbsent(staged) {
+            guard let stage = SharedFontStamp(staged), SharedFontStamp(change.old) != nil || Self.isAbsent(change.old) else { return }
+            let token = note.deletingPathExtension().lastPathComponent
+            let ours = UUID(uuidString: token) != nil && (staged as NSString).lastPathComponent == Self.replacementPrefix + token
+            let isPartial = ours && change.ready == nil && change.incoming.map { $0 != stage.digest } == true
+            let hasTwin = [change.old, change.source, change.new].contains { $0 != nil && $0 != staged && SharedFontStamp($0!) == stage }
+            if isPartial || hasTwin {
+                guard stage.unchanged(at: staged), unlink(staged) == 0 else { return }
+            } else {
+                // Data loss: with its source gone, this can be the only copy of the new font.
+                guard (try? recoverFont(staged, named: ((change.new ?? change.old) as NSString).lastPathComponent)) != nil else { return }
+            }
+        }
+        try? FileManager.default.removeItem(at: note)
+    }
 
     private var replacingNotes: URL { locations.support.appendingPathComponent("Replacing", isDirectory: true) }
 
@@ -283,7 +265,7 @@ extension ActivationEngine {
             return nil
         } catch {
             if change.ready == nil || SharedFontStamp(old.path) == original || (Self.exists(staged.path) && (new == old || Self.isAbsent(new.path)) && change.rollback()) {
-                change.complete(note)
+                complete(change, note)
             } else if let saved = change.trashed, SharedFontStamp(saved) == original {
                 leftInTrash()
             }
@@ -341,7 +323,7 @@ extension ActivationEngine {
             let target = change.new ?? change.old
             if Self.exists(change.old) || Self.exists(target) || (change.original != nil && change.ready == nil)
                 || (change.original == nil && Self.isAbsent(change.staged)) {
-                if change.complete(note) { changed = true }
+                complete(change, note)
                 continue
             }
             guard Self.isAbsent(change.old) else { continue }
@@ -354,7 +336,7 @@ extension ActivationEngine {
                 }
             } else if (target == change.old || Self.isAbsent(target)), change.rollback() {
                 changed = true
-                change.complete(note)
+                complete(change, note)
             }
         }
         return changed

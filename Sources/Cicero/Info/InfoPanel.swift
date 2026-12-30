@@ -640,7 +640,7 @@ private struct FamilyInfo: View {
             .padding([.horizontal, .top], 16)
             Spacer().frame(height: 12)
             Divider()
-            ScrollView { InfoRows(family: family, face: face, showsStyle: showsStyle) }
+            ScrollView { InfoRows(family: family, face: face) }
         }
     }
 }
@@ -649,7 +649,6 @@ private struct InfoRows: View {
     @Environment(AppModel.self) private var model
     let family: Family
     let face: LibraryFace
-    let showsStyle: Bool
     @State private var info: Loaded<CiceroCore.FontInfo>?
 
     var body: some View {

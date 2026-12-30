@@ -5,10 +5,6 @@ public enum CharacterCodes {
         String(format: "U+%04X", scalar)
     }
 
-    public static func unicode(_ scalars: [UInt32]) -> String {
-        scalars.map(unicode).joined(separator: " ")
-    }
-
     public static func namedEntity(_ scalar: UInt32) -> String? {
         entityNames[scalar].map { "&\($0);" }
     }
