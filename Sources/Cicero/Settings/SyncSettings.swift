@@ -695,7 +695,7 @@ struct SyncChoice: View {
                 if question.fresh {
                     Button("Start Fresh") { answer(true) }
                 } else if question.removed.isEmpty {
-                    Button("Join") { answer(flow.keepOwn) }.keyboardShortcut(.defaultAction)
+                    Button("Join") { answer(false) }.keyboardShortcut(.defaultAction)
                 } else if flow.keepOwn {
                     Button("Remove on All Macs", role: .destructive) { answer(true) }
                         .buttonStyle(SyncDestructiveButtonStyle())

@@ -202,7 +202,7 @@ public struct SyncSession: Sendable {
     private static func preference(_ ownRows: Set<Differences.Row.ID>, joining library: SyncState, data: UserData) -> UserData.Preference {
         guard !ownRows.isEmpty else { return { _ in nil } }
         let rows = Set(differences(joining: library, data: data).rows.map(\.id))
-        return rows.isSubset(of: ownRows) ? { _ in true } : { rows.contains($0.text) ? ownRows.contains($0.text) : nil }
+        return !rows.isEmpty && rows.isSubset(of: ownRows) ? { _ in true } : { rows.contains($0.text) ? ownRows.contains($0.text) : nil }
     }
 
     private static func mergeForJoin(_ joined: inout UserData, _ local: UserData, _ prefersOwn: UserData.Preference) {
@@ -263,20 +263,21 @@ public struct SyncSession: Sendable {
                 if !names.contains(where: { $0.value == here && theirs[SyncKey(field, $0.key)] == there }) {
                     items[key] = kind == .foundry ? .foundry : .classification
                 }
-            case .order, .setFamily, .setStyle, .familyTag: break
+            case .order, .setFamily, .setStyle, .familyTag: continue
             }
             if let stamp = session.state.entries[key]?.stamp { sources[row] = max(sources[row] ?? stamp, stamp) }
         }
         var result = Differences()
         for (key, kind) in items.sorted(by: { $0.key.text < $1.key.text }) {
             guard let id = key.parsed?.parts.first else { continue }
+            let entry = session.state.entries[key].flatMap { $0.isDeleted ? nil : $0 }
             let name: String
             switch kind {
             case .folder, .smart: name = local.values[key] ?? synced.values[key] ?? "–"
             case .coverage: name = local.coverage[id]?.name ?? synced.coverage[id]?.name ?? "–"
             default: name = id
             }
-            result.rows.append(.init(id: key.text, kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id), source: sources[key]?.device))
+            result.rows.append(.init(id: key.text, kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id), source: (sources[key] ?? entry?.stamp)?.device))
         }
         result.rows.sort {
             if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }

@@ -197,10 +197,15 @@ extension UserData {
 
     private mutating func mergeCharacterSets(_ other: UserData, _ prefersOther: Preference) -> [String: String] {
         var ids: [String: String] = [:]
-        for set in other.customCharacterSets {
-            if let index = customCharacterSets.firstIndex(where: { $0.id == set.id }) {
-                if prefersOther(SyncKey(.characterSet, set.id.uuidString)) == true { customCharacterSets[index] = set }
-            } else if let own = customCharacterSets.first(where: { $0.name == set.name && $0.characters == set.characters }) {
+        var replaced = Set<UUID>()
+        for set in other.customCharacterSets where prefersOther(SyncKey(.characterSet, set.id.uuidString)) == true {
+            guard let index = customCharacterSets.firstIndex(where: { $0.id == set.id }), customCharacterSets[index] != set else { continue }
+            customCharacterSets[index] = set
+            replaced.insert(set.id)
+        }
+        // Only now, or a set could match one that is replaced after it, and be lost.
+        for set in other.customCharacterSets where !customCharacterSets.contains(where: { $0.id == set.id }) {
+            if let own = customCharacterSets.first(where: { !replaced.contains($0.id) && $0.name == set.name && $0.characters == set.characters }) {
                 ids[set.setID] = own.setID
             } else {
                 customCharacterSets.append(set)
