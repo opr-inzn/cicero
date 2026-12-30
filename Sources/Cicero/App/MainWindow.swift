@@ -581,8 +581,13 @@ private struct ReplaceAlerts: ViewModifier {
         let replaced = prompt.replaced(Dictionary(prompt.duplicates.map { ($0.id, $0.choice(for: .replace) ?? $0.suggestion) }, uniquingKeysWith: { first, _ in first }))
         let drives = prompt.drives.limited(to: replaced)
         if drives.changesTrash {
-            let takes = replaced.count == 1 ? String(localized: "The added file takes its place.") : String(localized: "The added files take their place.")
-            return (lines + drives.notes(for: replaced.count) + [takes]).joined(separator: " ")
+            lines += drives.notes(for: replaced.count)
+            if Set(prompt.duplicates.flatMap(\.replacements).filter { replaced.contains($0.old) }.map(\.added)).count > 1 {
+                lines.append(String(localized: "The added files take their place."))
+            } else if replaced.count == 1 {
+                lines.append(String(localized: "The added file takes its place."))
+            }
+            return lines.joined(separator: " ")
         }
         let goes = several.reduce(0) { $0 + $1.replacements.count } == 1
             ? String(localized: "The file goes to the Trash, and the added one takes its place.")

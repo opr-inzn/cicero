@@ -105,7 +105,7 @@ public enum Trash {
     }
 
     static func canCopyHere(from folder: URL) -> Bool {
-        let values = try? folder.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey])
+        let values = try? folder.resolvingSymlinksInPath().resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey])
         return values?.volumeIsLocal != true && values?.volumeIsReadOnly != true && !isCloudItem(folder)
             && ActivationEngine.cloudService(syncing: folder) == nil && SyncPlace.providerName(for: folder.path + "/") == nil
     }
