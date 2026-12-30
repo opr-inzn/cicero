@@ -1405,6 +1405,7 @@ extension AppModel {
                     if reconnect {
                         let result = await model.engine.reconnect(to: shared, records: model.data.records)
                         model.moveTemporaryHistory(from: current?.path, to: shared.path)
+                        model.moveFollowed(from: current?.path, to: shared.path)
                         model.restoringTemporary { model.data.records = result.records }
                         if result.failed { model.showToast(String(localized: "Some fonts stayed off. Try turning them on again.")) }
                     } else {
@@ -1504,6 +1505,7 @@ extension AppModel {
                 }
                 if moved {
                     model.moveTemporaryHistory(from: current?.path, to: destination.path)
+                    if result.succeeded > 0, !copying { model.moveFollowed(from: current?.path, to: destination.path) }
                     model.data.fontLibraryPath = destination.path
                     model.data.installsIntoFontLibrary = true
                     if sharedMove, await model.sync.service?.rememberFolder(destination) != true { model.showToast(model.syncMessage(for: .cantWrite)) }

@@ -52,7 +52,7 @@ public struct UserData: Codable, Equatable, Sendable {
     public var pendingShare: JoinOffer?
     public var departure: LibraryDeparture?
     public var shareLocation: UUID?
-    var syncCommit: UUID?
+    public internal(set) var syncCommit: UUID?
     public var familyNotes: [String: String] = [:]
     public var activations: [String: ActivationHistory] = [:]
     public var licenseStatusesAdded = true
