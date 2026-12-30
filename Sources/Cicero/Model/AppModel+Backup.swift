@@ -223,11 +223,12 @@ extension AppModel {
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
         let replacesLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty
-        var keepOut: String?
-        if fonts, libraryShared, let shared = data.fontLibrary?.path,
+        let shared = libraryShared ? data.fontLibrary?.path : nil
+        var shares = false
+        if fonts, let shared,
            case let count = await backup.fontCount(contents, goingInto: shared, fontLibrary: replacesLibrary ? nil : shared), count > 0 {
-            guard let shares = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
-            if !shares { keepOut = shared }
+            guard let answer = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
+            shares = answer
         }
         guard await finishShare(stopping: true) else { return }
         let backup = backup
@@ -238,7 +239,7 @@ extension AppModel {
         if setup == .replace, !(await prepareForReplace()) { return }
         let fontLibrary = replacesLibrary ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
-        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepingOutOf: keepOut, progress: progress) }
+        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, sharedLibrary: shared, shares: shares, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
         if let fontResult, fontResult.cancelled {
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }

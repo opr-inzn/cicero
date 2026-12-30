@@ -345,7 +345,7 @@ public struct LibraryBackup: Sendable {
     }
 
     @concurrent
-    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, keepingOutOf shared: String? = nil, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
+    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, sharedLibrary: String? = nil, shares: Bool = false, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
         let fm = FileManager.default
         var result = FontRestoreResult()
         let data = userData(from: contents, fontLibrary: fontLibrary)
@@ -379,6 +379,7 @@ public struct LibraryBackup: Sendable {
                 }
             }
             // Security: a backup's own fonts never go to other Macs through a shared library without a yes.
+            let shared = shares ? nil : sharedLibrary
             let staysOut = shared.map { Self.isInside(target, $0) } == true
             if !staysOut, Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
                 result.restored += 1
@@ -390,6 +391,10 @@ public struct LibraryBackup: Sendable {
                 continue
             }
             let fallback = fallbackFolder.appendingPathComponent(relative, isDirectory: false).path
+            guard shared.map({ Self.isInside(fallback, $0) }) != true else {
+                result.failed += 1
+                continue
+            }
             if fm.fileExists(atPath: fallback) {
                 result.skipped += 1
                 result.fallbackPaths[target] = fallback
