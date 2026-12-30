@@ -323,7 +323,16 @@ public struct LibraryBackup: Sendable {
     // MARK: Restoring
 
     @concurrent
-    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
+    public func fontsForLibrary(_ contents: BackupContents, fontLibrary: String) async -> Int {
+        let libraries = fontLibraries(of: contents, restoringInto: fontLibrary)
+        return contents.manifest.fonts.count { font in
+            guard font.archivePath != nil, case let target = restoredPath(expand(font.path), libraries: libraries) else { return false }
+            return target.hasPrefix(fontLibrary + "/") && !FileManager.default.fileExists(atPath: target)
+        }
+    }
+
+    @concurrent
+    public func restoreFonts(_ contents: BackupContents, fontLibrary: String? = nil, keepsOutOfLibrary: Bool = false, progress: @escaping @Sendable (Int, Int) -> Void) async -> FontRestoreResult {
         let fm = FileManager.default
         var result = FontRestoreResult()
         let data = userData(from: contents, fontLibrary: fontLibrary)
@@ -356,7 +365,9 @@ public struct LibraryBackup: Sendable {
                     continue
                 }
             }
-            if Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
+            // Security: a backup's own fonts never go to other Macs through a shared library without a yes.
+            let staysOut = keepsOutOfLibrary && fontLibrary.map { target.hasPrefix($0 + "/") } == true
+            if !staysOut, Self.isFontLocation(target, in: roots), canGoBack(target), (try? Self.place(source, at: target)) != nil {
                 result.restored += 1
                 result.restoredPaths.insert(target)
                 continue
@@ -596,6 +607,7 @@ extension UserData {
         copy.pendingShare = nil
         copy.shareLocation = nil
         copy.syncCommit = nil
+        copy.departure = nil
         copy.tagRenames = nil
         copy.records.sharedActivations = [:]
         copy.records.copiedSources = records.inPlace.intersection(records.office.keys)

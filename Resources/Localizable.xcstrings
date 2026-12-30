@@ -4345,6 +4345,16 @@
         }
       }
     },
+    "Adobe’s fonts stay in their folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adobes Schriften bleiben in ihrem Ordner"
+          }
+        }
+      }
+    },
     "Adobe’s own fonts are left out.": {
       "localizations": {
         "de": {
@@ -5315,6 +5325,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero konnte Wikipedia nicht erreichen. Versuchen Sie es erneut."
+          }
+        }
+      }
+    },
+    "Cicero’s Library no longer follows its changes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ciceros Bibliothek übernimmt dessen Änderungen nicht mehr"
           }
         }
       }
@@ -10205,6 +10225,16 @@
         }
       }
     },
+    "Finish leaving sync first, in Preferences → Sync": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beenden Sie die Synchronisierung zuerst vollständig unter Einstellungen → Synchronisierung"
+          }
+        }
+      }
+    },
     "Finished sharing this Mac’s fonts.": {
       "localizations": {
         "de": {
@@ -11755,6 +11785,26 @@
         }
       }
     },
+    "Share 1 font from this backup with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Schrift aus dieser Sicherung mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
+    "Share %@ fonts from this backup with your other Macs?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Schriften aus dieser Sicherung mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
     "They changed in “%@” and in the Library. The replaced versions go to the Trash.": {
       "localizations": {
         "de": {
@@ -12481,6 +12531,16 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "Der Speicherort bleibt in Cicero."
+          }
+        }
+      }
+    },
+    "They were in Cicero’s Library, which your Macs now share. Keep on This Mac puts them in a folder of their own instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie waren in Ciceros Bibliothek, die sich Ihre Macs jetzt teilen. „Auf diesem Mac behalten“ legt sie stattdessen in einem eigenen Ordner ab."
           }
         }
       }

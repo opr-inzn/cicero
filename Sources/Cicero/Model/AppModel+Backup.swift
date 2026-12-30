@@ -204,9 +204,30 @@ extension AppModel {
         case merge, replace
     }
 
+    private func asksToShare(_ count: Int) -> Bool? {
+        let alert = NSAlert()
+        alert.messageText = count == 1 ? String(localized: "Share 1 font from this backup with your other Macs?") : String(localized: "Share \(count.plain) fonts from this backup with your other Macs?")
+        alert.informativeText = String(localized: "They were in Cicero’s Library, which your Macs now share. Keep on This Mac puts them in a folder of their own instead.")
+        alert.addButton(withTitle: String(localized: "Keep on This Mac"))
+        alert.addButton(withTitle: String(localized: "Share"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        return switch alert.runModal() {
+        case .alertFirstButtonReturn: false
+        case .alertSecondButtonReturn: true
+        default: nil
+        }
+    }
+
     func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
+        guard !sync.removing else { return showToast(String(localized: "Finish leaving sync first, in Preferences → Sync")) }
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
+        var sharesLibrary = true
+        if fonts, libraryShared, let root = data.fontLibrary?.path, setup != .replace || contents.userData.fontLibraryPath.isEmpty,
+           case let count = await backup.fontsForLibrary(contents, fontLibrary: root), count > 0 {
+            guard let answer = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
+            sharesLibrary = answer
+        }
         guard await finishShare(stopping: true) else { return }
         let backup = backup
         let current = data
@@ -216,7 +237,7 @@ extension AppModel {
         if setup == .replace, !(await prepareForReplace()) { return }
         let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
-        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, progress: progress) }
+        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepsOutOfLibrary: !sharesLibrary, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
         if let fontResult, fontResult.cancelled {
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
