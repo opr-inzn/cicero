@@ -147,7 +147,7 @@ extension AppModel {
         readImport([folder], source: .fontBase, origin: String(localized: "FontBase’s library on this Mac"))
     }
 
-    func chooseImportFile(for source: ImportedLibrary.Source, replacing open: UUID? = nil) {
+    func chooseImportFile(for source: ImportedLibrary.Source) {
         let panel = NSOpenPanel()
         panel.prompt = String(localized: "Import")
         switch source {
@@ -171,7 +171,6 @@ extension AppModel {
             panel.message = String(localized: "Choose FontBase’s library (the FontBase folder in Library/Application Support).")
         }
         guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
-        if let open, importing?.id == open, job == nil { importing = nil }
         let origin = panel.urls.count == 1 ? String(localized: "“\(panel.urls[0].lastPathComponent)”") : String(localized: "\(panel.urls.count.plain) collections")
         readImport(panel.urls, source: source, origin: origin)
     }

@@ -143,7 +143,7 @@ struct ImportSheet: View {
             Text("Import from \(appName)").font(.title2.bold())
             HStack(spacing: 6) {
                 Text(prompt.origin).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Button(chooseAnotherTitle) { model.chooseImportFile(for: prompt.source, replacing: model.importing?.id) }
+                Button(chooseAnotherTitle) { model.chooseImportFile(for: prompt.source) }
                     .buttonStyle(.link)
                     .disabled(progress != nil)
             }
