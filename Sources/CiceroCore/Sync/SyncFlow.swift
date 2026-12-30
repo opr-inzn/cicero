@@ -36,7 +36,7 @@ extension UserData {
 
 @Observable @MainActor public final class SyncFlow {
     public enum Action: Equatable {
-        case exchange, start, newLibrary(URL), join(URL, selected: UUID? = nil), stop, leave, replace, fresh, other(UUID?), answer(Bool)
+        case exchange, start, newLibrary(URL), join(URL, selected: UUID? = nil), stop, replace, fresh, other(UUID?), answer(Bool)
     }
 
     public struct Question: Identifiable {
@@ -196,8 +196,7 @@ extension UserData {
         private var file: URL?
         private(set) var deadline: SuspendingClock.Instant?
 
-        mutating func observe(_ url: URL, uploaded: Bool?, at now: SuspendingClock.Instant) -> Bool {
-            guard uploaded == false else { self = UploadWait(); return false }
+        mutating func observe(_ url: URL, at now: SuspendingClock.Instant) -> Bool {
             if file != url {
                 file = url
                 deadline = now + .seconds(60)
@@ -246,10 +245,6 @@ extension UserData {
         return await uploadAnswer(file)
     }
 
-    static func acceptsUpload(_ answer: Bool?, pending: Bool, elapsed: Bool) -> Bool {
-        pending ? answer == true : answer != false && elapsed
-    }
-
     private func checkUpload(_ file: URL, host: any SyncHost, library: URL, version: Int, wrote: Bool, uploadID: UUID?) {
         if !wrote, let uploadTask, !uploadTask.isCancelled { return }
         if wrote { acceptedUpload = nil }
@@ -273,7 +268,7 @@ extension UserData {
                     acceptedUpload = nil
                     sawPending = true
                     if !sending { showSending() }
-                } else if Self.acceptsUpload(answer, pending: sawPending, elapsed: acceptAfter.map { now >= $0 } ?? true) {
+                } else if sawPending || acceptAfter.map({ now >= $0 }) ?? true {
                     acceptAfter = nil
                     upload = UploadWait()
                     if answer == true, let uploadID {
@@ -296,7 +291,7 @@ extension UserData {
                     uploadTask = nil
                     return
                 }
-                if upload.observe(file, uploaded: false, at: now) { waitingForUpload = true }
+                if upload.observe(file, at: now) { waitingForUpload = true }
                 let interval = Duration.seconds(polls < 10 ? 1 : waitingForUpload ? 15 : 5)
                 let delay = upload.deadline.map { $0 > now ? min(interval, $0 - now) : interval } ?? interval
                 polls += 1
@@ -563,8 +558,8 @@ extension UserData {
             Signposts.sync.notice("Pending save failed")
             return
         }
-        if request == .stop || request == .leave || request == .replace {
-            guard await service.stop(replacing: request == .replace, leavingFrom: request == .leave ? host.data.fontLibrary?.path : nil, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
+        if request == .stop || request == .replace {
+            guard await service.stop(replacing: request == .replace, folder: host.data.fontLibrary?.path) else { status = .problem(.cantWrite); return }
             stopped()
             return
         }

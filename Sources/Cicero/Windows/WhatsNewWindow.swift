@@ -3,11 +3,10 @@ import Observation
 import Sparkle
 import SwiftUI
 
-struct ReleaseNotes: Identifiable {
+struct ReleaseNotes {
     let version: String
     var paragraphs: [AttributedString] = []
     var items: [AttributedString] = []
-    var id: String { version }
 
     struct Source {
         let version: String
@@ -82,21 +81,15 @@ struct ReleaseNotes: Identifiable {
 final class WhatsNew {
     static let shared = WhatsNew()
 
-    private(set) var notes: [ReleaseNotes] = []
-
-    private static var currentVersion: String? {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    }
+    private(set) var notes: ReleaseNotes?
 
     func showLatest() -> Bool {
-        guard let current = Self.currentVersion,
-              let latest = ReleaseNotes.bundled?.first(where: { !Self.isNewer($0.version, than: current) })?.notes else { return false }
-        notes = [latest]
+        guard let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+              let latest = ReleaseNotes.bundled?.first(where: {
+                  SUStandardVersionComparator.default.compareVersion($0.version, toVersion: current) != .orderedDescending
+              })?.notes else { return false }
+        notes = latest
         return true
-    }
-
-    private static func isNewer(_ version: String, than other: String) -> Bool {
-        SUStandardVersionComparator.default.compareVersion(version, toVersion: other) == .orderedDescending
     }
 }
 
@@ -107,7 +100,6 @@ struct WhatsNewWindow: View {
 
     private static let width: CGFloat = 560
     private static let maximumHeight: CGFloat = 600
-    private static let lineHeight = NSLayoutManager().defaultLineHeight(for: .preferredFont(forTextStyle: .title3)).rounded()
 
     var body: some View {
         ScrollView {
@@ -115,9 +107,7 @@ struct WhatsNewWindow: View {
                 Text("What’s New in Cicero")
                     .font(.system(size: 28, weight: .semibold))
                     .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: Self.lineHeight) {
-                    ForEach(WhatsNew.shared.notes) { VersionNotes(notes: $0) }
-                }
+                if let notes = WhatsNew.shared.notes { VersionNotes(notes: notes) }
             }
             .padding(.horizontal, 44)
             .padding(.top, 12)

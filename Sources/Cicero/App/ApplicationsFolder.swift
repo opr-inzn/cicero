@@ -47,13 +47,6 @@ enum ApplicationsFolder {
             UserDefaults.standard.set(true, forKey: dontAskKey)
         }
         guard response == .alertFirstButtonReturn, !isMoving else { return }
-        if let message = AppDelegate.launchModel?.quitWaitMessage {
-            let wait = NSAlert()
-            wait.messageText = String(localized: "Couldn’t Move Cicero to the Applications Folder")
-            wait.informativeText = message.withFullStop
-            wait.runModal()
-            return
-        }
         isMoving = true
         Task {
             defer { isMoving = false }

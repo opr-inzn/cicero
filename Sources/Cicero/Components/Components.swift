@@ -33,7 +33,6 @@ struct FontText: View {
     var lineHeight: Double?
     var scale: ((CTFont) -> CGFloat)?
     var cached = true
-    var onCaps = false
     var showsPlaceholder = false
     var keepsDescenders = false
     @State private var readFace: FileFace?
@@ -52,14 +51,12 @@ struct FontText: View {
                 .lineHeight(lineHeight, natural: font.naturalLineHeight)
                 .padding(.bottom, keepsDescenders ? Self.overhang(lineHeight, natural: font.naturalLineHeight) : 0)
                 .textRenderer(UnclippedText(font: font))
-                .onCaps(onCaps ? font : nil)
         } else {
             Text(text.isEmpty ? " " : text)
                 .font(.system(size: size))
                 .lineLimit(lineLimit)
                 .lineHeight(lineHeight, natural: (NSFont.systemFont(ofSize: size) as CTFont).naturalLineHeight)
                 .padding(.bottom, keepsDescenders ? Self.overhang(lineHeight, natural: (NSFont.systemFont(ofSize: size) as CTFont).naturalLineHeight) : 0)
-                .onCaps(onCaps ? NSFont.systemFont(ofSize: size) as CTFont : nil)
                 .hidden()
                 .overlay {
                     if showsPlaceholder { SamplePlaceholder(size: size) }
@@ -78,20 +75,6 @@ struct FontText: View {
     }
 }
 
-private extension View {
-    @ViewBuilder func onCaps(_ font: CTFont?) -> some View {
-        if let font {
-            let size = CTFontGetSize(font)
-            let cap = CTFontGetCapHeight(font) > 0 ? CTFontGetCapHeight(font) : size * 0.7
-            let baseline = (size * 0.1 + cap).rounded()
-            alignmentGuide(.top) { $0[.firstTextBaseline] - baseline }
-                .frame(height: baseline + (size * 0.15).rounded(), alignment: .topLeading)
-        } else {
-            self
-        }
-    }
-}
-
 struct FontLine: View {
     let text: String
     let face: FontFace
@@ -101,7 +84,6 @@ struct FontLine: View {
     var features: [FeatureSetting] = []
     var resolvesFigures = false
     let height: CGFloat
-    var showsPlaceholder = false
     @State private var readFace: FileFace?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.displayScale) private var displayScale
@@ -134,13 +116,11 @@ struct FontLine: View {
             Color.clear
                 .frame(height: height)
                 .overlay(alignment: .leading) {
-                    if showsPlaceholder {
-                        Text(text.isEmpty ? " " : text)
-                            .font(.system(size: size))
-                            .lineLimit(1)
-                            .hidden()
-                            .overlay { SamplePlaceholder(size: size) }
-                    }
+                    Text(text.isEmpty ? " " : text)
+                        .font(.system(size: size))
+                        .lineLimit(1)
+                        .hidden()
+                        .overlay { SamplePlaceholder(size: size) }
                 }
                 .task(id: file) {
                     await FontLoader.shared.read(face.path)
@@ -220,9 +200,10 @@ struct SamplePlaceholder: View {
     }
 }
 
-struct ReadingFonts<Content: View>: View {
+struct ReadingFonts<Content: View, Waiting: View>: View {
     let paths: [String]
     @ViewBuilder let content: () -> Content
+    @ViewBuilder let waiting: () -> Waiting
     @State private var read: [String: Int] = [:]
 
     var body: some View {
@@ -233,13 +214,19 @@ struct ReadingFonts<Content: View>: View {
         if waiting.isEmpty {
             content()
         } else {
-            Color.clear
+            self.waiting()
                 .task(id: waiting) {
                     await FontLoader.shared.read(Array(waiting.keys))
                     guard !Task.isCancelled else { return }
                     for (path, version) in waiting where FontLoader.shared.hasDescriptors(for: path) { read[path] = version }
                 }
         }
+    }
+}
+
+extension ReadingFonts where Waiting == Color {
+    init(paths: [String], @ViewBuilder content: @escaping () -> Content) {
+        self.init(paths: paths, content: content) { Color.clear }
     }
 }
 

@@ -320,26 +320,20 @@ struct ImportSheet: View {
         let precomputed = copySummary?.reusablePlan
         let progress = Progress()
         self.progress = progress
-        let throttle = OSAllocatedUnfairLock(initialState: (time: 0.0, copying: false))
+        let throttle = OSAllocatedUnfairLock(initialState: TimeInterval?.none)
         task = Task {
             let result = await model.performImport(prompt, choices: choices, destination: destination, precomputedPlan: precomputed) { stage in
                 let now = ProcessInfo.processInfo.systemUptime
                 let shouldSend: Bool = switch stage {
-                case .copying(let done, let total):
-                    done == 0 || done >= total || throttle.withLock { state in
-                        guard !state.copying || now - state.time >= 0.08 else { return false }
-                        state = (now, true)
-                        return true
-                    }
-                case .reading(let done, let total):
-                    done == 0 || done >= total || throttle.withLock { state in
-                        guard !state.copying || now - state.time >= 0.08 else { return false }
-                        state = (now, true)
+                case .copying(let done, let total), .reading(let done, let total):
+                    done == 0 || done >= total || throttle.withLock { last in
+                        if let time = last, now - time < 0.08 { return false }
+                        last = now
                         return true
                     }
                 default:
-                    throttle.withLock { state in
-                        state = (now, false)
+                    throttle.withLock { last in
+                        last = nil
                         return true
                     }
                 }

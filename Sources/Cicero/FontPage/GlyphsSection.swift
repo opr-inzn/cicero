@@ -4,7 +4,6 @@ import SwiftUI
 
 struct GlyphsSection: View {
     @Environment(AppModel.self) private var model
-    @Environment(PreviewSettings.self) private var preview
     @Environment(\.glyphsTitle) private var title
     let family: Family
     let face: FontFace
@@ -332,7 +331,7 @@ struct GlyphsSection: View {
         let open = open
         let hasLigatures = cells.contains { if case .ligature = $0 { true } else { false } }
         let actions = GridRowActions(open: { open.cell = cells[$0] },
-                                     details: { AnyView(details(cells[$0], style: style).environment(model).environment(preview)) },
+                                     details: { AnyView(details(cells[$0], style: style).environment(model)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
                                      item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
                                      copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
@@ -372,7 +371,9 @@ struct GlyphsSection: View {
                     if let glyph = GlyphVectors.glyph(of: scalar, in: GlyphVectors.font(style.face, weight: style.weight, variations: style.variations)) {
                         GlyphMetrics(face: style.face, glyph: glyph, weight: style.weight, variations: style.variations)
                     } else {
-                        character(scalar, style: style)
+                        FontText(text: Self.text(scalar), face: style.face, size: 96, weight: style.weight, variations: style.variations)
+                            .minimumScaleFactor(0.25)
+                            .foregroundStyle(Color.ink)
                             .frame(minHeight: 130)
                     }
                 }
@@ -644,21 +645,6 @@ struct GlyphsSection: View {
             return GridCell(content: .glyph(alternate.glyph), isAlternate: dot && cell.isAlternate, id: id)
         case .ligature(let ligature):
             return GridCell(content: .glyph(ligature.glyph), id: id)
-        }
-    }
-
-    @ViewBuilder
-    private func character(_ scalar: UInt32, style: Style) -> some View {
-        let size: CGFloat = 96
-        let font = FontLoader.shared.font(style.face, size: size, weight: style.weight, variations: style.variations)
-        // A combining mark, or one a font keeps in private use, like a Thai tone mark shifted left, set on its own has nothing to sit on and shows nothing.
-        if let glyph = GlyphVectors.glyph(of: scalar, in: font), Self.isCombining(scalar) || Self.takesNoRoom(glyph, in: font) {
-            GlyphImage(face: style.face, glyph: glyph, size: size, weight: style.weight, variations: style.variations)
-        } else {
-            FontText(text: Self.text(scalar), face: style.face, size: size, weight: style.weight,
-                     variations: style.variations)
-                .minimumScaleFactor(0.25)
-                .foregroundStyle(Color.ink)
         }
     }
 

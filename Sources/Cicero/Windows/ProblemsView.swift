@@ -262,13 +262,6 @@ enum ConflictColumn: String, Hashable {
 }
 
 private extension ProblemKind {
-    var groupTitle: String { self == .installedTwice ? String(localized: "Extra Copies") : title }
-
-    var groupExplanation: String {
-        guard self == .installedTwice else { return explanation }
-        return String(localized: "The same font is in more than one file. If more than one copy is active, macOS uses only one, so apps may get an older version. You can move selected files to the Trash, and Cicero always keeps at least one copy of each font.")
-    }
-
     var trashesFromTable: Bool { self == .installedTwice || self == .duplicates || self == .unreadable }
 
     var listsFilesUnderTitle: Bool { self == .installedTwice || self == .duplicates || self == .sharedNames }
@@ -289,14 +282,6 @@ private extension ProblemFix {
     var isReveal: Bool {
         if case .reveal = self { return true }
         return false
-    }
-
-    func isRowButton(in kind: ProblemKind) -> Bool {
-        switch self {
-        case .reveal, .trash: false
-        case .deactivate: kind != .installedTwice
-        default: true
-        }
     }
 }
 
@@ -335,7 +320,7 @@ private struct ConflictRow: Identifiable {
                 return ConflictRow(
                     id: file.path, name: (file.path as NSString).lastPathComponent, path: file.path, folder: folder(of: file.path),
                     version: file.version, modified: file.modified, details: details,
-                    fixes: fixes.filter { $0.isRowButton(in: problem.kind) }, canReveal: fixes.contains(where: \.isReveal),
+                    fixes: fixes.filter { !$0.isReveal }, canReveal: fixes.contains(where: \.isReveal),
                     isNewest: problem.newest.contains(file.path),
                     preferredFor: file.preferredStyles == nil ? file.preferredFor : [], problem: problem
                 )
@@ -347,7 +332,7 @@ private struct ConflictRow: Identifiable {
             id: problem.id, name: file.map { ($0.path as NSString).lastPathComponent } ?? problem.title, path: file?.path,
             folder: file.map { folder(of: $0.path) } ?? "", version: file?.version, modified: file?.modified,
             details: problem.kind == .unreadable ? file?.detail ?? "" : summary,
-            fixes: problem.fixes.filter { $0.isRowButton(in: problem.kind) }, canReveal: problem.fixes.contains(where: \.isReveal), problem: problem
+            fixes: problem.fixes.filter { !$0.isReveal }, canReveal: problem.fixes.contains(where: \.isReveal), problem: problem
         )]
     }
 
@@ -477,7 +462,7 @@ private struct GroupHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 12) {
-                Text(kind.groupTitle)
+                Text(kind.title)
                     .font(.title2.bold())
                     .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - NSFont.preferredFont(forTextStyle: .title2).capHeight / 2 }
                 if model.syncOn { ConflictScope(shared: false) }
@@ -488,10 +473,10 @@ private struct GroupHeading: View {
                         .help("Clear Cicero’s record of all missing files and remove missing families from your folders.")
                 }
             }
-            Text(kind.groupExplanation)
+            Text(kind.explanation)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: Self.balancedWidth(of: kind.groupExplanation), alignment: .leading)
+                .frame(maxWidth: Self.balancedWidth(of: kind.explanation), alignment: .leading)
         }
         .padding(.horizontal, ConflictColumn.inset)
         .padding(.top, isFirst ? 24 : 56)
@@ -628,7 +613,7 @@ private struct ConflictRowView: View {
                     .frame(width: widths[column]! + ConflictColumn.spacing + (column == .details && row.fixes.isEmpty ? widths[.actions] ?? 0 : 0), alignment: .leading)
             }
             if let actions = widths[.actions], actions > 0, !row.fixes.isEmpty {
-                FixButtons(fixes: row.fixes, family: row.problem.family, id: row.problem.id + "." + row.id)
+                FixButtons(fixes: row.fixes, id: row.problem.id + "." + row.id)
                     .controlSize(.small)
                     .frame(width: actions, alignment: .trailing)
             }
@@ -642,7 +627,7 @@ private struct ConflictRowView: View {
         .help(blocker ?? "")
         .contextMenu {
             if row.canReveal, let path = row.path {
-                Button("Reveal in Finder", systemImage: "finder") { model.apply(.reveal([path]), family: row.problem.family) }
+                Button("Reveal in Finder", systemImage: "finder") { model.apply(.reveal([path])) }
             }
         }
     }
@@ -735,7 +720,6 @@ private struct PreferredTag: View {
 private struct FixButtons: View {
     @Environment(AppModel.self) private var model
     let fixes: [ProblemFix]
-    let family: String?
     let id: String
 
     static func width(of lines: [ConflictLine], font: NSFont) -> CGFloat {
@@ -756,7 +740,7 @@ private struct FixButtons: View {
             ForEach(fixes, id: \.self) { fix in
                 Button(Self.title(fix)) {
                     model.conflictAction([id]) {
-                        model.apply(fix, family: family)
+                        model.apply(fix)
                         return nil
                     }
                 }.disabled(model.busyConflicts.contains(id))

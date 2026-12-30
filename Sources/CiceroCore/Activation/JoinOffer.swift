@@ -49,6 +49,19 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         return groups?.compactMap { $0.paths.isDisjoint(with: remaining) ? $0.name : nil } ?? []
     }
 
+    public mutating func nameLeftOut(in library: Library) {
+        guard groups == nil else { return }
+        let left = leftOut.subtracting(deleted ?? [])
+        guard !left.isEmpty else { return }
+        var families: [String: Set<String>] = [:]
+        for family in library.families {
+            let paths = left.intersection(family.faces.flatMap { [$0.face.path] + $0.otherCopies })
+            if !paths.isEmpty { families[family.name] = paths }
+        }
+        for path in left.subtracting(families.values.joined()) { families[(path as NSString).lastPathComponent, default: []].insert(path) }
+        groups = families.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { Group(name: $0.key, paths: $0.value) }
+    }
+
     private var skipped: Set<String>?
     private var downloads: Set<String>?
     private var completed: Int?
@@ -96,7 +109,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
     public var paused = false
     public var approved = false
     private(set) var identicalOnly: Bool?
-    public var reusedCount: Int? { identicalOnly == true ? sharedCount + movedToTrash : nil }
     public var libraryID: UUID?
     public private(set) var waiting = false
     public private(set) var trashCount = 0
@@ -195,7 +207,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
         let files = try Reachability.listing { try Self.files(in: root) }
         var first: [String] = [], rest: [String] = []
         for relative in files {
-            if relative.hasPrefix(SyncFolder.name + "/") { continue }
             let name = (relative as NSString).lastPathComponent
             let path = root.appendingPathComponent(relative, isDirectory: false).path
             if name.hasSuffix(".icloud") || Reachability.isOnlineOnly(path) {
@@ -205,7 +216,6 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 waiting = true
                 continue
             }
-            guard FontFormat.isFontFile(name), !name.hasPrefix(".") else { continue }
             if names.contains(name) { first.append(path) } else { rest.append(path) }
         }
         for path in first.sorted() + rest.sorted() {
@@ -254,7 +264,11 @@ public struct JoinOffer: Codable, Equatable, Sendable {
                 }
             }
         }
-        if previous?.identicalOnly == true { keepIdentical() }
+        if previous?.identicalOnly == true {
+            let approved = self.paths
+            keepIdentical()
+            skipped?.formUnion(approved.subtracting(self.paths))
+        }
     }
 
     public mutating func keepIdentical() {

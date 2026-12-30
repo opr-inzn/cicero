@@ -847,7 +847,7 @@ struct FontList: View {
         }
         let ids = families.map(\.id)
         let first = ids.firstIndex { model.selectedIDs.contains($0) }
-        let item = model.showsTemporary ? anchor.item : nil
+        let item = model.showsTemporary && anchor.id.map(model.selectedIDs.contains) == true ? anchor.item : nil
         guard first != nil, let current = item.flatMap({ item in model.temporaryRows.firstIndex { $0.itemID == item } })
             ?? ids.lastIndex(where: { model.selectedIDs.contains($0) && $0 != anchor.id }) ?? first else { return false }
         if step > 0 {
@@ -1762,7 +1762,7 @@ private struct PreviewCell: View {
             FontLine(
                 text: model.scriptSamples.text(preview.text(for: family, face: style.face), for: style.face), face: style.face,
                 size: preview.listSize, weight: weight, variations: model.variations(for: family, face: style.id), features: model.searchFeatures,
-                resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize), showsPlaceholder: true
+                resolvesFigures: true, height: FontListRow.lineHeight(preview.listSize)
             )
             .frame(height: FontListRow.height(preview.listSize, columns: [.preview]))
             .clipped()

@@ -970,10 +970,7 @@ extension AppModel {
     func activeCopyMessage(for faces: [LibraryFace], copies: [FaceCopy]) -> String {
         let places = activeCopyPlaces(copies)
         let names = familyNames(of: faces)
-        if names.count <= 1 {
-            return names.first.map { String(localized: "Another copy of \($0) is already active \(places)") }
-                ?? String(localized: "Another copy of this font is already active \(places)")
-        }
+        if names.count == 1 { return String(localized: "Another copy of \(names[0]) is already active \(places)") }
         return String(localized: "Other copies of \(names.listed()) are already active \(places)")
     }
 
@@ -2706,51 +2703,30 @@ extension AppModel {
     func afterDownloadingMembers(of items: [SidebarItem], to reason: DownloadReason = .turnOn, known: Set<String>? = nil,
                                  then work: @escaping () -> Void) {
         if reason == .export, refusesWhileReading() { return }
-        let sets = Set(items.compactMap { item -> UUID? in
-            guard case .set(let id) = item, data.sets.contains(where: { $0.id == id }) else { return nil }
-            return id
-        })
-        let locations = items.compactMap { item -> UUID? in
-            guard case .folder(let id) = item, id == WatchedFolder.addedFilesID || data.folders.contains(where: { $0.id == id }) else { return nil }
-            return id
-        }
-        let subfolders = items.compactMap { item -> SidebarItem? in
-            guard case .subfolder(let id, _) = item, data.folders.contains(where: { $0.id == id }) else { return nil }
-            return item
-        }
         let (folders, tags) = downloadGuards(items)
         guard turningOnFolders.isDisjoint(with: folders), fetchingStyles.isDisjoint(with: tags) else { return showToast(String(localized: "Wait for the download to finish first")) }
         guard readingKnown.isDisjoint(with: tags.union(folders.map(\.uuidString))) else { return showToast(String(localized: "Wait a moment and try again")) }
         var unlisted = knownOnlineOnlyPaths(in: items)
         var listed: [String] = []
-        for id in locations {
-            if let location = data.folders.first(where: { $0.id == id }) {
-                listed += ownCopies(in: location, turningOn: false).map(\.face.path)
-            } else {
-                listed += faces(in: .folder(id)).filter { !$0.isMissingFile }.map(\.face.path)
-            }
-        }
-        let others = items.filter { item in
+        for item in Set(items) {
             switch item {
-            case .set, .folder, .subfolder, .tag: false
-            default: true
-            }
-        }
-        for item in others {
-            listed += families(in: item).flatMap(\.faces).map(\.face.path)
-        }
-        for case .tag(let name) in items {
-            listed += faces(in: .tag(name)).map(\.face.path)
-        }
-        for case .subfolder(let id, let rel) in subfolders {
-            listed += faces(in: .subfolder(id, rel)).filter { !$0.isMissingFile }.map(\.face.path)
-        }
-        for id in sets {
-            let members = data.members(ofSet: id)
-            for key in members.families {
-                guard let family = library.family(key) else { continue }
-                let styles = members.styles[key]
-                listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
+            case .set(let id):
+                guard data.sets.contains(where: { $0.id == id }) else { continue }
+                let members = data.members(ofSet: id)
+                for key in members.families {
+                    guard let family = library.family(key) else { continue }
+                    let styles = members.styles[key]
+                    listed += family.faces.filter { styles?.contains($0.face.postScriptName) ?? true }.map(\.face.path)
+                }
+            case .folder(let id), .subfolder(let id, _):
+                let location = data.folders.first { $0.id == id }
+                if case .folder = item, let location {
+                    listed += ownCopies(in: location, turningOn: false).map(\.face.path)
+                } else if location != nil || item == .folder(WatchedFolder.addedFilesID) {
+                    listed += faces(in: item).filter { !$0.isMissingFile }.map(\.face.path)
+                }
+            default:
+                listed += families(in: item).flatMap(\.faces).map(\.face.path)
             }
         }
         unlisted.formUnion(known ?? [])
@@ -3014,28 +2990,27 @@ extension AppModel {
         }
     }
 
-    func handleDrop(_ drags: [FontDrag], on item: SidebarItem) -> Bool {
+    func handleDrop(_ drags: [FontDrag], on item: SidebarItem) {
         var seen = Set<String>()
-        let families = drags.flatMap(\.families).compactMap { family($0) }.filter { seen.insert($0.id).inserted }
-        guard !families.isEmpty else { return false }
+        let families = drags.compactMap { family($0.family) }.filter { seen.insert($0.id).inserted }
+        guard !families.isEmpty else { return }
         switch item {
         case .set(let id):
             var whole: [Family] = [], inWhole = Set<String>()
             for drag in drags {
-                let dragged = drag.families.compactMap { family($0) }
-                if let style = drag.style, let family = dragged.first, let face = family.faces.first(where: { $0.face.postScriptName == style }) {
+                guard let family = family(drag.family) else { continue }
+                if let style = drag.style, let face = family.faces.first(where: { $0.face.postScriptName == style }) {
                     setMembership(true, for: face, of: family, in: id)
-                } else {
-                    whole += dragged.filter { inWhole.insert($0.id).inserted }
+                } else if inWhole.insert(family.id).inserted {
+                    whole.append(family)
                 }
             }
             if !whole.isEmpty { setMembership(true, for: whole, in: id) }
         case .tag(let name): setTag(name, true, for: families)
         case .foundry(let name): setFoundry(name, for: families)
         case .classification(let name): setClassification(name, for: families)
-        default: return false
+        default: break
         }
-        return true
     }
 
     // MARK: Sidebar
@@ -3467,10 +3442,8 @@ extension AppModel {
     }
 
     func addToCompare(_ drags: [FontDrag]) {
-        addToCompare(drags.flatMap { drag in
-            drag.families.map { name in
-                (family: name, style: drag.style.flatMap { style in family(name)?.faces.first { $0.face.postScriptName == style }?.id })
-            }
+        addToCompare(drags.map { drag in
+            (family: drag.family, style: drag.style.flatMap { style in family(drag.family)?.faces.first { $0.face.postScriptName == style }?.id })
         })
     }
 
@@ -3596,7 +3569,7 @@ extension AppModel {
 
     // MARK: Problems
 
-    func apply(_ fix: ProblemFix, family: String? = nil) {
+    func apply(_ fix: ProblemFix) {
         switch fix {
         case .reveal(let paths):
             reveal(paths: paths)
@@ -3604,10 +3577,6 @@ extension AppModel {
             let ids = Set(ids)
             let faces = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { ids.contains($0.id) }
             if !faces.isEmpty { deactivate(faces) }
-        case .trash(let paths):
-            guard !refusesWhileReading() else { return }
-            guard let plan = engine.spareCopiesTrashPlan(paths, families: Set([family].compactMap(\.self)), in: library, office: data.records.office) else { return }
-            ask { $0.trashPlan = plan }
         case .forgetInPlace(let path):
             enqueue { model in
                 model.data.records = await model.engine.forgetInPlace([path], records: model.data.records)
