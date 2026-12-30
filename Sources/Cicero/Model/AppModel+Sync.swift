@@ -813,9 +813,10 @@ extension AppModel: SyncHost {
         return await Task.detached(priority: .utility) { store.flush(durably: true) }.value
     }
 
-    func prepareForReplace() async -> Bool {
+    func prepareForReplace(begin: () -> Bool) async -> Bool {
         guard !store.isReadOnly, !sync.removing else { return false }
         if librarySettingsAvailable && sync.service == nil {
+            guard begin() else { return false }
             let current = data, support = locations.support
             let saved = await Task.detached { SyncStore.prepareForReplace(current, support: support) }.value
             if !saved { showToast(String(localized: "Couldn’t turn off sync. Nothing was restored.")) }
@@ -825,7 +826,7 @@ extension AppModel: SyncHost {
             if Task.isCancelled { return false }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        guard !Task.isCancelled else { return false }
+        guard begin() else { return false }
         await runSync(.replace)
         return syncStatus == .off
     }

@@ -11,6 +11,7 @@ struct RestoreSheet: View {
     @State private var fonts = true
     @State private var isRestoring = false
     @State private var isStopping = false
+    @State private var canStop = true
     @State private var progress: (done: Int, total: Int)?
     @State private var task: Task<Void, Never>?
 
@@ -64,13 +65,14 @@ struct RestoreSheet: View {
                 // While restoring, the task closes the sheet once it has stopped: closing it discards the unzipped folder, which a copy may still be reading.
                 Button("Cancel", role: .cancel) {
                     if let task {
+                        guard canStop else { return }
                         isStopping = true
                         task.cancel()
                     } else {
                         dismiss()
                     }
                 }
-                .disabled(isStopping)
+                .disabled(isStopping || !canStop)
                 Button(settings && setup == .merge ? "Merge" : "Restore") { restore() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isRestoring || (!settings && !(fonts && includesFonts)))
@@ -110,9 +112,13 @@ struct RestoreSheet: View {
         isRestoring = true
         progress = includeFonts ? (0, contents.fontCount) : nil
         task = Task {
-            await model.restore(contents, setup: settings ? setup : nil, fonts: includeFonts) { done, total in
+            await model.restore(contents, setup: settings ? setup : nil, fonts: includeFonts, progress: { done, total in
                 Task { @MainActor in progress = (done, total) }
-            }
+            }, commit: {
+                guard !isStopping else { return false }
+                canStop = false
+                return true
+            })
             contents.discard()
             dismiss()
         }

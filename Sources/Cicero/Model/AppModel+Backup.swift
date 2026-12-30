@@ -218,7 +218,8 @@ extension AppModel {
         }
     }
 
-    func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void) async {
+    func restore(_ contents: BackupContents, setup: SetupRestore?, fonts: Bool, progress: @escaping @Sendable (Int, Int) -> Void, commit: @escaping () -> Bool) async {
+        let canceled = String(localized: "Restore canceled")
         guard !sync.removing else { return showToast(String(localized: "Finish leaving sync first, in Preferences → Sync")) }
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
@@ -229,22 +230,28 @@ extension AppModel {
             guard let shares = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
             if !shares { keepOut = shared }
         }
+        guard !Task.isCancelled else { return showToast(canceled) }
         guard await finishShare(stopping: true) else { return }
         let backup = backup
         let current = data
         guard await saveSetupSnapshot(named: "Before Restore", nothingWas: "restored"), await prepareActivation() else { return }
 
+        guard !Task.isCancelled else { return showToast(canceled) }
         stopWaitingForLibrary()
-        if setup == .replace, !(await prepareForReplace()) { return }
+        if setup == .replace, !(await prepareForReplace(begin: fonts ? { !Task.isCancelled } : commit)) {
+            if Task.isCancelled { showToast(canceled) }
+            return
+        }
         let fontLibrary = replacesLibrary ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
         if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepingOutOf: keepOut, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
-        if let fontResult, fontResult.cancelled {
+        let stop = { [self] in
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }
-            rescanQuietly()
-            return showToast(String(localized: "Restore canceled"))
+            if fontResult != nil { rescanQuietly() }
+            showToast(canceled)
         }
+        guard !Task.isCancelled else { return stop() }
 
         let restored = backup.userData(from: contents, fontLibrary: setup == .merge && fontResult == nil ? nil : fontLibrary,
                                        fallbackPaths: fontResult?.fallbackPaths ?? [:])
@@ -252,6 +259,7 @@ extension AppModel {
         let places = setup == .merge ? restored.folders.map(\.path) + restored.fontFiles : []
         let present = await Task.detached(priority: .userInitiated) { Set(places.filter { FileManager.default.fileExists(atPath: $0) }) }.value
         await enqueued { [restored] model in
+            guard commit() else { return stop() }
             var summary = UserData.MergeSummary()
             switch setup {
             case .merge:
