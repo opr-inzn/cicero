@@ -125,7 +125,8 @@ extension AppModel {
         moveToTrash(engine.trashPlan(for: gone, title: families, in: library, office: data.records.office),
                     note: String(localized: "Deleted from “\(name)”: \(families)")) { model in
             // Data loss: the original can be back since the question, or its drive gone.
-            guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files else {
+            guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
+                  gone.allSatisfy({ FileManager.default.fileExists(atPath: $0.copy) }) else {
                 model.followsAgain = true
                 model.checkFollowedLocations()
                 return false
