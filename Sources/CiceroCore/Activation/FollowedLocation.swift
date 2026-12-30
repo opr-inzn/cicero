@@ -11,6 +11,7 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
 
     var files: [String: File] = [:]
     var declined: [String: Data] = [:]
+    var leftOut: [String: Data] = [:]
     public var updates: Bool?
     public var deletes: Bool?
 
@@ -18,7 +19,11 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
 
     public init() {}
 
-    public mutating func forgetDeclined() { declined = [:] }
+    public mutating func forgetDeclined() { (declined, leftOut) = ([:], [:]) }
+
+    public func matches(_ present: [String: [Int64]], in folder: String) -> Bool {
+        present.count == files.count && present.allSatisfy { files[String($0.key.dropFirst(folder.count + 1))]?.version == $0.value }
+    }
 
     public mutating func decline(_ changes: LocationChanges) { declined.merge(changes.pending) { $1 } }
 
@@ -142,6 +147,7 @@ extension ActivationEngine {
     public func changes(in folder: String, files: [String: [Int64]], inLibrary: [String: [Int64]], since before: FollowedLocation,
                         usedElsewhere: Set<String>, locations folders: [String], library: Library) async -> LocationChanges? {
         guard let root = fontLibrary?.path else { return nil }
+        let inLibrary = inLibrary.filter { isInFontLibrary($0.key) }
         var changes = LocationChanges(files: files, inLibrary: inLibrary, followed: before)
         let present = Dictionary(uniqueKeysWithValues: files.map { (String($0.key.dropFirst(folder.count + 1)), $0.key) })
         let toRead = present.filter { before.files[$0.key]?.version != files[$0.value] }
@@ -156,7 +162,7 @@ extension ActivationEngine {
             guard let stamp = stamps[path] else { continue }
             if before.files[name]?.digest == stamp.digest { changes.followed.files[name]?.version = stamp.attributes.version } else { differs.append((name, stamp)) }
         }
-        // Two files that swapped names, or one saved under the name of another font, look like a new version of that font.
+        // Data loss: two files that swapped names, or one saved under the name of another font, look like a new version of that font.
         for (name, stamp) in differs {
             guard let path = present[name], let file = before.files[name] else { continue }
             let isMoved = before.files.contains { other, moved in other != name && moved.digest == stamp.digest && (gone[other] != nil || differs.contains { $0.name == other }) }
@@ -263,15 +269,16 @@ extension ActivationEngine {
         // A Library file that isn’t downloaded can hold another version of a new font, and can’t be read to find out.
         let isKnown = unlisted.allSatisfy { SharedFontStamp.Attributes($0) != nil }
         newcomers.removeAll { name in !isKnown || library.filesToCheck(for: Set(read(present[name]!).map(\.familyName))).contains { inLibrary[$0] != nil } }
-        let others = await filesWithOtherVersions(Dictionary(uniqueKeysWithValues: newcomers.map { (present[$0]!, read(present[$0]!)) }), library: library,
+        let others = newcomers.isEmpty ? [] : await filesWithOtherVersions(Dictionary(uniqueKeysWithValues: newcomers.map { (present[$0]!, read(present[$0]!)) }), library: library,
                                                   unlisted: await readFonts(unlisted))
         for name in newcomers {
             guard let path = present[name], let stamp = stamps[path] else { continue }
             if others.contains(path) {
-                guard before.declined[name] != stamp.digest else { continue }
+                guard before.leftOut[name] != stamp.digest else { continue }
                 changes.leftOut += Self.names(read(path))
-                changes.followed.declined[name] = stamp.digest
+                changes.followed.leftOut[name] = stamp.digest
             } else {
+                changes.followed.leftOut[name] = nil
                 if let first = changes.new.first(where: { stamps[$0]?.digest == stamp.digest }) { changes.twins[path] = first } else { changes.new.append(path) }
                 changes.pending[name] = stamp.digest
             }
@@ -286,7 +293,10 @@ extension ActivationEngine {
                 continue
             }
             let path = root + "/" + file.copy
-            guard let there = stamp(path), there.digest == file.digest else { continue }
+            guard let there = stamp(path), there.digest == file.digest else {
+                if name.hasSuffix("\0"), Self.isAbsent(path) { changes.followed.files[name] = nil }
+                continue
+            }
             let held = read(path), keys = Set(held.map { FaceKey($0) })
             let copies = Set(held.map(\.familyName)).compactMap(library.family).flatMap(\.faces).flatMap(\.everyCopy).map(\.face).filter { keys.contains(FaceKey($0)) }
             let isKept = copies.contains { face in

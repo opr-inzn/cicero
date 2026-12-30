@@ -11,7 +11,7 @@ extension AppModel {
     func setKeepsLibraryCurrent(_ id: UUID, _ keeps: Bool) {
         guard var followed = followedLocations[id] else { return }
         followed.updates = keeps ? true : nil
-        followed.deletes = nil
+        if !keeps { followed.deletes = nil }
         followed.forgetDeclined()
         setFollowed(id, followed)
         checkFollowedLocations()
@@ -39,7 +39,7 @@ extension AppModel {
     }
 
     func checkFollowedLocations() {
-        guard !followedLocations.isEmpty, !store.isReadOnly else { return }
+        guard !store.isReadOnly, data.folders.contains(where: { followedLocations[$0.id] != nil }) else { return }
         guard !isFollowing else { return followsAgain = true }
         followCheck?.cancel()
         followCheck = Task {
@@ -73,9 +73,11 @@ extension AppModel {
         guard await readyToFollow(), var changes = await changes(in: folder) else { return }
         let id = folder.id, name = folderName(id), sharing = [syncOn, libraryShared]
         let isOff = changes.followed.updates == false
-        if !isOff, !changes.leftOut.isEmpty {
-            showToast(String(localized: "Not copied from “\(name)”, because Cicero’s Library has another version: \(Self.fewNames(changes.leftOut))"))
+        func nameLeftOut(_ names: [String]) {
+            guard !names.isEmpty else { return }
+            showToast(String(localized: "Not copied from “\(name)”, because Cicero’s Library has another version: \(Self.fewNames(names))"))
         }
+        if !isOff { nameLeftOut(changes.leftOut) }
         func isListed(_ model: AppModel) -> Bool {
             model.data.folders.contains { $0.id == id && $0.path == folder.path } && !model.foldersLeaving.contains(id)
                 && model.availability(ofFolder: id) == nil && model.silentDrive(ofFolder: id) == nil
@@ -98,6 +100,7 @@ extension AppModel {
                 setFollowed(id, changes.followed)
                 if updates {
                     guard let now = await self.changes(in: folder) else { return }
+                    nameLeftOut(now.leftOut)
                     if !always, now.replacesMore(than: asked) {
                         followsAgain = true
                         return
@@ -133,7 +136,6 @@ extension AppModel {
             // Data loss: the original can be back since the question, or its drive gone.
             guard model.followedLocations[id] == before, isListed(model), await model.fontFiles(in: folder, engine: model.engine) == files,
                   gone.allSatisfy({ FileManager.default.fileExists(atPath: $0.copy) }) else {
-                model.followsAgain = true
                 model.checkFollowedLocations()
                 return false
             }
@@ -147,7 +149,7 @@ extension AppModel {
         guard let root = data.fontLibrary, let followed = followedLocations[id], data.folders.contains(where: { $0.id == id && $0.path == folder.path }), !foldersLeaving.contains(id),
               silentDrive(ofFolder: id) == nil, availability(ofFolder: id) == nil,
               library.unavailableFolders[WatchedFolder.fontLibraryID] == nil,
-              let first = await fontFiles(in: folder, engine: engine) else { return nil }
+              let first = await fontFiles(in: folder, engine: engine), !followed.matches(first, in: folder.path) else { return nil }
         try? await Task.sleep(for: .seconds(2))
         guard let files = await fontFiles(in: folder, engine: engine) else { return nil }
         guard files == first else {
@@ -156,7 +158,7 @@ extension AppModel {
         }
         guard let inLibrary = await ActivationEngine.everyFontFile(in: root.url) else { return nil }
         let elsewhere = Set(data.folders.filter { $0.id != id }.compactMap { followedLocations[$0.id] }.flatMap(\.copies))
-        let changes = await engine.changes(in: folder.path, files: files, inLibrary: inLibrary.filter { engine.isInFontLibrary($0.key) }, since: followed,
+        let changes = await engine.changes(in: folder.path, files: files, inLibrary: inLibrary, since: followed,
                                            usedElsewhere: elsewhere, locations: data.folders.map(\.path), library: library)
         guard let changes, followedLocations[id] == followed, data.fontLibrary == root, canFollow else {
             followsAgain = true
@@ -191,10 +193,11 @@ extension AppModel {
                 guard model.locationCopy?.isCancelled == false else { return failed = changed.count }
                 model.fileStage = .replacing
                 let olds = Set(changed.map(\.replacement.old))
-                switched = !model.library.activePaths.isDisjoint(with: olds)
+                let active = model.library.activePaths
                 let result = await model.engine.replace(changed.map(\.replacement), moving: false, records: model.data.records)
                 model.fileStage = .finishing
                 let done = olds.subtracting(result.failed)
+                switched = !active.isDisjoint(with: done)
                 model.finishReplacing(done, records: result.records, placed: result.placed)
                 if model.syncOn { await model.noteOrigins(Set(done.map { result.placed[$0] ?? $0 })) }
                 if var followed = model.followedLocations[folder.id] {
@@ -249,8 +252,9 @@ extension AppModel {
     private func askAboutVersions(_ changes: LocationChanges, in name: String) -> (Answer, always: Bool) {
         let families = Self.fewNames(Set(changes.conflicts.flatMap(\.families)).sorted { $0.localizedStandardCompare($1) == .orderedAscending })
         return answer(String(localized: "Which version of \(families) do you want to keep in Cicero’s Library?"),
-                      [String(localized: "It changed in “\(name)” and in the Library. The replaced version goes to the Trash.")],
-                      yes: String(localized: "Use Version From “\(name)”"), no: String(localized: "Keep Library Version"), always: nil)
+                      [changes.conflicts.count == 1 ? String(localized: "It changed in “\(name)” and in the Library. The replaced version goes to the Trash.")
+                          : String(localized: "They changed in “\(name)” and in the Library. The replaced versions go to the Trash.")],
+                      yes: String(localized: "Use Version from “\(name)”"), no: String(localized: "Keep Library Version"), always: nil)
     }
 
     private func askToDelete(_ changes: LocationChanges, from name: String) -> (Answer, always: Bool) {

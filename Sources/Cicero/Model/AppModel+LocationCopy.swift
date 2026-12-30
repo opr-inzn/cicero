@@ -309,7 +309,7 @@ extension AppModel {
         let fromBoth = on.filter { !result.confirmedOff.contains($0) && kept[$0].map { result.confirmedOn.contains($0) && !turnedBack.contains($0) } == true }
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
         if !copy.moves { await follow(kept, in: copy.folder, new: new) }
-        let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked) : [], stayed = copy.moves ? kept.count - moved.count : 0
+        let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked, of: copy.folder.id) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
         if copy.updates {
             (updatedFromLocation, failedFromLocation) = (copied, left)
@@ -342,12 +342,12 @@ extension AppModel {
         if copy.updates { updateNotes = messages } else { showToast(message()) }
     }
 
-    private func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies) async -> Set<String> {
+    private func trashOriginals(_ originals: Set<String>, in checked: CheckedCopies, of id: UUID) async -> Set<String> {
         fileStage = .trashing
         let moved = await engine.trashOriginals(originals.subtracting(renames.values.map(\.path)), in: checked, records: data.records)
         guard !moved.isEmpty else { return [] }
         forgetFollowed(moved)
-        if let id = copiedLocation?.id { setFollowed(id, nil) }
+        setFollowed(id, nil)
         data.records.installedCopies = data.records.installedCopies.filter { !moved.contains($0.key) && !moved.contains($0.value) }
         data.fontFiles.removeAll(where: moved.contains)
         setTemporaryHistory { $0.move { moved.contains($0) ? checked.copies[$0] ?? $0 : $0 } }

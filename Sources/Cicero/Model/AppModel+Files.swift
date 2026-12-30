@@ -522,7 +522,7 @@ extension AppModel {
                     messages.append(result.message)
                     failed = Set(result.failed).union(result.retainedSources)
                     copies = result.placed
-                    if moveFiles { model.forgetFollowed(Set(copies.keys)) }
+                    if moveFiles { model.forgetFollowed(Set(copies.keys).subtracting(failed)) }
                     if model.syncOn { await model.noteOrigins(Set(copies.values)) }
                 }
                 if !replacements.isEmpty {

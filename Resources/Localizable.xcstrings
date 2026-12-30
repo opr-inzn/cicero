@@ -11745,6 +11745,22 @@
         }
       }
     },
+    "They changed in “%@” and in the Library. The replaced versions go to the Trash.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Schriften wurden in „%@“ und in der Bibliothek geändert. Die ersetzten Versionen gehen in den Papierkorb."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They changed in “%@” and in the Library. The replaced versions go to the Bin."
+          }
+        }
+      }
+    },
     "It goes away on %@. The version you use stays.": {
       "localizations": {
         "de": {
@@ -12519,7 +12535,7 @@
         }
       }
     },
-    "Use Version From “%@”": {
+    "Use Version from “%@”": {
       "localizations": {
         "de": {
           "stringUnit": {
