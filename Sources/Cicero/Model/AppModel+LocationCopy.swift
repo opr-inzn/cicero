@@ -14,6 +14,7 @@ struct LocationCopy {
     let unreadable: Int
     let identical: [String: String]
     let bytes: Int64
+    var holdsAdobeFonts = false
     let moves: Bool
     var removes = false
     var updates = false
@@ -142,7 +143,8 @@ extension AppModel {
         }
         let bytes = await Task.detached { readable.reduce(Int64(0)) { $0 + ((try? FileManager.default.attributesOfItem(atPath: $1)[.size] as? Int64) ?? 0) } }.value
         return LocationCopy(folder: folder, name: name, root: root, former: former, files: files, library: inLibrary, readable: readable, leftOut: leftOut,
-                            leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes, moves: moving)
+                            leftOutNames: names, unreadable: unreadable.count, identical: identical, bytes: bytes,
+                            holdsAdobeFonts: await !ActivationEngine.adobeFiles(among: ActivationEngine.everyFontFile(in: folder.url)?.keys.sorted() ?? [], in: folder.url).isEmpty, moves: moving)
     }
 
     private func usableFormerLibrary() async -> URL? {
@@ -156,9 +158,9 @@ extension AppModel {
 
     func fontFiles(in folder: WatchedFolder, engine: ActivationEngine) async -> [String: [Int64]]? {
         let own = ([locations.userFonts, locations.allUsersFonts] + locations.allInactiveFolders + [engine.fontLibrary].compactMap(\.self)).map { $0.path + "/" }
-        return await ActivationEngine.everyFontFile(in: folder.url)?.filter { path, _ in
-            !own.contains(where: path.hasPrefix) && WatchedFolder.detectAppName(forPath: path) == nil && !ActiveSource.isAdobeFonts(path)
-        }
+        guard let files = await ActivationEngine.everyFontFile(in: folder.url) else { return nil }
+        let adobes = await ActivationEngine.adobeFiles(among: Array(files.keys), in: folder.url)
+        return files.filter { file in !adobes.contains(file.key) && !own.contains(where: file.key.hasPrefix) }
     }
 
     private func change(since copy: LocationCopy, engine: ActivationEngine, besides new: Set<String>) async -> String? {
@@ -189,7 +191,7 @@ extension AppModel {
         let alert = NSAlert()
         alert.messageText = copy.moves ? String(localized: "Move the fonts in “\(copy.name)” to Cicero’s Library?") : String(localized: "Copy “\(copy.name)” to Cicero’s Library?")
         alert.informativeText = detail.joined(separator: " ")
-        if copy.leftOut.isEmpty {
+        if copy.leftOut.isEmpty, !copy.holdsAdobeFonts {
             alert.showCheckbox()
             alert.suppressionButton?.title = String(localized: "Remove the location from Cicero afterwards")
         } else {
@@ -201,13 +203,14 @@ extension AppModel {
                 leftOut.append(copy.unreadable == 1 ? String(localized: "1 file Cicero can’t read is left out.")
                     : String(localized: "\(copy.unreadable.plain) files Cicero can’t read are left out."))
             }
+            if copy.holdsAdobeFonts { leftOut.append(String(localized: "Adobe’s own fonts are left out.")) }
             leftOut.append(String(localized: "The location stays in Cicero."))
             alert.informativeText += "\n\n" + leftOut.joined(separator: " ")
         }
         alert.addButton(withTitle: copy.moves ? String(localized: "Move") : String(localized: "Copy"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return false }
-        copy.removes = copy.leftOut.isEmpty && alert.suppressionButton?.state == .on
+        copy.removes = copy.leftOut.isEmpty && !copy.holdsAdobeFonts && alert.suppressionButton?.state == .on
         return true
     }
 

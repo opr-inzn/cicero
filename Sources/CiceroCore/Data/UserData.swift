@@ -438,6 +438,8 @@ public struct WatchedFolder: Codable, Hashable, Identifiable, Sendable {
 
     private static let adobeFolderSuffix = "/application support/adobe/fonts"
 
+    public static func isAdobes(_ path: String) -> Bool { detectAppName(forPath: path) != nil || ActiveSource.isAdobeFonts(path) }
+
     public static func detectAppName(forPath path: String) -> String? {
         let lower = path.lowercased()
         if lower.hasSuffix(adobeFolderSuffix) || lower.contains(adobeFolderSuffix + "/") { return "Adobe" }

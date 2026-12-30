@@ -120,6 +120,13 @@ extension ActivationEngine {
     }
 
     @concurrent
+    public static func adobeFiles(among files: [String], in folder: URL) async -> Set<String> {
+        // The location can be a link to a folder around Adobe’s.
+        let real = LibraryScanner.realPath(folder.path)
+        return Set(files.filter { WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(real + $0.dropFirst(folder.path.count)) })
+    }
+
+    @concurrent
     public static func listedPaths(of files: [String], in folder: URL) async -> [String: String] {
         guard let listed = await everyFontFile(in: folder) else { return [:] }
         // By the file, not the path: a placed path can go through a link out of the folder, or have other letter case than the disk.

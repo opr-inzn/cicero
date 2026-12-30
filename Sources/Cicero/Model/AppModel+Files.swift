@@ -296,7 +296,7 @@ extension AppModel {
             var seen = seenFiles
             let found = await Task.detached(priority: .userInitiated) { opened.flatMap(LibraryScanner.fontFiles(in:)) }.value
             let lookup = pathLookup(includingLibraryPaths: false)
-            for raw in found {
+            for raw in found where !WatchedFolder.isAdobes(raw) {
                 let path = lookup.libraryPath(of: raw)
                 if seen.insert(path).inserted { expandedFiles.append(path) }
             }
