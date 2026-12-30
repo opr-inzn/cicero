@@ -343,7 +343,7 @@ public struct LibraryBackup: Sendable {
         public var present: Set<String> = []
     }
 
-    public func places(for contents: BackupContents, fontLibrary: String?, library: String?, isShared: Bool, waiting: String?, fonts: Bool, merging: Bool) -> Places {
+    public func places(for contents: BackupContents, fontLibrary: String?, library: String?, isShared: Bool, ownFile: String? = nil, waiting: String?, fonts: Bool, merging: Bool) -> Places {
         let fm = FileManager.default
         var places = Places()
         if merging {
@@ -352,7 +352,7 @@ public struct LibraryBackup: Sendable {
         }
         guard fonts else { return places }
         let current = library.map { Self.realPath($0).lowercased() }
-        if isShared, let library { places.shared.append(library) }
+        if let library, isShared || SyncPlace.isShared(URL(fileURLWithPath: library, isDirectory: true), ownFile: ownFile) { places.shared.append(library) }
         if let waiting { places.unclear.append(waiting) }
         var checked = Set<String>()
         func check(_ path: String) {
@@ -371,7 +371,7 @@ public struct LibraryBackup: Sendable {
         if !saved.isEmpty {
             check(saved)
             let real = Self.realPath(saved)
-            if real.lowercased() != current, !places.shared.contains(real), SyncPlace.providerName(for: real + "/") != nil || ActivationEngine.cloudService(ofPath: real + "/") != nil {
+            if real.lowercased() != current, !places.shared.contains(where: { Self.isInside(real + "/font", $0) }), SyncPlace.providerName(for: real + "/") != nil || ActivationEngine.cloudService(ofPath: real + "/") != nil {
                 places.unclear.append(saved)
             }
         }

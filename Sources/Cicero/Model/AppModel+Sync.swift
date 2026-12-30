@@ -820,8 +820,9 @@ extension AppModel: SyncHost {
     }
 
     func waitUntilSharingKnown() async -> Bool {
+        let deadline = SuspendingClock.now + .seconds(30)
         while !sharingKnown {
-            if Task.isCancelled { return false }
+            if Task.isCancelled || SuspendingClock.now >= deadline { return false }
             try? await Task.sleep(for: .milliseconds(100))
         }
         return !Task.isCancelled

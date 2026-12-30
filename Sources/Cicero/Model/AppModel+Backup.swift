@@ -176,10 +176,23 @@ extension AppModel {
         return true
     }
 
+    private static var driveSilent: String { String(localized: "A drive didn’t answer in time, so nothing was restored. Check your drives and try again.") }
+
+    private func endsLeftoverShare() async -> Bool {
+        guard data.pendingShare != nil, job == nil else { return true }
+        guard await waitUntilSharingKnown() else {
+            showToast(Self.driveSilent)
+            return false
+        }
+        guard !syncOn, !sync.removing else { return !refusesWhileSharing() }
+        if await finishShare(stopping: true) { return true }
+        showToast(String(localized: "Couldn’t finish sharing. Check the disk and try again."))
+        return false
+    }
+
     func restoreBackup() {
-        guard !refusesWhileSharing() else { return }
         Task {
-            guard let contents = await chooseBackupToRestore() else { return }
+            guard await endsLeftoverShare(), let contents = await chooseBackupToRestore() else { return }
             ask { $0.restorePrompt = contents }
         }
     }
@@ -232,17 +245,17 @@ extension AppModel {
         guard !refusesWhileSharing(), startJob(.restoring) else { return }
         defer { endJob(.restoring) }
         if fonts {
-            guard await waitUntilSharingKnown() else { return showToast(canceled) }
+            guard await waitUntilSharingKnown() else { return showToast(Task.isCancelled ? canceled : Self.driveSilent) }
             guard !sync.removing else { return showToast(leaving) }
         }
         let backup = backup, current = data
         let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
-        let library = current.fontLibrary?.path, isShared = libraryShared, waiting = waitingForLibrary, merges = setup == .merge
+        let library = current.fontLibrary?.path, isShared = libraryShared, own = ownSyncFile, waiting = waitingForLibrary, merges = setup == .merge
         let places = await Reachability.answer(within: .seconds(30)) {
-            backup.places(for: contents, fontLibrary: fontLibrary, library: library, isShared: isShared, waiting: waiting, fonts: fonts, merging: merges)
+            backup.places(for: contents, fontLibrary: fontLibrary, library: library, isShared: isShared, ownFile: own, waiting: waiting, fonts: fonts, merging: merges)
         }
         guard !Task.isCancelled else { return showToast(canceled) }
-        guard let places else { return showToast(String(localized: "A drive didn’t answer in time, so nothing was restored. Check your drives and try again.")) }
+        guard let places else { return showToast(Self.driveSilent) }
         var shares = false
         if places.sharedFonts > 0 {
             guard let answer = await Self.outsideTasks({ self.asksToShare(places.sharedFonts) }) else { return }
