@@ -53,8 +53,8 @@ extension AppModel {
         var families: Set<String> = []
         for drag in drags {
             guard shown.contains(drag.family) else { continue }
-            if let name = drag.style {
-                if let face = family(drag.family)?.faces.first(where: { $0.face.postScriptName == name }) {
+            if drag.style != nil {
+                if let face = family(drag.family)?.faces.first(where: drag.isStyle) {
                     styles.append(SelectedStyle(familyID: drag.family, faceID: face.id))
                 }
             } else {

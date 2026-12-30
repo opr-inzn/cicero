@@ -6,6 +6,11 @@ import UniformTypeIdentifiers
 nonisolated struct FontDrag: Codable {
     var family: String
     var style: String?
+    var isItalic: Bool?
+
+    func isStyle(_ face: LibraryFace) -> Bool {
+        face.face.postScriptName == style && (isItalic == nil || face.face.isItalic == isItalic)
+    }
 }
 
 extension UTType {
@@ -593,7 +598,7 @@ extension View {
         modifier(DragRow(key: grabbed.id)).simultaneousGesture(DragGesture(minimumDistance: 3, coordinateSpace: .global).onChanged { value in
             let styles = styles()
             let entries = styles.map { family, face in
-                FontDragSource.Entry(key: face.id, drag: FontDrag(family: family.id, style: face.face.postScriptName),
+                FontDragSource.Entry(key: face.id, drag: FontDrag(family: family.id, style: face.face.postScriptName, isItalic: face.face.isItalic),
                                      paths: { FontDragSource.paths(of: family) { $0.id == face.id } }, preview: {
                                          AnyView(FontText(text: "\(family.name) \(face.face.styleName)", face: face.face, size: 20, weight: face.face.styleWeight)
                                              .padding(.horizontal, 12)

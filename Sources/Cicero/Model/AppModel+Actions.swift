@@ -3482,7 +3482,7 @@ extension AppModel {
 
     func addToCompare(_ drags: [FontDrag]) {
         addToCompare(drags.map { drag in
-            (family: drag.family, style: drag.style.flatMap { style in family(drag.family)?.faces.first { $0.face.postScriptName == style }?.id })
+            (family: drag.family, style: family(drag.family)?.faces.first(where: drag.isStyle)?.id)
         })
     }
 
