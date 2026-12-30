@@ -96,7 +96,7 @@ extension ActivationEngine {
         }
         guard await cancelTurningOff(unused.keys) else { return [] }
         return Set(unused.filter { path, copy in
-            !isOn(path) && Self.isIdenticalCopy(path, of: copy) && [path, copy].allSatisfy { checked.stamps[$0]?.unchanged(at: $0) == true } && didTrash(Self.url(path))
+            !isOn(path) && Self.isIdenticalCopy(path, of: copy) && [copy, path].allSatisfy { checked.stamps[$0]?.unchanged(at: $0) == true } && didTrash(Self.url(path))
         }.keys)
     }
 
