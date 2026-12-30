@@ -36,9 +36,10 @@ extension AppModel {
                         if syncOn && same { stopWaitingForLibrary(); return }
                         let resume = same && UserDefaults.standard.bool(forKey: "sync.hasRecord")
                         let target = same ? current ?? shared : shared
+                        syncOptions.shareDeferred = false
                         await runSync(resume ? .start : .join(target))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
-                        if (!syncOn || data.fontLibrary?.path != target.path) && sync.question == nil && syncMessage == nil {
+                        if syncOptions.shareDeferred || (!syncOn || data.fontLibrary?.path != target.path) && sync.question == nil && syncMessage == nil {
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }

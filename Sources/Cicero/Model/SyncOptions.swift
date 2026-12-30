@@ -33,6 +33,7 @@ import CiceroCore
     private(set) var manual: SyncPlace?
     var offer: JoinOffer?
     var preparingShare = false
+    @ObservationIgnored var shareDeferred = false
     var sharing: Task<Void, Never>?
     var transferringShare = false
     var finishingShare = false
