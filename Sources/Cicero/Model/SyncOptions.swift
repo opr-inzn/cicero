@@ -344,7 +344,7 @@ import CiceroCore
                             }
                         }
                         guard !on, service || explicit, selected?.id != place.url.path || selected?.library != true else { return [] }
-                        let target = place.library(current: current, service: service, resolvingLinks: current.map { Reachability.isOnLocalDisk($0.path) } ?? false)
+                        let target = place.library(current: current, service: service, askingServers: false)
                         return [Row(place: place, library: false, service: service, target: target)]
                     }
                     let trouble = rows == nil ? .slow : rows?.first?.trouble
