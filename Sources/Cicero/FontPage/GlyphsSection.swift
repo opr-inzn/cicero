@@ -326,10 +326,13 @@ struct GlyphsSection: View {
         return parts.joined(separator: " · ")
     }
 
+    private static func waits(for face: FontFace) -> Bool {
+        FontLoader.shared.wouldWait(for: face.path) && !FontLoader.shared.failedPaths.contains(face.path)
+    }
+
     static func rowFont(_ face: FontFace, weight: Double, variations: [String: Double]) -> CTFont {
-        let loader = FontLoader.shared
-        if loader.wouldWait(for: face.path), !loader.failedPaths.contains(face.path) { return NSFont.systemFont(ofSize: glyphSize) }
-        return loader.font(face, size: glyphSize, weight: weight, variations: variations)
+        if waits(for: face) { return NSFont.systemFont(ofSize: glyphSize) }
+        return FontLoader.shared.font(face, size: glyphSize, weight: weight, variations: variations)
     }
 
     private func glyphRow(_ cells: [Cell], style: Style, selected: Int?, marked: Set<Int>, dots: Bool) -> GlyphGridRow {
@@ -337,7 +340,7 @@ struct GlyphsSection: View {
         let open = open
         let hasLigatures = cells.contains { if case .ligature = $0 { true } else { false } }
         let actions = GridRowActions(open: { open.cell = cells[$0] },
-                                     details: { AnyView(details(cells[$0], style: style).environment(model)) },
+                                     details: { AnyView(detailsWhenRead(cells[$0], style: style).environment(model)) },
                                      closed: { open.cell = nil }, menu: { copyMenu(cells[$0], style: style) },
                                      item: { .cell(cells[$0]) }, vector: { vector($0, style: style) }, hasOutline: { hasOutline($0, style: style) },
                                      copyVectors: { copyVectors($0, style: style) }, copyCharacters: { copyCharacters($0, style: style) },
@@ -345,7 +348,7 @@ struct GlyphsSection: View {
                                      selection: selection,
                                      help: hasLigatures ? { if case .ligature(let ligature) = cells[$0] { ligature.text } else { "" } } : nil,
                                      metricsHeight: { index in
-                                         glyph(of: cells[index], style: style).map {
+                                         Self.waits(for: style.face) ? nil : glyph(of: cells[index], style: style).map {
                                              GlyphMetrics.height(face: style.face, glyph: $0, weight: style.weight, variations: style.variations)
                                          }
                                      })
@@ -367,6 +370,10 @@ struct GlyphsSection: View {
                 .foregroundStyle(.secondary)
         }
         .font(.callout).multilineTextAlignment(.center)
+    }
+
+    private func detailsWhenRead(_ cell: Cell, style: Style) -> some View {
+        ReadingFonts(paths: [style.face.path]) { details(cell, style: style) }
     }
 
     private func details(_ cell: Cell, style: Style) -> some View {
@@ -465,7 +472,7 @@ struct GlyphsSection: View {
     }
 
     private func hasOutline(_ items: [GlyphItem], style: Style) -> Bool {
-        Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
+        !Self.waits(for: style.face) && Self.hasOutline(items.compactMap { glyph(of: $0, style: style) }, style: style)
     }
 
     private static func hasOutline(_ glyphs: [CGGlyph], style: Style) -> Bool {

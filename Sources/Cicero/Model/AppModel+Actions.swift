@@ -919,7 +919,7 @@ extension AppModel {
                     return
                 }
                 let temporarily = model.data.activatesTemporarily
-                let intent = temporarily ? nil : model.activeIntent?.including(plan.switches.flatMap { $0.others + [$0.target].compactMap(\.self) })
+                let intent = model.activeIntent?.including(plan.switches.flatMap { $0.others + [$0.target].compactMap(\.self) })
                 var result = await model.runWantedSwitch(plan.switches, trashingCopies: true, temporarily: temporarily, intent: intent)
                 if result.failed.isEmpty, result.message.isEmpty {
                     result.message = plan.leavesOtherCopiesOn
@@ -1809,7 +1809,7 @@ extension AppModel {
                 for (inner, rel) in contained {
                     data.absorb(inner, into: outerIndex, relativePath: rel)
                     absorbedNames.append(data.named(inner).localizedDisplayName)
-                    if keepsLibraryCurrent(inner.id) { stopsFollowing = true }
+                    if canKeepLibraryCurrent(inner.id) { stopsFollowing = true }
                 }
                 if var order = data.sidebar.order["folders"], let pos = order.firstIndex(of: firstKey) {
                     order[pos] = "folder.\(newFolder.id)"
