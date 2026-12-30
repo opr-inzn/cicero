@@ -567,7 +567,11 @@ extension ActivationEngine {
         guard Self.diskIsThere(old) else { return false }
         func moved(_ path: String) -> String { new + path.dropFirst(old.count) }
         func isOn(_ path: String) -> Bool { Self.exists(path) && registrar.isActive(Self.url(path)) }
-        var complete = Self.diskIsThere(new)
+        let connected = Self.diskIsThere(new)
+        var folder = stat()
+        let error = lstat(new, &folder) == 0 ? 0 : errno
+        // A server can stay mounted and answer with errors, and fonts may be only there.
+        var complete = connected && Self.diskIsThere(new) && (error == 0 || error == ENOENT)
         var ownsDestination = complete
         if complete, move.copy == true {
             var info = stat()
@@ -592,7 +596,7 @@ extension ActivationEngine {
         if complete && move.copy != true {
             Self.removeHalfCopies(in: old, except: Set(move.kept))
             Self.removeHalfCopies(in: new, except: [])
-            if Self.isFolder(new) {
+            if error == 0, folder.st_mode & S_IFMT == S_IFDIR {
                 let whole = (!Self.exists(old) || Self.removeIfEmpty(old))
                     && (try? fm.createDirectory(atPath: (old as NSString).deletingLastPathComponent, withIntermediateDirectories: true)) != nil
                     && Self.renameExclusively(new, to: old)
@@ -610,6 +614,8 @@ extension ActivationEngine {
                         }
                     }
                     Self.removeEmptyFolders(new)
+                    // A server that refuses access can list a full folder as empty, but it never deletes one.
+                    if !Self.isAbsent(new) { complete = false }
                 }
             }
             if move.newWasThere { try? fm.createDirectory(atPath: new, withIntermediateDirectories: true) }
