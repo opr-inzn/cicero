@@ -1,0 +1,36 @@
+name: New issue
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: repos/${{ github.repository }}/issues/${{ github.event.issue.number }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: ${{ github.event.issue.title }}
+    steps:
+      - name: Assign the owner
+        run: gh api "$ISSUE/assignees" -f "assignees[]=$OWNER" --silent
+
+      - name: Label an issue without a label by its title
+        if: ${{ !cancelled() && github.event.issue.labels[0] == null }}
+        run: |
+          shopt -s nocasematch
+          bug='^\[?bug( report)?(\]|:)'
+          feature='^\[?(feat|feature|feature request|fr)(\]|:)'
+          if [[ $TITLE =~ $bug ]]; then
+            label='bug'
+          elif [[ $TITLE =~ $feature ]]; then
+            label='feature request'
+          else
+            exit 0
+          fi
+          gh api "$ISSUE/labels" -f "labels[]=$label" --silent
