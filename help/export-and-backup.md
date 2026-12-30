@@ -59,8 +59,6 @@ A backup doesn’t hold settings that belong to one Mac: the appearance, **Open 
 
 ## Restore a backup
 
-Before Cicero saves your library in the new way for the first time, it keeps your previous setup as **Before Update** in Backups. This is a setup file (`.json`). **Restore Library** only opens `.cicerobackup` files. Cicero 0.14.0 can then open your library but can’t change it.
-
 1. Choose **File → Restore Library**, or click **Restore** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. Choose a `.cicerobackup` file.
 3. Cicero asks “Restore the Backup from” and the date it was made. Choose what to restore:
@@ -91,3 +89,7 @@ Merging the same backup again adds nothing new.
 - A file that can’t go back where it was, for example because the folder belongs to an app that isn’t installed, like `/Applications/Adobe InDesign 2025/Fonts`, goes into **~/Cicero/Restored**, under the same path. Cicero adds that folder to your library as a location.
 - Font files you added one at a time aren’t in a font folder, so when they aren’t in their place already, they go into **~/Cicero/Restored** too.
 - Fonts that were used where they are get turned on again. One that a cloud service keeps online only goes on when you download it. Copies Cicero installed count again when both the copy and the original are back. Fonts that were on only temporarily stay off.
+
+### Going back to an earlier version of Cicero
+
+Cicero 0.14.0 can open a library a later version has saved, but can’t change it. Before Cicero saves your library in the new way for the first time, it keeps your previous setup as **Before Update** in `~/Library/Application Support/Cicero/Backups`. This is a setup file (`.json`), which **Restore Library** can’t open: it only opens `.cicerobackup` files.
