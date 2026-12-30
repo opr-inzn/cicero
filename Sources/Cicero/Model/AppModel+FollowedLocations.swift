@@ -156,14 +156,19 @@ extension AppModel {
             return
         }
         var deletes = changes.followed.deletes, drives: TrashDrives?
-        if deletes == nil || deletes == true && changes.asksAboutDeletions {
-            let asked = changes
+        if deletes != false {
+            let asked = changes, answered = followedLocations[id]
             let checked = await trashDrives(of: asked.deleted.map(\.copy))
-            guard let (answer, always) = await ask({ self.askToDelete(asked, from: name, drives: checked) }) else { return }
+            guard await isCurrent() else { return }
+            // Data loss: the choice can change while a drive takes its time to answer.
+            guard followedLocations[id] == answered else { return followsAgain = true }
             drives = checked
-            deletes = answer == .yes
-            if always { changes.followed.deletes = deletes }
-            setFollowed(id, changes.followed)
+            if deletes == nil || asked.asksAboutDeletions || checked.changesTrash {
+                guard let (answer, always) = await ask({ self.askToDelete(asked, from: name, drives: checked) }) else { return }
+                deletes = answer == .yes
+                if always { changes.followed.deletes = deletes }
+                setFollowed(id, changes.followed)
+            }
         }
         guard deletes == true else {
             changes.keepDeleted()
@@ -323,7 +328,7 @@ extension AppModel {
                 : count == 1 ? String(localized: "The font goes to the Trash.") : String(localized: "The fonts go to the Trash."))
         }
         return answer(count == 1 ? String(localized: "Delete 1 font from Cicero’s Library too?") : String(localized: "Delete \(count.plain) fonts from Cicero’s Library too?"),
-                      detail, yes: String(localized: "Move to Trash"), no: String(localized: "Keep"), always: changes.asksAboutDeletions ? nil : name)
+                      detail, yes: String(localized: "Move to Trash"), no: String(localized: "Keep"), always: changes.asksAboutDeletions || drives.changesTrash ? nil : name)
     }
 
     private func answer(_ title: String, _ detail: [String], yes: String, no: String, always name: String?) -> (Answer, always: Bool) {
