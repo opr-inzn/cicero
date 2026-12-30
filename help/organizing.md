@@ -11,7 +11,7 @@ At the top of the sidebar are these items:
 | All Fonts | Every family in your library |
 | Active | Families with at least one style on |
 | Inactive | Families with at least one style off |
-| Temporary | Families with a style on until Cicero quits, while there are any (see [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now)) |
+| Temporary | Families with a style on until Cicero quits, and the ones you had on that way in the last 7 days, while there are any (see [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now)) |
 | Recents | Families with a style that arrived on your Mac, the latest first (see [Recents](#recents)) |
 | System Fonts | The fonts that come with macOS, while **Show system fonts** is on (see [System Fonts](#system-fonts)) |
 | Conflicts | Things worth fixing (counted in the window’s subtitle). See [Conflicts](problems.md) |
