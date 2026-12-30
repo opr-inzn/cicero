@@ -574,14 +574,14 @@ public enum ProblemDetector {
                     files[index].detail = String(localized: "Same as \((kept as NSString).lastPathComponent)")
                 }
             }
+            let identical = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles.plain) styles")
             let summary: String
             if hasCrossPlace {
                 summary = allIdentical
-                    ? (styles == 1 ? String(localized: "Identical copies.") : String(localized: "Identical copies, \(styles.plain) styles."))
+                    ? identical + "."
                     : (styles == 1 ? String(localized: "In \(paths.count.plain) files.") : String(localized: "\(styles.plain) styles in \(paths.count.plain) files."))
             } else {
-                let base = styles == 1 ? String(localized: "Identical copies") : String(localized: "Identical copies, \(styles.plain) styles")
-                summary = (states.count == 1 ? "\(base) · \(states.first!)" : base) + "."
+                summary = (states.count == 1 ? "\(identical) · \(states.first!)" : identical) + "."
             }
             problems.append(Problem(
                 id: "duplicate.\(family.id)", kind: .duplicates, title: family.name, family: family.id,

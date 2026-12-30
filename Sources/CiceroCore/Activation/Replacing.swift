@@ -133,7 +133,7 @@ extension ActivationEngine {
             if !failed.isEmpty {
                 let undone = FontNames.describe(FontNames.fonts(inFiles: failed.filter { fm.fileExists(atPath: $0) }))
                     ?? (failed.count == 1 ? String(localized: "1 file") : String(localized: "\(failed.count.plain) files"))
-                message += String(localized: ". Couldn’t replace \(undone)")
+                message += ". " + String(localized: "Couldn’t replace \(undone)")
             }
             if !notReactivated.isEmpty {
                 let stayedOff = FontNames.describe(FontNames.fonts(inFiles: notReactivated))

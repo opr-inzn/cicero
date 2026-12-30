@@ -122,7 +122,7 @@ public enum OpenTypeFeature: String, CaseIterable, Sendable {
         case .smallCaps: String(localized: "Small Capitals")
         case .capitalsToSmallCaps: String(localized: "Capitals to Small Capitals")
         case .petiteCaps: String(localized: "Petite Capitals")
-        case .oldStyleFigures: String(localized: "Old-Style Figures")
+        case .oldStyleFigures: String(localized: "Oldstyle Figures")
         case .liningFigures: String(localized: "Lining Figures")
         case .tabularFigures: String(localized: "Tabular Figures")
         case .proportionalFigures: String(localized: "Proportional Figures")
