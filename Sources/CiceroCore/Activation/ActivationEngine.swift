@@ -751,7 +751,13 @@ public struct ActivationEngine: Sendable {
     }
 
     public static func removeVerifiedDuplicate(_ path: String, keeping twin: String) -> Bool {
-        guard !isProtected(path), OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
+        guard OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil else { return false }
+        return removeDuplicate(path, keeping: twin)
+    }
+
+    // Only for a file and the copy just made of it. It skips the volume UUID, which network drives often don’t have, and without one the same file reached through two mounts looks like a copy: deleting that loses the font.
+    static func removeDuplicate(_ path: String, keeping twin: String) -> Bool {
+        guard !isProtected(path), isIdenticalCopy(path, of: twin) else { return false }
         let holding = Self.url(path).deletingLastPathComponent().appendingPathComponent(".cicero-rm-\(UUID().uuidString)", isDirectory: false).path
         guard renameExclusively(path, to: holding) else { return false }
         var info = stat()

@@ -1130,11 +1130,11 @@ extension ActivationEngine {
                 guard renameExclusively(copy.path, to: to.path) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
                 removexattr(to.path, stagingSourceAttribute, XATTR_NOFOLLOW)
             } catch {
-                _ = removeVerifiedDuplicate(copy.path, keeping: from.path)
+                _ = removeDuplicate(copy.path, keeping: from.path)
                 throw error
             }
-            guard removeVerifiedDuplicate(from.path, keeping: to.path) else {
-                _ = removeVerifiedDuplicate(to.path, keeping: from.path)
+            guard removeDuplicate(from.path, keeping: to.path) else {
+                _ = removeDuplicate(to.path, keeping: from.path)
                 throw CocoaError(.fileWriteUnknown)
             }
         }
