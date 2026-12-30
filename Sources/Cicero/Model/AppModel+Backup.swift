@@ -191,8 +191,12 @@ extension AppModel {
     }
 
     func restoreBackup() {
+        guard !isStartingRestore else { return }
+        isStartingRestore = true
         Task {
-            guard await endsLeftoverShare(), let contents = await chooseBackupToRestore() else { return }
+            let isReady = await endsLeftoverShare()
+            isStartingRestore = false
+            guard isReady, let contents = await chooseBackupToRestore() else { return }
             ask { $0.restorePrompt = contents }
         }
     }
