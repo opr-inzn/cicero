@@ -134,7 +134,7 @@ extension AppModel {
                     engine.forgetLibraryMove()
                 } else if offer != nil {
                     if sharing != nil { succeeded = true; model.rescanQuietly(); return }
-                    model.showToast(String(localized: "Finished sharing this Mac’s fonts."))
+                    model.showToast(String(localized: "Moved to Cicero’s Library"))
                 } else if returning.isEmpty {
                     let back = Dictionary(uniqueKeysWithValues: placed.map { ($0.value, $0.key) })
                     model.showToast(intoLibrary ? String(localized: "Moved to Cicero’s Library") : String(localized: "Moved to Fonts Folder")) { [weak model] in
