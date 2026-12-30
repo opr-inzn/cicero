@@ -300,7 +300,8 @@ public enum LibraryImport {
         let setPaths = Dictionary(imported.sets.map { ($0.id, $0.path ?? $0.name) }, uniquingKeysWith: { first, _ in first })
         var existingSetByName: [String: UUID] = [:]
         var existingSetByPath: [String: UUID] = [:]
-        for existing in data.sets {
+        let namesSets = imported.smartSets.contains { choices.smartSets.contains($0.id) && $0.rules.contains { $0.field == .set } }
+        for existing in namesSets ? data.sets : [] {
             if existingSetByName[existing.name] == nil { existingSetByName[existing.name] = existing.id }
             let full = data.path(ofSet: existing.id)
             if existingSetByPath[full] == nil { existingSetByPath[full] = existing.id }

@@ -10,6 +10,13 @@ extension AppModel {
         keepsOwnOrder = false
     }
 
+    func stopSorting(by column: FontListColumn) {
+        guard sortColumn == column else { return }
+        let keepsOwnOrder = shownSort == nil
+        sort(by: .name)
+        self.keepsOwnOrder = keepsOwnOrder
+    }
+
     func sortOrder(_ column: FontListColumn) -> [KeyPathComparator<FontRow>] {
         if column == .name, sortsAscending, listsInLibraryOrder { return [] }
         var comparator = column.comparator ?? KeyPathComparator(\FontRow.libraryPosition)

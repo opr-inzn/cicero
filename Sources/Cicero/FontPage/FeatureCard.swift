@@ -396,7 +396,7 @@ private struct FeaturePreviewTab: View {
     @Bindable var card: FeatureCard
     let subject: FeatureCard.Subject
     let details: FeatureDetails
-    @State private var found: (subject: String, text: String, changes: Bool)?
+    @State private var found: (subject: String, text: String, changes: Bool?)?
 
     private struct Wanted: Equatable {
         let subject: String

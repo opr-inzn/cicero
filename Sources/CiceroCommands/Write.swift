@@ -246,7 +246,10 @@ public enum WriteRunner {
                 throw CommandError.invalid("Adobe apps load the fonts in that folder. To see them, turn on “Show fonts installed for proofing in Adobe apps” in Cicero’s settings.")
             }
             let url = URL(fileURLWithPath: path, isDirectory: true)
-            guard let relations = await FolderRelations.current(of: [path], among: { writer.data.folders }) else { throw stopped }
+            guard let relations = await FolderRelations.current(of: [path], among: { writer.data.folders + [writer.data.fontLibrary].compactMap(\.self) }) else { throw stopped }
+            if let library = writer.data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
+                return changes(changed: [], unchanged: [library.path])
+            }
             let library = writer.data.fontLibraryLocation?.id
             if let existing = writer.data.folders.first(where: { folder in
                 let relationship = relations.relationship(between: folder.path, and: path)

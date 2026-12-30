@@ -193,8 +193,7 @@ public struct CoreTextRegistrar: FontRegistrar, ImportWaiting {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.fontdTimeout(for: urls.count)) { _ = resume(true) }
         }
         if timedOut {
-            var failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
-            if enabled { failed.formUnion(urls.filter { Self.isActive($0, scope: .session) }.map { $0.path(percentEncoded: false) }) }
+            let failed = await Self.boundedPending(urls, enabled: enabled, timeout: 5)
             self.timedOut(allPaths, enabling: enabled, failed: failed)
             return failed
         }
@@ -220,7 +219,7 @@ public struct CoreTextRegistrar: FontRegistrar, ImportWaiting {
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) { resume(all) }
             DispatchQueue.global(qos: .utility).async {
                 let parentLinks = Self.parentLinkedPrefixes(for: urls)
-                resume(Set(urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled }.map { $0.path(percentEncoded: false) }))
+                resume(Set(urls.filter { Self.isActive($0, parentLinks: parentLinks) != enabled || enabled && Self.isActive($0, scope: .session) }.map { $0.path(percentEncoded: false) }))
             }
         }
     }
