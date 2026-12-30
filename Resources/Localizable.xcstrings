@@ -4345,6 +4345,16 @@
         }
       }
     },
+    "Adobe’s own fonts are left out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adobes eigene Schriften werden ausgelassen."
+          }
+        }
+      }
+    },
     "Align left, center or right": {
       "localizations": {
         "en-GB": {
