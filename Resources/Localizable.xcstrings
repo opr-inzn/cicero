@@ -1,26 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    " and ": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " und "
-          }
-        }
-      }
-    },
-    " or ": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " oder "
-          }
-        }
-      }
-    },
     "%@ %@ fonts you haven’t downloaded": {
       "localizations": {
         "de": {
@@ -467,16 +447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ und %@"
-          }
-        }
-      }
-    },
-    "%@ and others": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ und weitere"
           }
         }
       }
@@ -1851,16 +1821,6 @@
         }
       }
     },
-    "%@ restored": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ wiederhergestellt"
-          }
-        }
-      }
-    },
     "%@ rules, all of them": {
       "localizations": {
         "de": {
@@ -2237,16 +2197,6 @@
           "stringUnit": {
             "state": "translated",
             "value": ". Cicero hat nach wiederholten Fehlern abgebrochen. Prüfen Sie das Volume und versuchen Sie es erneut."
-          }
-        }
-      }
-    },
-    ". Couldn’t replace %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": ". %@ konnte nicht ersetzt werden"
           }
         }
       }
@@ -10615,16 +10565,6 @@
         }
       }
     },
-    "Fonts restored": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schriften wiederhergestellt"
-          }
-        }
-      }
-    },
     "Fonts that are on stay on.": {
       "localizations": {
         "de": {
@@ -11283,26 +11223,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Identische Kopien, %@ Schnitte"
-          }
-        }
-      }
-    },
-    "Identical copies, %@ styles.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identische Kopien, %@ Schnitte."
-          }
-        }
-      }
-    },
-    "Identical copies.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identische Kopien."
           }
         }
       }
@@ -13897,42 +13817,12 @@
         }
       }
     },
-    "New classification": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Klassifizierung"
-          }
-        }
-      }
-    },
-    "New coverage set": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neuer Zeichensatz"
-          }
-        }
-      }
-    },
     "New folder, smart folder or app folder": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Neuer Ordner, intelligenter Ordner oder App-Ordner"
-          }
-        }
-      }
-    },
-    "New tag": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neues Tag"
           }
         }
       }
@@ -14243,12 +14133,12 @@
         }
       }
     },
-    "No classifications yet.": {
+    "No classifications yet": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Klassifizierungen."
+            "value": "Noch keine Klassifizierungen"
           }
         }
       }
@@ -14303,16 +14193,6 @@
         }
       }
     },
-    "No folders yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Ordner."
-          }
-        }
-      }
-    },
     "No fonts in your library match this smart folder’s rules.": {
       "localizations": {
         "de": {
@@ -14359,16 +14239,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Speicherorte"
-          }
-        }
-      }
-    },
-    "No locations yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Speicherorte."
           }
         }
       }
@@ -14429,16 +14299,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Tags"
-          }
-        }
-      }
-    },
-    "No tags yet.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Tags."
           }
         }
       }
@@ -14869,16 +14729,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus"
-          }
-        }
-      }
-    },
-    "Old-Style Figures": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mediävalziffern"
           }
         }
       }
@@ -17351,16 +17201,6 @@
         }
       }
     },
-    "Preview text": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vorschautext"
-          }
-        }
-      }
-    },
     "Preview text and size": {
       "localizations": {
         "de": {
@@ -18933,16 +18773,6 @@
         }
       }
     },
-    "Skipped %@ already in your library": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ übersprungen, bereits in Ihrer Bibliothek"
-          }
-        }
-      }
-    },
     "Skipped %@, already in your library": {
       "localizations": {
         "de": {
@@ -20093,16 +19923,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Es gibt bereits ein Tag namens „%@“"
-          }
-        }
-      }
-    },
-    "There’s already a tag called “%@”.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gibt bereits ein Tag namens „%@“."
           }
         }
       }

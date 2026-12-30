@@ -26,14 +26,14 @@ struct SidebarSettings: View {
                         case .folders:
                             let rows = model.topLevelLocationRows
                             if rows.isEmpty {
-                                note(String(localized: "No locations yet."))
+                                note(String(localized: "No locations yet"))
                             } else {
                                 ForEach(rows) { checkbox($0, in: section) }
                             }
                         case .sets:
                             let rows = model.allRows(for: .sets)
                             if rows.isEmpty {
-                                note(String(localized: "No folders yet."))
+                                note(String(localized: "No folders yet"))
                             } else {
                                 let parents = model.setParents()
                                 ForEach(rows) { checkbox($0, in: section, parents: parents).padding(.leading, CGFloat($0.depth) * 18) }
@@ -42,7 +42,7 @@ struct SidebarSettings: View {
                             // A section without rows still gets a card, or its header runs into the next one.
                             let rows = model.rows(for: section)
                             if rows.isEmpty {
-                                note(section == .tags ? String(localized: "No tags yet.") : String(localized: "No classifications yet."))
+                                note(section == .tags ? String(localized: "No tags yet") : String(localized: "No classifications yet"))
                             } else {
                                 ForEach(rows) { checkbox($0, in: section) }
                             }

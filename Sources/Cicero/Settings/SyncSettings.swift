@@ -924,6 +924,6 @@ private struct JoinRows: View {
             default: break
             }
             return [rule.field.title, rule.comparison.title(for: rule.field), value].filter { !$0.isEmpty }.joined(separator: " ")
-        }.joined(separator: all ? String(localized: " and ") : String(localized: " or "))
+        }.joined(separator: " \(all ? String(localized: "and") : String(localized: "or")) ")
     }
 }

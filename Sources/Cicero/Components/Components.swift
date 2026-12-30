@@ -1240,7 +1240,7 @@ private struct PreviewOptions: View {
             Section {
                 PreviewTextField(
                     text: text,
-                    prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview text"),
+                    prompt: waiting ? String(localized: "Getting a text from Wikipedia…") : own?.placeholder ?? String(localized: "Preview Text"),
                     disabled: waiting,
                     controller: field
                 )

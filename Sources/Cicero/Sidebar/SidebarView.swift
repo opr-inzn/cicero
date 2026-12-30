@@ -551,11 +551,11 @@ private struct SidebarContent: View {
             .fixedSize()
             .help("New folder, smart folder or app folder")
         case .tags:
-            plus(String(localized: "New tag")) { model.newTag() }
+            plus(String(localized: "New Tag")) { model.newTag() }
         case .characterSets:
-            plus(String(localized: "New coverage set")) { model.ask { $0.editingCharacterSet = CustomCharacterSet(name: "", characters: "") } }
+            plus(String(localized: "New Coverage Set")) { model.ask { $0.editingCharacterSet = CustomCharacterSet(name: "", characters: "") } }
         case .classifications:
-            plus(String(localized: "New classification")) { model.newClassification() }
+            plus(String(localized: "New Classification")) { model.newClassification() }
         case .foundries:
             EmptyView()
         }

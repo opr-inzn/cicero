@@ -29,7 +29,7 @@ struct NewTagSheet: View {
                 ForEach(TagColor.allCases, id: \.self) { swatch($0) }
             }
             if taken {
-                Text("There’s already a tag called “\(tagName)”.")
+                Text("There’s already a tag called “\(tagName)”")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

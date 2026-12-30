@@ -175,7 +175,7 @@ public enum FeatureAlternates {
             "pcap": String(localized: "Petite Capitals"),
             "unic": String(localized: "Unicase"),
             "c2pc": String(localized: "Capitals to Petite Capitals"),
-            "onum": String(localized: "Old-Style Figures"),
+            "onum": String(localized: "Oldstyle Figures"),
             "lnum": String(localized: "Lining Figures"),
             "pnum": String(localized: "Proportional Figures"),
             "zero": String(localized: "Slashed Zero"),

@@ -607,7 +607,7 @@ extension AppModel {
 
     private static func skipNote(_ skipped: [AddedDuplicate]) -> String {
         guard let names = FontNames.describe(families: skipped.map(\.family)) else { return "" }
-        return skipped.count > 2 ? String(localized: "Skipped \(names) already in your library") : String(localized: "Skipped \(names), already in your library")
+        return String(localized: "Skipped \(names), already in your library")
     }
 
     nonisolated private struct PathLookup: Sendable {
