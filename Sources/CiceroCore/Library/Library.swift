@@ -151,7 +151,7 @@ public struct Library: Sendable {
     public let unavailableFolders: [UUID: FolderAvailability]
     public let onlineOnlyFiles: [UUID: [String]]
     public let offlineFamilies: Set<String>
-    public let offlinePaths: Set<String>
+    public private(set) var offlinePaths: Set<String>
     public let onlineOnlyFamilies: [String: [String]]
     public let neverOnDisk: Set<String>
     public internal(set) var goneFiles: Set<String>
@@ -352,6 +352,17 @@ public struct Library: Sendable {
         return copy
     }
 
+    func markingUnread(_ folders: [WatchedFolder]) -> Library? {
+        // Merged by an older version, without saving that: its fonts aren't new, so “Activate Fonts” must not turn them on.
+        let unread = FolderPath.apartInAnother(folders).filter { folder in
+            unavailableFolders[folder.id] == nil && onlineOnlyFiles[folder.id] == nil && !families.contains { $0.folderIDs.contains(folder.id) }
+        }
+        guard !unread.isEmpty else { return nil }
+        var copy = self
+        copy.offlinePaths.formUnion(unread.map { $0.path + "/" })
+        return copy
+    }
+
     func resolvedSearchFields() -> [SearchFields] {
         cache.search(for: families)
     }
@@ -485,7 +496,7 @@ public final class LibraryScanner: Sendable {
         state.withLock { $0.exactStamps }
     }
 
-    public func savedLibrary(records: ActivationRecords, folders: [WatchedFolder] = []) -> Library? {
+    public func savedLibrary(records: ActivationRecords, folders: [WatchedFolder] = [], marking: [WatchedFolder]? = nil) -> Library? {
         Signposts.library.withIntervalSignpost("Restore library") {
             guard let data = try? Data(contentsOf: libraryURL, options: .mappedIfSafe) else { return nil }
             let session = ActivationEngine.currentSession()
@@ -497,8 +508,8 @@ public final class LibraryScanner: Sendable {
                 if let app, records.appFolderOrigins[path] == nil { return .appOnly(app) }
                 return .inactive
             }
-            let library = decoded?.library.withWatchedFolders(folders)
-            let unchanged = asSaved.withLock { $0 }
+            let saved = decoded?.library.withWatchedFolders(folders), marked = saved?.markingUnread(marking ?? folders), library = marked ?? saved
+            let unchanged = asSaved.withLock { $0 } && marked == nil
             let digest = unchanged && decoded?.facesVersion == FaceCache.version ? decoded?.digest : nil
             state.withLock { state in
                 state.restored = library
@@ -2294,7 +2305,7 @@ public final class LibraryScanner: Sendable {
             offlineKnown[path] = families
         }
         let listed = last ?? restored, neverRead = listed?.neverRead ?? []
-        offlinePaths.formUnion(neverRead.union(reach.unread).filter(reach.isUnread).filter { place in
+        offlinePaths.formUnion(neverRead.union(reach.unread).filter { place in reach.isUnread(place) || reach.folderPaths.contains(where: place.hasPrefix) }.filter { place in
             listed == nil || OutOfReach.isUnread(place, unread: neverRead, read: []) || input.folders.contains { place.hasPrefix($0.path + "/") && listed?.hasRead($0.id) == false }
         })
         var neverOnDisk = Set<String>()
