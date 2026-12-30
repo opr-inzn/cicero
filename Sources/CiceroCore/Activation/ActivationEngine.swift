@@ -458,6 +458,7 @@ public struct ActivationResult: Sendable {
     public var switched: [FaceID: String] = [:]
     public var onlineOnly: [String] = []
     public var keptNote: String?
+    public var heldByOtherApp = false
 
     public init(records: ActivationRecords, succeeded: Int, failed: [String], message: String) {
         self.records = records

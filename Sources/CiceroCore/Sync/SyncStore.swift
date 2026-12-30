@@ -176,6 +176,13 @@ public enum SyncStore {
         return session.state.fontDecisions.choices
     }
 
+    public static func decisions(for data: UserData, support: URL) -> FontDecisions? {
+        guard isOn(support: support, data: data) else { return nil }
+        if case .session(let session, let pending) = read(pendingName, support: support), pending.matches(data) { return session.state.fontDecisions }
+        guard case .session(let session, _) = read(fileName, support: support) else { return nil }
+        return session.state.fontDecisions
+    }
+
     public static func isOn(support: URL, data: UserData? = nil) -> Bool {
         let next = read(pendingName, support: support)
         let saved = read(fileName, support: support)

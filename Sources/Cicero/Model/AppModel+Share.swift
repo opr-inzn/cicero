@@ -101,6 +101,10 @@ extension AppModel {
             offer.keepIdentical()
             if offer.paths.isEmpty { return true }
         }
+        if waitingForLibrary != nil, !canApplySync {
+            syncOptions.shareDeferred = true
+            return false
+        }
         guard canAskAboutSync(settingsRevision) else { return false }
         offer.libraryID = id
         let alert = NSAlert()

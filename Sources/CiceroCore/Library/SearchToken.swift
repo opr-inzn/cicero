@@ -364,14 +364,18 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
     }
 
     private static func isRange(_ tokens: [SearchToken]) -> Bool {
-        var above: Int?, below: Int?
+        var above: Int?, below: Int?, exact: Int?
         for token in tokens {
             switch token {
             case .weightHeavierThan(let target, _), .widthWiderThan(let target, _): above = max(above ?? target, target)
             case .weightLighterThan(let target, _), .widthNarrowerThan(let target, _): below = min(below ?? target, target)
+            case .weight(let target), .weightNamed(_, let target), .width(let target), .widthNamed(_, let target):
+                guard exact == nil else { return false }
+                exact = target
             default: return false
             }
         }
+        if let exact { return exact > above ?? .min && exact < below ?? .max }
         guard let above, let below else { return true }
         return above + 1 < below
     }
@@ -446,7 +450,7 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
 }
 
 extension Family {
-    public func matches(_ tokens: [SearchToken]) -> Bool {
+    public func matches(_ tokens: [SearchToken], only face: LibraryFace? = nil) -> Bool {
         if tokens.contains(.tabularFigures), !faces.contains(where: { $0.face.figures.contains(.tabular) }) { return false }
         if tokens.contains(.proportionalFigures), !faces.contains(where: { $0.face.figures.contains(.proportional) }) { return false }
         if tokens.contains(.liningFigures), !faces.contains(where: { $0.face.figures.contains(.lining) }) { return false }
@@ -472,8 +476,8 @@ extension Family {
         }
         let figures: [(SearchToken, Figures)] = [(.tabularFigures, .tabular), (.proportionalFigures, .proportional), (.liningFigures, .lining), (.oldStyleFigures, .oldStyle)]
         let wantedFigures = figures.filter { tokens.contains($0.0) }.map(\.1)
-        guard italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) + wantedFigures.count > 1 else { return true }
-        return faces.contains { library in
+        guard face != nil || italic || !widthTokens.isEmpty || !weightTokens.isEmpty || [variable, opticalSize, color].count(where: { $0 }) + wantedFigures.count > 1 else { return true }
+        return (face.map { [$0] } ?? faces).contains { library in
             let face = library.face
             guard wantedFigures.allSatisfy(face.figures.contains) else { return false }
             if variable && face.axes.isEmpty { return false }

@@ -725,7 +725,7 @@ extension AppModel: SyncHost {
         }
         if case .join(let root, _) = action, !syncOn {
             guard await prepareJoinShare(in: root, settingsRevision: revision) else {
-                if waitingForLibrary != nil { stopWaitingForLibrary() }
+                if waitingForLibrary != nil, !syncOptions.shareDeferred { stopWaitingForLibrary() }
                 return
             }
         }

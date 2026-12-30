@@ -29,12 +29,16 @@ extension AppModel {
 
     func presentAddFontsPanel(intoSelection: Bool) {
         let target = intoSelection ? targetForAddedFiles : nil
+        let location = target.flatMap { dropLocation(for: $0) }
+        if let target, let name = placeName(of: target), location == nil, data.installMethod != .inPlace {
+            return showToast(refusal(of: target, named: name))
+        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = Self.fontTypes
-        (panel.prompt, panel.message) = addPanelText(for: target)
+        (panel.prompt, panel.message) = addPanelText(for: target, at: location)
         guard panel.runModal() == .OK else { return }
         open(panel.urls, into: target)
     }
@@ -55,7 +59,7 @@ extension AppModel {
         return String(localized: "Choose font files. Cicero moves them into “\(name)”, where \(app) uses them. The folders they were in stay.")
     }
 
-    private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
+    private func addPanelText(for target: SidebarItem?, at location: DropLocation?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
         case .copy: importsIntoLibrary ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
@@ -75,7 +79,7 @@ extension AppModel {
         case .folder(WatchedFolder.addedFilesID):
             return (String(localized: "Add"), String(localized: "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated."))
         default:
-            guard let target, let location = dropLocation(for: target) else { break }
+            guard let location else { break }
             let message = switch data.installMethod {
             case .copy: Self.copyPanelText(into: location)
             case .move: Self.movePanelText(into: location)
@@ -132,6 +136,24 @@ extension AppModel {
         default:
             return nil
         }
+    }
+
+    private func placeName(of target: SidebarItem) -> String? {
+        switch target {
+        case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
+        case .subfolder(_, let rel): (rel as NSString).lastPathComponent
+        default: nil
+        }
+    }
+
+    private func refusal(of target: SidebarItem, named name: String) -> String {
+        let isThere = switch target {
+        case .folder(let id), .subfolder(let id, _):
+            availability(ofFolder: id) == nil && silentLocations[id] == nil && topLevelLocations.contains { $0.id == id }
+        default: false
+        }
+        return isThere ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
+            : String(localized: "“\(name)” isn’t available, so nothing was added")
     }
 
     static var pastedFiles: [URL] {
@@ -288,14 +310,9 @@ extension AppModel {
             default:
                 break
             }
-            let namedPlace: String? = switch target {
-            case .folder(let id) where id != WatchedFolder.addedFilesID: folderName(id)
-            case .subfolder(_, let rel): (rel as NSString).lastPathComponent
-            default: nil
-            }
             // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
-            if let namedPlace, location == nil, data.installMethod != .inPlace {
-                return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
+            if let target, let name = placeName(of: target), location == nil, data.installMethod != .inPlace {
+                return showToast(refusal(of: target, named: name))
             }
             let listed = pathLookup()
             let adobes = Set(files.filter { !listed.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
@@ -423,7 +440,7 @@ extension AppModel {
                 return ask { $0.replacePrompt = prompt }
             }
             addFontFiles(paths, resolving: duplicates, choices: Dictionary(zip(duplicates.map(\.id), chosen.compactMap(\.self)), uniquingKeysWith: { first, _ in first }),
-                         method: method, into: location, then: then, destination: destination)
+                         method: method, into: location, then: then, destination: destination, drives: drives)
         }
     }
 

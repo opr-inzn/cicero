@@ -309,7 +309,7 @@ extension AppModel {
     }
 
     func automaticStyle(of family: Family) -> (face: LibraryFace, weight: Double) {
-        family.previewStyle(for: appliedQuery, tokens: searchTokens)
+        family.previewStyle(for: appliedQuery, tokens: searchTokens, meeting: searchStyleRules)
     }
 
     private struct SearchPlace: Hashable {

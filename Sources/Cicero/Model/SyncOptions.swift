@@ -33,6 +33,7 @@ import CiceroCore
     private(set) var manual: SyncPlace?
     var offer: JoinOffer?
     var preparingShare = false
+    @ObservationIgnored var shareDeferred = false
     var sharing: Task<Void, Never>?
     var transferringShare = false
     var finishingShare = false
@@ -344,7 +345,7 @@ import CiceroCore
                             }
                         }
                         guard !on, service || explicit, selected?.id != place.url.path || selected?.library != true else { return [] }
-                        let target = place.library(current: current, service: service, resolvingLinks: false)
+                        let target = place.library(current: current, service: service, askingServers: false)
                         return [Row(place: place, library: false, service: service, target: target)]
                     }
                     let trouble = rows == nil ? .slow : rows?.first?.trouble
@@ -491,7 +492,10 @@ import CiceroCore
                 let refusal = same ? nil : ActivationEngine.refusal(forFontLibraryAt: url, current: old, folders: folders, locations: locations)
                 guard refusal == nil else { return (url, refusal, .ordinary, false) }
                 let arrival = await SyncPlace.arriving(in: url, search: true, waitForDownloads: false)
-                if case .ready(let shared) = arrival { return (url, nil, arrival, recorded && old.map { SyncPlace.sameFolder(shared, $0) } == true) }
+                if case .ready(let shared) = arrival {
+                    guard let old, SyncPlace.sameFolder(shared, old) else { return (url, nil, arrival, false) }
+                    return (url, nil, .ready(old), recorded)
+                }
                 return (url, nil, arrival, recorded && same && row.resuming)
             }
             guard let (url, refusal, arrival, resume) = result else { return }
@@ -545,7 +549,8 @@ import CiceroCore
                     }
                     let asked = fonts
                     guard model.canAskAboutSync(revision), let share = askAboutFonts(asked, active: model.shareActive) else { return }
-                    guard let files: [String] = await check({ old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
+                    let inPlace = root.path == old?.path
+                    guard let files: [String] = await check({ inPlace ? [] : old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
                     guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
                     guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {
                         message = String(localized: "Couldn’t turn on sync. Try again.")
@@ -577,9 +582,11 @@ import CiceroCore
                         message = String(localized: "The fonts in your Fonts folder changed. Try again.")
                         return
                     }
-                    guard await model.transfer(share ? paths : [], intoLibrary: true, destination: root) else {
-                        if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
-                        return
+                    if share || !inPlace {
+                        guard await model.transfer(share ? paths : [], intoLibrary: true, destination: root) else {
+                            if !model.transferCancelled { message = String(localized: "Couldn’t move the fonts. Check both folders and the free space, then try again.") }
+                            return
+                        }
                     }
                 }
                 if !resume, UserDefaults.standard.bool(forKey: "sync.hasRecord") { await model.runSync(.newLibrary(old), omitting: omissions) }

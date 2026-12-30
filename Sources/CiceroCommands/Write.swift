@@ -194,7 +194,7 @@ public enum WriteRunner {
             writer.update { $0.addSmartSet(SmartSet(name: trimmed, parentID: parent?.id, matchAll: matchAll, rules: rules)) }
             return changes(changed: [parent.map { "\($0.path) / \(trimmed)" } ?? trimmed], unchanged: [])
         case .folderMove(let typed, let typedParent):
-            let folder = try Names.folder(typed, in: writer.data)
+            let folder = try Names.folderToChange(typed, among: Names.folders(in: writer.data))
             let parent = try typedParent.map { try parentFolder($0, in: writer.data) }
             if folder.parentID == parent?.id { return changes(changed: [], unchanged: [folder.path]) }
             if let other = clash(folder.name, in: parent?.id, writer.data) {
@@ -448,6 +448,7 @@ public enum WriteRunner {
         for face in faces where seen.insert(face.face.familyName).inserted { order.append(face.face.familyName) }
         var changed: [String] = [], unchanged: [String] = []
         var failed: [JSON] = []
+        let reason = on ? "macOS didn’t turn it on." : result?.heldByOtherApp == true ? "Another app turned it on. Turn it off there, or log out." : "It couldn’t be turned off."
         for family in order {
             let turned = wanted.filter { $0.face.familyName == family }
             if turned.isEmpty {
@@ -460,7 +461,7 @@ public enum WriteRunner {
             }
             var paths = Set<String>()
             for path in failedPaths.joined() where paths.insert(path).inserted {
-                failed.append(JSONObject.failure(family, on ? "macOS didn’t turn it on." : "It couldn’t be turned off.", path: path))
+                failed.append(JSONObject.failure(family, reason, path: path))
             }
             for face in turned where kept.contains(face.face.path) && paths.insert(face.face.path).inserted {
                 failed.append(JSONObject.failure(family, "Its folder is shared, so it stays on in \(face.app.map { $0 == "Adobe" ? "Adobe apps" : $0 } ?? "its app").", path: face.face.path))

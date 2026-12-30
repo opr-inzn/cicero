@@ -4769,6 +4769,26 @@
         }
       }
     },
+    "Another app activated these fonts. Deactivate them there, or log out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine andere App hat diese Schriften aktiviert. Deaktivieren Sie sie dort oder melden Sie sich ab."
+          }
+        }
+      }
+    },
+    "Another app activated this font. Deactivate it there, or log out.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine andere App hat diese Schrift aktiviert. Deaktivieren Sie sie dort oder melden Sie sich ab."
+          }
+        }
+      }
+    },
     "Another copy is already active %@.": {
       "localizations": {
         "de": {
@@ -6345,6 +6365,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero kann sich selbst in %@ nicht ersetzen."
+          }
+        }
+      }
+    },
+    "Cicero can’t write to “%@”, so nothing was added": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero kann nicht in „%@“ schreiben, daher wurde nichts hinzugefügt"
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero can’t write to “%@”, so nothing was added"
           }
         }
       }

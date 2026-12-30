@@ -27,17 +27,19 @@ extension AppModel {
                     stopWaitingForLibrary()
                     return showToast(arrival == .ambiguous ? String(localized: "Choose one of the libraries inside this folder.") : syncMessage(for: .newerVersion))
                 }
-                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn || joining, job == nil, !isWorking {
+                if case .ready(let shared) = arrival, syncReady, !syncBusy, !syncOn || joining, !joining || canApplySync, job == nil, !isWorking {
                     if joining {
                         let current = data.fontLibrary?.url
                         let same = await Task.detached { current.map { SyncPlace.sameFolder($0, shared) } == true }.value
                         guard !Task.isCancelled, waitingForLibrary == url.path, current == data.fontLibrary?.url,
-                              syncReady, !syncBusy, job == nil, !isWorking else { continue }
+                              canApplySync, !syncBusy, !isWorking else { continue }
                         if syncOn && same { stopWaitingForLibrary(); return }
                         let resume = same && UserDefaults.standard.bool(forKey: "sync.hasRecord")
-                        await runSync(resume ? .start : .join(shared))
+                        let target = same ? current ?? shared : shared
+                        syncOptions.shareDeferred = false
+                        await runSync(resume ? .start : .join(target))
                         guard !Task.isCancelled, waitingForLibrary == url.path else { return }
-                        if (!syncOn || data.fontLibrary?.path != (resume ? current?.path : shared.path)) && sync.question == nil && syncMessage == nil {
+                        if syncOptions.shareDeferred || (!syncOn || data.fontLibrary?.path != target.path) && sync.question == nil && syncMessage == nil {
                             try? await Task.sleep(for: .seconds(2))
                             continue
                         }

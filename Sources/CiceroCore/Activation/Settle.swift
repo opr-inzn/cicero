@@ -18,6 +18,7 @@ public struct SettleResult: Equatable, Sendable {
     public var confirmedOff: Set<String>
     public var failed: Set<String>
     var skipped = Set<String>()
+    var heldBySession = Set<String>()
     public var message: String
 
     public func restoreNote(wanted: Set<String>, fallback: String) -> String {
@@ -181,6 +182,7 @@ extension ActivationEngine {
             result.message = [message, note, reason].filter { !$0.isEmpty }.joined(separator: " ")
         }
         result.skipped = skipped
+        result.heldBySession = waiting.intersection(failed)
         return result
     }
 

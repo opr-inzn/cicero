@@ -402,6 +402,14 @@ extension ActivationRunner {
             await engine.rememberVersions(capture, confirmed: done.union(separate.map(\.face.path)).subtracting(result.failed),
                                           moved: Dictionary(moved, uniquingKeysWith: { first, _ in first }))
         }
+        let heldByOthers = settled.heldBySession.filter {
+            !before.inPlace.contains($0) && before.temporary[$0] == nil && before.office[$0] == nil && before.unsettled[$0]?.wantOn != true
+        }
+        if !on, !result.failed.isEmpty, heldByOthers.isSuperset(of: result.failed) {
+            result.heldByOtherApp = true
+            result.message = result.failed.count == 1 ? String(localized: "Another app activated this font. Deactivate it there, or log out.")
+                : String(localized: "Another app activated these fonts. Deactivate them there, or log out.")
+        }
         if result.failed.isEmpty && settled.message.isEmpty && result.placed.isEmpty {
             if let names = FontNames.describe(faces) {
                 result.message = on ? String(localized: "\(names) activated") : String(localized: "\(names) deactivated")
