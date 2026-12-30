@@ -1748,14 +1748,24 @@ extension AppModel {
     }
 
     @discardableResult func addFolders(_ urls: [URL]) async -> [WatchedFolder] {
-        addFolders(urls, inOffice: store.isReadOnly ? [] : await officePaths(among: urls))
+        let inOffice = store.isReadOnly ? [] : await officePaths(among: urls)
+        return addFolders(urls, inOffice: inOffice, relations: store.isReadOnly ? nil : await folderRelations(of: urls))
     }
 
-    @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>) -> [WatchedFolder] {
+    func folderRelations(of urls: [URL]) async -> FolderRelations? {
+        await FolderRelations.current(of: urls.map(\.standardizedFileURL.path)) { data.folders }
+    }
+
+    @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>, relations: FolderRelations?) -> [WatchedFolder] {
         guard !store.isReadOnly else {
             showToast(store.readOnlyMessage)
             return []
         }
+        guard job != .restoring else {
+            showToast(LibraryJob.restoring.waitMessage)
+            return []
+        }
+        guard let relations else { return [] }
         let paths = urls.map(\.standardizedFileURL.path)
         var added: [WatchedFolder] = []
         var absorbedNames: [String] = []
@@ -1772,19 +1782,19 @@ extension AppModel {
                 continue
             }
             let url = URL(fileURLWithPath: path, isDirectory: true)
-            if let existing = data.folders.first(where: { FolderPath.relationship(between: $0.url, and: url) == .same }) {
+            if let existing = data.folders.first(where: { relations.relationship(between: $0.path, and: path) == .same }) {
                 alreadyExact = existing
                 continue
             }
-            if let outer = data.folders.first(where: { $0.id != libraryID && FolderPath.relationship(between: $0.url, and: url) == .contains }),
-               let rel = FolderPath.relativePath(of: url, inside: outer.url) {
+            if let outer = data.folders.first(where: { $0.id != libraryID && relations.relationship(between: $0.path, and: path) == .contains }),
+               let rel = relations.relativePath(of: path, inside: outer.path) {
                 let shown = rel.split(separator: "/").prefix(UserData.folderLevels - 1).joined(separator: "/")
                 alreadyInside = (url.lastPathComponent, data.named(outer).localizedDisplayName, outer.id, shown)
                 continue
             }
             var newFolder = WatchedFolder(path: path)
             let contained = data.folders.compactMap { inner in
-                inner.id != libraryID && inner.isSwitched(like: newFolder) ? FolderPath.relativePath(of: inner.url, inside: url).map { (folder: inner, path: $0) } : nil
+                inner.id != libraryID && inner.isSwitched(like: newFolder) ? relations.relativePath(of: inner.path, inside: path).map { (folder: inner, path: $0) } : nil
             }
             if contained.isEmpty, inOffice.contains(path) { newFolder.inOffice = true }
             data.folders.append(newFolder)
@@ -1824,7 +1834,7 @@ extension AppModel {
                     String(localized: "\(absorbedNames.map { String(localized: "“\($0)”") }.listed()) are now inside “\(outerName)”")
                 }
             } else if added.count == 1 {
-                String(localized: "Added “\(URL(fileURLWithPath: added[0].path).lastPathComponent)” as a location")
+                String(localized: "Added “\(added[0].url.lastPathComponent)” as a location")
             } else {
                 String(localized: "Added \(added.count.plain) locations")
             }

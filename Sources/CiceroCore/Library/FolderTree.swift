@@ -152,7 +152,6 @@ public struct FolderTree: Equatable, Sendable {
 public enum FolderPath {
     private struct Servers {
         var known: [String: String] = [:]
-        var caseSensitive: Set<String> = []
         var mounts = 0
         var revision = 0
     }
@@ -177,7 +176,6 @@ public enum FolderPath {
                 }
                 wasOnServer = true
                 let real = LibraryScanner.resolved(path), error = errno
-                let isCaseSensitive = real != nil && pathconf(onServer, _PC_CASE_SENSITIVE) == 1
                 let isGone = real == nil && (error == ENOENT || error == ENOTDIR) && Reachability.disconnectedVolume(of: onServer) == nil
                 let isCurrent = servers.withLock { servers in
                     guard servers?.mounts == mounts else { return false }
@@ -185,7 +183,6 @@ public enum FolderPath {
                     let former = servers?.known[onServer] ?? onServer, found = real ?? ""
                     servers?.known[onServer] = found
                     if former != found { servers?.revision += 1 }
-                    if isCaseSensitive { servers?.caseSensitive.insert(Reachability.mountPoint(of: onServer)) }
                     return true
                 }
                 guard isCurrent else { continue }
@@ -212,9 +209,7 @@ public enum FolderPath {
             servers?.mounts += 1
             // An empty one led nowhere: the new disk may be where its link leads.
             let known = servers?.known.filter { !$1.isEmpty && !isOn($0) && !isOn($1) } ?? [:]
-            let caseSensitive: Set<String> = servers?.caseSensitive.filter { !isOn($0) } ?? []
             servers?.known = known
-            servers?.caseSensitive = caseSensitive
         }
     }
 
@@ -249,15 +244,6 @@ public enum FolderPath {
         if servers[0] != servers[1] {
             let outer = realPath(directory.path), inner = realPath(item.path)
             return inner == outer ? .same : inner.hasPrefix(outer + "/") || item.path.hasPrefix(directory.path + "/") ? .contains : .other
-        }
-        if let drive = servers[0] {
-            let isCaseSensitive = self.servers.withLock { $0?.caseSensitive.contains(drive) == true }
-            let places = [directory, item].map { url in
-                // As getRelationship does, a link itself is not the folder it leads to.
-                let place = (realPath(url.deletingLastPathComponent().path) as NSString).appendingPathComponent(url.lastPathComponent)
-                return isCaseSensitive ? place : place.lowercased()
-            }
-            return places[0] == places[1] ? .same : places[1].hasPrefix(places[0] + "/") ? .contains : .other
         }
         var relationship: FileManager.URLRelationship = .other
         do {
