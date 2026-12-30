@@ -14,6 +14,7 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
     var leftOut: [String: Data] = [:]
     public var updates: Bool?
     public var deletes: Bool?
+    public var library: String?
 
     public var isEmpty: Bool { files.isEmpty }
     public var copies: [String] { files.values.map(\.copy) }
@@ -21,6 +22,17 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
     public init() {}
 
     public mutating func forgetDeclined() { (declined, leftOut) = ([:], [:]) }
+
+    // Data loss: an “Always” given for one library must never delete or replace fonts in another without a question.
+    public func counting(in library: String) -> Self {
+        guard self.library != library else { return self }
+        var followed = self
+        followed.library = library
+        (followed.updates, followed.deletes) = (nil, nil)
+        followed.forgetDeclined()
+        for name in files.keys { followed.files[name]?.isOwnCopy = false }
+        return followed
+    }
 
     public func matches(_ present: [String: [Int64]], in folder: String) -> Bool {
         present.count == files.count && present.allSatisfy { files[String($0.key.dropFirst(folder.count + 1))]?.version == $0.value }
