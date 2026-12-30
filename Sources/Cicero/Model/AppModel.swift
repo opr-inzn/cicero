@@ -555,6 +555,7 @@ final class AppModel {
     // MARK: Opening files
 
     @ObservationIgnored var openQueue: (batches: [(urls: [URL], target: SidebarItem?)], task: Task<Void, Never>?) = ([], nil)
+    @ObservationIgnored var addPanelWait: (target: SidebarItem, task: Task<Void, Never>)?
     var awaitingScan: [OpenedFiles] = []
 
     // MARK: Private

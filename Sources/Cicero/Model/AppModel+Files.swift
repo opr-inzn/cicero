@@ -29,15 +29,32 @@ extension AppModel {
 
     func presentAddFontsPanel(intoSelection: Bool) {
         let target = intoSelection ? targetForAddedFiles : nil
-        if let target, let name = placeName(of: target), data.installMethod != .inPlace, dropLocation(for: target) == nil {
-            return showToast(refusal(of: target, named: name))
-        }
+        if let target, addPanelWait?.target == target { return }
+        addPanelWait?.task.cancel()
+        addPanelWait = nil
+        guard let target, let name = placeName(of: target), data.installMethod != .inPlace else { return chooseFonts(into: target) }
+        addPanelWait = (target, Task {
+            let (location, isReadOnly) = await dropLocation(for: target)
+            guard !Task.isCancelled else { return }
+            guard let location else {
+                addPanelWait = nil
+                return showToast(refusal(of: name, isReadOnly: isReadOnly))
+            }
+            await Self.outsideTasks {
+                guard self.addPanelWait?.target == target else { return }
+                self.addPanelWait = nil
+                if NSApp.modalWindow == nil { self.chooseFonts(into: target, at: location) }
+            }
+        })
+    }
+
+    private func chooseFonts(into target: SidebarItem?, at location: DropLocation? = nil) {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = Self.fontTypes
-        (panel.prompt, panel.message) = addPanelText(for: target)
+        (panel.prompt, panel.message) = addPanelText(for: target, at: location)
         guard panel.runModal() == .OK else { return }
         open(panel.urls, into: target)
     }
@@ -58,7 +75,7 @@ extension AppModel {
         return String(localized: "Choose font files. Cicero moves them into “\(name)”, where \(app) uses them. The folders they were in stay.")
     }
 
-    private func addPanelText(for target: SidebarItem?) -> (prompt: String, message: String) {
+    private func addPanelText(for target: SidebarItem?, at location: DropLocation?) -> (prompt: String, message: String) {
         let installs = installsAddedFiles ? String(localized: "Install") : String(localized: "Add")
         let byMethod = switch data.installMethod {
         case .copy: importsIntoLibrary ? String(localized: "They’re copied into Cicero’s Library and activated. Originals stay where they are.")
@@ -78,7 +95,7 @@ extension AppModel {
         case .folder(WatchedFolder.addedFilesID):
             return (String(localized: "Add"), String(localized: "Choose font files. They’re listed under \(folderName(WatchedFolder.addedFilesID)), where they are, without being activated."))
         default:
-            guard let target, let location = dropLocation(for: target) else { break }
+            guard let location else { break }
             let message = switch data.installMethod {
             case .copy: Self.copyPanelText(into: location)
             case .move: Self.movePanelText(into: location)
@@ -116,25 +133,26 @@ extension AppModel {
         }
     }
 
-    func dropLocation(_ id: UUID) -> DropLocation? {
-        let candidates = id == WatchedFolder.adobeAppsID ? WatchedFolder.appFontFolders() : data.folders.filter { $0.id == id }
-        guard library.unavailableFolders[id] == nil,
-              let folder = candidates.first(where: { FileManager.default.isWritableFile(atPath: $0.path) }) else { return nil }
-        return DropLocation(id: id, name: folderName(id), folder: folder.url, isActive: id != WatchedFolder.adobeAppsID && data.activatesLocationFonts && !linkedToApps()(folder.path + "/"), app: folder.appName)
-    }
-
-    func dropLocation(for item: SidebarItem) -> DropLocation? {
+    private func dropLocation(for item: SidebarItem) async -> (location: DropLocation?, isReadOnly: Bool) {
+        let (id, rel): (UUID, String?)
         switch item {
-        case .folder(let id):
-            return dropLocation(id)
-        case .subfolder(let id, let rel):
-            guard library.unavailableFolders[id] == nil, let folder = data.folders.first(where: { $0.id == id }) else { return nil }
-            let url = folder.url.appendingPathComponent(rel, isDirectory: true)
-            guard FileManager.default.isWritableFile(atPath: url.path) else { return nil }
-            return DropLocation(id: id, name: (rel as NSString).lastPathComponent, folder: url, isActive: data.activatesLocationFonts && !linkedToApps()(url.path + "/"), app: folder.appName)
-        default:
-            return nil
+        case .folder(let folder): (id, rel) = (folder, nil)
+        case .subfolder(let folder, let path): (id, rel) = (folder, path)
+        default: return (nil, false)
         }
+        guard library.unavailableFolders[id] == nil, silentDrive(ofFolder: id) == nil else { return (nil, false) }
+        let isAdobes = id == WatchedFolder.adobeAppsID, listed = data.folders.filter { $0.id == id }
+        let found = await Reachability.answer(within: .seconds(2)) { () -> (folder: WatchedFolder, url: URL, isWritable: Bool)? in
+            let places = (isAdobes ? WatchedFolder.appFontFolders() : listed).map { folder in
+                (folder: folder, url: rel.map { folder.url.appendingPathComponent($0, isDirectory: true) } ?? folder.url)
+            }
+            if let place = places.first(where: { FileManager.default.isWritableFile(atPath: $0.url.path) }) { return (place.folder, place.url, true) }
+            return places.first { FileManager.default.fileExists(atPath: $0.url.path) }.map { ($0.folder, $0.url, false) }
+        } ?? nil
+        guard let found, isAdobes || data.folders.contains(where: { $0.id == id && $0.path == found.folder.path }) else { return (nil, false) }
+        guard found.isWritable else { return (nil, true) }
+        return (DropLocation(id: id, name: rel.map { ($0 as NSString).lastPathComponent } ?? folderName(id), folder: found.url,
+                             isActive: !isAdobes && data.activatesLocationFonts && !linkedToApps()(found.url.path + "/"), app: found.folder.appName), false)
     }
 
     private func placeName(of target: SidebarItem) -> String? {
@@ -145,16 +163,8 @@ extension AppModel {
         }
     }
 
-    private func refusal(of target: SidebarItem, named name: String) -> String {
-        let folders: [URL] = switch target {
-        case .folder(WatchedFolder.adobeAppsID): WatchedFolder.appFontFolders().map(\.url)
-        case .folder(let id) where library.unavailableFolders[id] == nil: data.folders.filter { $0.id == id }.map(\.url)
-        case .subfolder(let id, let rel) where library.unavailableFolders[id] == nil:
-            data.folders.filter { $0.id == id }.map { $0.url.appendingPathComponent(rel, isDirectory: true) }
-        default: []
-        }
-        return folders.contains { FileManager.default.fileExists(atPath: $0.path) }
-            ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
+    private func refusal(of name: String, isReadOnly: Bool) -> String {
+        isReadOnly ? String(localized: "Cicero can’t write to “\(name)”, so nothing was added")
             : String(localized: "“\(name)” isn’t available, so nothing was added")
     }
 
@@ -303,18 +313,16 @@ extension AppModel {
                 return showToast(totalCount == 1 ? String(localized: "That isn’t a font Cicero can read") : String(localized: "Those aren’t fonts Cicero can read"))
             }
             var method: InstallMethod?
-            var location: DropLocation?
-            switch target {
-            case .folder(let id):
-                if id == WatchedFolder.addedFilesID { method = .inPlace } else { location = dropLocation(id) }
-            case .subfolder(let id, let rel):
-                location = dropLocation(for: .subfolder(id, rel))
-            default:
-                break
+            var location: DropLocation?, isReadOnly = false
+            let name = target.flatMap(placeName)
+            if target == .folder(WatchedFolder.addedFilesID) {
+                method = .inPlace
+            } else if let target {
+                (location, isReadOnly) = await dropLocation(for: target)
             }
             // Data loss: a place gone since it was named must never fall back to the Fonts folder, where Move would take the files from theirs.
-            if let target, let name = placeName(of: target), location == nil, data.installMethod != .inPlace {
-                return showToast(refusal(of: target, named: name))
+            if let name, location == nil, data.installMethod != .inPlace {
+                return showToast(refusal(of: name, isReadOnly: isReadOnly))
             }
             let listed = pathLookup()
             let adobes = Set(files.filter { !listed.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
