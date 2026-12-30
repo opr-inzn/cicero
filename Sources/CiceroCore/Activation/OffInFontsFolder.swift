@@ -1110,8 +1110,19 @@ extension ActivationEngine {
             let error = errno
             // Never a folder onto another disk: deleting one could stop partway, and taking the copy back out would then lose the files only it has.
             guard error == EXDEV, !isFolder(from.path) else { throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO) }
-            try copyToOtherDisk(from, to: to, notes: notes)
-            guard writeThrough(to.path), writeThrough(to.deletingLastPathComponent().path), removeDuplicate(from.path, keeping: to.path) else {
+            let note = notes?.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
+            let copy = try hiddenCopy(of: from, for: to, note: note)
+            defer {
+                if let note, isAbsent(copy.path) { try? FileManager.default.removeItem(at: note) }
+            }
+            do {
+                guard writeThrough(copy.path) else { throw CocoaError(.fileWriteUnknown) }
+                try nameCopy(copy, to)
+            } catch {
+                _ = removeDuplicate(copy.path, keeping: from.path)
+                throw error
+            }
+            guard writeThrough(to.deletingLastPathComponent().path), removeDuplicate(from.path, keeping: to.path) else {
                 _ = removeDuplicate(to.path, keeping: from.path)
                 throw CocoaError(.fileWriteUnknown)
             }
@@ -1119,30 +1130,31 @@ extension ActivationEngine {
         if let added { setDateAdded(added, of: to) }
     }
 
-    static func copyToOtherDisk(_ from: URL, to: URL, notes: URL? = nil) throws {
+    static func hiddenCopy(of from: URL, for to: URL, note: URL? = nil) throws -> URL {
         let fm = FileManager.default
         // Under a hidden name until it's whole, so a copy that stops halfway is never taken for a font.
         let copy = to.deletingLastPathComponent().appendingPathComponent(movingPrefix + UUID().uuidString)
         let token = UUID().uuidString
         // Noted, so a half copy left by a Cicero that stopped is verified and taken away at its next launch.
-        let note = notes?.appendingPathComponent(UUID().uuidString + ".json", isDirectory: false)
-        if let notes, let note {
-            try? writeStagingNote(StagingNote(file: copy.path, source: from.path, token: token), to: note, dir: notes)
-        }
-        defer {
-            if let note, isAbsent(copy.path) { try? fm.removeItem(at: note) }
+        if let note {
+            try? writeStagingNote(StagingNote(file: copy.path, source: from.path, token: token), to: note, dir: note.deletingLastPathComponent())
         }
         do {
             try fm.copyItem(at: from, to: copy)
             // copyItem gives the copy its original's flags, and a Locked copy could be neither named nor taken back out.
             unlock(copy)
             _ = writeXattr(copy.path, name: stagingSourceAttribute, value: "\(token):\(from.path)")
-            guard renameExclusively(copy.path, to: to.path) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-            removexattr(to.path, stagingSourceAttribute, XATTR_NOFOLLOW)
+            return copy
         } catch {
             _ = removeDuplicate(copy.path, keeping: from.path)
+            if let note, isAbsent(copy.path) { try? fm.removeItem(at: note) }
             throw error
         }
+    }
+
+    static func nameCopy(_ copy: URL, _ to: URL) throws {
+        guard renameExclusively(copy.path, to: to.path) else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        removexattr(to.path, stagingSourceAttribute, XATTR_NOFOLLOW)
     }
 
     // Before an original is deleted: comparing the copy can read this Mac's cache, and a drive that drops then would leave neither file whole.

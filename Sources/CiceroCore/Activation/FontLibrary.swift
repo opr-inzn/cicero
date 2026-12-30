@@ -473,6 +473,7 @@ extension ActivationEngine {
         }
         // A local drive writes everything it holds at one request, a server only the file asked for.
         let isLocal = otherDisk && Reachability.isOnLocalDisk(new)
+        var copies: [(copy: URL, from: URL, to: URL)] = []
         do {
             for (from, to) in moves {
                 try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -481,24 +482,31 @@ extension ActivationEngine {
                     done.append((from, to))
                     continue
                 }
-                let added = dateAdded(of: from)
-                try copyToOtherDisk(from, to: to)
-                done.append((from, to))
-                if let added { setDateAdded(added, of: to) }
-                guard writeThrough(to.path, toDrive: !isLocal) else { throw CocoaError(.fileWriteUnknown) }
+                let copy = try hiddenCopy(of: from, for: to)
+                copies.append((copy, from, to))
+                guard writeThrough(copy.path, toDrive: !isLocal) else { throw CocoaError(.fileWriteUnknown) }
             }
             if otherDisk {
+                // Before any copy gets its font's name, so a power cut never leaves half a font under it.
+                guard !isLocal || writeThrough(new) else { throw CocoaError(.fileWriteUnknown) }
+                for (copy, from, to) in copies {
+                    try nameCopy(copy, to)
+                    done.append((from, to))
+                    if let added = dateAdded(of: from) { setDateAdded(added, of: to) }
+                }
                 var folders = Set<String>()
                 for (_, to) in done {
                     var folder = to.deletingLastPathComponent()
                     while folder.path.count >= new.count, folders.insert(folder.path).inserted { folder.deleteLastPathComponent() }
                 }
+                _ = writeThrough((new as NSString).deletingLastPathComponent, toDrive: !isLocal)
                 guard folders.allSatisfy({ writeThrough($0, toDrive: !isLocal) }), writeThrough(new) else { throw CocoaError(.fileWriteUnknown) }
                 // Only once every copy is on the drive, so a drive that drops before leaves all originals.
                 for (from, to) in done where !removeDuplicate(from.path, keeping: to.path) { throw CocoaError(.fileWriteUnknown) }
             }
         } catch {
-            for (from, to) in done.reversed() where !otherDisk || !removeDuplicate(to.path, keeping: from.path) {
+            for (copy, from, _) in copies { _ = removeDuplicate(copy.path, keeping: from.path) }
+            for (from, to) in done.reversed() where !otherDisk || !removeDuplicate(to.path, keeping: from.path) && isAbsent(from.path) {
                 try? fm.createDirectory(at: from.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try? moveItem(to, to: from)
             }
