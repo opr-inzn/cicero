@@ -226,6 +226,8 @@ public enum Reachability {
         }
     }
 
+    public static func forgetMounts() { mountList.withLock { $0 = nil } }
+
     static func networkDrives(of paths: [String], followingLinks: Bool = true) -> [String: String] {
         guard hasNetworkVolume else { return [:] }
         return paths.reduce(into: [:]) { drives, path in

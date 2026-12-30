@@ -83,14 +83,14 @@ extension AppModel {
         return canTrashVersions ? nil : .upload
     }
 
-    func trashUnused(_ items: [SharedVersions.Item], before: [String: String]) {
+    func trashUnused(_ items: [SharedVersions.Item], before: [String: String], drives: TrashDrives) {
         conflictAction(["trashVersions"]) {
-            discardUnused(items, before: before)
+            discardUnused(items, before: before, drives: drives)
             return nil
         }
     }
 
-    private func discardUnused(_ items: [SharedVersions.Item], before: [String: String]) {
+    private func discardUnused(_ items: [SharedVersions.Item], before: [String: String], drives: TrashDrives) {
         guard let root = sharedRoot, let service = sync.service, before == decisions.choices else {
             LibrarySync.DiscardFailure.choice.report()
             return showToast(LibrarySync.DiscardFailure.choice.message)
@@ -147,7 +147,7 @@ extension AppModel {
                       group.items.contains(where: { $0.path == path && $0.digest == item.digest }) else { failed(.file); continue }
                 guard model.versions.hidden.contains(path), let answer = before[group.id] else { failed(.choice); continue }
                 if let step = await service.discardVersion(item, group: group, root: root, answer: answer,
-                                                           accepted: model.sync.acceptedUpload, engine: engine) { failed(step) }
+                                                           accepted: model.sync.acceptedUpload, engine: engine, drives: drives) { failed(step) }
             }
             if !messages.isEmpty { model.showToast(messages.joined(separator: " ")) }
             model.rescanQuietly()

@@ -177,7 +177,7 @@ struct MainWindow: View {
     }
 
     static func trashMessage(_ plan: TrashPlan, library: Library, shared: String? = nil, syncing: Bool = true) -> String {
-        let count = plan.paths.count.plain, special = !plan.drives.none.isEmpty || !plan.drives.unknown.isEmpty
+        let count = plan.paths.count.plain, special = plan.drives?.changesTrash == true
         var parts = [special
             ? plan.paths.count == 1
                 ? String(localized: "1 font file will be deactivated in every app.")
@@ -232,16 +232,20 @@ struct MainWindow: View {
         }
         if plan.leavesOnlyAdobeFonts { parts.append(String(localized: "Only the copy from Adobe Fonts will be left. Creative Cloud can remove it at any time.")) }
         if plan.protectedCount > 0 { parts.append(String(localized: "Files that come with macOS or an app stay where they are.")) }
-        return (parts + trashPlaces(plan)).joined(separator: " ")
-    }
-
-    private static func trashPlaces(_ plan: TrashPlan) -> [String] {
-        let total = plan.paths.count, none = plan.drives.none.count, unknown = plan.drives.unknown.count, others = total - none - unknown
-        guard others < total else {
-            return [total == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash.")]
+        if let drives = plan.drives, drives.changesTrash {
+            parts += drives.notes(for: plan.paths.count)
+        } else {
+            parts.append(plan.paths.count == 1 ? String(localized: "You can put it back from the Trash.") : String(localized: "You can put them back from the Trash."))
         }
+        return parts.joined(separator: " ")
+    }
+}
+
+extension TrashDrives {
+    func notes(for total: Int) -> [String] {
+        let none = none.count, unknown = unknown.count, others = total - none - unknown
         var parts: [String] = []
-        if Set(plan.drives.none.values).count > 1 {
+        if Set(self.none.values).count > 1 {
             parts.append(String(localized: "\(none.plain) files are on drives that have no Trash. They will be deleted from the drives for everyone who uses them, and copies go to this Mac’s Trash."))
         } else if none > 0 {
             let text = switch (none == total, none == 1) {

@@ -476,7 +476,7 @@ public struct TrashPlan: Sendable, Identifiable {
     public var protectedCount: Int
     public var removedFamilies: [String]
     public var includesCopies = true
-    public var drives = TrashDrives()
+    public var drives: TrashDrives?
     public var spareCopiesOf: Library?
     var stamps: [String: SharedFontStamp] = [:]
     var unstamped: [String: SharedFontStamp.Attributes] = [:]
@@ -1196,7 +1196,8 @@ public struct ActivationEngine: Sendable {
                         }
                         try verifySource()
                     }
-                    if let location = try trash(Self.url(path)) { inTrash[path] = location.path }
+                    let location = try Trash.$deletesOriginals.withValue(plan.drives?.covers(path) != false) { try trash(Self.url(path)) }
+                    if let location { inTrash[path] = location.path }
                     trashed(path)
                     batch.record(nil, in: scope)
                 } catch CocoaError.fileWriteNoPermission where !Self.isLocked(path) && !Trash.isCloudItem(Self.url(path)) {

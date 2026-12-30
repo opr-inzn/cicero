@@ -2348,14 +2348,22 @@ final class AppModel {
     }
 
     func ask(about plan: TrashPlan) {
-        guard Reachability.hasNetworkVolume else { return ask { $0.trashPlan = plan } }
+        var plan = plan
+        plan.drives = TrashDrives()
+        Reachability.forgetMounts()
+        guard Reachability.hasNetworkVolume else { return ask { [plan] in $0.trashPlan = plan } }
         guard checkingTrash.insert(plan.paths).inserted else { return }
-        Task {
+        Task { [plan] in
             var plan = plan
             plan.drives = await TrashDrives.check(plan.paths)
             checkingTrash.remove(plan.paths)
             ask { [plan] in $0.trashPlan = plan }
         }
+    }
+
+    func trashDrives(of paths: [String]) async -> TrashDrives {
+        Reachability.forgetMounts()
+        return Reachability.hasNetworkVolume ? await TrashDrives.check(paths) : TrashDrives()
     }
 
     private func watchPrompts() {

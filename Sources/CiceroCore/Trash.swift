@@ -73,6 +73,9 @@ public enum Trash {
         return denied(error) || (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(denied) == true
     }
 
+    // Data loss: with false, a file on a drive without a Trash stays, as nobody was told that its original would be deleted there.
+    @TaskLocal public static var deletesOriginals = true
+
     @discardableResult
     public static func move(_ url: URL, support: URL = Locations.standard.support) throws -> URL? {
         let cloud = isCloudItem(url)
@@ -84,7 +87,7 @@ public enum Trash {
             return try nativeMove(url)
         } catch {
             let fm = FileManager.default
-            guard !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
+            guard deletesOriginals, !cloud, FontFormat.fileExtensions.contains(url.pathExtension.lowercased()),
                   (error as? CocoaError)?.code == .featureUnsupported,
                   let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey]),
                   canUseLocalTrash(error, local: values.volumeIsLocal, readOnly: values.volumeIsReadOnly),
@@ -101,13 +104,20 @@ public enum Trash {
         }
     }
 
-    static func deletesOriginal(_ url: URL, on drive: String) -> Bool? {
-        guard let values = try? url.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey]),
-              let local = values.volumeIsLocal, let readOnly = values.volumeIsReadOnly else { return nil }
-        guard !local, !readOnly, !isCloudItem(url), ActivationEngine.cloudService(syncing: url.deletingLastPathComponent()) == nil,
-              SyncPlace.providerName(for: url.path) == nil else { return false }
-        guard let lacks = lacksTrash(url) else { return nil }
-        guard lacks else { return false }
+    static func isLink(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK
+    }
+
+    static func canCopyHere(from folder: URL) -> Bool {
+        let values = try? folder.resourceValues(forKeys: [.volumeIsLocalKey, .volumeIsReadOnlyKey])
+        return values?.volumeIsLocal != true && values?.volumeIsReadOnly != true && !isCloudItem(folder)
+            && ActivationEngine.cloudService(syncing: folder) == nil && SyncPlace.providerName(for: folder.path + "/") == nil
+    }
+
+    static func lacksTrash(_ url: URL, on drive: String) -> Bool? {
+        let lacks = lacksTrash(url)
+        guard lacks == true else { return lacks }
         // macOS also finds no Trash on a drive where it can still make or use one, and only a .Trashes folder shows that.
         var info = stat()
         return lstat(drive + ".Trashes", &info) != 0 && errno == ENOENT ? true : nil
