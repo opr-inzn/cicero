@@ -22815,7 +22815,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Nichts zu bewegen. Ciceros Bibliothek enthält eine andere Version: %@"
           }
         }
@@ -22825,8 +22825,8 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "Die Originaldateien werden in den Papierkorb bewegt. Ihre Ordner bleiben erhalten."
+            "state": "translated",
+            "value": "Die Originaldateien werden in den Papierkorb verschoben. Die Ordner bleiben erhalten."
           }
         },
         "en-GB": {
@@ -22841,7 +22841,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "Möchten Sie die Schriften in „%@“ in Ciceros Bibliothek bewegen?"
           }
         }
@@ -22851,7 +22851,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "1 Schrift in Ciceros Bibliothek bewegt"
           }
         }
@@ -22861,7 +22861,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "%@ Schriften in Ciceros Bibliothek bewegt"
           }
         }
@@ -22871,8 +22871,8 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "1 Original wurde nicht in den Papierkorb bewegt"
+            "state": "translated",
+            "value": "1 Original wurde nicht in den Papierkorb verschoben"
           }
         },
         "en-GB": {
@@ -22887,8 +22887,8 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "%@ Originale wurden nicht in den Papierkorb bewegt"
+            "state": "translated",
+            "value": "%@ Originale wurden nicht in den Papierkorb verschoben"
           }
         },
         "en-GB": {
@@ -22903,7 +22903,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "„%@“ bleibt in Cicero, da nicht alle Schriften bewegt wurden"
           }
         }
