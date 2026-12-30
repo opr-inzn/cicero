@@ -1,5 +1,34 @@
 import Foundation
 
+public struct FollowedLibrary: Equatable, Sendable {
+    public let path: String
+    public let shared: UUID?
+
+    public init(path: String, shared: UUID?) { (self.path, self.shared) = (path, shared) }
+
+    @concurrent public static func read(at root: URL, expecting expected: UUID?) async -> Self? {
+        let folder = SyncFolder(library: root), names: [String]
+        do {
+            names = try folder.names()
+        } catch {
+            // Data loss: sync files that can’t be read are no proof that the library isn’t shared.
+            guard error == .missing, FileManager.default.fileExists(atPath: root.path) else { return nil }
+            names = []
+        }
+        var found: UUID?
+        for name in names {
+            let id: UUID? = switch await folder.read(name)?.contents {
+            case .file(let file): file.library
+            case .unreadable(let header, _): header.library
+            default: nil
+            }
+            found = found ?? id
+            if let id, expected == nil || id == expected { return Self(path: root.path, shared: id) }
+        }
+        return names.isEmpty || found != nil ? Self(path: root.path, shared: found) : nil
+    }
+}
+
 public struct FollowedLocation: Codable, Equatable, Sendable {
     struct File: Codable, Equatable, Sendable {
         var digest: Data
@@ -15,6 +44,7 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
     public var updates: Bool?
     public var deletes: Bool?
     public var library: String?
+    public var sharedLibrary: UUID?
 
     public var isEmpty: Bool { files.isEmpty }
     public var copies: [String] { files.values.map(\.copy) }
@@ -24,10 +54,10 @@ public struct FollowedLocation: Codable, Equatable, Sendable {
     public mutating func forgetDeclined() { (declined, leftOut) = ([:], [:]) }
 
     // Data loss: an “Always” given for one library must never delete or replace fonts in another without a question.
-    public func counting(in library: String) -> Self {
-        guard self.library != library else { return self }
+    public func counting(in library: FollowedLibrary) -> Self {
+        guard self.library != library.path || sharedLibrary != library.shared else { return self }
         var followed = self
-        followed.library = library
+        (followed.library, followed.sharedLibrary) = (library.path, library.shared)
         (followed.updates, followed.deletes) = (nil, nil)
         followed.forgetDeclined()
         for name in files.keys { followed.files[name]?.isOwnCopy = false }

@@ -1567,7 +1567,7 @@ extension AppModel {
             let touchesLibrary = plan.paths.contains(where: model.engine.isInFontLibrary)
             let required = Set(plan.sharedPlaceholders).union(plan.officeSources.keys)
             if !required.isEmpty {
-                guard await model.downloadFirst(Array(required), to: .trash) else { return }
+                guard await model.downloadFirst(Array(required), to: .trash), await isCurrent(model) else { return }
             }
             if touchesLibrary, !(await model.sharingStillMatches(shared)) { return model.sharingChanged() }
             model.fileStage = .trashing
