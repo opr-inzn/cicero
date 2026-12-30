@@ -2,7 +2,7 @@
 
 ![Cicero’s window: All Fonts as a grid of tiles, each family previewed in itself, with the sidebar on the left](docs/screenshot.png)
 
-**[Download the latest version](https://github.com/opr-inzn/cicero/releases/latest/download/Cicero.dmg)** · [Help](help/README.md) · [Version history](help/version-history.md) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) · Requires macOS 15 or later on Apple silicon.
+**[Download the latest version](https://github.com/opr-inzn/cicero/releases/latest/download/Cicero.dmg)** · [Try the nightly](#try-new-features-first) · [Help](help/README.md) · [Version history](help/version-history.md) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) · Requires macOS 15 or later on Apple silicon.
 
 A font manager for macOS. Browse every font on your Mac and in your font folders, try them out, and turn them on only when you need them.
 
@@ -46,6 +46,14 @@ A font manager for macOS. Browse every font on your Mac and in your font folders
 - **Updates.** Cicero checks GitHub for new versions and offers to install them. Check now with Cicero → Check for Updates, or turn off *Check for updates automatically* in Preferences → General.
 - **Moves itself to Applications.** Opened from the disk image or your Downloads folder, Cicero offers to move itself to the Applications folder, where app folders, opening at login and updates work.
 - **Help.** A [user guide](help/README.md), opened from Help → Cicero Help, with What’s New in Cicero, Version History and Report an Issue on GitHub or by Email next to it in the Help menu.
+
+## Try new features first
+
+Nightly versions have the newest features and fixes before the next stable version, with a new one most days. They’re less tested, so expect a rough edge now and then.
+
+In Cicero, open **Preferences → General** and set **Update track** to **Nightly**. You can switch back to **Stable** anytime. If you don’t have Cicero yet, download the newest nightly from the [releases page](https://github.com/opr-inzn/cicero/releases).
+
+If something breaks or feels wrong, [open an issue](https://github.com/opr-inzn/cicero/issues/new/choose). Reports from nightly users help fix problems before they reach everyone.
 
 ## Help wanted: fonts beyond Latin
 
