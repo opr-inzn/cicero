@@ -15785,6 +15785,16 @@
         }
       }
     },
+    "Sync is turned off on this Mac first.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Synchronisierung wird auf diesem Mac zuerst deaktiviert."
+          }
+        }
+      }
+    },
     "Sync needs a writable library. Close any other copy of Cicero and reopen this one.": {
       "localizations": {
         "de": {

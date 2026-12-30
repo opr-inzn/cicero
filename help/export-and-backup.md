@@ -64,7 +64,7 @@ Before Cicero saves your library in the new way for the first time, it keeps you
 1. Choose **File → Restore Library**, or click **Restore** next to **Library**, under **Maintenance** in **Preferences → General**.
 2. Choose a `.cicerobackup` file.
 3. Cicero asks “Restore the Backup from” and the date it was made. Choose what to restore:
-   - **Folders, locations and settings** says what’s in the backup, like “4 folders, 2 smart folders, 7 tags, 3 locations and 1 coverage set”. Choose **Merge with this Mac’s setup** to add it to what you have (see [Merge two Macs](#merge-two-macs)), or **Replace this Mac’s setup** to use the backup’s instead. Replacing the setup turns off sync on this Mac first. Merge is chosen at first when this Mac has a setup already. Cicero saves your current setup first, in `~/Library/Application Support/Cicero/Backups`.
+   - **Folders, locations and settings** says what’s in the backup, like “4 folders, 2 smart folders, 7 tags, 3 locations and 1 coverage set”. **Replace this Mac’s setup**, which is chosen at first, uses the backup’s instead of what you have, and turns off sync on this Mac first. Choose **Merge with this Mac’s setup** to add the backup to what you have (see [Merge two Macs](#merge-two-macs)). Cicero saves your current setup first, in `~/Library/Application Support/Cicero/Backups`.
    - **Font files**, when the backup has them, puts each font back where it was, unless a file is already there. Fonts that were in [Cicero’s Library](activating.md#ciceros-library) go back into the backup’s library when you restore the settings too, and into this Mac’s when you don’t.
 4. Click **Restore**, or **Merge**.
 
@@ -72,7 +72,7 @@ When it’s done, a message says what came back, like “Restored 4 folders and 
 
 ### Merge two Macs
 
-To bring the setups of two Macs together, back up the first and merge that backup on the second. Then back up the second and merge it on the first.
+To bring the setups of two Macs together, back up the first, then restore that backup on the second and choose **Merge with this Mac’s setup**. Then back up the second and merge it on the first the same way.
 
 - Folders, smart folders, tags, ratings, notes, coverage sets, and foundry and classification names this Mac doesn’t have are added. A folder both Macs have gets the fonts of both.
 - Two folders are the same when one came from the other in a backup, or when they have the same name in the same place.

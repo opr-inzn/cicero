@@ -6,14 +6,14 @@ struct RestoreSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var settings = true
-    @State private var chosen: AppModel.SetupRestore?
+    @State private var setup = AppModel.SetupRestore.replace
+    @State private var turnsOffSync = false
     @State private var fonts = true
     @State private var isRestoring = false
     @State private var isStopping = false
     @State private var progress: (done: Int, total: Int)?
     @State private var task: Task<Void, Never>?
 
-    private var setup: AppModel.SetupRestore { chosen ?? (model.data.hasSetup ? .merge : .replace) }
     private var includesFonts: Bool { contents.manifest.includesFonts && contents.fontCount > 0 }
 
     var body: some View {
@@ -26,7 +26,7 @@ struct RestoreSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 DetailToggle(String(localized: "Folders, locations and settings"), detail: settingsDetail, isOn: $settings)
                 VStack(alignment: .leading, spacing: 6) {
-                    Picker("Folders, locations and settings", selection: Binding { setup } set: { chosen = $0 }) {
+                    Picker("Folders, locations and settings", selection: $setup) {
                         Text("Merge with this Mac’s setup").tag(AppModel.SetupRestore.merge)
                         Text("Replace this Mac’s setup").tag(AppModel.SetupRestore.replace)
                     }
@@ -79,6 +79,7 @@ struct RestoreSheet: View {
         .padding(20)
         .frame(width: 520)
         .interactiveDismissDisabled(isRestoring)
+        .onChange(of: model.syncOn, initial: true) { if !isRestoring { turnsOffSync = model.syncOn } }
         .onDisappear { if !isRestoring { contents.discard() } }
     }
 
@@ -94,6 +95,7 @@ struct RestoreSheet: View {
         let effect = switch setup {
         case .merge: String(localized: "Adds what this Mac doesn’t have, also things you deleted here. Where both differ, this Mac’s version stays, and so do its settings.")
         case .replace: String(localized: "This Mac gets the backup’s folders, locations and settings instead of its own.")
+                + (turnsOffSync ? " " + String(localized: "Sync is turned off on this Mac first.") : "")
         }
         return effect + " " + String(localized: "Your current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
     }
@@ -105,7 +107,6 @@ struct RestoreSheet: View {
 
     private func restore() {
         let includeFonts = fonts && includesFonts, setup = setup
-        chosen = setup
         isRestoring = true
         progress = includeFonts ? (0, contents.fontCount) : nil
         task = Task {
