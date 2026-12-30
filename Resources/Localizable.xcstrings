@@ -11909,12 +11909,12 @@
         }
       }
     },
-    "Keep on This Mac Only…": {
+    "Keep on This Mac Only": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur auf diesem Mac behalten…"
+            "value": "Nur auf diesem Mac behalten"
           }
         }
       }
@@ -13059,16 +13059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Ciceros Bibliothek bewegen"
-          }
-        }
-      }
-    },
-    "Move to Cicero’s Library…": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Ciceros Bibliothek bewegen…"
           }
         }
       }
