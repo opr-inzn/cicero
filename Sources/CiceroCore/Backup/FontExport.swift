@@ -80,7 +80,7 @@ public struct FontExporter: Sendable {
 
     @concurrent
     public func export(_ plan: FontExportPlan, to destination: URL, format: FontExportFormat, keeping kept: [String] = [],
-                       appFolders: [WatchedFolder]? = nil) async throws -> URL {
+                       appFolders: [WatchedFolder]? = nil, note: @MainActor (String) -> Void = { _ in }) async throws -> URL {
         let fm = FileManager.default
         let replacement = try ItemReplacement(for: destination, keeping: Self.keptPaths(kept, exporting: plan),
                                               appFolders: appFolders ?? WatchedFolder.appFontFolders())
@@ -96,7 +96,7 @@ public struct FontExporter: Sendable {
             try await Archive.zip(folder, to: replacement.staged)
         }
         try Task.checkCancellation()
-        try replacement.commit(trash: trash)
+        if let left = try replacement.commit(trash: trash) { await note(left) }
         return destination
     }
 

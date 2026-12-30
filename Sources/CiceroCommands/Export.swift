@@ -49,7 +49,7 @@ public enum ExportCommand {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             _ = try await FontExporter(support: context.environment.locations.support).export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
-                                                appFolders: context.environment.appFontFolders)
+                                                appFolders: context.environment.appFontFolders) { FileHandle.standardError.write(Data("cicero: \($0)\n".utf8)) }
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
         } catch {

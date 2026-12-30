@@ -5,8 +5,14 @@ public struct KeptItemError: Error, Sendable {
     public var isFolder: Bool
     public var noTrash = false
     var inTrash = false
+    var isHidden = false
+    var isBackup = false
 
     public var message: String {
+        if isHidden {
+            return isBackup ? String(localized: "Couldn’t write the backup. The old one is still on the disk as a hidden file named “\(name)”.")
+                : String(localized: "Couldn’t write the file. The old one is still on the disk as a hidden file named “\(name)”.")
+        }
         if inTrash { return String(localized: "The old file is in the Trash") }
         if noTrash {
             return isFolder
@@ -39,7 +45,7 @@ struct ItemReplacement {
         staged = folder.appendingPathComponent(destination.lastPathComponent, isDirectory: false)
     }
 
-    func commit(trash: (URL) throws -> URL?) throws {
+    func commit(isBackup: Bool = false, trash: (URL) throws -> URL?) throws -> String? {
         // The replaced item goes to the Trash, never under the new one, and never when it is, or holds, something Cicero must keep.
         try Self.check(destination, keeping: kept, appFolders: appFolders)
         let fm = FileManager.default
@@ -48,8 +54,7 @@ struct ItemReplacement {
             do {
                 trashed = try trash(destination)
             } catch let error where (error as? CocoaError)?.code == .featureUnsupported || !Self.hasTrash(for: destination) {
-                try replaceWithoutTrash()
-                return
+                return try replaceWithoutTrash(isBackup: isBackup)
             }
         }
         do {
@@ -61,9 +66,10 @@ struct ItemReplacement {
             }
             throw error
         }
+        return nil
     }
 
-    private func replaceWithoutTrash() throws {
+    private func replaceWithoutTrash(isBackup: Bool) throws -> String? {
         let fm = FileManager.default
         var info = stat()
         let isFolder = lstat(destination.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR
@@ -77,10 +83,15 @@ struct ItemReplacement {
         do {
             try fm.moveItem(at: staged, to: destination)
         } catch {
-            try? fm.moveItem(at: aside, to: destination)
+            if (try? fm.moveItem(at: aside, to: destination)) == nil, !isFolder, ActivationEngine.exists(aside.path) {
+                throw KeptItemError(name: aside.lastPathComponent, isFolder: false, isHidden: true, isBackup: isBackup)
+            }
             throw error
         }
-        try? fm.removeItem(at: aside)
+        guard (try? fm.removeItem(at: aside)) == nil, !isFolder, ActivationEngine.exists(aside.path) else { return nil }
+        let name = aside.lastPathComponent
+        return isBackup ? String(localized: "The old backup is still on the disk as a hidden file named “\(name)”.")
+            : String(localized: "The old file is still on the disk as a hidden file named “\(name)”.")
     }
 
     private static func hasTrash(for url: URL) -> Bool {
