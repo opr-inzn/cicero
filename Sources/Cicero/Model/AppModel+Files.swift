@@ -297,7 +297,7 @@ extension AppModel {
             if let namedPlace, location == nil, data.installMethod != .inPlace {
                 return showToast(String(localized: "“\(namedPlace)” isn’t available, so nothing was added"))
             }
-            if location == nil, (method ?? data.installMethod) != .inPlace {
+            if (method ?? data.installMethod) != .inPlace {
                 let lookup = pathLookup()
                 let adobes = Set(files.filter { !lookup.isListed($0) && (WatchedFolder.isAdobes($0) || WatchedFolder.isAdobes(Self.realPath($0) ?? $0)) })
                 if !adobes.isEmpty {

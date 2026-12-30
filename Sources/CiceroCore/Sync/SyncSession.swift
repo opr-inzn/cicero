@@ -129,6 +129,7 @@ public struct SyncSession: Sendable {
             switch rule.field {
             case .tag: kept.contains(SyncKey(.tag, rule.value).text)
             case .set: kept.contains(SyncKey(.setName, rule.value).text) || kept.contains(SyncKey(.smartName, rule.value).text)
+            case .classification: kept.contains(SyncKey(.classification, rule.value).text)
             case .characterSet: rule.value.hasPrefix("custom.") && kept.contains(SyncKey(.characterSet, String(rule.value.dropFirst(7))).text)
             default: false
             }
