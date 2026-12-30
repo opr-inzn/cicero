@@ -6,9 +6,14 @@ public struct KeptItemError: Error, Sendable {
     public var noTrash = false
     var inTrash = false
     var isHidden = false
+    var isUnseen = false
     var isBackup = false
 
     public var message: String {
+        if isHidden, isUnseen {
+            return isBackup ? String(localized: "Couldn’t write the backup. The old one may still be on the disk as a hidden file named “\(name)”.")
+                : String(localized: "Couldn’t write the file. The old one may still be on the disk as a hidden file named “\(name)”.")
+        }
         if isHidden {
             return isBackup ? String(localized: "Couldn’t write the backup. The old one is still on the disk as a hidden file named “\(name)”.")
                 : String(localized: "Couldn’t write the file. The old one is still on the disk as a hidden file named “\(name)”.")
@@ -83,15 +88,27 @@ struct ItemReplacement {
         do {
             try fm.moveItem(at: staged, to: destination)
         } catch {
-            if (try? fm.moveItem(at: aside, to: destination)) == nil, !isFolder, ActivationEngine.exists(aside.path) {
-                throw KeptItemError(name: aside.lastPathComponent, isFolder: false, isHidden: true, isBackup: isBackup)
+            if (try? fm.moveItem(at: aside, to: destination)) == nil, !isFolder, case let isThere = Self.isThere(aside, on: info.st_dev), isThere != false {
+                throw KeptItemError(name: aside.lastPathComponent, isFolder: false, isHidden: true, isUnseen: isThere == nil, isBackup: isBackup)
             }
             throw error
         }
-        guard (try? fm.removeItem(at: aside)) == nil, !isFolder, ActivationEngine.exists(aside.path) else { return nil }
+        guard (try? fm.removeItem(at: aside)) == nil, !isFolder, case let isThere = Self.isThere(aside, on: info.st_dev), isThere != false else { return nil }
         let name = aside.lastPathComponent
+        if isThere == nil {
+            return isBackup ? String(localized: "The old backup may still be on the disk as a hidden file named “\(name)”.")
+                : String(localized: "The old file may still be on the disk as a hidden file named “\(name)”.")
+        }
         return isBackup ? String(localized: "The old backup is still on the disk as a hidden file named “\(name)”.")
             : String(localized: "The old file is still on the disk as a hidden file named “\(name)”.")
+    }
+
+    private static func isThere(_ file: URL, on disk: dev_t) -> Bool? {
+        var info = stat()
+        if lstat(file.path, &info) == 0 { return true }
+        // A drive that is gone gives ENOENT too, and its mount folder can stay behind on the Mac’s own disk.
+        guard errno == ENOENT, stat(file.deletingLastPathComponent().path, &info) == 0, info.st_dev == disk else { return nil }
+        return false
     }
 
     private static func hasTrash(for url: URL) -> Bool {
