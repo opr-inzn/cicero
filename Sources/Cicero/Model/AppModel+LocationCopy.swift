@@ -25,7 +25,6 @@ extension AppModel {
             guard !model.refusesWhileReading(), model.canCopyLocation, !model.foldersLeaving.contains(id),
                   let folder = model.data.folders.first(where: { $0.id == id }) else { return }
             model.copiedLocation = folder
-            model.renamedSinceCopy = Set(model.renames.values.map(\.path))
             model.locationCopy = Task {
                 let read = await model.readLocation(id, moving: moving), cancelled = Task.isCancelled
                 model.locationCopy = nil
@@ -283,7 +282,7 @@ extension AppModel {
 
     private func useCopies(_ checked: CheckedCopies, of copy: LocationCopy, new: Set<String>, unchecked: Int) async {
         if copy.moves { await finishRenames(only: Set(checked.copies.keys)) }
-        let unsettled = renamedSinceCopy.subtracting(data.records.inPlace)
+        let unsettled = unfinishedRenames.subtracting(data.records.inPlace)
         let before = data.records, engine = engine, kept = await engine.unchangedCopies(checked)
         let found = await Task.detached(priority: .userInitiated) {
             Set(kept.keys.filter { path in

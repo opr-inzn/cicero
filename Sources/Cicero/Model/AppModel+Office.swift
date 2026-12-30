@@ -74,7 +74,6 @@ extension AppModel {
     }
 
     func followRenamed(_ moved: [String: String]) {
-        renamedSinceCopy.formUnion(moved.values)
         renames = moved.reduce(into: [:]) { next, move in
             next[move.key] = renames[move.key].flatMap { $0.path == move.value ? $0 : nil } ?? (move.value, .now)
         }
@@ -105,6 +104,8 @@ extension AppModel {
         let due = renames.filter { shown?.contains($0.value.path) ?? $0.value.since.map { $0 + Self.renameWait <= .now } == true }.mapValues(\.path)
         guard !due.isEmpty else { return }
         for old in due.keys { renames[old] = nil }
+        unfinishedRenames.formUnion(due.filter { data.records.inPlace.contains($0.key) }.values)
+        defer { unfinishedRenames.subtract(data.records.inPlace) }
         let office = data.records.office, copied = due.filter { office[$0.key] != nil }
         defer { if copied.count < due.count || data.records.office != office { rescan() } }
         let wishes = await UnsettledEntry.capture(Set(due.values), wantOn: true), taken = await scanner.takeMoved(Array(due.keys))
