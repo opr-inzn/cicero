@@ -408,6 +408,8 @@ public enum SearchToken: Hashable, Identifiable, Sendable {
                 style.weight = nearest
             } else if let above, let below {
                 style.weight = (above + below) / 2
+            } else {
+                style.weight = above.map { max($0 + 1, 1000) } ?? below.map { min($0 - 1, 1) }
             }
         }
         return style == SearchQuery.Style() ? nil : style

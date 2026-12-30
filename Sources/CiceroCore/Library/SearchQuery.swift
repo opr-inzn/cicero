@@ -287,8 +287,8 @@ extension Family {
         let face = face(for: style, weight: Double(named), variable: variable, opticalSize: opticalSize, color: color, tokens: tokens)
         let weightTokens = tokens.filter(\.isWeight)
         // Where a variable style of the named weight sits on its axis, as not every font's weight axis is on the OS/2 scale (one has its Light at 450).
-        let isNamed = face.face.weightAxis != nil && (FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named))
-            || !weightTokens.isEmpty && styleCheck(for: weightTokens, byName: true)(face))
+        let isNamed = face.face.weightAxis != nil && styleCheck(for: weightTokens, byName: true)(face)
+            && (FontFace.weightBucket(face.face.namedWeight) == FontFace.weightBucket(Double(named)) || !weightTokens.isEmpty && typed?.weight != named)
         return (face, isNamed ? face.face.styleWeight : face.face.drawnWeight(Double(named)))
     }
 
