@@ -105,12 +105,12 @@ def places(lines, dwarfs):
             counts[line.strip()] = counts.get(line.strip(), 0) + 1
     parsed = {}
     for place in counts:
-        uuid, _, offsets = place.partition(":")
-        parsed[place] = [(uuid.lower(), int(o, 16)) for o in offsets.split(",") if o]
+        parts = [part.partition(":") for part in place.split(";")]
+        parsed[place] = [(uuid.lower(), int(o, 16)) for uuid, _, offsets in parts for o in offsets.split(",") if o]
     found = lookup([f for frames in parsed.values() for f in frames], dwarfs)
     for place, count in sorted(counts.items(), key=lambda c: -c[1]):
-        uuid = place.partition(":")[0]
-        print(f"\n{count} times{'' if uuid.lower() in dwarfs else ', no symbols for ' + uuid}")
+        missing = sorted({uuid for uuid, _ in parsed[place]} - set(dwarfs))
+        print(f"\n{count} times{', no symbols for ' + ', '.join(missing) if missing else ''}")
         for depth, frame in enumerate(parsed[place]):
             print(f"{depth:3} {found.get(frame, hex(frame[1]))}")
 

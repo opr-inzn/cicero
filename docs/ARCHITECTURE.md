@@ -1,13 +1,16 @@
 # Architecture
 
-Cicero is a SwiftPM package with four targets and a test target, which stays out of the public
-repository. Its dependencies are Sparkle (a binary framework, used by the app target only) for updates, Swift
+Cicero is a SwiftPM package with three programs and a test target, which stays out of the public
+repository. What they share is a package of its own (`Sources/Package.swift`), built as one dynamic library,
+`libCiceroShared.dylib` in the app's Frameworks folder, so the app holds that code once. Its dependencies are Sparkle (a binary framework, used by the app target only) for updates, Swift
 Argument Parser for the `cicero` command's arguments, and the Model Context Protocol Swift SDK for `cicero mcp`.
 
 ```
 Sources/CiceroCore      fonts, the library, activation, coverage, user data — no UI
 Sources/CiceroCommands  the cicero command's commands, as functions from input to a JSON value
-Sources/CiceroTool      the cicero command (product cicero-tool): arguments, --json, text for people
+Sources/CiceroTool      the cicero command: arguments, --json, text for people, the MCP server
+Sources/CommandMain     starts the cicero command (product cicero-tool)
+Sources/MCPMain         starts its MCP server (product cicero-mcp)
 Sources/Cicero          the app (SwiftUI); everything runs on the main actor by default
 Tests/CiceroCoreTests
 ```
@@ -174,6 +177,7 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
   (`LaunchWait`, an alert naming the holder after 1 s, with Quit).
 - **CiceroTool**: Swift Argument Parser commands that call those functions and print the value, as JSON with `--json`,
   else as text (`Text`). Built as `cicero-tool`; `build-app.sh` puts it in `Contents/Helpers/cicero` and signs it.
+  `cicero mcp` goes on as `Contents/Helpers/cicero-mcp`, the same process, so Activity Monitor shows it by that name.
   Each command that answers is `Answering` (`result()` gives the JSON without printing; changes are `Changing`, a
   `WriteCommand` for `WriteDispatcher`). `cicero mcp` (`MCP.swift`, the Swift MCP SDK) makes a tool of each from its
   ArgumentParser definition, turns a call back into the command line it stands for, and answers with `result()`.
@@ -336,10 +340,11 @@ Plain Swift and CoreText, Swift 6 strict concurrency, every public type `Sendabl
 ## Building and releasing
 
 - `scripts/build-app.sh` builds `build/Cicero.app` from the release binary: Info.plist, resources, the
-  compiled icon, and Sparkle.framework in Contents/Frameworks (the binary's rpath
-  `@executable_path/../Frameworks` comes from Package.swift). Sparkle's XPC services are removed: they're
+  compiled icon, the commands `cicero` and `cicero-mcp` in Contents/Helpers, and `libCiceroShared.dylib` and Sparkle.framework
+  (only its Apple silicon half) in Contents/Frameworks (the programs' rpath `@executable_path/../Frameworks` comes from Package.swift).
+  A release build is compiled for size (`-Osize`), and the debug symbols of the three programs and the library go to build/dSYMs. Sparkle's XPC services are removed: they're
   for sandboxed apps, and Cicero isn't. Code is signed inside out, never with `--deep`: Sparkle's
-  Autoupdate and Updater.app, the framework, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
+  Autoupdate and Updater.app, the framework, the shared library, both commands, then the app. Dev builds are signed with an Apple Development certificate when one can sign without a prompt, else ad hoc; with
   `SIGN_IDENTITY` (a Developer ID) every piece gets the hardened runtime and a secure timestamp.
   It hands the SDK to the link step as well (`-Xclang-linker -isysroot`): SwiftPM's build system leaves it
   out, so the binary would record the deployment target's SDK (15) and a newer macOS would treat Cicero as
