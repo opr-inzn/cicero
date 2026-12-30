@@ -235,10 +235,12 @@ extension UserData {
                 guard let index else {
                     var new = step
                     if sameID != nil {
-                        let key = step.id.uuidString + apps.sorted().joined(separator: "\0")
-                        let digest = SHA256.hash(data: Data(key.utf8))
-                        new.id = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
-                        while taken.contains(new.id) || sets.contains(where: { $0.id == new.id }) { new.id = UUID() }
+                        var key = step.id.uuidString + apps.sorted().joined(separator: "\0")
+                        repeat {
+                            let digest = SHA256.hash(data: Data(key.utf8))
+                            new.id = digest.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+                            key += "\0"
+                        } while taken.contains(new.id) || sets.contains { $0.id == new.id }
                     }
                     new.parentID = parent
                     sets.append(new)

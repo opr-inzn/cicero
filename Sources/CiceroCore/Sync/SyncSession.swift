@@ -34,6 +34,7 @@ public struct SyncSession: Sendable {
             public let text: String
             public var rules: [SmartRule] = []
             public var matchAll = true
+            var ids: [String] = []
         }
 
         public struct Row: Identifiable, Equatable, Sendable {
@@ -240,6 +241,7 @@ public struct SyncSession: Sendable {
         let synced = joined(false), local = joined(true)
         var items: [SyncKey: Differences.Kind] = [:]
         var sources: [SyncKey: SyncStamp] = [:]
+        var linked = Set<SyncKey>()
         for key in Set(local.values.keys).union(synced.values.keys) where local.values[key] != synced.values[key] {
             guard let (kind, parts) = key.parsed else { continue }
             var row = key
@@ -250,6 +252,7 @@ public struct SyncSession: Sendable {
             case .setName, .setParent, .setApp:
                 row = SyncKey(.setName, parts[0])
                 items[row] = .folder
+                if kind == .setApp { linked.insert(row) }
             case .smartName, .smartParent, .smartRules:
                 row = SyncKey(.smartName, parts[0])
                 items[row] = .smart
@@ -267,17 +270,24 @@ public struct SyncSession: Sendable {
             }
             if let stamp = session.state.entries[key]?.stamp { sources[row] = max(sources[row] ?? stamp, stamp) }
         }
+        if !linked.isEmpty {
+            for (key, entry) in session.state.entries where key.kind == .setApp {
+                guard let id = key.parsed?.parts[0], case let row = SyncKey(.setName, id), linked.contains(row) else { continue }
+                sources[row] = max(sources[row] ?? entry.stamp, entry.stamp)
+            }
+        }
         var result = Differences()
         for (key, kind) in items.sorted(by: { $0.key.text < $1.key.text }) {
             guard let id = key.parsed?.parts.first else { continue }
             let entry = session.state.entries[key].flatMap { $0.isDeleted ? nil : $0 }
+            let source = entry == nil && [.folder, .smart].contains(kind) ? nil : sources[key] ?? entry?.stamp
             let name: String
             switch kind {
             case .folder, .smart: name = local.values[key] ?? synced.values[key] ?? "–"
             case .coverage: name = local.coverage[id]?.name ?? synced.coverage[id]?.name ?? "–"
             default: name = id
             }
-            result.rows.append(.init(id: key.text, kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id), source: (sources[key] ?? entry?.stamp)?.device))
+            result.rows.append(.init(id: key.text, kind: kind, name: name, local: local.value(key, id), synced: synced.value(key, id), source: source?.device))
         }
         result.rows.sort {
             if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
@@ -290,21 +300,23 @@ public struct SyncSession: Sendable {
         let values: [SyncKey: String]
         let smart: [String: SmartSet]
         let coverage: [String: CustomCharacterSet]
-        let apps: [String: [String]]
+        let apps: [String: [LinkedApp]]
 
         init(_ data: UserData) {
             values = SyncState.values(of: data)
             smart = Dictionary(data.smartSets.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
             coverage = Dictionary(data.customCharacterSets.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
-            apps = Dictionary(data.sets.map { ($0.id.uuidString, $0.apps.map(\.name)) }, uniquingKeysWith: { first, _ in first })
+            apps = Dictionary(data.sets.map { ($0.id.uuidString, $0.apps) }, uniquingKeysWith: { first, _ in first })
         }
 
-        func folderPath(_ id: String, smart: Bool = false) -> String? {
+        func folderPath(_ id: String, smart: Bool = false, ids: inout [String]) -> String? {
+            ids.append(id)
             guard let name = values[SyncKey(smart ? .smartName : .setName, id)] else { return nil }
             var names = [name], seen: Set<String> = [id]
             var parent = values[SyncKey(smart ? .smartParent : .setParent, id)]
             while let next = parent, seen.insert(next).inserted, let name = values[SyncKey(.setName, next)] {
                 names.append(name)
+                ids.append(next)
                 parent = values[SyncKey(.setParent, next)]
             }
             return names.reversed().joined(separator: " › ")
@@ -314,17 +326,20 @@ public struct SyncSession: Sendable {
             guard let text = values[key] else { return .init(text: key.kind == .classificationName ? Classification.localizedName(id) : "") }
             switch key.kind {
             case .setName, .smartName:
-                let path = folderPath(id, smart: key.kind == .smartName) ?? text
+                var ids: [String] = []
+                let path = folderPath(id, smart: key.kind == .smartName, ids: &ids) ?? text
                 guard key.kind == .smartName, var set = smart[id] else {
-                    return .init(text: ([path] + (apps[id] ?? [])).joined(separator: " · "))
+                    let apps = apps[id] ?? []
+                    return .init(text: ([path] + apps.map(\.name)).joined(separator: " · "), ids: ids + apps.map(\.bundleID))
                 }
                 set.updateRules { rule in
-                    if rule.field == .set { rule.value = folderPath(rule.value) ?? "–" }
+                    if rule.field == .set { rule.value = folderPath(rule.value, ids: &ids) ?? "–" }
                     if rule.field == .characterSet, rule.value.hasPrefix("custom.") {
+                        ids.append(rule.value)
                         rule.value = coverage[String(rule.value.dropFirst(7))]?.name ?? "–"
                     }
                 }
-                return .init(text: path, rules: set.rules, matchAll: set.matchAll)
+                return .init(text: path, rules: set.rules, matchAll: set.matchAll, ids: ids)
             case .characterSet:
                 guard let set = coverage[id] else { return .init(text: "") }
                 return .init(text: set.name + " · " + set.characters)
