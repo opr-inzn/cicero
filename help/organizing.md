@@ -11,22 +11,22 @@ At the top of the sidebar are these items:
 | All Fonts | Every family in your library |
 | Active | Families with at least one style on |
 | Inactive | Families with at least one style off |
-| Temporary | Families with a style on until Cicero quits, and the ones you had on that way in the last 7 days, while there are any (see [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now)) |
-| Recents | Families with a style that arrived on your Mac, the latest first (see [Recents](#recents)) |
+| Temporary | Fonts that are on until Cicero quits, and the ones you had on that way in the last 7 days. Only there while there are any (see [Turn a font on just for now](activating.md#turn-a-font-on-just-for-now)) |
+| Recents | Fonts by when they arrived on your Mac, the latest first (see [Recents](#recents)) |
 | System Fonts | The fonts that come with macOS, while **Show system fonts** is on (see [System Fonts](#system-fonts)) |
-| Conflicts | Things worth fixing (counted in the window’s subtitle). See [Conflicts](problems.md) |
+| Conflicts | Things worth fixing (see [Conflicts](problems.md)) |
 
 Below them are sections: **Locations**, **Folders**, **Tags**, **Foundries**, **Classifications** and **Coverage**.
 
+To hide the whole sidebar, choose **View → Hide Sidebar** (⌃⌘S), and **View → Show Sidebar** to bring it back.
+
 ### Recents
 
-**Recents** shows your fonts by when they arrived on your Mac, so the ones you just added are easy to find again. A family is there however it came: added in Cicero, copied into your Fonts folder, turned on in Adobe Fonts or put there by an installer. Fonts that come with macOS or an app don’t count, since an update gives them new dates. Turning a font off and on again doesn’t count either.
+**Recents** shows every font that arrived on your Mac, however it came: added in Cicero, copied into your Fonts folder, turned on in Adobe Fonts or put there by an installer. Fonts that come with macOS or an app aren’t in it.
 
-The fonts that arrived last come first, in the list and the grid, under headings: **Today**, **Last 7 Days**, **Last 30 Days**, the rest of this year, then each year before. Fonts that arrived within a few minutes of each other, as when you add a folder of them, stay together in alphabetical order. In the list, click a column’s title to sort them by it instead; they’re latest first again the next time you choose **Recents**.
+The latest come first, under headings: **Today**, **Last 7 Days**, **Last 30 Days**, the rest of this year, then each year before. Fonts that arrived together stay together, in alphabetical order. In the list, click a column’s title to sort by it instead, until you choose **Recents** again.
 
-A font file you open where it is, without Cicero installing a copy, counts from when it arrived in its folder, so an old file is further down.
-
-The item you’ve selected is in the accent color. To hide the whole sidebar, choose **View → Hide Sidebar** (⌃⌘S), and **View → Show Sidebar** to bring it back.
+Turning a font off and on doesn’t change its place. A file you leave where it is counts from when it arrived in its folder, so an old file is further down.
 
 ### Open or close a section
 
@@ -34,13 +34,13 @@ Click anywhere on a section’s title. The groups inside **Coverage** open and c
 
 ### Hide items you don’t use
 
-1. Click **Edit** next to **Library** at the top of the sidebar, or right-click the sidebar and choose **Edit Sidebar**. Every item and section gets a checkbox. Sections stay open or closed as they were: click a section’s title to open or close it, for example to close **Foundries** and get to **Coverage** faster.
-2. Uncheck what you don’t want. Unchecked items are dimmed. **All Fonts**, **Active** and **Inactive** always stay: their checkboxes can’t be unchecked.
-3. Click **Done**. The unchecked items disappear.
+1. Click **Edit** next to **Library** at the top of the sidebar, or right-click the sidebar and choose **Edit Sidebar**.
+2. Uncheck what you don’t want. **All Fonts**, **Active** and **Inactive** always stay.
+3. Click **Done**.
 
-To hide one item quickly, right-click it and choose **Hide from Sidebar**, or drag it out of the sidebar and let go, as in the Finder’s sidebar: once it’s outside, the pointer shows an ×. Dragged out, a location, folder or tag is removed rather than hidden, as below. Changed your mind? Click **Undo** in the note at the bottom of the window. Under **Coverage**, right-click a group’s title, like **Unicode Blocks**, to hide the whole group.
+To hide one item quickly, right-click it and choose **Hide from Sidebar**, or drag it out of the sidebar. Careful: dragging out a location, folder or tag *removes* it instead. Click **Undo** in the message at the bottom of the window to take that back.
 
-The same checkboxes are in **Preferences → Sidebar**, in the sidebar’s order. **Show All** brings back everything you hid. There, **Foundries** has a single checkbox for the whole section; to hide individual foundries, use **Edit** in the sidebar.
+The same checkboxes are in **Preferences → Sidebar**, where **Show All** brings everything back. **Foundries** has a single checkbox there; to hide individual foundries, use **Edit** in the sidebar.
 
 When you make a new folder or coverage set, or add a location, its section shows again if you’d hidden it.
 
@@ -114,55 +114,85 @@ The fonts that Adobe apps load from their own folders, where type designers put 
 
 ### Adobe Fonts
 
-The fonts from Adobe Fonts, which Creative Cloud turns on, are listed as **Adobe Fonts**, while there are any, whatever **Show fonts installed for proofing in Adobe apps** says. A family of yours that Adobe Fonts also has is in it too. To hide them, turn off **Show fonts from Creative Cloud** in **Preferences → General**: they’re then left out of every list, smart folders and the Character Toolbox, and **Adobe Fonts** leaves the sidebar. Families you also have yourself stay, as yours. Right-click **Adobe Fonts** and choose **Manage in Creative Cloud** to turn them on or off there. See [Adobe Fonts](activating.md#adobe-fonts).
+The fonts from Adobe Fonts, which Creative Cloud turns on, are listed as **Adobe Fonts**, while there are any. Right-click it and choose **Manage in Creative Cloud** to turn them on or off there.
+
+To hide them everywhere, turn off **Show fonts from Creative Cloud** in **Preferences → General**. Families you also have yourself stay in your lists. See [Adobe Fonts](activating.md#adobe-fonts).
 
 ### Folders in the cloud: iCloud Drive, Dropbox, Google Drive
 
-Cloud services can keep files online only: the Finder shows them, but their contents aren’t on your Mac. Cicero leaves those fonts out, because reading them would download them. When a location has some, the browser says how many above its fonts, and **Preferences → Locations** says so under it. A folder inside a location that holds only such fonts is in the sidebar too. A family page says how many more of its font files are online only, and a folder or tag whose fonts are online only says so too. Click **Download** to bring them down. A font that was on before goes on again when it’s back, also when the cloud service brings it back another way, as when you open it in the Finder. With **Activate Fonts** chosen in **Preferences → Locations**, the new fonts of a location you bring down with **Download** go on too. With **Leave Fonts Inactive**, they stay off. When you activate, export, back up or import fonts that are online only, Cicero asks first, then downloads them. In a location set to **Activate with Apps**, no font goes on by itself in either case. The cloud service may take them off your Mac again later; to keep them, make the folder available offline in the Finder (right-click it and choose **Make Available Offline**, **Available offline** or **Keep Downloaded**, depending on the service).
+Cloud services can keep files *online only*: the Finder shows them, but their contents aren’t on your Mac. Cicero leaves those fonts out, because reading them would download them. The browser says how many there are, and so do the font page and **Preferences → Locations**.
 
-The first time Cicero looks in a cloud service’s folder, macOS asks whether it may. If you said no, the location says “Cicero isn’t allowed to read it”: allow it in **System Settings → Privacy & Security → Files and Folders**, then click **Try Again**.
+- **To use them,** click **Download**. When you activate, export, back up or import such fonts, Cicero asks first, then downloads them.
+- **A font that was on before** goes on again once it’s back. New fonts go on only with **Activate Fonts** chosen in **Preferences → Locations**, and never by themselves in a location set to **Activate with Apps**.
+- **To keep them on your Mac,** right-click the folder in the Finder and choose **Make Available Offline**, **Available offline** or **Keep Downloaded**, depending on the service. Otherwise the service may take them off again.
+
+The first time Cicero looks in a cloud folder, macOS asks whether it may. If you said no, the location says “Cicero isn’t allowed to read it”: allow it in **System Settings → Privacy & Security → Files and Folders**, then click **Try Again**.
 
 ### Folders on a server or an external disk
 
-Add a folder on a network disk or a USB drive as a location like any other. While the disk isn’t connected, its location has a question mark in the sidebar, its fonts are out of your library, and the location says “Isn’t connected”. Its fonts are back as soon as you connect the disk, and they keep their tags and their places in folders; Conflicts doesn’t list them as missing meanwhile. The ones that were on go on again, whatever you chose next to **When you add a location**, except in a location set to **Activate with Apps**.
+Add a folder on a network disk or a USB drive like any other location.
 
-Cicero sees fonts you add to a server folder from your Mac at once. Fonts someone else adds show up the next time Cicero looks, when you come back to it after a minute or more, or when you choose **Fonts → Rescan Library** (⌘R).
-
-A location that’s gone for good, because its folder moved or was deleted, says “Can’t be found”. Remove it, and add the folder again from its new place if it moved.
+- **While the disk isn’t connected,** the location has a question mark and says “Isn’t connected”, and its fonts are out of your library. They keep their tags and folders.
+- **When you connect it again,** the fonts are back, and the ones that were on go on again, except in a location set to **Activate with Apps**.
+- **Fonts someone else adds to a server folder** show up when you come back to Cicero after a minute or more, or when you choose **Fonts → Rescan Library** (⌘R).
+- **“Can’t be found”** means the folder moved or was deleted. Remove the location, and add the folder again from its new place.
 
 ### The same font from several clients
 
-When a font is in more than one folder on your Mac, like a copy from each client, right-click the family and choose **Use Copy From**. It lists the folders the copies are in, with each one’s version, and checks the one in use. Picking one turns its copies on and turns off the copies of the same styles that Cicero turned on from the other folders, so only one is on at a time. Styles only one folder has come from there. A style’s right-click menu on its font page has **Use Copy From** for just that style. See [Use another copy of a font](activating.md#use-another-copy-of-a-font).
+When a font is in more than one folder, like a copy from each client, right-click the family and choose **Use Copy from** to choose which copy is on. See [Use another copy of a font](activating.md#use-another-copy-of-a-font).
 
 ## Added Fonts
 
-With **Copy** or **Move** next to **When you add font files** in **Preferences → General**, Cicero installs the files into your Fonts folder, or into Cicero’s Library with **Install fonts into Cicero’s Library** on, turns them on and lists them in **All Fonts**. With **Leave Files in Place**, they’re listed where they are, without being turned on, like the fonts in a location, and show up together as **Added Fonts** under **Locations**, while there are any. With **Ask Each Time**, Cicero asks which of these to do as you add them. Copied, the originals stay where they are. Moved, they’re gone from there, though the folder they were in stays; see [Copy or use in place](activating.md#copy-or-use-in-place). Fonts already under Added Fonts that you open again with **Copy** or **Move** leave Added Fonts the same way. Turning them on doesn’t: they go on where they are.
+Next to **When you add font files** in **Preferences → General**, choose what happens to files you add:
+
+- **Copy** or **Move** installs them into your Fonts folder, or into Cicero’s Library with **Install fonts into Cicero’s Library** on, and turns them on.
+- **Leave Files in Place** lists them where they are, without turning them on, together as **Added Fonts** under **Locations**. When you turn one on, it stays where it is.
+- **Ask Each Time** lets you choose as you add them.
+
+To install files that are under **Added Fonts**, open them again with **Copy** or **Move**. See [Copy or use in place](activating.md#copy-or-use-in-place).
 
 ### Add font files
 
-- Choose **File → Add Fonts** (⌘O) and pick one or more font files, drag them from the Finder onto the browser or a font page, or copy them in the Finder (⌘C) and paste them into the browser (⌘V). What happens depends on what the browser shows, and the Add Fonts window says it before you pick the files:
-  - **a folder** or **a tag**: they join that folder, or get that tag, as well as being added as usual.
-  - **a location**: with **Copy** or **Move** next to **When you add font files**, they’re copied or moved into that location’s folder instead of your usual installation folder, and they’re activated if you chose **Activate Fonts** next to **When you add a location** in **Preferences → Locations**. **Ask Each Time** offers **Copy Into** and **Move Into** the location. With **Leave Files in Place**, they stay where they are, under **Added Fonts**. On **Proofing**, they go into the first of Adobe’s folders Cicero can write to, usually `/Library/Application Support/Adobe/Fonts`. **Adobe Fonts** doesn’t take files: they’re added as usual. If the location or its folder isn’t there any more when the files are added, or Cicero can’t write to it (its disk was unplugged, or the folder was renamed or deleted), nothing is copied or moved: Cicero says the place isn’t available, and the files stay where they are.
-  - **Added Fonts**: they’re listed where they are, whichever way you add fonts.
+- Choose **File → Add Fonts** (⌘O) and pick the files.
+- Drag files or folders from the Finder onto the browser or a font page. A folder adds all the fonts in it. To add a folder as a location, drop it on the sidebar.
+- Copy files in the Finder (⌘C) and paste them into the browser (⌘V).
+- In the Finder, right-click a file and choose **Open With → Cicero**. To have a double-click open fonts in Cicero, select a font file, choose **File → Get Info** in the Finder, pick Cicero under **Open with** and click **Change All**.
 
-  **File → Add Fonts** uses what the browser shows only while the Library window is in front. From another window, like Compare or Preferences, with **Add Fonts** in the menu of Cicero’s icon in the Dock, and for files you open from the Finder, they’re added as usual, whatever the browser shows.
+Cicero then shows the fonts in the browser. Files it lists already are just shown.
 
-  The browser stays where it is and selects them there. It only goes elsewhere when they can’t show where you are: to **Added Fonts** for files left where they are, or, from anywhere but a folder, tag or location, to **All Fonts**.
-- In the Finder, right-click a font file and choose **Open With → Cicero**. To have a double-click open fonts in Cicero, select a font file, choose **File → Get Info** in the Finder, pick Cicero under **Open with** and click **Change All**
+What you’re looking at decides where the fonts go:
 
-Cicero reads OpenType, TrueType, font collections and datafork TrueType. It leaves out web fonts (WOFF and WOFF2), which are made for websites: Adobe apps can’t use them. Cicero then shows the fonts you added in the browser: it selects the first of them and scrolls to it. Files Cicero lists already, like those in your Fonts folder or one of your locations, are just shown. Dropping a folder on the browser adds the font files in it, and in the folders inside it, as if you’d dropped them one by one. With **Leave Files in Place**, or on **Added Fonts**, Cicero adds the folder as a location instead. To add a folder as a location, drop it on the sidebar.
+| The browser shows | The fonts |
+| --- | --- |
+| A folder or a tag | are added as usual and join the folder or get the tag |
+| A location | are copied or moved into its folder. They go on only with **Activate Fonts** chosen next to **When you add a location**. With **Leave Files in Place**, they stay where they are, under **Added Fonts** |
+| Proofing | are copied or moved into Adobe’s Fonts folder, usually `/Library/Application Support/Adobe/Fonts`. With **Leave Files in Place**, they stay where they are, under **Added Fonts** |
+| Added Fonts | are listed where they are |
+| Anything else | are added as usual |
+
+They’re always added as usual when you open them from the Finder, use the menu of Cicero’s icon in the Dock, or have another window in front, like Compare or Preferences. With **Leave Files in Place**, or on **Added Fonts**, a dropped folder becomes a location. If a location’s folder isn’t available, nothing is copied or moved, and Cicero says so.
+
+Cicero reads OpenType, TrueType, font collections and datafork TrueType, but not web fonts (WOFF and WOFF2).
 
 ### Fonts already in your library
 
-A font file you add may have fonts your library has already, from another file: a newer version of a font you installed, say, or the same file from another folder. Cicero tells them by their PostScript names, and asks what to do with each family:
+When a file you add has fonts your library already has from another file, like a newer version, Cicero asks what to do with each family:
 
-- **Skip** leaves the file out. The library’s copy stays in use, and Cicero shows it.
-- **Add as Copy** lists or installs the file next to the library’s copy, as for any other file. You can switch between them later with [Use Copy From](activating.md#use-another-copy-of-a-font).
-- **Replace Existing** moves your copy to the Trash and puts the added file in its place, under the same name and in the same folder. A font that was on stays on, and one that was off stays off. For a font that’s off in your Fonts folder, Cicero first waits until macOS has let go of the old file, usually a second or so, as macOS would otherwise turn the new one on. If that takes longer than 10 seconds, the new file gets a “2” in its name for the moment, and gets its name back as soon as macOS lets go, while Cicero is open. It stays in every folder and tag it was in. If your copy is in one of your own folders, like a client’s folder, the file there is replaced, and Cicero warns you first. So it does if you have the font in more than one place, like a client’s folder and your Fonts folder: each of those files is replaced. It only works file for file: if your copy is a collection and the added fonts come in a file each, or the other way round, you can’t choose it for that family. Fonts that come with macOS or inside an app, and Adobe Fonts, stay where they are. Fonts in an app’s Fonts folder, like those under **Proofing**, are replaced when Cicero can write to the folder. If InDesign, Illustrator or Photoshop is open, Cicero asks first: those apps keep the old version until they restart, and documents open in them can show wrong letters, so quit them first or restart them afterwards.
+- **Skip** leaves the file out.
+- **Add as Copy** adds it next to your copy. Switch between them with [Use Copy from](activating.md#use-another-copy-of-a-font).
+- **Replace Existing** moves your copy to the Trash and puts the new file in its place, under the same name. It stays on or off as it was, and keeps its folders and tags.
 
-The sheet says how many styles of each family the file has, which versions you have and where, and whether the added one is **Newer**, **Older**, the **Same Version** or the **Same File**. Each family starts at **Replace Existing** when the added one is newer (at **Add as Copy** if it can’t be replaced), else at **Skip**. With **Replace Existing Copy** chosen in Preferences, every family that can be replaced starts there; **Choose for All** sets them all at once. **Add** adds the files, those with no fonts in your library included, and **Cancel** adds none of them.
+The sheet shows which versions you have and where, and whether the new file is **Newer**, **Older**, the **Same Version** or the **Same File**. **Replace Existing** is chosen at first for newer files that can replace yours, **Add as Copy** for newer ones that can’t, and **Skip** for the rest. **Choose for All** sets them all at once. **Cancel** adds nothing.
 
-To stop being asked, choose next to **When an added font is already in your library** in Preferences → General: **Add as a Copy**, **Skip** or **Replace Existing Copy**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, when your copy is in one of your own folders rather than your Fonts folder or Cicero’s Library, or when it can’t be replaced file for file. Locations you add, and files **Find on This Mac** turns up for a document, are added as they are.
+About replacing:
+
+- If your copy is in one of your own folders, or in more than one place, each of those files is replaced. Cicero warns you first.
+- A collection can’t replace single files, or the other way round.
+- Fonts that come with macOS or inside an app, and Adobe Fonts, can’t be replaced. Fonts under **Proofing** can, when Cicero can write to their folder.
+- If InDesign, Illustrator or Photoshop is open, Cicero asks first. Those apps keep the old version until they restart, and open documents can show wrong letters, so quit them first.
+- When you replace a font that’s off in your Fonts folder, the new file may have a “2” in its name for a moment, until macOS lets go of the old one. Keep Cicero open until then.
+
+To stop being asked, choose **Add as a Copy**, **Skip** or **Replace Existing Copy** next to **When an added font is already in your library** in **Preferences → General**. With **Replace Existing Copy**, Cicero still asks when a font is in your library more than once, is in one of your own folders, or can’t be replaced file for file.
 
 When a file you added changes, as when you build a new version of a font you’re making, Cicero reads it again.
 
@@ -263,7 +293,7 @@ Smart folders with a **Times Activated** or **Last Activated** rule, made with a
 
 Mark families with tags, which show as colored dots next to their names in the list and grid. A family can have as many tags as you like. A new library starts with no tags: make your own under **Tags** in the sidebar.
 
-Libraries from Cicero 0.13 and before may have the tags Cicero used to come with, Licensed, Unlicensed, Open Source and Trial. They’re tags like any other: rename them, delete them, or keep them. Libraries from before Cicero 0.5 got these too, once, and kept their own tags; the Red, Yellow and Green tags a library started with go if you never used them. Libraries from Cicero 0.9.1 and before also lose the Licensed + Non-Commercial, Partially Licensed and Public Domain tags they started with, once, if you never used them. From 0.5 to 0.6 a family had one tag at a time; the tags families had then, they keep.
+Libraries from earlier versions may have tags Cicero used to come with, like Licensed or Trial. Rename them, delete them or keep them.
 
 ### Tag fonts
 
@@ -304,25 +334,20 @@ Cicero reads each family’s foundry from the manufacturer name in its files, an
 
 ## Classifications
 
-Cicero sorts families into Serif, Sans Serif, Monospaced, Script, Ornamental, Symbol and Unclassified, and shows the ones your library has. Slab serifs count as Serif. To decide, it goes through these in turn and stops at the first that says something:
+Cicero sorts families into Serif, Sans Serif, Monospaced, Script, Ornamental, Symbol and Unclassified. Slab serifs count as Serif. It goes through these in turn, until one gives an answer:
 
 1. The classification the font gives itself.
-2. Words in the name, like “Mono”, “Stencil”, “Slab”, “Sans”, “Grotesk”, “Script” or “Symbol”.
-3. The shapes of the letters. An I and an l with feet on both sides are serif, plain ones sans serif, and letters all as wide as each other monospaced. Letters that are none of these, like a script’s, say nothing.
+2. Words in the name, like “Mono”, “Slab”, “Sans”, “Script” or “Symbol”.
+3. Clear signs in the letters, like feet on an I and an l, or letters all the same width.
 4. The font’s PANOSE numbers, another way fonts can say what they are.
-5. With **Classify fonts automatically** on in **Preferences → General**, a classification Cicero recognizes, on your Mac:
-   - On macOS 26 with Apple Intelligence on, from the family’s name, when the name says. The Info panel says “Recognized from its name by Apple Intelligence” under such a classification.
-   - Otherwise from the shapes of its letters, when Cicero is sure enough: it tells serif, sans serif, script and ornamental letters apart, italics, display and variable fonts too, the way it learned to from thousands of freely licensed fonts. The Info panel says “Recognized from the shapes of its letters”.
+5. With **Classify fonts automatically** on in **Preferences → General**: the family’s name, with Apple Intelligence on macOS 26, or else the shapes of its letters, when Cicero is sure enough. Both happen on your Mac, and the Info panel says which one it was.
 
-   Cicero asks whether to classify fonts automatically the first time it opens. Turn **Classify fonts automatically** off, and those classifications go: the families are Unclassified again.
+A family none of them can place stays Unclassified. Until you choose, click **Classify Fonts** at the top of **Classifications** in the sidebar to turn step 5 on. Turn it off in Preferences, and the classifications it made go away.
 
-A family none of them tells stays Unclassified, rather than ending up in the wrong classification.
-
-- **Make your own classification:** click **+** next to **Classifications**, or choose **Classification → New Classification** from a family’s right-click menu to put it straight in. Yours stay in the sidebar even while they’re empty.
-- **Put a family in another classification:** right-click it and choose one from **Classification**, use **Change** next to **Classification** in the Info panel, or drag it onto a classification in the sidebar. To keep a family where Cicero put it, choose that classification: a later version of Cicero, or a classification it recognizes later, won’t move it. **Automatic** puts it back where its fonts say it belongs. Your choices are saved with your library, so they’re the same each time Cicero opens, and backups include them.
-- **Rename a classification:** right-click it and choose **Rename**. This works for Cicero’s own too; give one its old name back to undo that. Smart folders follow.
-- **Delete one of yours:** right-click it and choose **Delete Classification**. Its families go back to the classifications their fonts suggest.
-- **Hide a classification:** click **Edit** at the top of the sidebar and uncheck it, or choose **Hide from Sidebar** from its right-click menu.
+- **Make your own classification:** click **+** next to **Classifications**, or choose **Classification → New Classification** from a family’s right-click menu.
+- **Put a family in another classification:** drag it there in the sidebar, or right-click it and choose one from **Classification**. Your choice stays, also through updates. **Automatic** undoes it.
+- **Rename a classification:** right-click it and choose **Rename**. Smart folders follow.
+- **Delete one of yours:** right-click it and choose **Delete Classification**. Its families go back to where their fonts say they belong.
 
 ## System Fonts
 

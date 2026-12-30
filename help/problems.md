@@ -46,7 +46,7 @@ Families with copies that are active in more than one file come first. Then come
 - A green **Newest** tag marks the file with the highest version, when some others are older. It’s usually the one to keep.
 - A copy from [Adobe Fonts](activating.md#adobe-fonts) can’t be selected: only Creative Cloud can deactivate it. Your own copy next to it can be selected, but then only the copy from Adobe Fonts is left, and Creative Cloud can remove it at any time. Cicero warns you before it moves your copy to the Trash. **Manage in Adobe Fonts** opens the family’s page on the Adobe Fonts website, or **Manage in Creative Cloud** opens the Creative Cloud app. Deactivate the font there, and Creative Cloud takes its copy away.
 
-Copies in different places, like one in each client’s folder, aren’t extra copies: they’re the places [Use Copy From](activating.md#use-another-copy-of-a-font) lets you choose between. Each location you added is a place, unless it holds copies of a style in different folders inside it, like `Clients/Acme` and `Clients/Globex`: then those are places of their own.
+Copies in different places, like one in each client’s folder, aren’t extra copies: they’re the places [Use Copy from](activating.md#use-another-copy-of-a-font) lets you choose between. Each location you added is a place, unless it holds copies of a style in different folders inside it, like `Clients/Acme` and `Clients/Globex`: then those are places of their own.
 
 ## Missing Files
 

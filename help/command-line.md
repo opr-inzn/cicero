@@ -49,7 +49,21 @@ If Terminal says “command not found”, your app came without its command. Cho
 
 **Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. An agent app that has been open since before you updated from Cicero 0.14.0 or earlier needs to be quit and opened again first. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 
-To add Cicero by hand, use these, with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
+Once it’s set up, ask for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
+
+### What agents can and can’t do
+
+- **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
+- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts to download that are online only, or an export or picture to replace), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
+- **Only find and check:** use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things.
+- **Cicero doesn’t send font files to the agent.** If the library or export folder syncs, its service copies the files between devices. The agent gets facts about your fonts, the texts in them (like the license), their file names, and the pictures `compare` draws, never the files themselves. `export` copies them straight to the folder you name. Where `--json` gives a font file’s path, the tools give only its name. The agent still sees the paths of your locations, and of what you export. An agent app that can read files on your Mac could still look for font files itself, as for any other file: Cicero asks it not to, but can’t stop it.
+- **Moving fonts to the Trash:** `trash` opens Cicero, and Cicero asks you there. The agent can’t answer for you.
+- **Pictures** from `compare` go in the temporary folder, or where `png` says (not with `--read-only`), and to the agent up to 8000 pixels high and wide. For a larger picture, the agent gets only its path.
+- The agent app starts `cicero mcp` itself and stops it when it quits. Only `trash`, `import` and `show` open Cicero. Each tool reads your library again, so it always has what you changed in Cicero.
+
+### Add Cicero by hand
+
+Use these with `/usr/local/bin/cicero` when you installed the CLI, or `/Applications/Cicero.app/Contents/Helpers/cicero`:
 
 **Claude Code:** in Terminal, type
 
@@ -93,16 +107,6 @@ code --add-mcp '{ "name": "cicero", "type": "stdio", "command": "/usr/local/bin/
 ```
 
 Visual Studio Code has the `code` command only after you choose **Shell Command: Install ‘code’ command in PATH** in its Command Palette.
-
-Then ask, for example: “Which of my serif fonts have all of Adobe Latin 3? Show me three of them side by side.”
-
-- **The tools’ inputs** are the command’s options without `--`, in camelCase: `--all-styles` is `allStyles`, `--system-fonts` is `systemFonts` (and `false` for `--no-system-fonts`). The names a command takes are `family`, `families`, `names`, `words`, `tag` or `folder`, as in its help.
-- **Changes.** The tools tell the agent app which ones only read, and which ones turn fonts off or take tags, folders and families away, so it can ask you first. When Cicero asks before a change (more than 100 families, fonts to download that are online only, or an export or picture to replace), the tool answers with the question and changes nothing. The agent then asks you, and does the change only when you say yes.
-- **Only find and check:** use `cicero mcp --read-only` in place of `cicero mcp`. The agent then has no tools that change things.
-- **Cicero doesn’t send font files to the agent.** If the library or export folder syncs, its service copies the files between devices. The agent gets facts about your fonts, the texts in them (like the license), their file names, and the pictures `compare` draws, never the files themselves. `export` copies them straight to the folder you name. Where `--json` gives a font file’s path, the tools give only its name. The agent still sees the paths of your locations, and of what you export. An agent app that can read files on your Mac could still look for font files itself, as for any other file: Cicero asks it not to, but can’t stop it.
-- **Moving fonts to the Trash:** `trash` opens Cicero, and Cicero asks you there. The agent can’t answer for you.
-- **Pictures** from `compare` go in the temporary folder, or where `png` says (not with `--read-only`), and to the agent up to 8000 pixels high and wide. For a larger picture, the agent gets only its path.
-- The agent app starts `cicero mcp` itself and stops it when it quits. Only `trash`, `import` and `show` open Cicero. Each tool reads your library again, so it always has what you changed in Cicero.
 
 ## What it can do
 
@@ -201,9 +205,9 @@ For example, `cicero status Helvetica --system-fonts`. The options don’t chang
 | `cicero activate --document Poster.indd` | turns on the styles a document uses. Fonts it needs that aren’t in your library are listed under `failed` |
 | `cicero activate … --until-quit` | until Cicero quits. Only while Cicero is open |
 | `cicero deactivate <families…>`, `--style`, `--folder`, `--tag` | turns them off |
-| `cicero tag create Proofs --color blue` | makes a tag; without `--color`, in the first colour no tag has. Nothing changes when there’s a tag of that name |
+| `cicero tag create Proofs --color blue` | makes a tag; without `--color`, in the first color no tag has. Nothing changes when there’s a tag of that name |
 | `cicero tag add Proofs <families…>`, `tag remove` | gives families the tag, or takes it off them |
-| `cicero tag color Proofs green` | changes the tag’s colour |
+| `cicero tag color Proofs green` | changes the tag’s color |
 | `cicero tag rename Proofs "Proofs 2026"` | renames a tag. The families that have it keep it. Stops when another tag has that name |
 | `cicero tag delete Proofs <tags…>` | deletes tags: they come off every family. The fonts stay |
 | `cicero folder create "Client A"` | makes a folder. Nothing changes when there’s a folder of that name in the same place |
@@ -306,7 +310,6 @@ For a font a document needs that isn’t in the library, `failed` has only `fami
 - `document`: `path`, and `fonts`: `name` (as the document gives it), `family`, `style`, `postScriptName`, `status` (`active`, `inactive`, `onlineOnly` or `missing`) and `embedded` (in a PDF).
 - `export`: `path` (the folder or ZIP archive), `families`, `fileCount`, and `failed` (`family`, `reason`).
 - `list languages`: `id` (ISO 639-3), `name`, `autonym` (its name in the language), `scripts`, `speakers`.
-
 - `status`: `familyCount`, `styleCount`, `onlineOnlyFileCount` (font files in your locations that are online only), `activeFamilyCount`, `lastScan`, `hidden` (the fonts this answer leaves out: `systemFonts`, `adobeFonts`, `proofingFonts`), `locations` (`id`, `name`, `path`), `problems` (`kind`: `installedTwice`, `missing`, `unreadable`, `external`, `duplicates` or `sharedNames`; `message`; `paths`).
 - `coverage`: `family`, `style`, `set` or `text`, `covered`, `missingCount`, `missing` (`character`, `unicode` like `"U+0151"`).
 - `compare`: `png` (the picture’s full path), `width` and `height` (in pixels), `text`, `sample` (`pangram` or `wikipedia`, with `--sample`), `article` (with `--sample wikipedia`: its `title`, `url` and `language`), `size`, and `samples`, from the top of the picture: `family`, `style`, `postScriptName`, `path`, `missingCount`, `missing` (as for `coverage`), and `unreadable: true` when Cicero can’t read the font’s file.

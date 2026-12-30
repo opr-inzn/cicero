@@ -44,8 +44,4 @@ New to Cicero? Start with [Getting started](getting-started.md). To open this gu
 
 ## Help translate Cicero
 
-Do you speak German, French, Spanish or Italian? Your help with Cicero’s translations would be very welcome, especially if you know the words type designers and graphic designers use in your language.
-
-**[Review the translations](https://cicero.maximilianinzinger.com/translations/)** in your browser: choose a language, approve the texts that read well and correct the ones that don’t, then click **Submit review**. You don’t need an account, and you don’t have to do them all: even one correction helps. Your progress is saved in your browser, so you can submit some now and more later.
-
-To help with another language, [open an issue on GitHub](https://github.com/opr-inzn/cicero/issues/new) and say which one.
+Do you speak German, French, Spanish or Italian? **[Review the translations](https://cicero.maximilianinzinger.com/translations/)** in your browser, without an account. Even one correction helps, and your progress is saved, so you can do more later. For another language, [open an issue on GitHub](https://github.com/opr-inzn/cicero/issues/new).

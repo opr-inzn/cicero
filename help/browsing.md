@@ -8,7 +8,7 @@ Click an item in the sidebar, like **All Fonts**, a location or a folder, and th
 
 ### Names in your language
 
-A font can name its family in other languages too, as many Japanese, Chinese and Korean fonts do. When it has a name in your Mac’s language, the first in **System Settings → General → Language & Region**, Cicero shows the family by that name and sorts it by it: Hiragino Sans is ヒラギノ角ゴシック on a Mac in Japanese. With English first, families show by their own names. The **Family** row in the [Info panel](#see-a-fonts-details) has the family’s own name, and searching finds either.
+Many Japanese, Chinese and Korean fonts also have a name in their own language. When a font has a name in your Mac’s first language, Cicero shows and sorts the family by it: Hiragino Sans is ヒラギノ角ゴシック on a Mac in Japanese. Searching finds both names, and the **Family** row in the [Info panel](#see-a-fonts-details) has the family’s own.
 
 ## Choose a view
 
@@ -52,7 +52,9 @@ Cicero remembers the columns you show and their widths. When the window gets nar
 
 One tile per family, with a large sample (“Aa Gg 123”, or your own preview text), the name, with the family’s stars at the right if you’ve [rated](organizing.md#ratings) it and a note symbol if it has a [note](organizing.md#notes), what the family’s styles span, like “9 Weights · 3 Widths” or “8 Weights · 16 Styles”, and, at the bottom right, what kind of fonts it has, like “OTF” or “TTF”, read from the font, as in the Format column. A variable family has a small symbol of sliders next to it (see [Status tags](#status-tags)). Hold the pointer over the caption to read all of it.
 
-The tiles fit the type: **Size** in [Preview Options](#change-the-preview-text-and-size) makes it bigger or smaller, and the tiles grow and shrink around it. Every font is at the size you chose: the tiles are as wide as the fonts in your library need, monospaced and wide fonts included, and they keep that width in every list and search, so the rows don’t change as you click from one to the next. Only the widest few, like fonts with long swashes or very extended ones, are drawn a little smaller, and they still grow and shrink with the rest. With the Info panel open, every sample is a little smaller, all alike, so the tiles keep their places, and **Size** in Preview Options says how big they are then, like 37 pt for 48; closing the panel brings back your size. Small type gives low tiles, up to five in a row; bigger type gives fewer, bigger tiles, down to one in a row, as wide as your preview text needs. The letters sit on one line across all the tiles, centred in them. However many tiles are in a row, they fill the window’s width, and wider tiles are taller. Opening the Info panel makes them narrower, not fewer.
+**Size** in [Preview Options](#change-the-preview-text-and-size) makes the type bigger or smaller, and the tiles grow and shrink with it: up to five in a row with small type, down to one with big type. Every font is drawn at the size you chose, except the widest few, which are a little smaller.
+
+With the Info panel open, all samples get a little smaller, so the tiles keep their places. **Size** then shows the smaller size too. Close the panel, and your size is back.
 
 The grid is the view Cicero starts with.
 
@@ -73,11 +75,16 @@ A small gray symbol of sliders marks a variable family: next to the format at th
 
 ## Search
 
-Type in the search field in the toolbar. Cicero shows the families in the current sidebar item whose name, foundry or [note](organizing.md#notes) has a word that begins with what you type, or the name, PostScript name, designer or vendor ID of one of its styles. So **am** finds American Typewriter, but not every family from a foundry with “am” inside its name. When no word begins with what you type, Cicero looks inside the words of names too, so **vetica** still finds Helvetica. Spaces, hyphens, underscores and dots in names don’t have to be typed: **sourcetype** finds Source Type, from four letters on.
+Type in the search field in the toolbar. Cicero searches the current sidebar item for words that begin with what you type, in:
 
-As you type, the search field suggests up to eight families whose names begin with it, or have a word that does, each with “Aa” in its own letters. Choose one to search for its whole name: that family is selected and brought into view.
+- the family’s name, foundry and [note](organizing.md#notes)
+- its styles’ names, PostScript names, designers and vendor IDs
 
-You can also search for what kind of family it is, whatever it’s called:
+So **am** finds American Typewriter. When no word begins with what you type, Cicero looks inside names too: **vetica** finds Helvetica. From four letters on, you can leave out spaces, hyphens, underscores and dots: **sourcetype** finds Source Type.
+
+As you type, the search field suggests up to eight families, each with “Aa” in its own letters. Choose one to select that family and bring it into view.
+
+You can also search for a kind of family:
 
 | Type | To find |
 | --- | --- |
@@ -86,40 +93,62 @@ You can also search for what kind of family it is, whatever it’s called:
 | **italic** | Families with italics |
 | **serif**, **sans**, **script**, **ornamental**, **symbol** or a classification of your own | Families in that classification. **handwriting** finds scripts too, and **dingbats** symbols |
 | **slab** | Slab serifs, as their fonts say |
-| **display** or **text** | Families made for large or small sizes: their names say so, like Display, Headline or Poster and Text, Caption or Micro, or they’re variable fonts with an optical size axis. **display** finds ornamental families too |
+| **display** or **text** | Families made for large or small sizes, by their names (like Headline or Caption) or an optical size axis. **display** finds ornamental families too |
 | **condensed**, **compressed**, **narrow**, **compact** or **slim**, and **extended**, **expanded** or **wide** | Families with styles narrower or wider than normal |
 | A tag | Families with that tag |
 | **otf**, **ttf**, **ttc**, **otc** | Families with fonts in that format, as the **Format** column shows it |
 
-Words find the families that match each of them, so **variable sans** shows the variable sans serifs, and **inter variable** shows Inter if it’s variable. A word like these finds a family by what it is, by its name and its styles’ names, and by your note, but not by its foundry, designer or PostScript names: **mono** shows monospaced fonts and fonts with Mono in their names, not every font from Monotype.
+These words don’t search foundries, designers or PostScript names, so **mono** doesn’t find every font from Monotype.
 
-Search for a style, like **italic**, **bold**, **light** or **condensed bold**, and the previews show it: each family in its italic, bold, light or condensed bold style, or the nearest one it has. A font page shows it too, until you choose a **Style** there. A word that’s part of a family’s name stays its name: **avenir next condensed** shows Avenir Next Condensed as usual. Spell the word out: **it** or **bd** don’t change the previews.
+Combine words to narrow the search: **variable sans** shows the variable sans serifs, and **inter variable** shows Inter if it’s variable.
+
+Search for a style, like **italic** or **condensed bold**, and the previews show each family in that style, or the nearest one it has. A font page does too, until you choose a **Style** there. Spell the word out: **it** or **bd** don’t change the previews. A word that’s part of a family’s name counts as its name, as in **avenir next condensed**.
 
 ### Filter by style and figures
 
-Click in the search field, and the rules panel opens under the toolbar with a first rule row ready to use. Change its field to filter by style or figures: **Weight** (the weights in your library, also lighter or heavier than a weight), **Width** (the widths in your library, also narrower or wider than a width), **Figures** (**are** / **aren’t** **Tabular**, **Proportional**, **Lining** or **Oldstyle**), and **Kind** (**Color**, **Italic**, **Monospaced**, **Optical Size** or **Variable**). With **All** of the rules, the style rules hold for one style together: **Italic** and **Bold** show the families that have a bold italic, in their bold italic, and **Variable** and **Italic** those with a variable italic.
+Click in the search field, and the rules panel opens under the toolbar with a first rule. Choose its field:
 
-Tabular figures are all the same width, for columns of numbers; proportional figures take only the width each digit needs; lining figures sit at capital height; oldstyle figures sit like lowercase letters, for numbers in text. A family has them when its figures are made like that, or when one of its features turns them on. With the rule, the previews show them.
+- **Weight** or **Width:** one that’s in your library, or everything lighter, heavier, narrower or wider.
+- **Figures:** **Tabular** (all the same width, for columns of numbers), **Proportional** (each as wide as it needs), **Lining** (as tall as capitals) or **Oldstyle** (like lowercase letters, for numbers in text). It also finds families that have them as an OpenType feature, and the previews show them.
+- **Kind:** **Color**, **Italic**, **Monospaced**, **Optical Size** or **Variable**.
+
+With **All**, one style has to match all of these: **Italic** and **Bold** find the families that have a bold italic, and the previews show it.
 
 ### Filter by rules
 
-Most items in the sidebar can be a filter too: **Active**, **Inactive**, **System Fonts**, a location or a folder inside it, a folder, a tag, a foundry, a classification or a coverage set, also one you hid from the sidebar, like the foundries. **All Fonts**, **Recents**, **Temporary**, **Conflicts** and smart folders can’t; click them in the sidebar instead. Type a word of its name, like **lic** for the tag Licensed, and choose it from the suggestions, under the name of its section. Type **!** first, like **!lic**, for the opposite. Or, while the rules panel is open, right-click the item in the sidebar and choose **Add “Licensed” to Search** or **Remove “Licensed” from Search**.
+Each filter is a rule: a field, a comparison and a value, like **Tag is Licensed**. Click **+** to add a rule after it and **−** to remove it. With more than one, choose **All** or **Any**. You can use every field a [smart folder](organizing.md#smart-folders) has.
 
-The rules panel closes when you leave the search field with nothing filtered. Press Esc in the search field to clear the text, then the rules, then to leave it. Each filter is a rule row, as in the Finder: a field, a comparison and a value, like **Tag is Licensed**, with **−** to remove it and **+** to add a rule after it. Change any part of a rule there, or pick any field a [smart folder](organizing.md#smart-folders) has, like **Rating**, **Designer**, **Format** or **Date Added**. With more than one rule, choose **All** or **Any** of them.
+Sidebar items can be filters too, even hidden ones:
 
-The rules filter the sidebar item you’re in, shown after **In:**, and stay while you click other sidebar items; click **All Fonts** in the sidebar to look in your whole library. So with **Inactive** selected, **Classification is Serif**, **Folder isn’t in Client A** and **Tag is Licensed** show the inactive serif families with the tag Licensed that aren’t in the folder Client A. Select several sidebar items to start from the fonts in any of them.
+- Type a word of the item’s name, like **lic** for the tag Licensed, and choose it from the suggestions. Type **!lic** for the opposite.
+- Or, while the rules panel is open, right-click the item and choose **Add “Licensed” to Search** or **Remove “Licensed” from Search**.
 
-Click **Clear** to remove the rules and the search, or **Save as Smart Folder** to keep them as a smart folder, with the sidebar item as one more rule (several sidebar items as a group of **Any**). The button is dimmed when a smart folder can’t keep the same fonts: for typed words, **Recents**, **Temporary**, a smart folder with no rules, **Any** of rules that hold a group (in the panel, or in a smart folder you’re in), or among several sidebar items one that needs more than one rule, like a smart folder with several rules. The rules also filter a list of similar fonts or of a document’s fonts; there, the panel has no **In:** and can’t be saved.
+This works for **Active**, **Inactive**, **System Fonts**, locations and the folders inside them, folders, tags, foundries, classifications and coverage sets.
+
+The rules filter the sidebar item you’re in, shown after **In:**. They stay when you click another item. To search your whole library, click **All Fonts**. For example, with **Inactive** selected, **Classification is Serif** and **Tag is Licensed** show the inactive serif families with that tag.
+
+- **Save as Smart Folder** keeps the rules as a smart folder, with the sidebar item as one more rule. It’s dimmed when a smart folder can’t find the same fonts, for example when you typed words or are in **Recents** or **Temporary**.
+- **Clear** removes the rules and the search.
+- **Esc** in the search field clears the text first, then the rules, then leaves the field.
+
+The rules also filter a list of similar fonts or of a document’s fonts, but you can’t save them there.
 
 ## Find similar fonts
 
-Right-click a family and choose **Show Similar Fonts**, or select it and choose **Fonts → Show Similar Fonts**. The browser shows the family and the 12 families in your library that look most like it, the closest first, in the view you’re using. A bar above them says whose they are. To go back to what you were looking at, a font page too, click **Done** in the bar, or choose an item in the sidebar. Search works within them, and in the list they stay closest first until you click a column’s title to sort by it.
+Right-click a family and choose **Show Similar Fonts**, or select it and choose it from the **Fonts** menu. The browser shows the family and the 12 in your library that look most like it, the closest first. Search works within them. To go back, click **Done** in the bar above them, or choose a sidebar item.
 
-To find fonts like one style, like a condensed or an italic, right-click the style in the **Styles** of the family’s page and choose **Show Similar Fonts**. The browser shows the families that have a style of the same kind, the closest first, each in that style: a condensed style finds condensed styles, and an italic italics. While a search shows a style of each family, like **Condensed** or **Italic**, **Show Similar Fonts** finds fonts like the style you see too.
+To find fonts like one style, like a condensed or an italic, right-click the style on the font page and choose **Show Similar Fonts**. It finds families with a style of the same kind and shows them in it. The same happens while a search shows a style of each family, like **Italic**.
 
-Cicero compares the letters of each family’s regular style: how tall its lowercase is against its capitals, how far its ascenders and descenders reach, how heavy its stems are, how much its strokes change from thick to thin and at what angle, how wide its letters are and how much room it leaves around them, how far it leans, whether it has serifs and how long and thick they are, how open its c and e are, how square its o is, whether its a and g have one story or two, whether it’s monospaced, and whether the ends of its strokes are rounded. It also looks at them with a model that has learned from thousands of freely licensed fonts what letters of a kind look like, so scripts, stencils and other unusual families find their own kind too. Families of different classifications count as further apart. A family with rounded letters, or Rounded in its name, lists rounded families first, and its own version that isn’t rounded, like Diatype for Diatype Rounded, among them. A family that has only italics, like a script or a family whose italics come as a family of their own, lists only italics: the italics of other families, compared with their italic style, and families whose letters lean. Of families whose names say what size they’re for, like Text and Caption or Display and Headline, a text one lists text ones first and a display one display ones, then its own sibling for the other size. Copies of one design, as their names say, like a trial, a variable font, a family for each weight, one for Cyrillic or the small capitals, expert set or alternates older families come with, are listed once, the closest of them, and the family’s own copies not at all. It measures the letters on your Mac, once Cicero has checked your fonts’ characters: a few seconds for a thousand families the first time, then only new and changed files.
+How Cicero compares fonts:
 
-A family without the Latin letters Cicero measures, like most fonts for other scripts and symbol fonts, has no similar fonts: **Show Similar Fonts** is dimmed. Fonts you’ve hidden from your lists, like the ones that come with macOS while **Show system fonts** is off, aren’t among the similar ones.
+- It measures the letters of each family’s regular style: proportions, weight, contrast, width, spacing, slant, serifs, the shapes of a and g, and more.
+- A small model that has learned from thousands of freely licensed fonts also looks at the letters, so scripts, stencils and other unusual families find their own kind.
+- Rounded families list rounded ones first, italic-only families list only italics, and text and display families list their own kind first.
+- Several versions of one design, like a trial and a variable font, are listed once. The family’s own versions aren’t listed.
+
+All of this happens on your Mac: a few seconds for a thousand families the first time, then only for new and changed files.
+
+**Show Similar Fonts** is dimmed for families without the Latin letters Cicero measures, like symbol fonts and most fonts for other scripts. Fonts you’ve hidden from your lists aren’t among the similar ones.
 
 ## Select fonts
 
@@ -150,20 +179,74 @@ Press Space, or choose **Fonts → Quick Look** (⌘Y), to see the selected fami
 
 ## Open a font page
 
-Double-click a family, or select it and press ↩, ⌘O or ⌘↓ (**Fonts → Open**). The font page opens over the browser. To go back, press Esc or ⌘← (**View → Back**), or click the back button in the toolbar.
+Double-click a family, or select it and press ↩, ⌘O or ⌘↓ (**Fonts → Open**). To go back, press Esc or ⌘← (**View → Back**), or click the back button in the toolbar.
 
-From top to bottom, a font page has:
+At the top are the family’s name, its foundry, and how many styles it has and how many of them are active. On the right are **Activate** and **Deactivate**. When Cicero can’t turn a family off, **Deactivate** is dimmed; hold the pointer over it to see why. A family from [Adobe Fonts](activating.md#adobe-fonts) has **Manage in Adobe Fonts** or **Manage in Creative Cloud** instead.
 
-- **The header:** the family name in its own regular style, then its foundry, “Variable” for a variable font, and how many styles it has and how many of them are active, partly active (on in Adobe apps only) and inactive. On the right, **Activate** and **Deactivate**. When Cicero can’t turn a family off, **Deactivate** is dimmed; hold the pointer over it to see why. A family from [Adobe Fonts](activating.md#adobe-fonts) has **Manage in Adobe Fonts** instead, which opens its page on the Adobe Fonts website (or **Manage in Creative Cloud**, which opens the Creative Cloud app, when Cicero can’t find the page).
-- **The text:** a large sample you can type into. Choose a **Style** (until you do, it’s the regular style, or the style you search for, like **italic**; a variable font is otherwise at its default, the origin its styles are drawn from), set the **Size** from 12 to 240 pt, and align the text left, center or right. **Tracking** adds space between the letters, from −10 to 40 % of the em, on top of the font’s kerning; it’s for font pages only, as the other views show every font with its own spacing. **Leading** sets the space between its lines, from 80 to 200 % of the size; 120 % at first. Cicero remembers your text. Delete it all and click somewhere else, and “Sphinx of black quartz, judge my vow.” is back. For a random text, right-click it and choose **Pangram**, or **Wikipedia** and a language for a text from a random article (your Mac’s languages first, the others in **Other Languages**); a line under a Wikipedia text names its article, and a click on it opens the article. To try your text in more styles at once, choose **Add Sample** at the end of the **Style** menu: each sample has its own text, and its own style menu above it with a button to remove it, and the size, tracking, leading, alignment and case apply to all of them. Cicero keeps a family’s samples for the next time you open its page. Right-click it, or the header, for the family’s menu, as in the browser: give it tags or a rating, add it to a folder or change its classification, among others. The text’s menu starts with **Cut**, **Copy** and **Paste**. **Features** turns the style’s [OpenType features](#try-opentype-features) on or off. For a variable style, **Axes** shows its [axes](#try-variable-axes) in a panel under the button. Once you’ve moved an axis there, the Style menu says **Custom**: choosing a style, or **Reset All** with the axes, goes back.
-- **Styles,** when the family has more than one: each style set in itself, with its name, its weight and its place on the axes the styles differ on, like **Weight** and **Slant** (shown when they differ on two or more of them), and a switch to turn just that style on or off. Its status says how it’s on, like “Active until Cicero quits”. Right-click a style for its menu: activate or deactivate it, turn it on just for now, reveal its file, copy its PostScript name, or move it to the Trash. Under the family’s name, it has the family’s **Add to Folder**, **Tags**, **Rating** and **Classification** too.
-- **Glyphs:** every character in the style the text is set in, the one chosen in the **Style** menu, at its axes as you’ve moved them, grouped by kind in the order a type designer would list them, under a bar for each kind, like the column headings in the Finder: **Latin**, **Stylistic Sets**, **Character Variants**, **Stylistic Alternates**, **Swashes**, **Figures**, **Symbols**, **Forms**, each other script, **Graphical** and **Marks**. While you scroll, the bar and the heading of the group you’re in stay at the top of the window, on a white background, and the next group’s heading takes their place when it reaches them. Under **Latin**: **Uppercase** and **Lowercase** from A to Z, then **Uppercase Accents** and **Lowercase Accents** (with the other Latin letters, like Æ, Þ and ß, and ə, ɛ and ɔ, which languages are written with), **Small Caps** (Latin’s, with the figures and signs), **IPA** (the International Phonetic Alphabet, the letters linguists write sounds with, like ᴀ, ʘ, ɐ and ʔ, then in a row of their own the raised ones, like ʰ and ʷ), **Ligatures** and **Localized Forms** (the letters a font draws differently for a language, like Turkish or Catalan, in a row for each language, named above it; another script’s, like Bulgarian’s, are under that script). Under **Stylistic Sets**, **Character Variants**, **Stylistic Alternates** and **Swashes**: a group for each stylistic set, character variant, stylistic alternates feature and swash feature that draws any of the font’s characters anew, named as the font names it, like ABC Repro’s **Smallsize Centered**, with the set it is after the name, like (Stylistic Set 15) (even one that draws only one character, like a single-storey a; a glyph that several of them draw is in the first group only; capitals first, each followed by its accented ones, like D, Ď and Đ, then lowercase letters the same way, then figures and signs; the set’s subscripts, tabular, case-sensitive, oldstyle and other forms are in its group too, each after the set’s own glyph). Under **Figures**: **Proportional Figures** and **Tabular Figures**, **Fractions**, **Superscript**, **Subscript**, **Numerators**, **Denominators**, **Ordinals**, **Circled Figures** (like ①, ㉑ and ❶, and the Chinese ㊀ and ㈠, a row for each kind, from ⓪ up) and **Roman Numerals** (capitals like Ⅻ, then small ones like ⅻ). Under **Symbols**: **Punctuation and Symbols** (with signs like Ω for ohms and µ for micro), **Currency** (with the florin ƒ; oldstyle signs, like an oldstyle $, in a row of their own), **Mathematical Operators**, **Letterlike Symbols** (the letters mathematics uses, like ℍ, ℝ, ℵ and 𝐀, a row for each style: bold, italic, script, blackletter, double-struck and so on, capitals first), **Arrows** (with harpoons, like ⇌) and **Case-Sensitive Forms**. Under **Forms**: **Initial Forms**, **Medial Forms**, **Final Forms** and **Isolated Forms** (the letters a font draws for the start, middle and end of a word and for a letter alone, like the Latin ones of fonts like ABC Repro; another script’s, like Arabic’s or Greek’s, are under a **Forms** bar of their own right after that script; capitals first, then lowercase letters, accented ones, figures and signs, then other scripts’ letters, each followed by its own alternates with a dot in your accent color). Then each other script: a script with capitals and small letters, like Greek, Cyrillic or Armenian, has Latin’s groups under its bar, like **Greek**: **Uppercase** (Α to Ω), **Lowercase** (α to ω), **Uppercase Accents** and **Lowercase Accents** (the other letters, like Ά, ς, Ё and Ђ), **Small Caps**, **Localized Forms** (like Bulgarian’s and Serbian’s Cyrillic letters), **Figures**, **Punctuation and Symbols**, **Case-Sensitive Forms**, then **Marks**. A script without capitals, like Hebrew, Arabic or Thai, or of which the font has only a few, has **Letters** instead of the four letter groups, like **Arabic**: **Letters** (each with the letters built on it, like آ أ إ after ا), **Presentation Forms** (like שׁ, or Arabic’s letters as they look at the start, middle or end of a word), **Initial Forms**, **Medial Forms**, **Final Forms** and **Isolated Forms** (those of its letters that have no presentation form of their own), **Figures** (like ١٢٣), **Punctuation and Symbols** (like ، and ؟) and **Marks** (like the vowel marks and Hebrew’s cantillation marks). A script of which the font has only one kind, like a Latin font’s Δ and Ω, is one group, its bar alone, like **Greek**. A sign or mark several scripts share, like the danda or Arabic’s comma, goes with the script the font is for; Greek’s and Cyrillic’s letters go by alphabet, Ά after Α, Ё after Е. Then **Graphical** for pictures, like emoji, hearts, stars, check marks and dingbats, then the glyphs a font keeps in private use, like its foundry’s logos and icons (those named after a character, like the shifted tone marks of a Thai font, go right after that character, and an older font’s small capitals, superiors and ligatures kept there, like a.sc, h.superior or f_i, go with the **Small Caps**, **Superscript** or **Ligatures**), and last, under **Marks**, **Diacritical Marks** and **Combining Marks**. The number of glyphs at the top is the font’s total, the same as in **Info**, so it can be higher than the number of glyphs listed. A font without Latin letters, like an Arabic or a Syriac font, starts with its scripts, the one it has the most characters of first, and its ligatures follow them. Within a group, characters are in Unicode order, but **Superscript**, **Subscript**, **Numerators** and **Denominators** start with their figures from 0 to 9, then their signs, brackets first, like ⁽ ⁾ ⁺, then their letters, like ⁱ and ⁿ, and the glyphs the font’s features draw, like a.sups, start a row of their own in the same order, **Fractions** starts with the fraction slash, then goes from ⅒ to ⅞, and **Uppercase Accents** and **Lowercase Accents** are in the order the font editor Glyphs lists them, alphabetically by glyph name: á, ă, â, ä, à, ā, ą, å, ã, then æ and ǽ, then the c’s, with ɛ among the e’s, ø after ō and ß after the s’s. **Punctuation and Symbols** and **Mathematical Operators** are in a type designer’s order too: . , : ; first, then dashes, brackets in pairs, quotes, and symbols like @ & ¶ §; the operators start with + − × ÷ = and end with % and ‰, which Glyphs counts as operators, like ^. The `` ` `` is with the **Diacritical Marks**. Case-sensitive forms are in the same order. Glyphs that draw nothing, like the empty ones a trial font keeps for the characters it leaves out, aren’t listed, nor are spaces. The glyphs the style’s features draw in place of characters are in their groups too, like its small capitals (smcp and c2sc), tabular figures (tnum), superscripts (sups) and case-sensitive forms (case); click one to see which feature draws it. Small capitals are in the same order, from a, á, ă and the other a’s to z (Greek’s and Cyrillic’s in groups of their own, after their letters), a capital’s right after its lowercase letter’s, then figures and signs, each followed by its own alternates with a dot in your accent color, like the Turkish one with a dot on the i. The glyphs in the other groups are followed by their alternates too, like a tabular slashed zero after the tabular zero, or a Bulgarian letter’s alternate after the Bulgarian letter. Glyphs that mix forms you can’t use together, like a subscript numerator or a numerator of ½, aren’t listed, and **Numerators** and **Denominators** only list figures, the ones fractions are made of. Nor are tabular or case-sensitive numerators, denominators, superscripts and subscripts, which look like the plain ones. An older font’s small capitals that it also keeps at private-use codes are listed there too, rather than with the letters. The alternates its other features offer, like a slashed zero, titling capitals or historical forms, follow the characters they’re for, each with a dot in your accent color, and so do those several features draw together, like a titling slashed zero; click one to see which features offer it, by the names the font gives them. Every glyph is listed, however many a font has. Figures are listed by style instead, each style starting a row: lining figures, then oldstyle ones, which are a set of figures of their own, so without a dot. A font with more styles has a row for each, like STIX Two Text: its own figures, proportional lining ones (pnum), oldstyle ones (onum), then proportional oldstyle ones (onum and pnum). Currency signs are listed by style too. Each figure is followed by its own alternates in that style, like a slashed zero after the 0, or an oldstyle slashed zero after the oldstyle 0. Under **Tabular Figures** the signs that go with them come last, like a tabular dollar. The ligatures the style makes are in the Ligatures group, in a section per feature, like **Standard Ligatures** (see [See a font’s ligatures](#see-a-fonts-ligatures)). To make the glyphs bigger or smaller, choose **View → Zoom In** or **Zoom Out** (⌘+ and ⌘−): the cells grow or shrink in five steps, and the glyph at the top stays there. Cicero keeps the size for every font page. To find characters, type into the filter field: a character, part of its Unicode name, or a code like U+00E9. Ligatures made of what you type show too: “f” finds ff, fi and ffl. Click a character to see it large, with its name, its Unicode code and its HTML entities (the named one when HTML has one, like `&eacute;`, and the numeric one, like `&#xE9;`, which works for any character). **Copy Character** there puts it on the clipboard and closes the popover, and the bottom of the window says what was copied. Esc, a click outside the popover, or a click on the open character closes it. Right-click a character for **Copy Character**, **Copy Unicode** and **Copy HTML Entity**. To select several glyphs, ⌘-click them, or ⇧-click to select every glyph between two; ⌘A selects every glyph the filter shows, and Esc clears the selection. The popover then shows them on top of each other on the baseline, the glyph you clicked last solid and the others see-through behind it: **Copy Characters** copies their characters with a space between them, and **Copy as Vectors** one SVG file for each glyph. Drag them to the Finder or another app for one SVG file each, or right-click one and choose **Copy 3 Glyphs as Vectors**, with the number you selected. A glyph a feature draws copies the character it stands for, which looks like the glyph where the feature is on. Pasted into the text at the top of the page, it shows as the glyph you copied, an alternate as that alternate, in whichever of the family’s styles the text is set in; other fonts’ pages show the plain character. A glyph copied with **Copy as Vector** pastes there the same way. **Copy as Vector**, there and in the right-click menu, copies the glyph’s own outline, as the page shows it, in the style chosen and at its axes as you’ve moved them: paste it into Illustrator, InDesign or another design app as a shape you can edit, or as SVG code into an app that takes it, like Figma, or a text editor. Pasted into Messages, Mail or the Finder, it’s an SVG file named after the style and the glyph, as when you drag it out. It’s how you take out the shape of an alternate, or of a glyph a feature draws. To make a file of it, drag the glyph out of the page into the Finder: it becomes an SVG file named after the style and the glyph, like “Inter Regular a.ss01.svg”. Dragged into a design app, it’s a shape there too. The outline is black, at 100 points to the em (1000 in an SVG file or SVG code, so the font editor Glyphs shows it sharp), in a frame from the font’s descender to its ascender and across the glyph’s width, so glyphs from one font line up on a baseline; a glyph that reaches further gets a bigger frame, so nothing of it is cut off.
+Right-click the header, the text or a style to give the family a tag or a rating, add it to a folder or change its classification.
+
+### The sample text
+
+Click the text and type. Cicero remembers it. Delete it all, and “Sphinx of black quartz, judge my vow.” is back. The bar above the text has:
+
+- **Style:** the regular style until you choose another. A variable font starts at its default. Once you’ve moved an axis, it says **Custom**.
+- **Size** (12 to 240 pt), **Tracking** (−10 to 40 % of the em), **Leading** (80 to 200 %, 120 % at first) and the alignment.
+- **Features:** see [Try OpenType features](#try-opentype-features).
+- **Axes,** for a variable font: see [Try variable axes](#try-variable-axes).
+
+To try your text in several styles at once, choose **Add Sample** at the end of the **Style** menu. Each sample has its own text and style menu, and a button to remove it. Size, tracking, leading, alignment and case apply to all of them. Cicero keeps a family’s samples for the next time you open its page.
+
+For a random text, right-click the text and choose **Pangram**, or **Wikipedia** and a language. Click the line under a Wikipedia text to open its article.
+
+### Styles
+
+When a family has more than one style, each is listed in its own letters, with its weight, its status and a switch for just that style. When the styles of a variable family differ on two or more axes, their places on them show too.
+
+Right-click a style to activate or deactivate it, turn it on just for now, reveal its file, copy its PostScript name or move it to the Trash.
+
+### Glyphs
+
+Below the styles is every glyph of the style you chose, grouped the way a type designer would list them:
+
+| Section | Groups |
+| --- | --- |
+| Latin | Uppercase and lowercase letters, accents, **Small Caps**, **IPA**, **Ligatures** and **Localized Forms** |
+| Stylistic Sets, Character Variants, Stylistic Alternates, Swashes | One group for each feature, with the name the font gives it |
+| Figures | **Proportional Figures** and **Tabular Figures**, **Fractions**, **Superscript**, **Subscript**, **Numerators**, **Denominators**, **Ordinals**, **Circled Figures** and **Roman Numerals** |
+| Symbols | **Punctuation and Symbols**, **Currency**, **Mathematical Operators**, **Letterlike Symbols**, **Arrows** and **Case-Sensitive Forms** |
+| Forms | Letters drawn for the start, middle or end of a word, or for a letter alone |
+| Other scripts, like Greek or Arabic | A section for each, with its own letters, figures, punctuation and marks |
+| Graphical | Pictures like emoji, stars and dingbats, then a foundry’s own logos and icons |
+| Marks | **Diacritical Marks** and **Combining Marks** |
+
+A font without Latin letters starts with its own scripts. Spaces and empty glyphs aren’t listed, so the number at the top, the font’s total, can be higher than what you see.
+
+**Alternates**, like a slashed zero, follow the character they’re for, with a dot in your accent color. Click one to see which feature draws it.
+
+- **Find a glyph:** type a character, part of its Unicode name or a code like U+00E9 into the filter field. “f” finds ff, fi and ffl too.
+- **Zoom:** choose **View → Zoom In** or **Zoom Out** (⌘+ and ⌘−). Cicero keeps the size for every font page.
+- **Details:** click a glyph to see it large, with its name, Unicode code and HTML entities.
+- **Select several:** ⌘-click or ⇧-click glyphs, or press ⌘A for all the filter shows. The popover then shows them on top of each other on the baseline. Esc clears the selection.
+
+### Copy a glyph
+
+Click a glyph, or right-click it, and choose:
+
+- **Copy Character** to copy it as text. An alternate copies the character it stands for. Pasted into the text on the family’s font page, it shows as the alternate you copied.
+- **Copy as Vector** to copy its outline, in the style and at the axes you chose. Paste it into Illustrator, InDesign or another design app as a shape you can edit, or as SVG code into an app like Figma.
+- **Copy Unicode** or **Copy HTML Entity**, in the right-click menu.
+
+With several glyphs selected, **Copy Characters** puts a space between them, and **Copy as Vectors** makes one SVG file for each.
+
+You can also drag a glyph out of the page: into a design app as a shape, or into the Finder as an SVG file, like “Inter Regular a.ss01.svg”. Outlines are black, 1000 units to the em in an SVG file, and glyphs of one font line up on the baseline.
 
 ## See a font’s ligatures
 
-Under **Glyphs**, in the **Ligatures** group, a font page lists the ligatures the style makes: single glyphs that stand for several characters, like ﬁ for “fi”. Most fonts give ﬁ and ﬂ a character of their own too; they’re listed once, under their ligature feature, and clicking one shows its character’s code, like U+FB01. They’re grouped by the OpenType feature that makes them: **Standard Ligatures**, which apps use unless you turn them off, then **Discretionary**, **Historical**, **Contextual** and **Required Ligatures**. Ligatures of another script’s letters, like Arabic’s or Hebrew’s, are under that script. Each shows the ligature’s glyph in a cell like a character’s; hold the pointer over it to see the characters it stands for. Click one to see it large, with its characters and its feature, and its own code when it has one, like U+FB04 for ﬄ. **Copy Characters** there, or in its right-click menu, puts the characters on the clipboard, and **Copy Unicode** in the menu that code, when it has one. Pasted into the text at the top of the page, the characters show as the ligature, even one you’d otherwise have to turn on. **Copy as Vector**, in both, copies the ligature’s outline, and you can drag it out of the page, as with any glyph.
+Ligatures are single glyphs that stand for several characters, like ﬁ for “fi”. On the font page, the **Ligatures** group under **Glyphs** lists them by the feature that makes them: **Standard Ligatures**, which apps use unless you turn them off, then **Discretionary**, **Historical**, **Contextual** and **Required Ligatures**. Ligatures of other scripts, like Arabic’s, are under that script.
 
-Cicero lists the ligatures of characters you can type. Ligatures of alternates, or of forms only other features make, are left out, and so are fonts that make ligatures the Apple way (AAT) rather than the OpenType way. To try discretionary ligatures in the text on the font page, turn them on with [Features](#try-opentype-features) on the font page.
+Hold the pointer over a ligature to see its characters, or click it to see it large. **Copy Characters** copies the characters; pasted into the text on the font page, they show as the ligature. **Copy as Vector** copies the outline, and you can drag it out, as with any glyph.
+
+Not listed are ligatures of alternates, ligatures that need another feature, and those of old Apple fonts (AAT). To try discretionary ligatures in the text, turn them on in [Features](#try-opentype-features).
 
 ## See a font’s details
 
@@ -178,7 +261,7 @@ The panel describes the family’s regular style. It shows:
 - version, designer, manufacturer, and the vendor ID: the four letters a foundry registers, like ADBE for Adobe
 - the weight range of a variable font
 - number of glyphs, format, embedding and copyright. **Format** says how the font draws its glyphs, whatever the file’s name ends with: **OpenType TrueType** or **OpenType PostScript**, or **OpenType PostScript (CFF2)** for a variable font with PostScript outlines, and **Font Collection** for a file that holds more fonts. **Embedding** is what the font’s license lets a document do with it, as the font says: **Installable**, **Editable** (the document can be edited with the font in it), **Preview & Print** (viewed and printed, not edited) or **Restricted** (not embedded at all)
-- **Languages** the font supports, like “213 languages, including English, German, …”. **Show All** lists them by script, with a search field; a green checkmark marks full support, a grey one support without some less common characters, and a key under the list says so. Click a language with a grey checkmark to see the rare characters it lacks. A search also finds the languages the font doesn’t support; click one to see the characters it lacks, and **Copy Characters** to copy them. See [Languages](character-sets.md#how-cicero-decides-a-font-supports-a-language).
+- **Languages** the font supports, like “213 languages, including English, German, …”. **Show All** lists them by script, with a search field; a green checkmark marks full support, a gray one support without some less common characters, and a key under the list says so. Click a language with a gray checkmark to see the rare characters it lacks. A search also finds the languages the font doesn’t support; click one to see the characters it lacks, and **Copy Characters** to copy them. See [Languages](character-sets.md#how-cicero-decides-a-font-supports-a-language).
 - **Coverage**: the largest set of each kind the font has, like “Latin S, Adobe Latin 3, GF Latin Core”, and how close it is to the next Latin size, like “Latin M needs 12 more characters”. **Show Missing** opens a list of character sets, each with how many characters the font lacks; click one to see those characters with their names and codes, and **Copy Characters** there puts them on the clipboard, to paste into your font editor.
 - **Unicode Blocks** it covers completely, and how many more it covers in part. **Show All** lists every block with a count, with an arrow next to each block that isn’t complete.
 - **Location**, the file’s path, with **Reveal in Finder**
@@ -238,30 +321,43 @@ Like features, the axes apply to that family wherever Cicero previews it, in the
 
 Click **Preview Options** in the toolbar:
 
-- **Preview Text:** type your own text, or pick one from **Presets**. Under **Random** in **Presets**, **Pangram** gives a random pangram, and **Wikipedia** the start of a random article in the language you choose. Under **Variables**, **Family Name** and **Style Name** put the family name or the style name into the text where the cursor is, as `{family}` or `{style}`: each font then shows its own name there, like “Räg” – Avenir Next Bold for `“Räg” – {family} {style}`. Type `{name}` for the font’s full name, and `{FAMILY}`, `{STYLE}` or `{NAME}` for the name in capitals. **Save as Preset** adds the text you typed to **Presets**, and **Remove Preset** takes it out again. Leave it empty to show each family’s name (the grid then shows “Aa Gg 123”). A font with none of the text’s letters, like an Arabic or a Thai font for Latin text, shows text in its own script instead: the names of languages written in it, in their own letters, like العربية, or its first letters. Otherwise macOS would set the text in another font, and you wouldn’t see the font’s own letters, weights or axes.
-- **Case:** set the text in capitals, title case or small letters.
-- **Size and Leading:** in the list, **Preview Column** sets the column’s **Size** (12 to 96 pt, 17 pt at first, while the Preview column is shown) and, while the **Preview Pane** is open, **Preview Pane** has **Single Line**, **Size** (24 to 200 pt) and **Leading** (80 to 200 %, when **Single Line** is off). In the grid, **Size** (24 to 200 pt) and **Leading** (80 to 200 %) set the tiles’ samples. In both the list (with the Preview column shown) and the grid, **View → Zoom In** (⌘+) and **Zoom Out** (⌘−) step the size too.
+- **Preview Text:** type your own, or pick one from **Presets**. Leave it empty to show each family’s name (“Aa Gg 123” in the grid).
+  - **Pangram** and **Wikipedia,** under **Random,** give you a random text.
+  - **Family Name** and **Style Name,** under **Variables,** put `{family}` or `{style}` where the cursor is, and each font shows its own name there. You can also type `{name}` for the full name, and `{FAMILY}`, `{STYLE}` or `{NAME}` for capitals.
+  - **Save as Preset** keeps your text in **Presets**, and **Remove Preset** takes it out again.
+- **Case:** capitals, title case or small letters.
+- **Size and Leading:** the list’s Preview column, the Preview Pane and the grid each have their own.
 
-The preview text applies to every view and to font pages; the Compare window has its own text and size, and font pages have their own size, leading, tracking and alignment (see [Open a font page](#open-a-font-page)). Samples in the list, grid, Quick Look and Compare keep each font’s own spacing and line up on the left. Cicero remembers them.
+| View | Settings |
+| --- | --- |
+| List, **Preview Column** | **Size** (12 to 96 pt, 17 pt at first) |
+| List, **Preview Pane** | **Single Line**, **Size** (24 to 200 pt), and **Leading** (80 to 200 %) with **Single Line** off |
+| Grid | **Size** (24 to 200 pt) and **Leading** (80 to 200 %) |
+
+⌘+ and ⌘− (**View → Zoom In** and **Zoom Out**) change the size of the Preview column and the grid too.
+
+A font with none of your text’s letters, like an Arabic font for Latin text, shows text in its own script instead.
+
+The preview text also applies to Quick Look. The Compare window has its own text and size, and font pages have their own text, size, leading, tracking and alignment.
 
 ## Compare fonts
 
 1. Select two or more families.
 2. Choose **Fonts → Compare** (⌥⌘C), or right-click them and choose **Compare**.
 
-You can also open the Compare window by itself, with **Window → Compare**, or **Fonts → Compare** with no families selected, and pick the fonts there: click **+** in its toolbar (or **Add Families**, while it’s empty), type a name, and click a family or press Return to add it. ↑ and ↓ move to the next family found. Families already there have a checkmark; click one again to take it out. The list has every family in your library, wherever it is and whatever the main window shows, so families far apart are as easy to put together as neighbors. Closing the Compare window empties it.
+Or open the window by itself with **Window → Compare** and add fonts there. Closing the window empties it.
 
-The Compare window shows them in a text of its own, “Hamburgefonstiv” until you type another in its own **Preview Options**. Typing it there leaves the previews in the main window as they are. Choose a layout in the toolbar:
+Choose a layout in the toolbar:
 
-- **Stacked:** one row per font, each starting at the same place, with the name and style under each. A row is as tall as its font needs, so the rows above stay where they are as you add or take out fonts.
-- **Overlay:** every font drawn over the others in its own color, on a shared baseline, with their names below. The fonts line up on the first stem of their first letter, so you can compare their stems, serifs and spacing from the same starting point. Where they overlap, the colors mix like inks on paper (or like lights, in Dark Mode), so each font shows through the others. To change a font’s color, click the dot next to its name and choose one.
+- **Stacked:** one row per font, with the name and style under each.
+- **Overlay:** the fonts drawn over each other on a shared baseline, each in its own color, lined up on the first stem of their first letter. Where they overlap, the colors mix. To change a color, click the dot next to the font’s name.
 
-The Compare window has a size of its own, from 24 to 720 pt, 72 pt at first, so you can look at the fonts up close without changing the previews in the main window. Set it with **Size** in the Compare window’s **Preview Options**, or choose **View → Zoom Out** or **Zoom In** (⌘− and ⌘+) to go to the next smaller or bigger common size, like 96, 120 or 144 pt.
+In the window you can:
 
-Each font is in its regular style at first. To compare another, click the style next to its name and choose one. **Add Sample** in the same menu adds the family again in a style that isn’t there yet, so you can set a family’s styles against each other, like Regular over Bold.
+- **Add fonts:** click **+** in the toolbar and type a name, drag families in from the main window, or right-click one there and choose **Add to Compare**. The list has every family in your library; click one with a checkmark to take it out again. Compare holds up to 12 styles.
+- **Remove a font:** click its remove button.
+- **Compare another style:** click the style next to the font’s name. **Add Sample** in that menu adds the family again in another style, like Regular over Bold.
+- **Change the order:** drag a row in Stacked, or a name in Overlay.
+- **Change the text and size:** use the window’s own **Preview Options**. The size goes from 24 to 720 pt; ⌘+ and ⌘− step it. The previews in the main window stay as they are.
 
-To change the order, drag a row in Stacked or a name in Overlay. Both layouts keep the same order.
-
-Compare holds up to 12 styles, one for each color. Once it’s full, take one out to add another.
-
-To add fonts, drag families from the main window into the Compare window, or select one family and choose **Fonts → Compare**, or right-click it and choose **Add to Compare**: it joins the fonts already there. To take one out, click its remove button. Choosing **Compare** with several families selected starts over with them.
+Choosing **Compare** with several families selected starts over with them.

@@ -6,46 +6,39 @@
 
 A font manager for macOS. Browse every font on your Mac and in your font folders, try them out, and turn them on only when you need them.
 
-- **Two ways to browse.** A sortable list with an on/off switch for each family, a preview in the font itself, the color of its tag, and columns you can show or hide (classification, foundry, designer, version, location, year, rating, Latin S–XL, Adobe Latin and Google Fonts coverage, any Unicode block or coverage set of your own, date added, format), and under it, if you like, a Preview Pane with big samples of the selected fonts (View → Show Preview Pane, ⇧⌘P). Drag fonts to the bottom of the list to show them there, with the pane open or closed. Or a grid of tiles.
-- **Quick Look.** Press Space, or choose Fonts → Quick Look (⌘Y), for a floating preview of the selected family: a large sample, its styles, and its foundry, format and status. The arrow keys move through the list and the preview follows; with several families selected, ‹ and › step through them.
-- **Font pages** (double-click, ↩, ⌘O or ⌘↓). A large text you can type into, aligned left, center or right, a table of styles you can switch on one by one when a family has more than one, and a searchable glyph map grouped by kind, as a type designer would list it (uppercase, accents, figures, punctuation and so on), with the glyphs features like small capitals and tabular figures draw, alternates like a stylistic set’s next to the characters they’re for, and the ligatures each style makes. Click a glyph for its name, Unicode code and HTML entity, and copy it from there or its right-click menu, as a character or as a vector to edit in a design app, or drag it out of the page, into a design app or the Finder as an SVG file. Right-click the text or a style to give the family a tag or a rating, add it to a folder or change its classification.
-- **Info and OpenType features.** The info panel shows a font’s details (its designer, vendor ID and embedding permission among them), its tags and rating, your note on it, the languages it supports, its coverage and the Unicode blocks it covers; on a font page, **Features** turns OpenType features on in the sample text.
-- **Search** by family or style name, foundry, PostScript name, designer, vendor ID or your note, or by what a family is: variable, mono, italic, serif, sans, script, display or text, condensed or extended, a tag. Words combine, so “variable sans” finds the variable sans serifs. Click the search field to build rules under the toolbar, match **All** or **Any** of them, and keep them with **Save as Smart Folder**.
-- **Names in your language.** A family whose fonts name it in your Mac’s language, as many Japanese, Chinese and Korean fonts do, shows and sorts by that name: Hiragino Sans is ヒラギノ角ゴシック on a Mac in Japanese.
-- **Similar fonts.** Right-click a family and choose Show Similar Fonts to see the 12 in your library that look most like it, the closest first, measured from the shapes of their letters on your Mac (x-height, weight, contrast and stress, width and spacing, slant, serifs, aperture, and the a’s and g’s stories) and looked at by a small model that has learned what letters of a kind look like.
-- **Preview Options.** One preview text, shared by every view, and a size for each: the list’s Preview column, the Preview Pane, with Single Line, or leading for long samples on more lines, and the grid, with leading. In the list and the grid, ⌘+ and ⌘− change the size too.
-- **Light or dark.** Follow macOS, or pick Light or Dark in Preferences → General.
-- **Dock.** Click Cicero’s icon in the Dock to reopen the Library window. Right-click it to add fonts. To keep Cicero in the menu bar instead, or in both, choose **Hide Dock Icon** or **Show Both** in **Preferences → General**.
-- **Customizable sidebar.** Click **Edit** next to Library and every item and group gets a checkbox; uncheck what you don’t want and click **Done**. The same list is in **Preferences → Sidebar**, and right-clicking a row offers *Hide from Sidebar*. Drag items into the order you like within their section, as in the Finder, and ⌘- or ⇧-click several items in a section to drag them together or see all their fonts at once. A click anywhere on a section’s title opens or closes it, and View → Hide Sidebar (⌃⌘S) puts it away.
-- **Folders and smart folders.** Group fonts by hand, whole families or single styles, or with rules that keep a folder current: name, foundry, designer, classification, tag, rating, note or whether there is one, folder, location, status, kind, format, weight, width, figures, number of styles, OpenType feature, embedding, language, coverage or date added. Groups mix “all” and “any” rules in one smart folder. Put folders and smart folders inside folders: a folder holds the fonts of the folders inside it too. Turn every font in a folder on or off from its sidebar menu. Browse by foundry or by classification, which Cicero reads from the fonts themselves and the shapes of their letters (with Apple Intelligence on macOS 26, it recognizes the rest from their names, on your Mac), or make classifications of your own.
-- **Tags.** Give a family as many tags as you like, from its right-click menu (on its font page too), the Info panel, or by dropping it on a tag in the sidebar. Make your own tags under Tags in the sidebar. Tags show as colored dots next to a family’s name, and every tag has its own sidebar item.
-- **Ratings.** Give a family one to five stars from its right-click menu (on its font page too) or the Info panel, see them in the list’s Rating column, and keep your favorites together with a smart folder.
-- **Notes.** Write a note on a family in the Info panel, like where its license is or which client it’s for, find it by searching, and keep families with notes together with a smart folder.
-- **Coverage.** See which fonts have every character of Latin S–XL, Adobe Latin 1–5, Google Fonts’ Latin, Cyrillic and Greek sets, a Unicode block (Latin-1 Supplement, Latin Extended-A and -B, Greek, Cyrillic and more), or a coverage set you define yourself.
-- **Character Toolbox** (⌥⌘T). Paste any text to find the fonts that have every character, or pick one of 780 languages to see which fonts support it.
-- **Compare** (⌥⌘C). Fonts stacked on a shared baseline or drawn over each other, each in the style you pick, a family’s styles against each other too, added from anywhere in your library.
-- **Conflicts.** Finds fonts installed twice, missing and damaged files, fonts on external disks, and duplicates, with a fix for each; none of them removes the only copy of a style. Fonts whose named styles share a PostScript name with another font are listed too, as a minor note.
-- **Fonts in a document.** Choose File → Find Fonts in Document, or drop a PDF, IDML, InDesign, Illustrator or Photoshop file on the window, to see which fonts it uses: on, in your library but off, or missing. Turn them all on at once.
-- **Fonts for documents in Adobe apps.** Turn on *Auto-activate fonts in Adobe apps* in Preferences → General, and when a document you open in InDesign, Illustrator or Photoshop uses fonts from your library that are off, Cicero turns them on, with no plugin to install, and off again when the app quits. macOS asks once whether Cicero may control each app; Cicero only asks the app which fonts its documents use.
-- **Add fonts.** Open font files from the Finder (Open With → Cicero), drop files or folders on the window, or choose File → Add Fonts (⌘O), also in the Dock icon’s menu. Single files are copied or moved into your Fonts folder, or into Cicero’s Library if you use it, and turned on, or listed where they are, under Added Fonts, without being activated, as you chose in Preferences, or as you choose each time you add them. Dropped while the window shows a folder or a tag, they join it; on a location, they’re copied or moved into its folder instead, and the window stays where it is. A file with fonts your library has already, like a newer version of one you installed, can be skipped, added as another copy or used in place of the one you have: Cicero asks, family by family, showing both versions, or does what you chose in Preferences → General, keeping the newer version among the choices.
-- **Locations.** Fonts in the folders you add as locations (File → Add Location, ⇧⌘O) are listed without being activated. A location’s row opens to the folders inside it, each with its own fonts and those of the folders inside it. Right-click a location to copy or move its fonts to Cicero’s Library. After a copy, Cicero can keep the Library up to date with the folder. Fonts from your locations work in Microsoft Office too, with a switch for each location in Preferences → Locations. The fonts installed for Adobe apps, where type designers put fonts to test them (Adobe’s Fonts folder, and an app’s own like InDesign’s), are listed together under Proofing and tagged Proofing (a switch in Preferences → General hides them). Adobe Fonts from Creative Cloud are listed under Adobe Fonts and tagged Adobe Fonts, with Manage in Adobe Fonts on their font page, which opens the family’s page on the Adobe Fonts website (another switch hides them). They show as active in those apps instead of not activated, and so can a folder of your own that an app loads; their switch turns them on in every app, using the file where it is, or off everywhere.
-- **System Fonts.** The fonts that ship with macOS have their own item, and you can keep them out of your other lists with *Show system fonts* in Preferences → General.
-- **App folders.** Give a folder one or more apps, and Cicero activates its fonts while one of them is open and deactivates them when it quits. Fonts you turned on yourself stay on. Cicero has to be open for this, so it can open when you log in.
-- **Temporary activation.** Turn a font on just until Cicero quits, from the Fonts menu (Activate Temporarily, ⌥⌘↩), a font’s right-click menu, or a single style. Nothing is copied, and Cicero turns the font off again on its way out.
-- **A question before many.** Every app lists the fonts that are on in its font menu, so turning on more than 100 families at once asks first (a switch in Preferences → General stops it).
-- **Cicero’s Library.** New fonts go into your Fonts folder at first. Turn on **Install fonts into Cicero’s Library** in Preferences → General to keep them in `~/Cicero/Library` instead, with a folder for each family, and click **Change** there to choose another place. With sync on, new fonts always go into the Library. Turn a Library font on and Cicero puts a copy in your Fonts folder so Microsoft Office can use it. Turn it off and the original stays in the Library. Updating leaves your fonts where they are, on or off as before.
-- **[Sync across Macs](help/activating.md#sync-across-macs).** Choose a shared folder in **Preferences → Sync** to use the same fonts, folders, tags, ratings and notes on your Macs. You can also have the other Macs follow when you turn a font on or off.
-- **Deactivating never moves a font.** A font in your Fonts folder is turned off where it is, as Font Book does it, and so are fonts used where they are and those in Cicero’s Library. Only a font in an app’s own folder, like Adobe’s, moves to Cicero’s Inactive folder, `~/Cicero/Inactive`, so the app stops loading it, and stays in your library. When that folder syncs with a cloud service or is on a server, the file stays there: Cicero turns the font off in every other app and leaves it on in that one.
-- **Font cache tools.** Clear the macOS font caches for your account or for all users, plus the caches Adobe apps and Microsoft Office keep (they go to the Trash and are rebuilt on next launch; a restart may be needed), and rebuild Cicero’s font list, from the Fonts menu or Preferences → General.
-- **Move to Trash** removes a font’s files, including copies in other folders, with **Undo** right after, which puts them back, on as they were; fonts that come with macOS or an app are never touched. Turning fonts on or off has **Undo** too.
-- **Reveal in Finder** from a font’s right-click menu, a style, ⇧⌘R, or the info panel.
-- **Export fonts.** Copy the files of the selected families, or of everything in the list when none are selected, into a folder or a ZIP archive with a subfolder per family, for sending them to someone or a printer (File → Export Fonts, ⇧⌘E). Folders, smart folders, locations, foundries, classifications and character sets also have Export Fonts in their sidebar menu. Fonts that come with macOS or an app are left out.
-- **Back up and restore.** Save your folders, smart folders, tags, ratings, notes, coverage sets, locations, added fonts, foundry names and sidebar, the fonts Cicero turned on, and its settings for activation, system fonts, fonts from Creative Cloud and fonts installed for Adobe apps, with your font files if you like, as one `.cicerobackup` file, and restore it on this Mac or another, in place of the setup there or merged with it (File → Back Up Library and Restore Library). Appearance and preview settings stay with each Mac. Each font goes back where it was unless a file is already there; nothing is ever written over.
-- **Import from FontExplorer X, FontBase and Font Book.** Copy in FontExplorer X Pro’s fonts and bring over its sets (as folders, inside the folders they were in), application sets (as app folders), smart sets (as smart folders), labels (as tags), ratings, comments (as notes) and activations, and activate again the fonts that were active, from its library on your Mac or a backup of it (File → Import from FontExplorer X). Copy in FontBase’s fonts and bring its collections (as folders), favorites and tags over, and activate again the fonts that were active, once FontBase has quit (File → Import from FontBase). Or bring Font Book’s collections over as folders (File → Import from Font Book). Cicero opens a copy of FontExplorer X’s database, so nothing of it changes.
-- **The Cicero CLI.** Find and check your fonts from Terminal, scripts and AI agents: `cicero find --class serif --set adobe-latin-3`, `cicero status Inter`, `cicero coverage Inter --text "Łódź"`, with `--json` for scripts. `cicero compare` draws fonts side by side in a picture an AI agent can look at. It also turns fonts on and off, gives them tags, ratings and notes, and puts them in folders, and it works while Cicero is closed. Press Tab to complete commands and the names of your families, tags and folders. Claude, ChatGPT, Codex, Antigravity, Gemini CLI, Grok Build (Cursor), Pi, Visual Studio Code and other agents can use it as an MCP server, `cicero mcp`. Set it up in Preferences → CLI & MCP ([how it works](help/command-line.md)).
-- **Updates.** Cicero checks GitHub for new versions, downloads them in the background and installs them when you quit. Check now with Cicero → Check for Updates. To choose each time, turn off *Install updates automatically* in Preferences → General, or turn off *Check for updates automatically* there.
-- **Moves itself to Applications.** Opened from the disk image or your Downloads folder, Cicero offers to move itself to the Applications folder, where app folders, opening at login and updates work.
-- **Help.** A [user guide](help/README.md), opened from Help → Cicero Help, with What’s New in Cicero, Version History and Report an Issue on GitHub or by Email next to it in the Help menu.
+## What it does
+
+### Browse and compare
+
+- **[List or grid](help/browsing.md#choose-a-view).** Every family is previewed in its own letters, with your text at the size you like.
+- **[Font pages](help/browsing.md#open-a-font-page).** Type a sample, see every style and glyph, and try OpenType features and variable axes.
+- **[Search](help/browsing.md#search).** Find fonts by name, foundry, designer or kind: “variable sans” finds the variable sans serifs.
+- **[Compare](help/browsing.md#compare-fonts).** Put fonts on a shared baseline or draw them over each other.
+- **[Similar fonts](help/browsing.md#find-similar-fonts).** See which fonts in your library look most like the one you picked.
+- **[Languages and characters](help/character-sets.md).** Find the fonts that support a language, a character set or any text you paste.
+
+### Turn fonts on and off
+
+- **[One switch](help/activating.md#how-activation-works).** Turn on a style, a family or a whole folder, for good or [until Cicero quits](help/activating.md#turn-a-font-on-just-for-now).
+- **[Fonts in a document](help/activating.md#turn-on-the-fonts-a-document-uses).** Drop a PDF, InDesign, Illustrator or Photoshop file on the window to see its fonts and turn on the ones that are off.
+- **[Adobe apps](help/activating.md#fonts-documents-open-in-adobe-apps-use).** Cicero can turn on the fonts a document needs when you open it, without a plugin.
+- **[App folders](help/activating.md#turn-fonts-on-with-an-app).** Keep a folder’s fonts on only while a certain app is open.
+
+### Organize
+
+- **[Locations](help/organizing.md#locations).** Add the folders your fonts are in, on your Mac, a disk or a server. The files stay where they are.
+- **[Folders and smart folders](help/organizing.md#folders).** Group fonts by hand, or with rules that keep a folder current.
+- **[Tags](help/organizing.md#tags), [ratings](help/organizing.md#ratings) and [notes](help/organizing.md#notes).** Mark favorites, clients or licenses, and find them again.
+- **[Conflicts](help/problems.md).** Find and fix duplicates and missing or damaged files.
+
+### Move and share
+
+- **[Import](help/getting-started.md#coming-from-fontexplorer-x-fontbase-or-font-book).** Bring your setup over from FontExplorer X, FontBase or Font Book.
+- **[Sync across Macs](help/activating.md#sync-across-macs).** Use the same fonts, folders, tags, ratings and notes on all your Macs, through a shared folder you choose.
+- **[Export and backup](help/export-and-backup.md).** Copy fonts into a folder or ZIP archive, or save your whole setup in one file.
+- **[Terminal and AI agents](help/command-line.md).** Find, check and activate fonts with the `cicero` command or its MCP server.
+
+The [user guide](help/README.md) explains everything in detail.
 
 ## Try new features first
 
@@ -57,13 +50,11 @@ If something breaks or feels wrong, [open an issue](https://github.com/opr-inzn/
 
 ## Help wanted: fonts beyond Latin
 
-Cicero has mostly been tried with Latin fonts, and a lot of it still assumes them. Family names in your Mac’s language, the Cyrillic and Greek coverage sets and the 780 languages of the Character Toolbox reach further. But the samples the previews start with are Latin, and the classifications Cicero reads from the shapes of letters only measure Latin ones. Cicero doesn’t support vertical writing yet: text is always set horizontally, so the Features panel leaves out vertical features, like the vertical forms of Japanese and Chinese fonts.
-
-If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, your help would be very welcome. Try Cicero with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing: a preview that shows the wrong script, text that runs the wrong way, glyphs grouped in a way that makes no sense for your script, or a coverage set you’d need. Sample fonts, sample texts and pull requests are welcome too: see [Contributing](CONTRIBUTING.md).
+Cicero has mostly been tried with Latin fonts. If you work with Arabic, Hebrew, Devanagari, Thai, Chinese, Japanese, Korean or any other script, try it with your fonts and [open an issue](https://github.com/opr-inzn/cicero/issues/new) for anything that looks wrong or is missing. Vertical text isn’t supported yet.
 
 ## Help wanted: translations
 
-Do you speak German, French, Spanish or Italian? [Review Cicero’s translations](https://cicero.maximilianinzinger.com/translations/) in your browser: approve the texts that read well, correct the ones that don’t, and click **Submit review**. You don’t need an account, and even one correction helps. To help with another language, [open an issue](https://github.com/opr-inzn/cicero/issues/new).
+Do you speak German, French, Spanish or Italian? [Review Cicero’s translations](https://cicero.maximilianinzinger.com/translations/) in your browser, without an account. Even one correction helps. For another language, [open an issue](https://github.com/opr-inzn/cicero/issues/new).
 
 ## Contributing
 
@@ -75,23 +66,21 @@ Coming next: a **shared library for teams**. After that, **vertical text** for E
 
 ## Privacy
 
-Cicero has no accounts, ads or sync server. If you turn on [Sync across Macs](help/activating.md#sync-across-macs), Cicero puts your fonts and sync files in the folder you choose. Your cloud service or network drive transfers them between your Macs. Anyone with access to the folder can read them.
+Cicero has no accounts or ads. It goes online by itself for two things, and you can turn off both in **Preferences → General**:
 
-You can turn off usage statistics and automatic update checks in **Preferences → General**.
+- **Usage statistics.** Cicero sends [TelemetryDeck](https://telemetrydeck.com) a few facts, like its version, your macOS version and your Mac’s languages, when it opens, and a short note after a crash or freeze. It never sends your name, your files or which fonts you have.
+- **Updates.** Cicero checks GitHub for new versions.
 
-- **Usage statistics.** Each time Cicero opens, it sends [TelemetryDeck](https://telemetrydeck.com) its version and build number, the macOS version, your Mac’s first two languages, whether new fonts go into your Fonts folder or Cicero’s Library, whether sync is on, whether Cicero’s Library is set up, and a hashed random number that stands for your Mac, to count how many people use Cicero and which of these they use; the first time, it also says your Mac is new. While it’s on, Cicero also sends a short note when it crashes or freezes (its build, the crash or freeze kind, freeze duration, and where in Cicero’s code it happened), whether or not you email a problem report. That’s all it sends: [Privacy](help/privacy.md#usage-statistics) has the details, and the code is in [UsageStatistics.swift](Sources/Cicero/App/UsageStatistics.swift) and [ProblemReports.swift](Sources/Cicero/App/ProblemReports.swift). Turn it off with Share usage statistics.
-- **Updates.** Each time Cicero opens, and every 4 hours while it stays open, it checks GitHub for a new version. Turn it off with Check for updates automatically.
+If you turn on [Sync across Macs](help/activating.md#sync-across-macs), your fonts and sync files go in a shared folder you choose, and anyone with access to that folder can read them.
 
-When you choose Wikipedia for a random preview text (or `cicero compare --sample wikipedia`), Cicero fetches the start of a random article from Wikipedia.
-
-Classifications Cicero recognizes, from the shapes of the letters or, on macOS 26, with Apple Intelligence from the names, are worked out on your Mac too. The Help menu opens web pages in your browser.
+[Privacy](help/privacy.md) lists everything Cicero sends and when.
 
 ## Credits
 
-- Language data: [Hyperglot](https://github.com/rosettatype/hyperglot) by Rosetta, Apache License 2.0.
-- Character sets: [Latin S–XL](https://github.com/koeberlin/Latin-Character-Sets) by Christoph Koeberlin (MIT), [Adobe Latin](https://github.com/adobe-type-tools/adobe-latin-charsets) by Adobe (MIT), the [Google Fonts glyph sets](https://github.com/googlefonts/glyphsets) (Apache License 2.0), and Unicode block data from the [Unicode Character Database](https://www.unicode.org/ucd/) (Unicode License V3).
-- Order of Latin, Greek and Cyrillic letters: the glyph names, categories and scripts of [GlyphsInfo](https://github.com/schriftgestalt/GlyphsInfo) by Georg Seifert, BSD 3-Clause License.
-- Updates: [Sparkle](https://sparkle-project.org).
-- Typefaces: [Mischief](https://www.lucasportron.com) by Lucas Portron and [ABC Areal](https://abcdinamo.com/typefaces/areal) by Dinamo.
+- **Languages:** [Hyperglot](https://github.com/rosettatype/hyperglot) by Rosetta ([license](Resources/Languages-LICENSE.txt))
+- **Character sets:** [Latin S–XL](https://github.com/koeberlin/Latin-Character-Sets) by Christoph Koeberlin, [Adobe Latin](https://github.com/adobe-type-tools/adobe-latin-charsets), [Google Fonts glyph sets](https://github.com/googlefonts/glyphsets) and the [Unicode Character Database](https://www.unicode.org/ucd/) ([licenses](Resources/CharacterSets-LICENSES.txt))
+- **Letter order:** [GlyphsInfo](https://github.com/schriftgestalt/GlyphsInfo) by Georg Seifert ([license](Resources/GlyphsInfo-LICENSE.txt))
+- **Updates:** [Sparkle](https://sparkle-project.org)
+- **Typefaces:** [Mischief](https://www.lucasportron.com) by Lucas Portron and [ABC Areal](https://abcdinamo.com/typefaces/areal) by Dinamo
 
-Cicero is released under the [MIT License](LICENSE). The bundled data keeps its own licenses, included in the app: Hyperglot’s in [Languages-LICENSE.txt](Resources/Languages-LICENSE.txt), and the character set sources’ (MIT, Apache License 2.0 and Unicode License V3) in [CharacterSets-LICENSES.txt](Resources/CharacterSets-LICENSES.txt), and GlyphsInfo’s in [GlyphsInfo-LICENSE.txt](Resources/GlyphsInfo-LICENSE.txt). Sparkle comes with its own license.
+Cicero is released under the [MIT License](LICENSE). The projects above keep their own licenses.

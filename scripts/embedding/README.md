@@ -1,7 +1,7 @@
 # Letter embeddings
 
 How Resources/LetterEmbedding.mlpackage is made: the model similar fonts use next to the letter measurements (see
-`LetterEmbedding` and docs/SPEC.md, Similar fonts). It learns from Google Fonts' families, OFL, Apache and UFL only, and with --extra from other repositories, MIT too,
+`LetterEmbedding` and docs/ARCHITECTURE.md, Coverage and similarity). It learns from Google Fonts' families, OFL, Apache and UFL only, and with --extra from other repositories, MIT too,
 read straight from their files: nothing is installed or activated, and no font goes into the repository or the model's
 package.
 
