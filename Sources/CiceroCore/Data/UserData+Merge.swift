@@ -180,6 +180,8 @@ extension UserData {
                 ids[folder.id] = own.id
             } else if let library = fontLibrary, standard(library.path) == standard(folder.path) {
                 ids[folder.id] = library.id
+            } else if let library = fontLibrary, standard(folder.path).hasPrefix(standard(library.path) + "/") {
+                continue
             } else if exists(folder.path) {
                 var new = folder
                 if folders.contains(where: { $0.id == new.id }) { new.id = UUID() }

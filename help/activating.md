@@ -243,7 +243,7 @@ Adobe apps can also turn on Adobe Fonts by themselves, for instance for a docume
 
 Only Creative Cloud can turn these fonts on and off, so their switches don’t move. Click **Manage in Adobe Fonts** on the font page, or choose it from the right-click menu, to open the family’s page on the Adobe Fonts website. When Cicero can’t find that page, the button says **Manage in Creative Cloud** and opens the Creative Cloud app. Cicero’s lists follow what you change there.
 
-A font you also have yourself is listed as your copy, which you turn on and off as usual. While both copies are on, [Extra Copies](problems.md#extra-copies) lists them, but Cicero never treats yours as the spare one, since Creative Cloud can take its copy away. To end it, turn the font off in Adobe Fonts.
+A font you also have yourself is listed as your copy, which you turn on and off as usual. While both copies are on, [Extra Copies](problems.md#extra-copies) lists them. Cicero doesn’t select yours, since Creative Cloud can take its copy away. If you select your copy anyway, Cicero warns you before it goes to the Trash. To end the conflict, turn the font off in Adobe Fonts.
 
 ## Fonts in Adobe apps’ folders
 

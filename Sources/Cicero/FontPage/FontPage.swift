@@ -394,7 +394,7 @@ private struct FamilyName: View {
 
     private static func draw(_ name: String, face: FontFace?, in area: CGSize, color: CGColor, into context: CGContext) {
         func line(_ size: CGFloat) -> (font: CTFont, line: CTLine, ink: CGRect) {
-            let own = face.map { FontLoader.shared.font($0, size: size, weight: 400) }.flatMap { $0.missingCharacters(in: name).isEmpty ? $0 : nil }
+            let own = face.map { FontLoader.shared.font($0, size: size, weight: $0.drawnWeight(400)) }.flatMap { $0.missingCharacters(in: name).isEmpty ? $0 : nil }
             let fallback = own == nil
             let font = own ?? NSFont.systemFont(ofSize: size) as CTFont
             let line = TextLine(name, font: font, kerning: 0, showsNotdef: !fallback).line

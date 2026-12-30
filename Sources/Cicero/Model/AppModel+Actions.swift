@@ -1764,7 +1764,7 @@ extension AppModel {
     }
 
     func folderRelations(of urls: [URL]) async -> FolderRelations? {
-        await FolderRelations.current(of: urls.map(\.standardizedFileURL.path)) { data.folders }
+        await FolderRelations.current(of: urls.map(\.standardizedFileURL.path)) { data.folders + [data.fontLibrary].compactMap(\.self) }
     }
 
     @discardableResult func addFolders(_ urls: [URL], inOffice: Set<String>, relations: FolderRelations?) -> [WatchedFolder] {
@@ -1782,6 +1782,7 @@ extension AppModel {
         var absorbedNames: [String] = [], stopsFollowing = false
         var alreadyInside: (sub: String, outer: String, id: UUID, rel: String)?
         var alreadyExact: WatchedFolder?
+        var inLibrary: (name: String, isLibrary: Bool)?
         var turnedOnAdobe = false
         let before = data
         let libraryID = data.fontLibraryLocation?.id
@@ -1795,6 +1796,10 @@ extension AppModel {
             let url = URL(fileURLWithPath: path, isDirectory: true)
             if let existing = data.folders.first(where: { relations.relationship(between: $0.path, and: path) == .same }) {
                 alreadyExact = existing
+                continue
+            }
+            if let library = data.fontLibrary, let place = relations.relationship(between: library.path, and: path), place != .other {
+                inLibrary = (url.lastPathComponent, place == .same)
                 continue
             }
             if let outer = data.folders.first(where: { $0.id != libraryID && relations.relationship(between: $0.path, and: path) == .contains }),
@@ -1892,6 +1897,9 @@ extension AppModel {
         } else if turnedOnAdobe {
             data.sidebar.hidden.remove(SidebarSection.folders.key)
             rescan()
+        } else if let inLibrary {
+            let library = folderName(WatchedFolder.fontLibraryID)
+            showToast(inLibrary.isLibrary ? String(localized: "“\(library)” is already a location") : String(localized: "“\(inLibrary.name)” is already in “\(library)”"))
         }
         return []
     }
@@ -3016,7 +3024,10 @@ extension AppModel {
         for index in data.smartSets.indices where data.smartSets[index].leafRules.contains(where: matches) {
             data.smartSets[index].removeRules(where: matches)
         }
-        for setID in setIDs { data.sidebar.forget("charset.\(setID)") }
+        for setID in setIDs {
+            data.sidebar.forget("charset.\(setID)")
+            stopSorting(by: .characterSet(setID))
+        }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
 
