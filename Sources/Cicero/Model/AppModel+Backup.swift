@@ -222,11 +222,12 @@ extension AppModel {
         guard !sync.removing else { return showToast(String(localized: "Finish leaving sync first, in Preferences → Sync")) }
         guard startJob(.restoring) else { return }
         defer { endJob(.restoring) }
-        var sharesLibrary = true
-        if fonts, libraryShared, let root = data.fontLibrary?.path, setup != .replace || contents.userData.fontLibraryPath.isEmpty,
-           case let count = await backup.fontsForLibrary(contents, fontLibrary: root), count > 0 {
-            guard let answer = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
-            sharesLibrary = answer
+        let replacesLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty
+        var keepOut: String?
+        if fonts, libraryShared, let shared = data.fontLibrary?.path,
+           case let count = await backup.fontCount(contents, goingInto: shared, fontLibrary: replacesLibrary ? nil : shared), count > 0 {
+            guard let shares = await Self.outsideTasks({ self.asksToShare(count) }) else { return }
+            if !shares { keepOut = shared }
         }
         guard await finishShare(stopping: true) else { return }
         let backup = backup
@@ -235,9 +236,9 @@ extension AppModel {
 
         stopWaitingForLibrary()
         if setup == .replace, !(await prepareForReplace()) { return }
-        let fontLibrary = setup == .replace && !contents.userData.fontLibraryPath.isEmpty ? nil : current.fontLibraryPath
+        let fontLibrary = replacesLibrary ? nil : current.fontLibraryPath
         var fontResult: FontRestoreResult?
-        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepsOutOfLibrary: !sharesLibrary, progress: progress) }
+        if fonts { fontResult = await backup.restoreFonts(contents, fontLibrary: fontLibrary, keepingOutOf: keepOut, progress: progress) }
         let fallbackFolder = (fontResult?.fallbackPaths.isEmpty ?? true) ? nil : backup.fallbackFolder
         if let fontResult, fontResult.cancelled {
             if let fallbackFolder { addFallbackFolder(fallbackFolder) }

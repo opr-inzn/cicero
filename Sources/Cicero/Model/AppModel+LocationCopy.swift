@@ -136,6 +136,7 @@ extension AppModel {
         let readable = faces.keys.filter { !leftOut.contains($0) }.sorted(), records = data.records
         guard readable.contains(where: { moving || identical[$0] == nil || records.inPlace.contains($0) && records.temporary[$0] == nil }) else {
             await follow(identical.filter { inLibrary[$0.value] != nil && !leftOut.contains($0.key) }, in: folder)
+            await leaveOut(leftOut, of: folder)
             showToast(names.isEmpty ? readable.count == 1 ? String(localized: "This font is already in Cicero’s Library") : String(localized: "These fonts are already in Cicero’s Library")
                 : moving ? String(localized: "Nothing to move. Cicero’s Library has another version of \(Self.fewNames(names))")
                 : String(localized: "Nothing to copy. Cicero’s Library has another version of \(Self.fewNames(names))"))
@@ -319,7 +320,7 @@ extension AppModel {
         let switched = result.failed.isEmpty && on == found, originalsKept = !found.subtracting(fromBoth).isSubset(of: result.confirmedOff)
         if !copy.moves {
             await follow(kept, in: copy.folder, new: new)
-            await leaveOut(copy.leftOut, of: copy.folder)
+            if !copy.updates { await leaveOut(copy.leftOut, of: copy.folder) }
         }
         let moved = copy.moves ? await trashOriginals(Set(kept.keys).subtracting(unsettled), in: checked, of: copy.folder.id) : [], stayed = copy.moves ? kept.count - moved.count : 0
         var messages: [String] = []
