@@ -733,9 +733,7 @@ extension AppModel: SyncHost {
         let wasOn = syncOn, previous = syncStatus
         let library = await sync.service?.libraryID, commit = data.syncCommit
         await sync.run(action, on: self, quiet: quiet, omitting: omitting)
-        // Data loss: only a start that made a new library here keeps the answers, a join always changes the commit.
-        let startedHere = action == .start && !wasOn && syncOn
-        if case .newLibrary = action {} else if let joined = await sync.service?.libraryID, joined != library, library != nil && !startedHere || data.syncCommit != commit { forgetFollowedAnswers() }
+        if case .newLibrary = action {} else if let joined = await sync.service?.libraryID, joined != library, library != nil || data.syncCommit != commit { forgetFollowedAnswers() }
         if !quiet, sync.question != nil, let revision, revision != syncOptions.windowRevision {
             showToast(String(localized: "Open Preferences → Sync to continue."))
         }
