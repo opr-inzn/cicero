@@ -257,9 +257,7 @@ struct ImportSheet: View {
             sectionHeader(String(localized: "Not Imported"), first: !(hasBeforeDetails || hasDetails))
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(library.notes, id: \.self) { note in
-                    Label { Text(note.prefix(1).uppercased() + note.dropFirst()).fixedSize(horizontal: false, vertical: true) }
-                        icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
-                        .labelStyle(BulletLabelStyle())
+                    BulletLine(text: note.prefix(1).uppercased() + note.dropFirst())
                 }
             }
             .font(.callout)
@@ -557,8 +555,7 @@ struct ImportSheet: View {
             Text("Imported from \(appName)").font(.title2.bold())
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(resultLines(summary), id: \.self) { line in
-                    Label { Text(line).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "circle.fill").font(.system(size: 5)) }
-                        .labelStyle(BulletLabelStyle())
+                    BulletLine(text: line)
                 }
             }
             Text("Your setup from before is in ~/Library/Application Support/Cicero/Backups.")
@@ -664,11 +661,16 @@ struct ImportSheet: View {
     }
 }
 
-private struct BulletLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
+private struct BulletLine: View {
+    let text: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            configuration.icon.foregroundStyle(.secondary)
-            configuration.title
+            Circle()
+                .fill(.secondary)
+                .frame(width: 5, height: 5)
+                .alignmentGuide(.firstTextBaseline) { $0.height / 2 + 4 }
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
