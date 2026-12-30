@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 public enum AppLocation {
-    package static var version: String {
+    public static var version: String {
         let info = Bundle.main.executableURL?.resolvingSymlinksInPath()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist")
         return info.flatMap { NSDictionary(contentsOf: $0) }?["CFBundleShortVersionString"] as? String ?? "development"
