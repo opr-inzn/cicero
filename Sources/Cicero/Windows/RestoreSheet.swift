@@ -97,7 +97,7 @@ struct RestoreSheet: View {
         let effect = switch setup {
         case .merge: String(localized: "Adds what this Mac doesn’t have, also things you deleted here. Where both differ, this Mac’s version stays, and so do its settings.")
         case .replace: String(localized: "This Mac gets the backup’s folders, locations and settings instead of its own.")
-                + (turnsOffSync ? " " + String(localized: "Sync is turned off on this Mac first.") : "")
+                + (turnsOffSync ? " " + String(localized: "Sync is turned off on this Mac.") : "")
         }
         return effect + " " + String(localized: "Your current setup is saved first, in ~/Library/Application Support/Cicero/Backups.")
     }
