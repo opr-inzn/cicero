@@ -106,9 +106,8 @@ struct ItemReplacement {
     private static func isThere(_ file: URL, on disk: dev_t) -> Bool? {
         var info = stat()
         if lstat(file.path, &info) == 0 { return true }
-        // A drive that is gone gives ENOENT too, and its mount folder can stay behind on the Mac’s own disk.
-        guard errno == ENOENT, stat(file.deletingLastPathComponent().path, &info) == 0, info.st_dev == disk else { return nil }
-        return false
+        // A drive that is gone gives ENOENT too.
+        return errno == ENOENT && Reachability.isMounted(disk) ? false : nil
     }
 
     private static func hasTrash(for url: URL) -> Bool {
