@@ -87,10 +87,10 @@ public final class LibraryContext: @unchecked Sendable {
     }
 
     static func withoutUnusedVersions(_ library: Library, scanner: LibraryScanner, data: UserData, saved: UserData, environment: ToolEnvironment,
-                                      folders: [WatchedFolder]) -> Library {
+                                      folders: [WatchedFolder], decisions known: FontDecisions? = nil) -> Library {
         let support = environment.locations.support
-        guard SyncStore.hasRecord(support: support), let root = data.fontLibrary?.path, holdsVersions(library, in: root + "/"),
-              let decisions = SyncStore.decisions(for: saved, support: support), !decisions.choices.isEmpty else { return library }
+        guard known != nil || SyncStore.hasRecord(support: support), let root = data.fontLibrary?.path, holdsVersions(library, in: root + "/"),
+              let decisions = known ?? SyncStore.decisions(for: saved, support: support), !decisions.choices.isEmpty else { return library }
         let versions = scanner.versions(in: library, decisions: decisions, records: data.records, root: root)
         return library.excludingVersions(versions.hidden, folders: folders)
     }
@@ -111,11 +111,14 @@ public final class LibraryContext: @unchecked Sendable {
         data.showAdobeAppFolders != saved.showAdobeAppFolders && !environment.appFontFolders.isEmpty
     }
 
-    public static func scanForProofing(_ saved: UserData, shown: ShownFonts, environment: ToolEnvironment) async throws -> Library? {
+    public static func scanForProofing(_ saved: UserData, shown: ShownFonts, environment: ToolEnvironment, syncing: Bool, decisions: FontDecisions) async throws -> Library? {
         let data = shown.applied(to: saved)
         guard proofingDiffers(data, from: saved, environment: environment) else { return nil }
         let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false, versionDefaults: environment.defaults)
-        return try await scanner.scan(ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)) { _ in }
+        var input = ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)
+        input.syncing = syncing
+        let unfiltered = try await scanner.scan(input) { _ in }
+        return withoutUnusedVersions(unfiltered, scanner: scanner, data: data, saved: saved, environment: environment, folders: input.folders, decisions: decisions)
     }
 
     public convenience init(library: Library, data: UserData, shown: ShownFonts, environment: ToolEnvironment) {
