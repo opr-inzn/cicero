@@ -85,4 +85,4 @@ Cicero knows 780 languages, from [Hyperglot](https://github.com/rosettatype/hype
 
 Cicero only checks which characters a font has. It doesn’t check whether the font joins or positions them correctly, which matters for scripts like Arabic or Devanagari. A font listed for such a language can still lack what the script needs to look right.
 
-The languages a font supports are also in the [Info panel](browsing.md#see-a-fonts-details), and in [smart folder](organizing.md#smart-folders) rules like “Language is supported Polish”.
+The languages a font supports are also in the [Info panel](browsing.md#see-a-fonts-details), and in [smart folder](organizing.md#smart-folders) rules like “Language includes Polish”.

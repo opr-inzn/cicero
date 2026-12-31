@@ -104,11 +104,13 @@ extension ActivationEngine {
         }
 
         func new(_ replacement: FileReplacement) -> String { placed[replacement.old] ?? replacement.old }
+        var retained: [String: String] = [:]
         if moving {
-            for (added, copies) in Dictionary(grouping: done, by: \.added) where !Self.isProtected(added) {
+            for (added, copies) in Dictionary(grouping: done, by: \.added) {
                 let meant = replacements.filter { $0.added == added }.count
-                guard copies.count == meant, copies.allSatisfy({ Self.isIdenticalCopy(new($0), of: added) }) else { continue }
-                if let copy = copies.first { _ = Self.removeVerifiedDuplicate(added, keeping: new(copy)) }
+                if !Self.isProtected(added), copies.count == meant, copies.allSatisfy({ Self.isIdenticalCopy(new($0), of: added) }),
+                   Self.removeVerifiedDuplicate(added, keeping: new(copies[0])) { continue }
+                if fm.fileExists(atPath: added) { retained[added] = new(copies[0]) }
             }
         }
 
@@ -148,7 +150,10 @@ extension ActivationEngine {
         }
         var result = ActivationResult(records: records, succeeded: done.count, failed: failed, message: message)
         result.placed = placed
-        return await completingOffice(result, only: refreshCopies, keepingCopies: true, replacedOriginals: replacedOriginals)
+        result.retainedSources = Set(retained.keys)
+        result = await completingOffice(result, only: refreshCopies, keepingCopies: true, replacedOriginals: replacedOriginals)
+        if !retained.isEmpty { result.message += " " + Self.retainedMessage(copies: Array(retained.values)) }
+        return result
     }
 
     func linkedCopies(among replacements: [FileReplacement], records: ActivationRecords) -> [String: String] {
