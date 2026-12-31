@@ -559,6 +559,7 @@ private final class TintMenuView: NSView {
             item.target = self
             item.tag = index
             item.image = NSImage.menuDot(tint.color)
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
             item.state = index == chosen ? .on : .off
             menu.addItem(item)
         }
