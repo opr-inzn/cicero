@@ -527,8 +527,10 @@ extension ActivationEngine {
                 }
                 for temp in [file.staged, file.office == nil ? nil : file.localStage].compactMap({ $0 }) where file.source.matchesContents(temp) {
                     if shared(temp) { continue }
-                    if restored { discardStagingCopy(temp, keeping: path) }
-                    else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
+                    if restored {
+                        discardStagingCopy(temp, keeping: path)
+                        if Self.exists(temp) { throw CocoaError(.fileWriteUnknown) }
+                    } else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
                 guard restored, let returned else { continue }
                 if file.temporary == true {

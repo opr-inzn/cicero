@@ -774,10 +774,16 @@ public struct ActivationEngine: Sendable {
     }
 
     private static func canRemoveDuplicate(_ path: String, keeping twin: String) -> Bool {
-        guard !isProtected(path), let copy = SharedFontStamp.Attributes(path), let original = SharedFontStamp.Attributes(twin),
-              OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil,
-              isIdenticalCopy(path, of: twin) else { return false }
-        return SharedFontStamp.Attributes(twin) == original && SharedFontStamp.Attributes(path) == copy
+        let kept = realFile(url(twin)).path
+        guard !isProtected(path), let copy = SharedFontStamp.Attributes(path), let original = SharedFontStamp.Attributes(kept),
+              OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: kept) != nil,
+              isIdenticalCopy(path, of: kept), realFile(url(twin)).path == kept,
+              let latestOriginal = SharedFontStamp.Attributes(kept), let latestCopy = SharedFontStamp.Attributes(path) else { return false }
+        if latestOriginal == original && latestCopy == copy { return true }
+        // File Provider can update the change time during the first read of a new file.
+        guard latestOriginal.version == original.version, latestCopy.version == copy.version else { return false }
+        return isIdenticalCopy(path, of: kept) && realFile(url(twin)).path == kept
+            && SharedFontStamp.Attributes(kept) == latestOriginal && SharedFontStamp.Attributes(path) == latestCopy
     }
 
     public static func trashVerifiedDuplicate(_ path: String, keeping twin: String, trash: (URL) -> Bool = { Trash.moves($0) }) -> Bool {
