@@ -94,4 +94,4 @@ Merging the same backup again adds nothing new. To keep two Macs the same all th
 
 ### Going back to an earlier version of Cicero
 
-Cicero 0.14.0 can open a library that a later version has saved, but can’t change it. So before a later version saves your library for the first time, it keeps a copy of your earlier setup in `~/Library/Application Support/Cicero/Backups`, with a name that starts with “Before Update”. That’s a setup file (`.json`), not a backup, so **Restore Library** can’t open it.
+Some changes in a later version, such as setting **Default activation** to **Temporary**, save your library in a newer format. Cicero 0.14.0 can open that library, but can’t change it. So a later version keeps one copy of your earlier setup, made before it first turns a font on or off or first saves the library in a newer format, whichever comes first. The copy is in `~/Library/Application Support/Cicero/Backups`, with a name that starts with “Before Update”. That’s a setup file (`.json`), not a backup, so **Restore Library** can’t open it.

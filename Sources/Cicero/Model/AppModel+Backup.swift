@@ -155,7 +155,7 @@ extension AppModel {
 
     func backupInventory() async -> [BackupFont] {
         while isShowingPart, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
-        return await backup.inventory(of: library, records: data.records)
+        return await backup.inventory(of: library, records: data.records, unusedVersions: versions.hidden)
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
@@ -367,7 +367,7 @@ extension AppModel {
         if !changed.installsIntoFontLibrary, !changed.fontLibraryPath.isEmpty {
             changed.keepFontLibraryAsLocation(hasFonts: fontLibraryHasFonts(URL(fileURLWithPath: changed.fontLibraryPath, isDirectory: true)))
         }
-        func standard(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
+        func standard(_ path: String) -> String { URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path }
         if !former.isEmpty, standard(former) != standard(changed.fontLibraryPath),
            !changed.folders.contains(where: { standard($0.path) == standard(former) }),
            fontLibraryHasFonts(URL(fileURLWithPath: former, isDirectory: true)) {

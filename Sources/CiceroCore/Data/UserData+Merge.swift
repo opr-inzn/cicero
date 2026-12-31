@@ -173,7 +173,7 @@ extension UserData {
     // MARK: Locations and coverage sets
 
     private mutating func mergeLocations(_ other: UserData, exists: (String) -> Bool) -> [UUID: UUID] {
-        func standard(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.path }
+        func standard(_ path: String) -> String { URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL.path }
         var ids: [UUID: UUID] = [:]
         for folder in other.folders {
             if let own = folders.first(where: { standard($0.path) == standard(folder.path) }) {
