@@ -758,14 +758,26 @@ public struct ActivationEngine: Sendable {
     }
 
     public static func removeVerifiedDuplicate(_ path: String, keeping twin: String) -> Bool {
-        guard !isProtected(path), OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil, isIdenticalCopy(path, of: twin) else { return false }
         let holding = Self.url(path).deletingLastPathComponent().appendingPathComponent(".cicero-rm-\(UUID().uuidString)", isDirectory: false).path
-        guard renameExclusively(path, to: holding) else { return false }
-        var info = stat()
-        if lstat(holding, &info) == 0, info.st_mode & S_IFMT == S_IFREG, isIdenticalCopy(holding, of: twin),
-           (try? FileManager.default.removeItem(atPath: holding)) != nil { return true }
+        return removeVerifiedDuplicate(path, keeping: twin, holding: holding)
+    }
+
+    static func removeVerifiedDuplicate(_ path: String, keeping twin: String, holding: String) -> Bool {
+        guard canRemoveDuplicate(path, keeping: twin), renameExclusively(path, to: holding) else { return false }
+        if removeHeldDuplicate(holding, keeping: twin) { return true }
         _ = renameExclusively(holding, to: path)
         return false
+    }
+
+    static func removeHeldDuplicate(_ holding: String, keeping twin: String) -> Bool {
+        canRemoveDuplicate(holding, keeping: twin) && unlink(holding) == 0
+    }
+
+    private static func canRemoveDuplicate(_ path: String, keeping twin: String) -> Bool {
+        guard !isProtected(path), let copy = SharedFontStamp.Attributes(path), let original = SharedFontStamp.Attributes(twin),
+              OfficeCopy.volumeUUID(for: path) != nil, OfficeCopy.volumeUUID(for: twin) != nil,
+              isIdenticalCopy(path, of: twin) else { return false }
+        return SharedFontStamp.Attributes(twin) == original && SharedFontStamp.Attributes(path) == copy
     }
 
     public static func trashVerifiedDuplicate(_ path: String, keeping twin: String, trash: (URL) -> Bool = { Trash.moves($0) }) -> Bool {

@@ -495,7 +495,7 @@ extension ActivationEngine {
                     let original = Self.exists(file.holding) ? file.holding : file.localStage
                     if file.source.matchesContents(original) {
                         guard renamex_np(original, path, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
-                        if !Self.removeVerifiedDuplicate(original, keeping: path) { try recoverFont(original, named: Self.url(path).lastPathComponent) }
+                        if !Self.removeHeldDuplicate(original, keeping: path) { try recoverFont(original, named: Self.url(path).lastPathComponent) }
                     } else { try copy.release() }
                 }
                 if Self.exists(file.holding) {
@@ -560,10 +560,11 @@ extension ActivationEngine {
                 if let copy = file.office, copy.owns(copy.path) {
                     try await takeOfficeCopy(copy, original: path)
                 }
-                if !departing, file.staged != nil && file.target.owns(file.target.path) {
+                if !departing, let staged = file.staged, file.target.owns(file.target.path) {
                     if file.temporary != true { _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent) }
+                    // A fresh name would hide the copy from recovery if Cicero stops after the rename.
                     guard file.target.owns(file.target.path), file.source.matchesContents(path),
-                          Self.removeVerifiedDuplicate(file.target.path, keeping: path) else { throw CocoaError(.fileWriteUnknown) }
+                          Self.removeVerifiedDuplicate(file.target.path, keeping: path, holding: staged) else { throw CocoaError(.fileWriteUnknown) }
                 }
             } catch is JoinOffer.Interrupted { return false } catch { finished = false }
         }

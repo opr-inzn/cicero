@@ -343,7 +343,7 @@ extension ActivationEngine {
     }
 
     func discardStagingCopy(_ path: String, keeping source: String) {
-        guard SharedFontStamp.Attributes(path) != nil, !Self.removeVerifiedDuplicate(path, keeping: source) else { return }
+        guard SharedFontStamp.Attributes(path) != nil, !Self.removeHeldDuplicate(path, keeping: source) else { return }
         try? recoverFont(path, named: Self.url(source).lastPathComponent)
     }
 
