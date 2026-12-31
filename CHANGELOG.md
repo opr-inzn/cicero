@@ -4,17 +4,15 @@ What’s new in each version of Cicero. To download a version, see the [releases
 
 <!-- These notes also show on the releases page and in Help → What’s New in Cicero. Use only paragraphs and "- " lists under each version, nothing else shows there. -->
 
-## Unreleased
-
-- **Moving fonts to or from a network drive:** when you cancel a move, or it fails partway, Cicero now always finishes putting your fonts back. On some drives it showed “Some fonts couldn’t be moved” at every start and couldn’t move fonts anymore.
-- **Smart folders from the CLI and AI agents:** `weight at least 700` now finds every family that has a style in Bold or heavier. It used to leave out families that also have a lighter style. The same goes for `at most`, and for `width`. To change a smart folder you already made this way, make it again.
-- **Quick Look:** press Return, and the font page opens in the style you were looking at.
-- Performance improvements and bug fixes.
-
 ## 0.15.0
 
 Wishing everyone a happy New Year! Thank you for all the support, feedback and suggestions since Cicero’s launch. Here’s what’s been fixed and improved in this last release of 2026. More fixes, improvements and new features are coming in 2027!
 
+This is a newer build of 0.15.0. If you already had 0.15.0, only the first three items are new.
+
+- **Moving fonts to or from a network drive:** when you cancel a move, or it fails partway, Cicero now always finishes putting your fonts back. On some drives it showed “Some fonts couldn’t be moved” at every start and couldn’t move fonts anymore.
+- **Smart folders from the CLI and AI agents:** `weight at least 700` now finds every family that has a style in Bold or heavier. It used to leave out families that also have a lighter style. The same goes for `at most`, and for `width`. To change a smart folder you already made this way, make it again.
+- **Quick Look:** press Return, and the font page opens in the style you were looking at.
 - **Copy or move a location to Cicero’s Library:** right-click a location and choose **Copy to Cicero’s Library** to copy all its fonts into the Library. Fonts that are on stay on, now from the Library. Your original files stay where they are, and you can choose to remove the location from Cicero afterwards. **Move to Cicero’s Library** does the same and then puts the original files in the Trash. Both show while **Install fonts into Cicero’s Library** is on in **Preferences → General**, or sync is on.
 - **Keep the Library up to date with your folder:** after you copy a location to Cicero’s Library, Cicero notices new, changed and deleted fonts in it and asks whether to update the Library. Choose **Always do this** and it happens by itself. For deleted fonts, that’s a separate choice. With sync on, your other Macs get the changes too.
 - **Copies of Library fonts in your Fonts folder:** when you turn on a font in Cicero’s Library, Cicero now puts a copy in `~/Library/Fonts`, so Microsoft Office can use it. It does this without Office too, but not for fonts you turn on temporarily. Turning the font off removes the copy. Library fonts that are on already stay as they are.
