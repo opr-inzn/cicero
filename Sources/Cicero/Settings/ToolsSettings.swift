@@ -5,7 +5,7 @@ import SwiftUI
 struct ToolsSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AgentAccess.defaultsKey) private var allowsAgents = true
-    @State private var serverStarts: Bool?
+    @State private var showChecking = false
     @State private var completion: TabCompletion.State?
     @State private var isTurningOnCompletion = false
     @State private var completionFailure: (place: String, hasLine: Bool)?
@@ -25,8 +25,9 @@ struct ToolsSettings: View {
                             .frame(width: 8, height: 8)
                         Text(status.text)
                     }
+                    .opacity(allowsAgents && tool.serverStarts == nil && !showChecking ? 0 : 1)
                 }
-                if allowsAgents, serverStarts != false {
+                if allowsAgents, tool.serverStarts != false {
                     LabeledContent {
                         Button(action: copyPrompt) {
                             ZStack {
@@ -73,9 +74,15 @@ struct ToolsSettings: View {
             }
         }
         .formStyle(.grouped)
-        .task {
-            guard let starts = await AgentAccess.serverStarts(CommandLineTool.tool) else { return }
-            serverStarts = starts
+        .onAppear {
+            if tool.serverStarts != true { tool.checkServer() }
+        }
+        .task(id: tool.serverStarts) {
+            showChecking = false
+            guard tool.serverStarts == nil else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            showChecking = true
         }
         .task(id: tool.installed) {
             completion = tool.installed ? await TabCompletion.state() : nil
@@ -92,7 +99,7 @@ struct ToolsSettings: View {
 
     private var status: (color: Color, text: String) {
         if !allowsAgents { return (.gray, String(localized: "Off")) }
-        switch serverStarts {
+        switch tool.serverStarts {
         case nil: return (.gray, String(localized: "Checking"))
         case true?: return (.green, String(localized: "Ready"))
         case false?: return (.red, String(localized: "Couldn’t start. Reinstall Cicero."))

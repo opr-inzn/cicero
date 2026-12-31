@@ -1,4 +1,5 @@
 import AppKit
+import CiceroCommands
 import CiceroCore
 import Observation
 
@@ -8,7 +9,9 @@ enum CommandLineTool {
         static let shared = State()
         private(set) var installed = false
         private(set) var isFromOtherCopy = false
+        private(set) var serverStarts: Bool?
         var isWorking = false
+        private var serverCheck: Task<Void, Never>?
 
         private init() {
             refresh()
@@ -22,6 +25,15 @@ enum CommandLineTool {
             if installed != self.installed { self.installed = installed }
             let isFromOtherCopy = CommandLineTool.isFromOtherCopy
             if isFromOtherCopy != self.isFromOtherCopy { self.isFromOtherCopy = isFromOtherCopy }
+        }
+
+        func checkServer() {
+            guard serverCheck == nil else { return }
+            serverCheck = Task {
+                defer { serverCheck = nil }
+                guard let starts = await AgentAccess.serverStarts(CommandLineTool.tool) else { return }
+                serverStarts = starts
+            }
         }
     }
 

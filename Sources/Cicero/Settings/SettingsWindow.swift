@@ -28,6 +28,7 @@ struct SettingsWindow: View {
         .onAppear {
             showGeneralIfAsked()
             showSyncIfAsked()
+            CommandLineTool.State.shared.checkServer()
         }
         .task(id: model.syncSettingsBlocked) {
             if model.syncSettingsBlocked {
