@@ -427,6 +427,7 @@ public actor LibrarySync {
         guard FileManager.default.fileExists(atPath: library.path) else { return .failed(.folderMissing) }
         if departing != nil && (stored?.isOn == true || !seen.isEmpty) { return .failed(.otherLibrary) }
         var fresh = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
+        fresh.activeDisabled = (stored ?? returning)?.activeDisabled
         if !omitting.isEmpty { fresh.omittedFonts = omitting }
         fresh.lastFolder = library.path
         fresh.session.record(data, at: date)
@@ -537,7 +538,10 @@ public actor LibrarySync {
         }
         if read.isEmpty {
             if status == .problem(.needsJoin) || stored?.needsJoin == true { return .failed(.folderMissing) }
-            if stored == nil { stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware)) }
+            if stored == nil {
+                stored = StoredSync(library: UUID(), session: SyncSession(hardware: hardware))
+                stored?.activeDisabled = returning?.activeDisabled
+            }
             recordUnlessLarge(data, at: date)
             stored?.lastFolder = library.path
             stored?.resetActive()
