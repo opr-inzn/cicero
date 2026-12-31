@@ -252,6 +252,8 @@ extension ActivationEngine {
         for attempt in 0..<4 {
             do {
                 let files = try names()
+                // A server can hold “é” as one character and as two in two files, which are one and the same String here.
+                if let twice = Dictionary(grouping: files, by: { $0 }).first(where: { $0.value.count > 1 }) { throw CopyChange(name: twice.key) }
                 let wanted = Set(files)
                 for name in Set(originals.keys).subtracting(wanted) {
                     try fm.removeItem(at: staging.appendingPathComponent(name))
@@ -265,6 +267,8 @@ extension ActivationEngine {
                         let copy = staging.appendingPathComponent(name)
                         try fm.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
                         if originals.removeValue(forKey: name) != nil { try fm.removeItem(at: copy) }
+                        // Data loss: on a disk that ignores capitals, a file already here is the copy of another original.
+                        guard !Self.exists(copy.path) else { throw CopyChange(name: name) }
                         do { try fm.copyItem(at: file, to: copy) }
                         catch {
                             try? fm.removeItem(at: copy)
@@ -289,6 +293,8 @@ extension ActivationEngine {
                           checked.attributes.inode == stamp.attributes.inode,
                           checked.attributes.modified == stamp.attributes.modified else { throw CopyChange(name: name) }
                 }
+                let copies = Set(try Reachability.listing { try fm.subpathsOfDirectory(atPath: staging.path) })
+                if let name = files.first(where: { !copies.contains($0) }) { throw CopyChange(name: name) }
                 break
             } catch let change as CopyChange {
                 guard attempt < 3 else { throw change }
