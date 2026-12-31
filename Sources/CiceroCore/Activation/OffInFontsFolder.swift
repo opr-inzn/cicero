@@ -10,7 +10,9 @@ extension ActivationEngine {
         importWatch.files.withLock { files in
             for path in targets { files[path] = nil }
         }
-        return dropTurningOffNotes(targets, untilQuit: untilQuit)
+        guard dropTurningOffNotes(targets, untilQuit: untilQuit) else { return false }
+        forgetReturnedOff(targets)
+        return true
     }
 
     func dropNotesOfOff(_ paths: some Sequence<String>) {
