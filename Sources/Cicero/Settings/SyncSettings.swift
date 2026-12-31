@@ -522,7 +522,7 @@ struct SyncSettings: View {
 
     @ViewBuilder private func retry(_ title: LocalizedStringKey) -> some View {
         if flow.on {
-            if !flow.joinFailed { Button(title) { model.afterExchange { await model.retrySync() } } }
+            Button(title) { model.afterExchange { await model.retrySync() } }
         } else if let row = setup.selected, !row.unavailable {
             Button(title) { join(row) }.disabled(setup.searching || !setup.loaded || !row.library && !setup.counted)
         }

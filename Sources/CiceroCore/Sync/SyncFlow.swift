@@ -50,17 +50,7 @@ extension UserData {
         public var fresh: Bool { action == .fresh }
     }
 
-    public var status = LibrarySync.Status.off {
-        didSet { if status != oldValue { joinFailed = false } }
-    }
-    public private(set) var joinFailed = false
-
-    private func fail(_ issue: LibrarySync.Problem, _ action: Action) {
-        question = nil
-        status = .problem(issue)
-        joinFailed = action != .exchange && action != .start
-    }
-
+    public var status = LibrarySync.Status.off
     public var keepOwn = false
     public var ownRows = Set<SyncSession.Differences.Row.ID>()
     public var question: Question? {
@@ -391,7 +381,6 @@ extension UserData {
         guard pending else { return true }
         guard await host.saveSync(), await service.commit(leaving: departure) else {
             status = .problem(.cantWrite)
-            joinFailed = false
             return false
         }
         departure = nil
@@ -672,7 +661,6 @@ extension UserData {
                 if let firstFailure, Date().timeIntervalSince(firstFailure.1) < 10 { retry = true; return }
             }
             firstFailure = nil
-            joinFailed = false
             if status != next { status = next }
             if next == .on {
                 if !exchange.deferred, version == revision, host.data.fontLibrary?.url == url { libraryRead(url.path) }
@@ -726,7 +714,7 @@ extension UserData {
             }
             await readDetails(service, in: url)
             switch start {
-            case .failed(let issue): return fail(issue, action)
+            case .failed(let issue): question = nil; status = .problem(issue); return
             case .started: resetDetails(); (on, status, question, retry) = (true, .on, nil, true); return
             case .joins(let differences):
                 if version != revision {
@@ -754,7 +742,7 @@ extension UserData {
                 busy = false
                 await run(action, on: host)
             }
-        case .failed(let issue): fail(issue, action)
+        case .failed(let issue): question = nil; status = .problem(issue)
         case .joined(let joined):
             if let joining, let old = current.fontLibrary?.url, old.path != joining.path { departure = old }
             guard await apply(joined, basedOn: current, to: host, revision: version, service: service) else {
