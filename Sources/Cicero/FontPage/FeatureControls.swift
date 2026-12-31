@@ -139,13 +139,11 @@ private struct FeatureList: View {
                             header(group)
                             if group.id == groups.first?.id {
                                 Spacer()
-                                Button("Copy CSS") { css.map(model.copyCSS) }
-                                    .buttonStyle(.borderless)
+                                Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { css.map(model.copyCSS) }
                                     .controlSize(.small)
                                     .disabled(css == nil)
                                     .help("Copy the CSS for all the features you changed")
                                 Button("Reset All") { choices.reset() }
-                                    .buttonStyle(.borderless)
                                     .controlSize(.small)
                                     .disabled(!choices.hasEffect(in: groups))
                                     .help("Turn every feature back to the font’s default")

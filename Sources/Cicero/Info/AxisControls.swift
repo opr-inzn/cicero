@@ -35,7 +35,6 @@ struct AxisControls: View {
 
     private func resetAllButton(disabled: Bool) -> some View {
         Button("Reset All") { model.familyAxes[family.id] = nil }
-            .buttonStyle(.borderless)
             .controlSize(.small)
             .disabled(disabled)
             .help("Reset all axes to the style’s default values")

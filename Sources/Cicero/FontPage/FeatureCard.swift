@@ -442,7 +442,7 @@ private struct FeaturePreviewTab: View {
                 }
                 Spacer(minLength: 0)
                 if let css = FeatureCSS.code(for: subject.control, subject.choice, in: model.pageFeatures.features(ensuring: subject.face) ?? []) {
-                    Button("Copy CSS") { model.copyCSS(css) }
+                    Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { model.copyCSS(css) }
                         .fixedSize()
                         .help("Copy the CSS that turns on this feature")
                 }
