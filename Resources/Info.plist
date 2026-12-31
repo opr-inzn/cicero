@@ -4,12 +4,6 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
-	<key>CFBundleLocalizations</key>
-	<array>
-		<string>en</string>
-		<string>en-GB</string>
-		<string>de</string>
-	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Cicero</string>
 	<key>CFBundleDocumentTypes</key>
@@ -41,14 +35,20 @@
 	<string>com.maximilianinzinger.Cicero</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>en-GB</string>
+		<string>de</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Cicero</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.14.0</string>
+	<string>0.15.0</string>
 	<key>CFBundleVersion</key>
-	<string>85</string>
+	<string>20261231.1952</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.graphics-design</string>
 	<key>LSMinimumSystemVersion</key>
