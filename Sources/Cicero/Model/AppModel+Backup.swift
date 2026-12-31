@@ -155,7 +155,7 @@ extension AppModel {
 
     func backupInventory() async -> [BackupFont] {
         while isShowingPart, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
-        return await backup.inventory(of: library, records: data.records)
+        return await backup.inventory(of: library, records: data.records, unusedVersions: versions.hidden)
     }
 
     func backUp(to destination: URL, fonts: [BackupFont], includeFonts: Bool, downloading: @escaping @MainActor (DownloadProgress) -> Void,
