@@ -118,6 +118,10 @@ struct ShareFontsSheet: View {
     @ViewBuilder private func warnings(_ choices: ShareChoices) -> some View {
         if choices.offer.waiting {
             Text("Waiting for fonts to download before sharing.")
+        }
+        if choices.keepsOriginals {
+            Text(SyncOptions.keptOriginals)
+        } else if choices.offer.waiting {
             if choices.maximumTrash == 1 {
                 Text("Up to 1 identical inactive font may go to the Trash after downloads finish.")
             } else if choices.maximumTrash > 1 {
@@ -153,8 +157,9 @@ struct ShareFontsSheet: View {
             if unreadable { failed = true } else { noFonts() }
             return
         }
+        let keepsOriginals = await model.keepsOriginals(of: offer)
         guard !Task.isCancelled, let id, await model.sync.service?.libraryID == id,
-              let prepared = await model.shareChoices(offer),
+              var prepared = await model.shareChoices(offer),
               !Task.isCancelled, model.syncOn, model.data.fontLibrary?.url == root, model.earlierLibrary == former else {
             let support = model.locations.support
             Task.detached { offer.forgetCache(in: support) }
@@ -168,6 +173,7 @@ struct ShareFontsSheet: View {
             return
         }
         unavailable = unreadable || model.syncOptions.unreadable
+        prepared.keepsOriginals = keepsOriginals
         choices = prepared
     }
 }

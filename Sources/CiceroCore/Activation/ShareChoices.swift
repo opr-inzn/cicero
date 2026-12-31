@@ -32,6 +32,7 @@ public struct ShareChoices: Sendable {
     public var omissions: [String: Data] { hashes.filter { !selected.contains($0.key) } }
     public private(set) var trashCount = 0
     public private(set) var maximumTrash = 0
+    public var keepsOriginals = false
 
     public init(offer: JoinOffer, support: URL, ignored: [String: Data], library: Library? = nil,
                 describe: ((String) -> [(String, String)])? = nil) throws {

@@ -182,6 +182,8 @@ extension AppModel {
         guard !refusesWhileReading() else { return }
         afterSharingCheck { model in
             Task {
+                let library = URL(fileURLWithPath: model.data.fontLibraryPath, isDirectory: true)
+                let keepsOriginals = await model.syncOptions.keepsOriginals(in: [model.locations.userFonts], to: library)
                 var offer: JoinOffer?
                 if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
                     let active = model.shareActive, library = model.library, engine = model.engine
@@ -196,12 +198,12 @@ extension AppModel {
                     }
                     offer?.libraryID = await model.sync.service?.libraryID
                 }
-                model.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning, offer: offer)
+                model.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning, offer: offer, keepsOriginals: keepsOriginals)
             }
         }
     }
 
-    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?) {
+    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?, keepsOriginals: Bool) {
         let alert = NSAlert()
         let libraryRoot = data.fontLibrary?.path
         let approvedRoot = sharedRoot
@@ -218,7 +220,7 @@ extension AppModel {
             } else if intoLibrary {
                 alert.informativeText = paths.count == 1 ? String(localized: "It moves to Cicero’s Library and is off on your other Macs at first.") : String(localized: "They move to Cicero’s Library and are off on your other Macs at first.")
             } else {
-                alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.")
+                alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Their tags and notes stay on all Macs.")
             }
         } else {
             alert.messageText = intoLibrary ? String(localized: "Move \(title) to Cicero’s Library?") : String(localized: "Move \(title) to your Fonts folder?")
@@ -228,7 +230,9 @@ extension AppModel {
             let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, synced: shared)
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
         }
-        if let offer, offer.trashCount > 0 {
+        if keepsOriginals {
+            alert.informativeText = [alert.informativeText, SyncOptions.keptOriginals].filter { !$0.isEmpty }.joined(separator: " ")
+        } else if let offer, offer.trashCount > 0 {
             alert.informativeText += " " + (offer.trashCount == 1 ? String(localized: "1 identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")
