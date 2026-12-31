@@ -865,7 +865,12 @@ struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
+        let fitted = NSPopUpButton(frame: .zero, pullsDown: false)
+        fitted.bezelStyle = nsView.bezelStyle
+        fitted.controlSize = nsView.controlSize
+        fitted.font = nsView.font
+        fitted.addItem(withTitle: nsView.titleOfSelectedItem ?? "")
+        return fitted.intrinsicContentSize
     }
 
     func makeCoordinator() -> PopUpTarget { PopUpTarget() }
