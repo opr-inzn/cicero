@@ -11,6 +11,8 @@
 # (stable + nightly) replaces appcast.xml on the latest stable release.
 #   ./scripts/publish.sh                  publish the version in Resources/Info.plist
 #   CICERO_SKIP_VERSION_CHECK=1 ./scripts/publish.sh   replace a published version in place: move its tag to HEAD and push it first
+#   CICERO_SAME_VERSION=1 ./scripts/publish.sh         publish a newer build of a published version as a release of its own, with the
+#                                         tag v<version>-<build>. Set it for release.sh too. The first release stays as it is
 #   ./scripts/publish.sh --allow-unsigned publish even if the DMG isn't notarized
 #   CICERO_BUILD_ONLY=1      for nightly.sh and stable.sh: the version, notes and version history aren't committed, and the
 #                            release is of HEAD, a commit on origin/main
@@ -18,6 +20,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
+BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
+TAG="v$VERSION"
+[[ -z "${CICERO_SAME_VERSION:-}" ]] || TAG="v$VERSION-$BUILD"
 DMG="build/Cicero-$VERSION.dmg"
 [[ -f "$DMG" ]] || { echo "Missing $DMG — run ./scripts/release.sh first." >&2; exit 1; }
 
@@ -50,10 +55,10 @@ if [[ -n "$(git status --porcelain -- . ${BUILD_ONLY[@]+"${BUILD_ONLY[@]}"})" ]]
 fi
 
 IN_PLACE=
-if gh release view "v$VERSION" >/dev/null 2>&1; then
+if gh release view "$TAG" >/dev/null 2>&1; then
     IN_PLACE=1
-    [[ "$(git rev-parse "v$VERSION^{commit}")" == "$(git rev-parse HEAD)" ]] ||
-        { echo "v$VERSION is published. To replace it in place, move the tag v$VERSION to HEAD and push it first." >&2; exit 1; }
+    [[ "$(git rev-parse "$TAG^{commit}")" == "$(git rev-parse HEAD)" ]] ||
+        { echo "$TAG is published. To replace it in place, move the tag $TAG to HEAD and push it first." >&2; exit 1; }
 fi
 
 ./scripts/make-appcast.sh "$DMG"
@@ -61,7 +66,6 @@ fi
 ASSET_DIR=$(mktemp -d)
 trap 'rm -rf "${ASSET_DIR:?}"' EXIT
 trap 'exit 1' INT TERM
-BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 cp "$DMG" "$ASSET_DIR/Cicero.dmg"
 cp "$DMG" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg"
 cp build/appcast.xml "$ASSET_DIR/appcast.xml"
@@ -108,14 +112,14 @@ else
     if [[ -n "$IN_PLACE" ]]; then
         # GitHub starts a replaced file's download count again at 0, so the old count is saved here or lost for good.
         SAVED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-        REPLACED=$(gh release view "v$VERSION" --json assets --jq '.assets[] | [.name, .downloadCount] | @tsv' |
-            awk -F '\t' -v saved="$SAVED" -v release="v$VERSION" -v build="$BUILD" -v version="$VERSION" \
+        REPLACED=$(gh release view "$TAG" --json assets --jq '.assets[] | [.name, .downloadCount] | @tsv' |
+            awk -F '\t' -v saved="$SAVED" -v release="$TAG" -v build="$BUILD" -v version="$VERSION" \
                 '$1 == "Cicero.dmg" || $1 == "appcast.xml" || $1 == "Cicero-" version "-" build ".dmg" { print saved "\t" release "\t" $1 "\t" $2 }')
         save_counts "$REPLACED"
-        gh release upload "v$VERSION" "${ASSETS[@]}" --clobber
-        echo "Replaced v$VERSION in place. The old download counts are in $COUNTS."
+        gh release upload "$TAG" "${ASSETS[@]}" --clobber
+        echo "Replaced $TAG in place. The old download counts are in $COUNTS."
     else
-        gh release create "v$VERSION" "${ASSETS[@]}" \
+        gh release create "$TAG" "${ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --latest
     fi
 fi

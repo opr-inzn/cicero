@@ -13,6 +13,7 @@
 #   ./scripts/make-appcast.sh             the DMG of the version in Resources/Info.plist
 #   ./scripts/make-appcast.sh <dmg>       another DMG of that version
 #   SPARKLE_KEY_FILE  sign with the private key in this file instead of the keychain's "cicero" account
+#   CICERO_SAME_VERSION=1  the release's tag is v<version>-<build> (see check-version.sh)
 #   CICERO_FEED_URL   read the published feed from here instead of GitHub (for tests; a file:// URL works)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,6 +21,8 @@ cd "$(dirname "$0")/.."
 plist() { /usr/libexec/PlistBuddy -c "Print $1" Resources/Info.plist; }
 VERSION=$(plist CFBundleShortVersionString)
 BUILD=$(plist CFBundleVersion)
+TAG="v$VERSION"
+[[ -z "${CICERO_SAME_VERSION:-}" ]] || TAG="v$VERSION-$BUILD"
 # Appcast minimumSystemVersion needs major.minor.patch.
 MINIMUM_SYSTEM=$(plist LSMinimumSystemVersion)
 [[ "$MINIMUM_SYSTEM" == *.*.* ]] || MINIMUM_SYSTEM="$MINIMUM_SYSTEM.0"
@@ -45,7 +48,7 @@ else
 fi
 [[ -n "${NOTES//[[:space:]]/}" ]] || { echo "Add a \"## $VERSION\" section to CHANGELOG.md first." >&2; exit 1; }
 # Relative links in appcast notes have no base URL, so rewrite them to this version's tag on GitHub.
-NOTES=$(sed -E 's#\]\(([^):/\#][^):]*)\)#](https://github.com/opr-inzn/cicero/blob/v'"$VERSION"'/\1)#g' <<<"$NOTES")
+NOTES=$(sed -E 's#\]\(([^):/\#][^):]*)\)#](https://github.com/opr-inzn/cicero/blob/'"$TAG"'/\1)#g' <<<"$NOTES")
 
 SIGN_UPDATE=.build/artifacts/sparkle/Sparkle/bin/sign_update
 [[ -x "$SIGN_UPDATE" ]] || swift package resolve
@@ -102,7 +105,7 @@ cat >"$APPCAST" <<EOF
             <description sparkle:format="markdown"><![CDATA[
 ${NOTES//]]>/]]]]><![CDATA[>}
 ]]></description>
-            <enclosure url="https://github.com/opr-inzn/cicero/releases/download/v$VERSION/Cicero-$VERSION-$BUILD.dmg" $ENCLOSURE_SIGNATURE type="application/octet-stream"/>
+            <enclosure url="https://github.com/opr-inzn/cicero/releases/download/$TAG/Cicero-$VERSION-$BUILD.dmg" $ENCLOSURE_SIGNATURE type="application/octet-stream"/>
         </item>
 ${KEPT_ITEMS}    </channel>
 </rss>
