@@ -397,6 +397,7 @@ extension ActivationEngine {
         if !committed {
             do { savedOff = try returningOffEntries(in: offList) } catch { return false }
         }
+        var returnedOff = [TurningOffEntry]()
         var stillToTurnOff = savedOff, turnedOff = [(path: String, retrying: Bool)]()
         func returnsOff(_ file: FontTransfer.File) -> Bool { file.staysOff && isInsideUserFonts(file.source.path) }
         func returningEntry(_ file: FontTransfer.File) -> TurningOffEntry? {
@@ -491,6 +492,7 @@ extension ActivationEngine {
                             }
                         }
                         guard Self.renameExclusively(file.holding, to: path) else { throw CocoaError(.fileWriteUnknown) }
+                        if returnsOff(file), let entry = stillToTurnOff[path] { returnedOff.append(entry) }
                     }
                 }
                 let returned = SharedFontStamp(path)
@@ -542,6 +544,27 @@ extension ActivationEngine {
         }
         if !committed {
             confirmTurnedOff()
+            // macOS can lose a confirmed disable while later batches are still coming back.
+            let dropped = droppedDisables(returnedOff.filter { stillToTurnOff[$0.path] == nil })
+            for entry in dropped { stillToTurnOff[entry.path] = entry }
+            if finished, !dropped.isEmpty {
+                do { try saveReturningOff(stillToTurnOff, in: offList) } catch { return false }
+                savedOff = stillToTurnOff
+                for entry in dropped {
+                    let path = entry.path
+                    let attributes = SharedFontStamp.Attributes(path)
+                    switch entry.diskMatch() {
+                    case .matches:
+                        guard let attributes else { continue }
+                        do {
+                            if try await turnReturnedOff(path, attributes: attributes) { turnedOff.append((path, true)) }
+                        } catch { finished = false }
+                    case .unreadable: continue
+                    case .absent, .replaced: stillToTurnOff[path] = nil
+                    }
+                }
+                confirmTurnedOff()
+            }
             if stillToTurnOff != savedOff {
                 do { try saveReturningOff(stillToTurnOff, in: offList) } catch { finished = false }
             }
@@ -559,6 +582,18 @@ extension ActivationEngine {
             try JoinOffer.checkpoint("finished")
             return true
         } catch { return false }
+    }
+
+    private func droppedDisables(_ entries: [TurningOffEntry]) -> [TurningOffEntry] {
+        guard !entries.isEmpty else { return [] }
+        let off = listedOff(entries.map(\.path))
+        let active = Set(registrar.activeFontURLs().map { $0.path(percentEncoded: false) })
+        let prefix = locations.userFonts.path + "/"
+        let aliases = LibraryScanner.linkedPaths(locations.userFonts.path).map { $0 + "/" }
+        return entries.filter { entry in
+            let path = entry.path
+            return !off.contains(path) || active.contains(path) || aliases.contains { active.contains($0 + path.dropFirst(prefix.count)) }
+        }
     }
 
     @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords) async -> Bool {
