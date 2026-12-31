@@ -160,7 +160,18 @@ final class ClassificationGuesser {
             default: return .notNow
             }
         } catch {
-            return .notNow
+            guard #available(macOS 27, *) else { return .notNow }
+            return outcome(of: error)
+        }
+    }
+
+    @available(macOS 27, *)
+    private static func outcome(of error: any Error) -> Outcome {
+        switch error {
+        case SystemLanguageModel.Error.assetsUnavailable, LanguageModelSession.Error.concurrentRequests, LanguageModelError.rateLimited: .later
+        case LanguageModelError.guardrailViolation, LanguageModelError.refusal, LanguageModelError.unsupportedLanguageOrLocale, LanguageModelError.contextSizeExceeded: .answer(.unclassified)
+        case is GeneratedContent.ParsingError: .answer(.unclassified)
+        default: .notNow
         }
     }
 }
