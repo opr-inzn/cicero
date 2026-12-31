@@ -524,7 +524,12 @@ struct RulePopUp<Value: Hashable>: View {
                 let item = items[index]
                 if let value = item.value {
                     Toggle(isOn: Binding(get: { selection == value }, set: { _ in selection = value })) {
-                        title(item)
+                        if let image = item.image {
+                            Label { Text(item.title) } icon: { Image(nsImage: image) }
+                                .labelStyle(.titleAndIcon)
+                        } else {
+                            title(item)
+                        }
                     }
                 } else {
                     Text(item.title).fontWeight(.semibold).disabled(true)
