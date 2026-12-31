@@ -249,10 +249,8 @@ public struct LibraryBackup: Sendable {
         let margin: Int64 = 50_000_000
         for need in byDisk.values {
             let needed = min(need.bytes, Int64.max - margin) + margin
-            guard let values = try? need.folder.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeLocalizedNameKey]),
-                  let free = values.volumeAvailableCapacityForImportantUsage, free < needed
-            else { continue }
-            throw Failure.noSpace(needed: needed, disk: values.volumeLocalizedName)
+            guard let free = SharedDownload.reportedFreeSpace(need.folder), free < needed else { continue }
+            throw Failure.noSpace(needed: needed, disk: try? need.folder.resourceValues(forKeys: [.volumeLocalizedNameKey]).volumeLocalizedName)
         }
     }
 
