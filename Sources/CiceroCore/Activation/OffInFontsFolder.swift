@@ -661,9 +661,8 @@ extension ActivationEngine {
         // Turning off a file macOS doesn't show as on yet wouldn't stick.
         if !registrar.isActive(url, scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty,
            !registrar.isActive(url, scope: .persistent) { return false }
-        guard SharedFontStamp.Attributes(path)?.version == attributes.version,
-              await registrar.setEnabled([url], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-        return true
+        guard SharedFontStamp.Attributes(path)?.version == attributes.version else { throw CocoaError(.fileReadUnknown) }
+        return await registrar.setEnabled([url], false).isEmpty
     }
 
     func confirmedOff(_ paths: [String]) -> Set<String> {

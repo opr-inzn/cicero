@@ -409,7 +409,7 @@ extension ActivationEngine {
             let off = confirmedOff(turnedOff.map(\.path))
             for (path, retrying) in turnedOff {
                 if off.contains(path) { stillToTurnOff[path] = nil }
-                else if !retrying || registrar.isActive(Self.url(path), scope: .persistent) { finished = false }
+                else if !retrying { finished = false }
             }
             turnedOff.removeAll()
         }
