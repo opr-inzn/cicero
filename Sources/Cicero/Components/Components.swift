@@ -941,7 +941,9 @@ struct PullDownButton: NSViewRepresentable {
 
 private final class SteadyPopUpCell: NSPopUpButtonCell {
     override func trackMouse(with event: NSEvent, in frame: NSRect, of view: NSView, untilMouseUp flag: Bool) -> Bool {
-        super.trackMouse(with: event, in: frame.insetBy(dx: 0, dy: -10), of: view, untilMouseUp: flag)
+        // AppKit starts the menu 5.5 pt left of the frame it gets and makes it at least 4 pt narrower than that frame, so this one gives a menu as wide as the button or wider, ending at its right edge.
+        let target = NSRect(x: frame.maxX - max(menu?.size.width ?? 0, frame.width) + 5.5, y: frame.minY - 10, width: frame.width + 4, height: frame.height + 20)
+        return super.trackMouse(with: event, in: target, of: view, untilMouseUp: flag)
     }
 
     override var isHighlighted: Bool {
