@@ -6405,6 +6405,16 @@
         }
       }
     },
+    "Cicero couldn’t find this drive’s unique ID, so it can’t move its library and the fonts in your Fonts folder there together.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero konnte die eindeutige ID dieses Laufwerks nicht finden und kann daher seine Bibliothek und die Schriften in Ihrem Schriften-Ordner nicht zusammen dorthin bewegen."
+          }
+        }
+      }
+    },
     "Cicero couldn’t read the glyphs in this font.": {
       "localizations": {
         "de": {
@@ -6597,6 +6607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero darf diesen Ordner nicht lesen"
+          }
+        }
+      }
+    },
+    "Cicero keeps the originals in Recovered Fonts when it can’t fully check their copies on a drive.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero behält die Originale in „Wiederhergestellte Schriften“, wenn deren Kopien auf einem Laufwerk nicht vollständig geprüft werden können."
           }
         }
       }
@@ -17277,22 +17297,22 @@
         }
       }
     },
-    "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.": {
+    "Your other Macs won’t have it anymore. Its tags and notes stay on all Macs.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre anderen Macs haben diese Schrift dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
+            "value": "Ihre anderen Macs haben diese Schrift dann nicht mehr. Die Tags und Notizen bleiben auf allen Macs erhalten."
           }
         }
       }
     },
-    "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.": {
+    "Your other Macs won’t have them anymore. Their tags and notes stay on all Macs.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre anderen Macs haben diese Schriften dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
+            "value": "Ihre anderen Macs haben diese Schriften dann nicht mehr. Die Tags und Notizen bleiben auf allen Macs erhalten."
           }
         }
       }
@@ -22923,6 +22943,16 @@
         }
       }
     },
+    "Cicero already scans its Library": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero liest seine Bibliothek bereits automatisch ein"
+          }
+        }
+      }
+    },
     "“%@” is already a location": {
       "localizations": {
         "de": {
@@ -23065,6 +23095,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ verwendet dieselben Schriften und Daten. Beenden Sie sie, um diese Kopie von Cicero zu öffnen."
+          }
+        }
+      }
+    },
+    "Turn on sync without the fonts in your Fonts folder?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisierung ohne die Schriften in Ihrem Schriften-Ordner aktivieren?"
           }
         }
       }

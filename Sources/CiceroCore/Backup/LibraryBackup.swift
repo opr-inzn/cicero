@@ -158,7 +158,7 @@ public struct LibraryBackup: Sendable {
     // MARK: Making
 
     @concurrent
-    public func inventory(of library: Library, records: ActivationRecords) async -> [BackupFont] {
+    public func inventory(of library: Library, records: ActivationRecords, unusedVersions: Set<String> = []) async -> [BackupFont] {
         var fonts: [BackupFont] = []
         var seen = Set<String>()
         func add(_ path: String, state: FaceState?) {
@@ -178,6 +178,7 @@ public struct LibraryBackup: Sendable {
             }
         }
         for path in library.onlineOnlyFiles.values.joined() { add(path, state: nil) }
+        for path in unusedVersions where library.scannedSharedFile(path) { add(path, state: nil) }
         return fonts.sorted { $0.path < $1.path }
     }
 

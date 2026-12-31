@@ -161,6 +161,15 @@ import CiceroCore
         return nil
     }
 
+    static var keptOriginals: String { String(localized: "Cicero keeps the originals in Recovered Fonts when it can’t fully check their copies on a drive.") }
+
+    func keepsOriginals(in folders: [URL], to root: URL) async -> Bool {
+        let before = message
+        let result = await check(cancellable: false) { ActivationEngine.keepsOriginals(in: folders, to: root) }
+        if result == nil { message = before }
+        return result == true
+    }
+
     func canReachLibrary(_ url: URL?) async -> Bool {
         guard let url else { return false }
         let result = await check(cancellable: false) {
@@ -448,7 +457,7 @@ import CiceroCore
         message = String(localized: "Cicero found a library here. Turn on sync to use it.")
     }
 
-    private func askAboutFonts(_ paths: Set<String>, active: Set<String>) -> Bool? {
+    private func askAboutFonts(_ paths: Set<String>, active: Set<String>, keepsOriginals: Bool) -> Bool? {
         guard !paths.isEmpty else { return false }
         let single = paths.count == 1
         let alert = NSAlert()
@@ -461,6 +470,7 @@ import CiceroCore
             alert.informativeText = single ? String(localized: "It moves to the library and stays off on this Mac.")
                 : String(localized: "They move to the library. Fonts that are off stay off on this Mac.")
         }
+        if keepsOriginals { alert.informativeText += " " + Self.keptOriginals }
         alert.addButton(withTitle: single ? String(localized: "Sync It Too") : String(localized: "Sync Them Too"))
         alert.addButton(withTitle: String(localized: "Keep on This Mac"))
         alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
@@ -469,6 +479,15 @@ import CiceroCore
         case .alertSecondButtonReturn: return false
         default: return nil
         }
+    }
+
+    private func askToKeepFonts() -> Bool? {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Turn on sync without the fonts in your Fonts folder?")
+        alert.informativeText = String(localized: "Cicero couldn’t find this drive’s unique ID, so it can’t move its library and the fonts in your Fonts folder there together.")
+        alert.addButton(withTitle: String(localized: "Keep on This Mac"))
+        alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        return click.confirm({ alert.runModal() }) == .alertFirstButtonReturn ? false : nil
     }
 
     func begin(_ row: Row, on model: AppModel) {
@@ -485,7 +504,7 @@ import CiceroCore
             let wasOn = model.syncOn
             let locations = model.locations, folders = model.data.scannedFolders()
             let place = row.place
-            let recorded = UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil
+            let recorded = (model.sync.pending || UserDefaults.standard.bool(forKey: "sync.hasRecord")) && model.data.fontLibrary != nil
             let result: (URL, String?, LibraryArrival, Bool)? = await check {
                 let url = row.library ? place.url : place.startFolder(current: old, service: row.service)
                 let same = old.map { SyncPlace.sameFolder(url, $0) } == true
@@ -548,8 +567,13 @@ import CiceroCore
                         return
                     }
                     let asked = fonts
-                    guard model.canAskAboutSync(revision), let share = askAboutFonts(asked, active: model.shareActive) else { return }
                     let inPlace = root.path == old?.path
+                    guard let staysHere: Bool = await check({
+                        guard let old, !inPlace, !asked.isEmpty else { return false }
+                        return ActivationEngine.movesByCopying(old, to: root) && ActivationEngine.movesByCopying(locations.userFonts, to: root)
+                    }) else { return }
+                    let keepsOriginals = !staysHere && !asked.isEmpty ? await self.keepsOriginals(in: [locations.userFonts], to: root) : false
+                    guard model.canAskAboutSync(revision), let share = staysHere ? askToKeepFonts() : askAboutFonts(asked, active: model.shareActive, keepsOriginals: keepsOriginals) else { return }
                     guard let files: [String] = await check({ inPlace ? [] : old.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }) else { return }
                     guard await model.downloadFirst(files, to: .move, settingsRevision: revision) else { return }
                     guard current == model.data.fontLibrary, model.canStartSync, !model.syncOn else {

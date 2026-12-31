@@ -69,7 +69,7 @@ A few things happen either way:
 
 ### Fonts in Microsoft Office
 
-Microsoft Office only uses fonts that are in a Fonts folder. So when you turn on a font in Cicero’s Library, Cicero also puts a copy in `~/Library/Fonts`, and removes it when you turn the font off. Other apps, like Pages and Adobe’s, use fonts from anywhere.
+Microsoft Office only uses fonts that are in a Fonts folder. So when you turn on a font in Cicero’s Library, Cicero also puts a copy in `~/Library/Fonts`, and removes it when you turn the font off. If the Library is on a drive macOS gives no unique ID, like many network drives, the copy is turned off but stays in `~/Library/Fonts`. Other apps, like Pages and Adobe’s, use fonts from anywhere.
 
 **Office shows a new font the second time you open it.** It also takes two launches to stop showing one you turned off.
 
@@ -110,7 +110,7 @@ An empty folder becomes the library. In a folder with other things in it, Cicero
 - **Not possible:** a Fonts folder, Cicero’s own folders, and a folder in one of your locations.
 - **In a cloud folder,** the service can take files off your Mac to make room, and those fonts can stop working. Cicero warns you first; click **Use Anyway** to go on. Your Desktop and Documents folders may sync too. To keep the fonts on your Mac, right-click the library in the Finder and choose your cloud service’s option to keep it downloaded. If some are online only, click **Download** in **All Fonts** or **Preferences → General**.
 - **On an external disk,** the fonts are off while the disk isn’t connected.
-- **On many network drives,** and on any drive macOS gives no unique ID, Cicero copies the library and leaves the old folder where it is, also when you move the library from there to another disk. A message tells you where the old folder is. Files that aren’t fonts are only in the old folder, so look through it before you delete it. With sync on, **Move for All Macs** can’t move the library to or from such a drive. If turning on sync copies the library to such a drive, choose **Keep on This Mac** for the fonts in your Fonts folder, because Cicero can’t move them there at the same time.
+- **When you move the library between two disks** and macOS gives one of them no unique ID, as with many network drives, Cicero copies the library and leaves the old folder where it is. A message tells you where the old folder is. Files that aren’t fonts are only in the old folder, so look through it before you delete it. With sync on, **Move for All Macs** can’t make such a move. If turning on sync copies the library to a drive without a unique ID, the fonts in your Fonts folder stay on this Mac, because Cicero can’t move them there at the same time. When you move fonts between your Fonts folder and a library on such a drive, Cicero keeps the originals on this Mac: click **Show Recovered Fonts in Finder** in **Preferences → General**.
 - **In Documents, Desktop or Downloads,** macOS asks once whether Cicero may use the folder. See [Privacy](privacy.md#when-macos-asks-for-permission).
 
 ## Sync across Macs
@@ -212,7 +212,7 @@ Turning a font off never deletes your only copy of it. What happens to the file 
 | The font was | When you turn it off |
 | --- | --- |
 | Used where it is, or on temporarily | macOS stops using it. The file stays where it is. |
-| In [Cicero’s Library](#ciceros-library) | Cicero removes its active copy, if any. The original stays in the Library. |
+| In [Cicero’s Library](#ciceros-library) | Cicero removes its active copy, if any. If the Library is on a drive [without a unique ID](#fonts-in-microsoft-office), the copy is turned off and stays in your Fonts folder. The original stays in the Library. |
 | In your Fonts folder, apart from the active copies of Library fonts | macOS turns it off there, as with Font Book. The file stays in your Fonts folder, ready to turn on again. |
 | In a folder an app loads by itself, like Adobe’s | The file moves to the [Inactive folder](#the-inactive-folder), so the app stops loading it too. See [Fonts in Adobe apps’ folders](#fonts-in-adobe-apps-folders). |
 

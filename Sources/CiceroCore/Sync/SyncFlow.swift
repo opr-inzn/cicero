@@ -98,10 +98,10 @@ extension UserData {
 
     public private(set) var revision = 0
     public private(set) var macs: [LibrarySync.Mac] = []
-    public private(set) var groupFolder: URL?
+    public var groupFolder: URL?
     public private(set) var groups: [UUID: [String]] = [:]
     public private(set) var damageIDs: [String: String] = [:]
-    public private(set) var damaged: [String: String] = [:]
+    public var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
     public private(set) var automatic = false
@@ -145,7 +145,7 @@ extension UserData {
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var incoming: (base: UserData, result: UserData)?
     @ObservationIgnored private var departure: URL?
-    @ObservationIgnored private var pending = false
+    @ObservationIgnored public private(set) var pending = false
     @ObservationIgnored private var deletion: Question?
     @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
     @ObservationIgnored private var appPath: @Sendable (String, String) -> String

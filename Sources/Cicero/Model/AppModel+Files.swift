@@ -20,6 +20,7 @@ struct AddedLocations {
 struct AddNote {
     var message = ""
     var installedAll = false
+    var keptOriginals = false
 }
 
 extension AppModel {
@@ -551,6 +552,7 @@ extension AppModel {
                 }
                 var messages: [String] = []
                 var failed = Set<String>()
+                var keptOriginals = false
                 var replaced = replacements.map(\.old)
                 var copies: [String: String] = [:]
                 if !installing.isEmpty {
@@ -565,6 +567,7 @@ extension AppModel {
                     if location != nil { model.data.records = result.records }
                     messages.append(result.message)
                     failed = Set(result.failed).union(result.retainedSources)
+                    keptOriginals = !result.retainedSources.isEmpty
                     copies = result.placed
                     if moveFiles { model.forgetFollowed(Set(copies.keys).subtracting(failed)) }
                     if model.syncOn { await model.noteOrigins(Set(copies.values)) }
@@ -578,6 +581,7 @@ extension AppModel {
                     model.finishReplacing(Set(replaced).subtracting(result.failed), records: result.records, placed: result.placed)
                     if result.failed.isEmpty {
                         messages.append(result.message)
+                        keptOriginals = keptOriginals || !result.retainedSources.isEmpty
                     } else {
                         model.ask { $0.replacementFailure = result.message }
                     }
@@ -597,7 +601,8 @@ extension AppModel {
                     return
                 }
                 then(model, found, AddNote(message: message, installedAll: location == nil && !installing.isEmpty && failed.isEmpty
-                                                                           && replacements.isEmpty && skipNote.isEmpty))
+                                                                           && replacements.isEmpty && skipNote.isEmpty,
+                                           keptOriginals: keptOriginals))
             }
             if !queued { checkingAdditions -= 1 }
         }

@@ -208,6 +208,10 @@ extension ActivationEngine {
         return [library, place].contains { OfficeCopy.volumeUUID(for: $0.resolvingSymlinksInPath().path) == nil }
     }
 
+    public static func keepsOriginals(in folders: [URL], to destination: URL) -> Bool {
+        (folders + [destination]).contains { OfficeCopy.volumeUUID(for: existingFolder(for: $0).resolvingSymlinksInPath().path) == nil }
+    }
+
     private static func existingFolder(for destination: URL) -> URL {
         var place = destination
         while !exists(place.path), place.path != "/" { place.deleteLastPathComponent() }

@@ -75,7 +75,7 @@ public final class UserDataStore: Sendable {
         await withCheckedContinuation { continuation in
             queue.async { [self] in
                 let ready = !isReadOnly && writePending(for: nil, durably: true)
-                    && backUpBeforeUpdateIfNeeded()
+                    && backUpBeforeUpdateIfNeeded(savingAs: 6)
                 continuation.resume(returning: ready)
             }
         }
@@ -213,7 +213,7 @@ public final class UserDataStore: Sendable {
         guard !isReadOnly else { return false }
         var data = data
         data.version = data.savedVersion
-        guard data.version < 6 || backUpBeforeUpdateIfNeeded() else { return false }
+        guard data.version < 5 || backUpBeforeUpdateIfNeeded(savingAs: data.version) else { return false }
         guard let encoded = prepared ?? (try? Self.encoded(data)) else { return false }
         markNewSetup()
         do {
@@ -236,8 +236,8 @@ public final class UserDataStore: Sendable {
         _ = Self.writeAtomically(Data(Self.newSetup.utf8), to: backupMarker, in: supportURL, syncDirectory: false)
     }
 
-    private func backUpBeforeUpdateIfNeeded() -> Bool {
-        if publishedVersion.withLock({ ($0 ?? 0) >= 6 }) { return true }
+    private func backUpBeforeUpdateIfNeeded(savingAs newVersion: Int) -> Bool {
+        if publishedVersion.withLock({ ($0 ?? 0) >= newVersion }) { return true }
         let backups = supportURL.appendingPathComponent("Backups", isDirectory: true)
         if let saved = try? String(contentsOf: backupMarker, encoding: .utf8), !saved.isEmpty, !saved.contains("/"),
            saved != ".", saved != "..",
@@ -247,7 +247,7 @@ public final class UserDataStore: Sendable {
         guard let raw = try? Data(contentsOf: fileURL) else { return false }
         let version = UserData.version(of: raw)
         publishedVersion.withLock { $0 = version }
-        if version >= 6 { return true }
+        if version >= newVersion { return true }
         guard (try? FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)) != nil else { return false }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")

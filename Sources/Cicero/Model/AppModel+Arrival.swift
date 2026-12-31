@@ -20,6 +20,7 @@ extension AppModel {
                 }
                 if case .problem(let issue) = arrival, issue != .notDownloaded, attempts >= 3 {
                     stopWaitingForLibrary()
+                    (sync.groupFolder, sync.damaged) = (url, [:])
                     sync.status = .problem(issue)
                     return showToast(syncMessage(for: issue))
                 }
@@ -34,7 +35,7 @@ extension AppModel {
                         guard !Task.isCancelled, waitingForLibrary == url.path, current == data.fontLibrary?.url,
                               canApplySync, !syncBusy, !isWorking else { continue }
                         if syncOn && same { stopWaitingForLibrary(); return }
-                        let resume = same && UserDefaults.standard.bool(forKey: "sync.hasRecord")
+                        let resume = same && (sync.pending || UserDefaults.standard.bool(forKey: "sync.hasRecord"))
                         let target = same ? current ?? shared : shared
                         syncOptions.shareDeferred = false
                         await runSync(resume ? .start : .join(target))
