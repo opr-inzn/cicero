@@ -831,44 +831,14 @@ extension View {
     }
 }
 
-private extension NSPopUpButton {
-    func setTitles(_ titles: [String]) {
-        guard itemTitles != titles else { return }
-        removeAllItems()
-        for title in titles {
-            menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
-        }
-    }
-}
-
-struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
+struct PopUpPicker<Value: Hashable>: View {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
 
-    func makeNSView(context: Context) -> NSPopUpButton {
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.bezelStyle = .flexiblePush
-        button.target = context.coordinator
-        button.action = #selector(PopUpTarget.choose(_:))
-        return button
+    var body: some View {
+        PullDownButton(title: options.first { $0.value == selection }?.title ?? "",
+                       items: options.map { .init(title: $0.title, checked: $0.value == selection) }) { selection = options[$0].value }
     }
-
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
-        let titles = options.map(\.title)
-        button.setTitles(titles)
-        button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
-        button.isEnabled = context.environment.isEnabled
-        context.coordinator.onChoose = { index in
-            guard options.indices.contains(index) else { return }
-            selection = options[index].value
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
-    }
-
-    func makeCoordinator() -> PopUpTarget { PopUpTarget() }
 }
 
 struct PullDownButton: NSViewRepresentable {
@@ -971,20 +941,14 @@ struct PullDownButton: NSViewRepresentable {
 
 private final class SteadyPopUpCell: NSPopUpButtonCell {
     override func trackMouse(with event: NSEvent, in frame: NSRect, of view: NSView, untilMouseUp flag: Bool) -> Bool {
-        super.trackMouse(with: event, in: frame.insetBy(dx: 0, dy: -10), of: view, untilMouseUp: flag)
+        // AppKit starts the menu 5.5 pt left of the frame it gets and makes it at least 4 pt narrower than that frame, so this one gives a menu as wide as the button or wider, ending at its right edge.
+        let target = NSRect(x: frame.maxX - max(menu?.size.width ?? 0, frame.width) + 5.5, y: frame.minY - 4, width: frame.width + 4, height: frame.height + 8)
+        return super.trackMouse(with: event, in: target, of: view, untilMouseUp: flag)
     }
 
     override var isHighlighted: Bool {
         get { false }
         set {}
-    }
-}
-
-final class PopUpTarget: NSObject {
-    var onChoose: (Int) -> Void = { _ in }
-
-    @objc func choose(_ sender: NSPopUpButton) {
-        onChoose(sender.indexOfSelectedItem)
     }
 }
 

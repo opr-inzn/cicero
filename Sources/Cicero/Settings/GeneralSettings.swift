@@ -241,13 +241,9 @@ struct GeneralSettings: View {
     }
 
     private var guessingExplanation: String {
-        let what = String(localized: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac.")
-        return switch ClassificationGuesser.availability {
-        case .available: what
-        case .notEnabled: what + " " + String(localized: "Turn on Apple Intelligence in System Settings to use names too.")
-        case .notReady: what + " " + String(localized: "Apple Intelligence is getting ready.")
-        case .unavailable: String(localized: "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes. Everything stays on this Mac.")
-        }
+        ClassificationGuesser.availability == .available
+            ? String(localized: "Cicero tries to recognize classifications from letter shapes and names. Everything stays on this Mac.")
+            : String(localized: "Cicero tries to recognize classifications from letter shapes. Everything stays on this Mac.")
     }
 
     private var opensAtLogin: Bool { loginItem == .enabled || loginItem == .requiresApproval }
