@@ -60,7 +60,12 @@ extension AppModel {
                             return model.showToast(String(localized: "Choose an empty folder outside your locations."))
                         }
                     } else if let old = root, old.path != destination.path {
-                        let staying = await Task.detached { ActivationEngine.movesByCopying(old, to: destination) }.value
+                        let userFonts = model.locations.userFonts, sharesFonts = !paths.isEmpty
+                        let (staying, refused) = await Task.detached {
+                            let staying = ActivationEngine.movesByCopying(old, to: destination)
+                            return (staying, staying && sharesFonts && ActivationEngine.movesByCopying(userFonts, to: destination))
+                        }.value
+                        guard !refused else { throw CocoaError(.fileWriteUnknown) }
                         engine.ownSyncFile = await model.sync.service?.ownFile(in: old)
                         let moved = await engine.moveFontLibrary(to: destination, records: records, movesByCopying: staying)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
