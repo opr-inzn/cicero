@@ -49,7 +49,7 @@ if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
     exit 1
 fi
 
-section() { awk -v h="$1" '$0 == h { found = 1; next } found && /^## / { exit } found' | sed '/./,$!d'; }
+section() { awk -v h="$1" '$0 == h { found = 1; next } /^## / { found = 0 } found' | sed '/./,$!d'; }
 NOTES=$(git show "$COMMIT:CHANGELOG.md" | section "## Unreleased")
 [[ -n "${NOTES//[[:space:]]/}" ]] || { echo "CHANGELOG.md at $NIGHTLY has no notes under \"## Unreleased\" for $VERSION." >&2; exit 1; }
 LAST=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-nightly.*' "$COMMIT")
