@@ -108,6 +108,14 @@ struct FeatureChoices {
     }
 }
 
+extension AppModel {
+    func copyCSS(_ css: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(css, forType: .string)
+        showToast(String(localized: "CSS copied to clipboard"))
+    }
+}
+
 // MARK: - List
 
 private struct FeatureList: View {
@@ -122,6 +130,7 @@ private struct FeatureList: View {
     var body: some View {
         let choices = FeatureChoices(model: model, family: family, face: face)
         let found = FeatureSampleStore.shared.samples(for: face, shown: Self.sampled(groups))
+        let css = FeatureCSS.code(for: model.features(for: family, face: face), in: groups)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(groups) { group in
@@ -130,6 +139,11 @@ private struct FeatureList: View {
                             header(group)
                             if group.id == groups.first?.id {
                                 Spacer()
+                                Button("Copy CSS") { css.map(model.copyCSS) }
+                                    .buttonStyle(.borderless)
+                                    .controlSize(.small)
+                                    .disabled(css == nil)
+                                    .help("Copy the CSS for all the features you changed")
                                 Button("Reset All") { choices.reset() }
                                     .buttonStyle(.borderless)
                                     .controlSize(.small)

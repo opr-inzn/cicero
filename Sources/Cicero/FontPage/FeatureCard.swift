@@ -441,10 +441,15 @@ private struct FeaturePreviewTab: View {
                         .help("Try the feature on the text of the font page")
                 }
                 Spacer(minLength: 0)
-                if excerpt?.changes == false { Text("No change in this text").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let css = FeatureCSS.code(for: subject.control, subject.choice, in: model.pageFeatures.features(ensuring: subject.face) ?? []) {
+                    Button("Copy CSS") { model.copyCSS(css) }
+                        .fixedSize()
+                        .help("Copy the CSS that turns on this feature")
+                }
             }
             .toggleStyle(.button)
             .controlSize(.small)
+            if excerpt?.changes == false { Text("No change in this text").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             if card.isOverlaid {
                 FeatureBox(isCurrent: false) {
                     HStack(spacing: 10) {
