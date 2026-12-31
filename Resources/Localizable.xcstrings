@@ -4939,16 +4939,6 @@
         }
       }
     },
-    "Apple Intelligence is getting ready.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Intelligence wird vorbereitet."
-          }
-        }
-      }
-    },
     "Application Sets": {
       "localizations": {
         "de": {
@@ -6687,6 +6677,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cicero hat eine Zeit lang nicht mehr reagiert."
+          }
+        }
+      }
+    },
+    "Cicero tries to recognize classifications from letter shapes and names. Everything stays on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero versucht, Klassifizierungen anhand von Buchstabenformen und Namen zu erkennen. Alles bleibt auf diesem Mac."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero tries to recognise classifications from letter shapes and names. Everything stays on this Mac."
+          }
+        }
+      }
+    },
+    "Cicero tries to recognize classifications from letter shapes. Everything stays on this Mac.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero versucht, Klassifizierungen anhand von Buchstabenformen zu erkennen. Alles bleibt auf diesem Mac."
+          }
+        },
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cicero tries to recognise classifications from letter shapes. Everything stays on this Mac."
           }
         }
       }
@@ -11551,38 +11573,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schriften werden erkannt, %@ von %@…"
-          }
-        }
-      }
-    },
-    "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn eine Schrift keine Klassifizierung angibt, versucht Cicero, sie anhand ihrer Buchstabenformen und mit Apple Intelligence anhand ihres Namens zu erkennen. Alles bleibt auf diesem Mac."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If a font doesn’t state its classification, Cicero tries to recognise it from its letter shapes and, with Apple Intelligence, from its name. Everything stays on this Mac."
-          }
-        }
-      }
-    },
-    "If a font doesn’t state its classification, Cicero tries to recognize it from its letter shapes. Everything stays on this Mac.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn eine Schrift keine Klassifizierung angibt, versucht Cicero, sie anhand ihrer Buchstabenformen zu erkennen. Alles bleibt auf diesem Mac."
-          }
-        },
-        "en-GB": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If a font doesn’t state its classification, Cicero tries to recognise it from its letter shapes. Everything stays on this Mac."
           }
         }
       }
@@ -20895,16 +20885,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Funktionen auf die Standardeinstellungen der Schrift zurücksetzen"
-          }
-        }
-      }
-    },
-    "Turn on Apple Intelligence in System Settings to use names too.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktivieren Sie Apple Intelligence in den Systemeinstellungen, um auch Namen zu nutzen."
           }
         }
       }
