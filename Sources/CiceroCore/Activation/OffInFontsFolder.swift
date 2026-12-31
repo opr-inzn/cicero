@@ -10,7 +10,9 @@ extension ActivationEngine {
         importWatch.files.withLock { files in
             for path in targets { files[path] = nil }
         }
-        return dropTurningOffNotes(targets, untilQuit: untilQuit)
+        guard dropTurningOffNotes(targets, untilQuit: untilQuit) else { return false }
+        forgetReturnedOff(targets)
+        return true
     }
 
     func dropNotesOfOff(_ paths: some Sequence<String>) {
@@ -133,15 +135,19 @@ extension ActivationEngine {
             guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
             guard !legacy, let stamp = SharedFontStamp(path) else { return .unreadable }
             guard stamp.digest == digest else { return .replaced }
+            return identity(of: stamp.attributes)
+        }
+
+        func identity(of attributes: SharedFontStamp.Attributes) -> DiskMatch {
             if crossVolume {
-                guard let volumeUUID else { return volume == stamp.attributes.volume ? .matches : .replaced }
+                guard let volumeUUID else { return volume == attributes.volume ? .matches : .replaced }
                 return Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable
             }
             if let volumeUUID {
                 guard let currentUUID = Self.volumeUUID(for: path) else { return .unreadable }
-                return (currentUUID == volumeUUID && inode == stamp.attributes.inode) ? .matches : .replaced
+                return (currentUUID == volumeUUID && inode == attributes.inode) ? .matches : .replaced
             }
-            return (volume == stamp.attributes.volume && inode == stamp.attributes.inode) ? .matches : .replaced
+            return (volume == attributes.volume && inode == attributes.inode) ? .matches : .replaced
         }
 
     }
@@ -630,6 +636,40 @@ extension ActivationEngine {
         guard UserDataStore.writeAtomically(encoded, to: list, in: locations.support, syncDirectory: true) else {
             throw CocoaError(.fileWriteUnknown)
         }
+    }
+
+    func returningOffList(_ transfer: UUID) -> URL {
+        locations.support.appendingPathComponent("turning-off-\(transfer.uuidString).json", isDirectory: false)
+    }
+
+    func returningOffEntries(in list: URL) throws -> [String: TurningOffEntry] {
+        guard !Self.isAbsent(list.path) else { return [:] }
+        let data = try Data(contentsOf: list, options: .uncached)
+        guard let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else {
+            guard Self.renameExclusively(list.path, to: Self.uniqueURL(for: "Damaged turning-off.json", in: locations.support).path) else { throw CocoaError(.fileWriteUnknown) }
+            return [:]
+        }
+        return Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    func saveReturningOff(_ entries: [String: TurningOffEntry], in list: URL) throws {
+        if !entries.isEmpty { return try noteTurningOff(Array(entries.values), in: list) }
+        if !Self.isAbsent(list.path) { try FileManager.default.removeItem(at: list) }
+        guard UserDataStore.syncDirectory(locations.support) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    func turnReturnedOff(_ path: String, attributes: SharedFontStamp.Attributes) async throws -> Bool {
+        let url = Self.url(path)
+        // Turning off a file macOS doesn't show as on yet wouldn't stick.
+        if !registrar.isActive(url, scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty,
+           !registrar.isActive(url, scope: .persistent) { return false }
+        guard SharedFontStamp.Attributes(path)?.version == attributes.version else { throw CocoaError(.fileReadUnknown) }
+        return await registrar.setEnabled([url], false).isEmpty
+    }
+
+    func confirmedOff(_ paths: [String]) -> Set<String> {
+        let waiting = (registrar as? CoreTextRegistrar)?.stillWaiting(Set(paths)) ?? []
+        return listedOff(paths).subtracting(waiting).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
     }
 
     // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.

@@ -81,16 +81,19 @@ struct SyncSettings: View {
                 Section {
                     LabeledContent {
                         if model.transferProgress != nil {
-                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled)
+                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled || model.puttingFontsBack)
                         } else if let cancel = setup.cancelCheck {
                             Button("Cancel", action: cancel)
                         } else { ProgressView().controlSize(.small) }
                     } label: {
-                        Text(working)
-                        if let p = model.transferProgress { Text("\(p.done.plain) of \(p.total.plain)") }
+                        if model.puttingFontsBack { Text("Putting fonts back…") } else { Text(working) }
+                        if let p = model.transferProgress, p.total > 0 { Text("\(p.done.plain) of \(p.total.plain)") }
                         else { Text("You can close this window and keep working.") }
                     }
-                    if let p = model.transferProgress { ProgressView(value: Double(p.done), total: Double(max(1, p.total))) }
+                    if let p = model.transferProgress {
+                        if p.total > 0 { ProgressView(value: Double(p.done), total: Double(p.total)) }
+                        else { ProgressView().progressViewStyle(.linear) }
+                    }
                 }
             } else if model.libraryCopy != nil {
                 Section {
@@ -309,7 +312,10 @@ struct SyncSettings: View {
                     } else { Text("Fonts on this Mac") }
                     if let offer {
                         let done = min(offer.total, max(offer.done, setup.shareProgress))
-                        if offer.paused { Text("Paused at \(offer.done.plain) of \(offer.total.plain)") }
+                        if model.puttingFontsBack && setup.transferringShare {
+                            Text("Putting fonts back…")
+                            ProgressView().controlSize(.small)
+                        } else if offer.paused { Text("Paused at \(offer.done.plain) of \(offer.total.plain)") }
                         else if offer.waiting { Text("Waiting for fonts to download before sharing.") }
                         else { Text("Sharing \(done.plain) of \(offer.total.plain)…") }
                     } else {

@@ -82,7 +82,7 @@ extension AppModel {
                     let task = Task { [engine, records, active] in
                         try await engine.transferFonts(paths, intoLibrary: intoLibrary, active: active, office: true, records: records, returning: returning, offer: offer, leaving: { await model.sync.removing }) { done, total in
                             Task { @MainActor in
-                                if model.transferProgress != nil, sharing == nil || model.data.pendingShare == sharing {
+                                if model.transferProgress != nil, !model.puttingFontsBack, total == 0 || sharing == nil || model.data.pendingShare == sharing {
                                     model.transferProgress = WorkProgress(done: done, total: total)
                                     if let sharing { model.syncOptions.shareProgress = max(model.syncOptions.shareProgress, sharing.done + done - paths.count) }
                                 }
@@ -121,6 +121,7 @@ extension AppModel {
                     model.data.fontFiles = before.fontFiles
                     model.data.fontLibraryPath = before.fontLibraryPath
                     model.data.installsIntoFontLibrary = before.installsIntoFontLibrary
+                    model.transferProgress = WorkProgress(done: 0, total: 0)
                     if await model.saveSync(), !model.sync.removing { _ = await engine.finishTransfer(records: before.records) }
                     model.showToast(String(localized: "Couldn’t save the move. Check the disk and reopen Cicero."))
                     return
@@ -158,6 +159,7 @@ extension AppModel {
                 succeeded = true
             } catch {
                 if !model.sync.removing {
+                    model.transferProgress = WorkProgress(done: 0, total: 0)
                     let undone = await engine.finishTransfer(records: model.data.records)
                     if destination != nil, let root, engine.hasLibraryMove,
                        await engine.finishLibraryMove(libraryPath: root.path, records: model.data.records), !undone {
