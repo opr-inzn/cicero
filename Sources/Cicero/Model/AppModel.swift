@@ -305,7 +305,10 @@ final class AppModel {
                 refreshGroups()
             }
             if !data.showSystemFonts, oldValue.showSystemFonts { deselect { $0 == .system } }
-            if data.customCharacterSets != oldValue.customCharacterSets { characterSetLookup.reset() }
+            if data.customCharacterSets != oldValue.customCharacterSets {
+                characterSetLookup.reset()
+                stopSortingByGoneSet()
+            }
             if data.tags != oldValue.tags || data.familyTags != oldValue.familyTags || data.tagColors != oldValue.tagColors
                 || data.sidebar.order["tags"] != oldValue.sidebar.order["tags"] {
                 refreshTagDots()
@@ -659,6 +662,7 @@ final class AppModel {
         if data.fontLibraryPath.isEmpty { data.fontLibraryPath = locations.defaultFontLibrary.path }
         if guessesClassifications { classificationGuesses = guesser.guesses }
         keepListSettings()
+        if !store.isReadOnly { stopSortingByGoneSet() }
         refreshTagDots()
         restoreGroups()
         MappedFonts.copyFromDrives()
