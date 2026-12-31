@@ -195,9 +195,8 @@ extension AppModel {
         guard !isStartingRestore else { return }
         isStartingRestore = true
         Task {
-            let isReady = await endsLeftoverShare()
-            isStartingRestore = false
-            guard isReady, let contents = await chooseBackupToRestore() else { return }
+            defer { isStartingRestore = false }
+            guard await endsLeftoverShare(), let contents = await chooseBackupToRestore() else { return }
             ask { $0.restorePrompt = contents }
         }
     }
