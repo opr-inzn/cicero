@@ -520,6 +520,14 @@ struct SyncSettings: View {
         return flow.groupFolder == nil || flow.groupFolder?.path == current
     }
 
+    @ViewBuilder private func retry(_ title: LocalizedStringKey) -> some View {
+        if flow.on {
+            Button(title) { model.afterExchange { await model.retrySync() } }
+        } else if let row = setup.selected, !row.unavailable {
+            Button(title) { join(row) }.disabled(setup.searching || !setup.loaded || !row.library && !setup.counted)
+        }
+    }
+
     @ViewBuilder private func issue(_ issue: LibrarySync.Problem) -> some View {
         Section {
             LabeledContent {
@@ -532,11 +540,11 @@ struct SyncSettings: View {
                     if let file = flow.damaged.keys.sorted().first, let root = flow.groupFolder ?? model.data.fontLibrary?.url {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Cicero Sync").appendingPathComponent(file)]) }
                     }
-                case .needsJoin, .removed: Button("Join Again") { model.afterExchange { await model.retrySync() } }
+                case .needsJoin, .removed: retry("Join Again")
                 case .noAccess: Button("Open System Settings") { model.openFilesAndFoldersSettings() }
                 case .largeDeletion: Button("Review Deletions") { model.afterExchange { flow.review() } }
                 case .newerVersion: EmptyView()
-                default: Button("Try Again") { model.afterExchange { await model.retrySync() } }
+                default: retry("Try Again")
                 }
             } label: {
                 if issue == .folderMissing, let provider = SyncPlace.providerName(for: model.data.fontLibraryPath) {

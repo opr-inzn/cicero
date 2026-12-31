@@ -20,6 +20,7 @@ extension AppModel {
                 }
                 if case .problem(let issue) = arrival, issue != .notDownloaded, attempts >= 3 {
                     stopWaitingForLibrary()
+                    (sync.groupFolder, sync.damaged) = (url, [:])
                     sync.status = .problem(issue)
                     return showToast(syncMessage(for: issue))
                 }
