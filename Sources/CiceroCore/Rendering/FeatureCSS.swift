@@ -1,6 +1,6 @@
 public enum FeatureCSS {
     public static func code(for control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice, in groups: [FontFeatureGroup]) -> String? {
-        code(values(of: choice, in: control), known: tags(of: groups))
+        code(values(of: choice, in: control, of: groups), known: tags(of: groups))
     }
 
     public static func code(for settings: [FeatureSetting], in groups: [FontFeatureGroup]) -> String? {
@@ -9,37 +9,47 @@ public enum FeatureCSS {
         for setting in settings {
             guard let control = controls.first(where: { $0.settings.contains(setting) }), !control.isAlwaysNeutral(setting),
                   let choice = control.choices.first(where: { $0.setting == setting }) else { continue }
-            values.merge(Self.values(of: choice, in: control)) { $1 }
+            values.merge(Self.values(of: choice, in: control, of: groups)) { $1 }
         }
         return code(values, known: tags(of: groups))
     }
 
     private static func tags(of groups: [FontFeatureGroup]) -> Set<String> {
-        Set(groups.flatMap(\.controls).flatMap { control in control.choices.dropFirst().compactMap { tag(of: $0, in: control) } })
+        Set(groups.flatMap(\.controls).flatMap { control in control.choices.dropFirst().compactMap { tag(of: $0, in: control, of: groups) } })
     }
 
-    private static func tag(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> String? {
-        choice.tag ?? (choice.setting ?? control.resting).flatMap { appleTags[$0.key] }
+    private static func tag(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, of groups: [FontFeatureGroup]) -> String? {
+        choice.tag ?? (choice.setting ?? control.resting).flatMap { appleTag($0, in: control, of: groups) }
     }
 
-    private static func values(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> [String: Int] {
-        let isOff = choice.id == control.choices[0].id
-        if control.isSwitch {
-            return tag(of: control.choices[1], in: control).map { [$0: isOff ? 0 : 1] } ?? [:]
+    private static func appleTag(_ setting: FeatureSetting, in control: FontFeatureGroup.Control, of groups: [FontFeatureGroup]) -> String? {
+        if let tag = appleFigureTags[setting.key] {
+            // Devanagari Sangam MN's 6:0 inserts dotted circles.
+            return groups.contains { $0.kind == .figures && $0.controls.contains { $0.id == control.id } } ? tag : nil
         }
-        if isOff {
-            return control.choices.dropFirst().first { $0.setting == nil }.flatMap { tag(of: $0, in: control) }.map { [$0: 0] } ?? [:]
+        return appleTags[setting.key]
+    }
+
+    private static func values(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control, of groups: [FontFeatureGroup]) -> [String: Int] {
+        let isFirst = choice.id == control.choices[0].id
+        let source = control.isSwitch ? control.choices[1] : isFirst ? control.choices.dropFirst().first { $0.setting == nil } : choice
+        guard let source, let tag = tag(of: source, in: control, of: groups) else {
+            return control.resting.flatMap { appleTag($0, in: control, of: groups) }.map { [$0: 0] } ?? [:]
         }
-        guard let tag = tag(of: choice, in: control) else { return [:] }
-        if case .tag = choice.setting?.feature, let value = choice.setting?.selector { return [tag: value] }
+        if isFirst { return [tag: 0] }
+        if case .tag = source.setting?.feature, let value = source.setting?.selector { return [tag: value] }
         // CoreText applies pwid too for the selector it labels pkna.
         return tag == "pkna" ? ["pkna": 1, "pwid": 1] : [tag: 1]
     }
 
+    private static let appleFigureTags = [
+        "6:0": "tnum", "6:1": "pnum", "10:1": "sups", "10:2": "subs", "10:3": "ordn", "10:4": "sinf", "11:1": "afrc", "11:2": "frac",
+        "21:0": "onum", "21:1": "lnum",
+    ]
     // Only selectors that CoreText draws the same as their tag, unlike 1:20 and hlig in Baskerville.
     private static let appleTags = [
-        "1:2": "liga", "1:4": "dlig", "6:0": "tnum", "6:1": "pnum", "10:1": "sups", "10:2": "subs", "10:3": "ordn",
-        "11:1": "afrc", "11:2": "frac", "21:0": "onum", "21:1": "lnum", "22:0": "pwid", "22:1": "fwid", "37:1": "smcp",
+        "1:2": "liga", "1:4": "dlig", "1:18": "clig", "22:0": "pwid", "22:1": "fwid", "22:2": "hwid", "33:0": "case", "36:0": "calt", "36:2": "swsh",
+        "37:1": "smcp", "37:2": "pcap", "38:1": "c2sc", "38:2": "c2pc",
     ]
 
     static func code(_ values: [String: Int], known: Set<String>) -> String? {
@@ -73,9 +83,9 @@ public enum FeatureCSS {
         if take(["calt"], value: 0) { ligatures.append("no-contextual") }
         add("font-variant-ligatures", ligatures)
 
-        // No petite-caps or unicase: a browser draws small caps instead where the font has none.
-        if take(["smcp", "c2sc"]) || rest["smcp"] == 1 {
-            add("font-variant-caps", [take(["smcp"]) ? "small-caps" : "all-small-caps"])
+        // No petite-caps or unicase: a browser draws small caps instead where the font has none. No all-small-caps: Chrome drops smcp for a script without c2sc.
+        if rest["c2sc"] == nil, take(["smcp"]) {
+            add("font-variant-caps", ["small-caps"])
             add("font-synthesis-small-caps", ["none"])
         } else if take(["titl"]) {
             add("font-variant-caps", ["titling-caps"])
