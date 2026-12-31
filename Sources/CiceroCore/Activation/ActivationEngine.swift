@@ -738,14 +738,21 @@ public struct ActivationEngine: Sendable {
         }
         let canMove = moving ? await cancelTurningOff(copies.map(\.source)) : true
         let completed = moving ? (canMove ? removeOriginals(of: copies) : []) : copies
-        if completed.count != copies.count {
-            let removed = Set(completed.map(\.source))
-            failed += copies.map(\.source).filter { !removed.contains($0) }
+        let removed = Set(completed.map(\.source))
+        let left = copies.filter { !removed.contains($0.source) }
+        let retained = left.filter(\.isNew)
+        failed += left.filter { !$0.isNew }.map(\.source)
+        var messages: [String] = []
+        if !completed.isEmpty || !failed.isEmpty {
+            let succeeded = failed.isEmpty ? completed.count : completed.count + retained.count
+            let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: succeeded, failed: failed.count,
+                                       done: FontNames.describe(FontNames.fonts(inFiles: completed.map(\.destination))),
+                                       undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
+            messages.append(String(localized: "\(message) into “\(name)”"))
         }
-        let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: completed.count, failed: failed.count,
-                                   done: FontNames.describe(FontNames.fonts(inFiles: completed.map(\.destination))),
-                                   undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
-        var result = ActivationResult(records: records, succeeded: completed.count, failed: failed, message: String(localized: "\(message) into “\(name)”"))
+        if !retained.isEmpty { messages.append(Self.retainedMessage(copies: retained.map(\.destination))) }
+        var result = ActivationResult(records: records, succeeded: completed.count, failed: failed, message: messages.joined(separator: ". "))
+        result.retainedSources = Set(retained.map(\.source))
         result.placed = Dictionary(copies.map { ($0.source, $0.destination) }, uniquingKeysWith: { first, _ in first })
         return result
     }
@@ -778,6 +785,14 @@ public struct ActivationEngine: Sendable {
         _ = renameExclusively(holding, to: path)
         _ = removeIfEmpty(holdDir.path)
         return false
+    }
+
+    static func retainedMessage(copies: [String]) -> String {
+        let families = FontNames.fonts(inFiles: copies).map(\.family)
+        let names = FontNames.describe(families: families) ?? (copies.count == 1
+            ? String(localized: "1 font") : String(localized: "\(copies.count.plain) fonts"))
+        return copies.count == 1 ? String(localized: "Copied \(names). The original couldn’t be moved.")
+            : String(localized: "Copied \(names). The originals couldn’t be moved.")
     }
 
     public static func installMessage(placed: [String], failed: [String]) -> String {
