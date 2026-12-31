@@ -30,7 +30,10 @@ struct GeneralSettings: View {
                             Text("Do you like Cicero? Give it a star on GitHub.")
                         }
                         Spacer()
-                        Button("Star on GitHub") { NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!) }
+                        Button("Star on GitHub") {
+                            NSWorkspace.shared.open(URL(string: "https://github.com/opr-inzn/cicero")!)
+                            hidesStarBanner = true
+                        }
                         Button("Hide", systemImage: "xmark") { hidesStarBanner = true }
                             .closeButtonStyle()
                             .help("Hide")
