@@ -23275,6 +23275,46 @@
         }
       }
     },
+    "Copy CSS": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSS kopieren"
+          }
+        }
+      }
+    },
+    "Copy the CSS that turns on this feature": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSS zum Aktivieren dieser Funktion kopieren"
+          }
+        }
+      }
+    },
+    "Copy the CSS for all the features you changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSS für alle geänderten Funktionen kopieren"
+          }
+        }
+      }
+    },
+    "CSS copied to clipboard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CSS in die Zwischenablage kopiert"
+          }
+        }
+      }
+    },
     "Copy the feature code": {
       "localizations": {
         "de": {
