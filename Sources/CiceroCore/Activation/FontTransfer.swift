@@ -16,6 +16,7 @@ private struct FontTransfer: Codable {
         var familyID: String?
         var targetWasOn: Bool?
         var refused: Bool?
+        var staysOff: Bool { !active && temporary != true && (staged != nil || shared == true) && previousCopy == nil }
         var localStage: String { stagedOffice ?? holding + ".copy" }
     }
 
@@ -391,6 +392,27 @@ extension ActivationEngine {
         }
         let committed = records.transfer == plan.id
         var finished = true
+        let offList = returningOffList(plan.id)
+        var savedOff = [String: TurningOffEntry]()
+        if !committed {
+            do { savedOff = try returningOffEntries(in: offList) } catch { return false }
+        }
+        var stillToTurnOff = savedOff, turnedOff = [(path: String, retrying: Bool)]()
+        func returnsOff(_ file: FontTransfer.File) -> Bool { file.staysOff && isInsideUserFonts(file.source.path) }
+        func returningEntry(_ file: FontTransfer.File) -> TurningOffEntry? {
+            var info = stat()
+            guard lstat(file.holding, &info) == 0 else { return nil }
+            return TurningOffEntry(path: file.source.path, inode: info.st_ino, volume: Int64(info.st_dev),
+                                   volumeUUID: TurningOffEntry.volumeUUID(for: file.holding), digest: file.source.digest)
+        }
+        func confirmTurnedOff() {
+            let off = confirmedOff(turnedOff.map(\.path))
+            for (path, retrying) in turnedOff {
+                if off.contains(path) { stillToTurnOff[path] = nil }
+                else if !retrying || registrar.isActive(Self.url(path), scope: .persistent) { finished = false }
+            }
+            turnedOff.removeAll()
+        }
         for (index, file) in plan.files.enumerated().reversed() {
             do {
                 let path = file.source.path
@@ -440,7 +462,6 @@ extension ActivationEngine {
                     continue
                 }
                 let held = Self.exists(file.holding)
-                let returnsOff = !file.active && file.temporary != true && (file.staged != nil || file.shared == true) && file.previousCopy == nil && isInsideUserFonts(path)
                 if file.adopted == true, let adopted = OfficeCopy.recover(path, support: locations.support), adopted.origin?.path == file.target.path {
                     try adopted.release()
                 }
@@ -455,12 +476,26 @@ extension ActivationEngine {
                     if Self.exists(path) {
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
                     } else {
-                        // Noted first: macOS can turn the file on as soon as it's back, and it stays on if Cicero stops.
-                        if returnsOff { try noteReturningOff(file.holding, to: path, digest: file.source.digest, in: returningOffList(plan.id)) }
+                        if returnsOff(file) {
+                            guard let entry = returningEntry(file) else { throw CocoaError(.fileReadUnknown) }
+                            if savedOff[path] != entry {
+                                confirmTurnedOff()
+                                var next = stillToTurnOff
+                                next[path] = entry
+                                for other in plan.files[..<index].reversed().lazy.filter({ returnsOff($0) && !shared($0.source.path) && Self.exists($0.holding) }).prefix(Self.offBatchSize - 1) {
+                                    if let entry = returningEntry(other) { next[other.source.path] = entry }
+                                }
+                                // Saved before the first of them is back: macOS can turn a file on as soon as it is, and it stays on if Cicero stops.
+                                try saveReturningOff(next, in: offList)
+                                (savedOff, stillToTurnOff) = (next, next)
+                            }
+                        }
                         guard Self.renameExclusively(file.holding, to: path) else { throw CocoaError(.fileWriteUnknown) }
                     }
                 }
-                let restored = file.source.matchesContents(path)
+                let returned = SharedFontStamp(path)
+                let restored = returned?.digest == file.source.digest
+                if !restored, returned != nil || Self.isAbsent(path) { stillToTurnOff[path] = nil }
                 if restored, let old = file.previousCopy, let current = OfficeCopy.recover(old.path, support: locations.support), current.origin?.path == file.target.path {
                     _ = current.relocatingSource(to: path, in: locations.userFonts)
                 }
@@ -469,14 +504,22 @@ extension ActivationEngine {
                     if restored { discardStagingCopy(temp, keeping: path) }
                     else { try recoverFont(temp, named: Self.url(path).lastPathComponent) }
                 }
-                guard restored else { continue }
+                guard restored, let returned else { continue }
                 if file.temporary == true {
                     if file.targetWasOn != true, registrar.isActive(Self.url(file.target.path), scope: .session) {
                         if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                         guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
-                } else if returnsOff {
-                    try await finishReturningOff(path, in: returningOffList(plan.id), retrying: !held)
+                } else if returnsOff(file) {
+                    switch stillToTurnOff[path]?.identity(of: returned.attributes) {
+                    case .matches:
+                        if try await turnReturnedOff(path, attributes: returned.attributes) { turnedOff.append((path, !held)) }
+                        // macOS can refuse a file for good. After a second try the move may finish, and the entry stays for the next launch.
+                        else if held { throw CocoaError(.fileWriteUnknown) }
+                    case .unreadable: throw CocoaError(.fileReadUnknown)
+                    case .absent, .replaced: stillToTurnOff[path] = nil
+                    case nil: break
+                    }
                 } else if file.active, held || file.adopted != true && (file.shared == true || file.refused == true || Self.exists(file.target.path)), (file.staged != nil || file.shared == true) && file.previousCopy == nil {
                     if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty {
                         if file.refused != true {
@@ -496,6 +539,12 @@ extension ActivationEngine {
                           Self.removeVerifiedDuplicate(file.target.path, keeping: path) else { throw CocoaError(.fileWriteUnknown) }
                 }
             } catch is JoinOffer.Interrupted { return false } catch { finished = false }
+        }
+        if !committed {
+            confirmTurnedOff()
+            if stillToTurnOff != savedOff {
+                do { try saveReturningOff(stillToTurnOff, in: offList) } catch { finished = false }
+            }
         }
         if !departing && !committed { plan.removeEmptyFolders() }
         guard finished else { return false }

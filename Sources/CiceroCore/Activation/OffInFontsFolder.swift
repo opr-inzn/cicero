@@ -133,15 +133,19 @@ extension ActivationEngine {
             guard info.st_mode & S_IFMT == S_IFREG else { return .replaced }
             guard !legacy, let stamp = SharedFontStamp(path) else { return .unreadable }
             guard stamp.digest == digest else { return .replaced }
+            return identity(of: stamp.attributes)
+        }
+
+        func identity(of attributes: SharedFontStamp.Attributes) -> DiskMatch {
             if crossVolume {
-                guard let volumeUUID else { return volume == stamp.attributes.volume ? .matches : .replaced }
+                guard let volumeUUID else { return volume == attributes.volume ? .matches : .replaced }
                 return Self.volumeUUID(for: path) == volumeUUID ? .matches : .unreadable
             }
             if let volumeUUID {
                 guard let currentUUID = Self.volumeUUID(for: path) else { return .unreadable }
-                return (currentUUID == volumeUUID && inode == stamp.attributes.inode) ? .matches : .replaced
+                return (currentUUID == volumeUUID && inode == attributes.inode) ? .matches : .replaced
             }
-            return (volume == stamp.attributes.volume && inode == stamp.attributes.inode) ? .matches : .replaced
+            return (volume == attributes.volume && inode == attributes.inode) ? .matches : .replaced
         }
 
     }
@@ -636,37 +640,35 @@ extension ActivationEngine {
         locations.support.appendingPathComponent("turning-off-\(transfer.uuidString).json", isDirectory: false)
     }
 
-    private func returningOffEntries(in list: URL) throws -> [TurningOffEntry] {
-        guard !Self.isAbsent(list.path) else { return [] }
-        return (try? JSONDecoder().decode([TurningOffEntry].self, from: Data(contentsOf: list, options: .uncached))) ?? []
+    func returningOffEntries(in list: URL) throws -> [String: TurningOffEntry] {
+        guard !Self.isAbsent(list.path) else { return [:] }
+        let data = try Data(contentsOf: list, options: .uncached)
+        guard let entries = try? JSONDecoder().decode([TurningOffEntry].self, from: data) else {
+            guard Self.renameExclusively(list.path, to: Self.uniqueURL(for: "Damaged turning-off.json", in: locations.support).path) else { throw CocoaError(.fileWriteUnknown) }
+            return [:]
+        }
+        return Dictionary(entries.map { ($0.path, $0) }, uniquingKeysWith: { _, last in last })
     }
 
-    func noteReturningOff(_ holding: String, to path: String, digest: Data, in list: URL) throws {
-        var info = stat()
-        guard lstat(holding, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-        let entry = TurningOffEntry(path: path, inode: info.st_ino, volume: Int64(info.st_dev),
-                                    volumeUUID: TurningOffEntry.volumeUUID(for: holding), digest: digest)
-        try noteTurningOff(returningOffEntries(in: list).filter { $0.path != path } + [entry], in: list)
+    func saveReturningOff(_ entries: [String: TurningOffEntry], in list: URL) throws {
+        if !entries.isEmpty { return try noteTurningOff(Array(entries.values), in: list) }
+        if !Self.isAbsent(list.path) { try FileManager.default.removeItem(at: list) }
+        guard UserDataStore.syncDirectory(locations.support) else { throw CocoaError(.fileWriteUnknown) }
     }
 
-    func finishReturningOff(_ path: String, in list: URL, retrying: Bool) async throws {
-        guard let entry = try returningOffEntries(in: list).first(where: { $0.path == path }) else { return }
+    func turnReturnedOff(_ path: String, attributes: SharedFontStamp.Attributes) async throws -> Bool {
         let url = Self.url(path)
-        if entry.diskMatch() == .matches {
-            // Turning off a file macOS doesn't show as on yet wouldn't stick.
-            if !registrar.isActive(url, scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty,
-               !registrar.isActive(url, scope: .persistent) {
-                guard retrying else { throw CocoaError(.fileWriteUnknown) }
-                // macOS can refuse a file for good, so the move may finish, but the note stays for the next launch.
-                return
-            }
-        }
-        switch entry.diskMatch() {
-        case .matches: guard await registrar.setEnabled([url], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
-        case .unreadable: throw CocoaError(.fileReadUnknown)
-        case .absent, .replaced: break
-        }
-        guard dropTurningOffNotes([path]) else { throw CocoaError(.fileWriteUnknown) }
+        // Turning off a file macOS doesn't show as on yet wouldn't stick.
+        if !registrar.isActive(url, scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty,
+           !registrar.isActive(url, scope: .persistent) { return false }
+        guard SharedFontStamp.Attributes(path)?.version == attributes.version,
+              await registrar.setEnabled([url], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        return true
+    }
+
+    func confirmedOff(_ paths: [String]) -> Set<String> {
+        let waiting = (registrar as? CoreTextRegistrar)?.stillWaiting(Set(paths)) ?? []
+        return listedOff(paths).subtracting(waiting).filter { !registrar.isActive(Self.url($0), scope: .persistent) }
     }
 
     // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.
