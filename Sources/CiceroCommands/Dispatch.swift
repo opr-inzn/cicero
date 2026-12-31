@@ -254,8 +254,8 @@ final class ClosedAppWriter: Writer {
         var known = Set<String>()
         if data.activatesLocationFonts {
             let previous: Library
-            do { previous = try await LibraryContext.load(environment, savesScan: false).library }
-            catch { previous = try await LibraryContext.load(environment, rescan: true, savesScan: false).library }
+            do { previous = try await LibraryContext.load(environment, savesScan: false).unfilteredLibrary }
+            catch { previous = try await LibraryContext.load(environment, rescan: true, savesScan: false).unfilteredLibrary }
             known = Set(previous.families.flatMap(\.faces).flatMap { [$0.face.path] + $0.otherCopies })
         }
         update { [folder] data in

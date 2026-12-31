@@ -26,6 +26,7 @@ public final class LibraryContext: @unchecked Sendable {
     public let data: UserData
     public let savedData: UserData
     public let library: Library
+    let unfilteredLibrary: Library
     public let lastScan: Date?
     public let characterSets: CharacterSetCatalog?
     public let coverage: CoverageIndex?
@@ -45,16 +46,16 @@ public final class LibraryContext: @unchecked Sendable {
         let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: saves, versionDefaults: environment.defaults)
         let languages = environment.resources.map { LanguageCatalog(contentsOf: $0.appendingPathComponent("Languages.json")) }
         let coverage = languages.map { CoverageIndex(caches: environment.locations.caches, languages: $0) }
-        let library: Library
+        let unfiltered: Library
         let lastScan: Date?
         if scans {
             if saves { _ = scanner.savedLibrary(records: data.records, marking: data.folders) }
             var input = ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)
             input.syncing = syncing
-            library = try await scanner.scan(input) { _ in }
+            unfiltered = try await scanner.scan(input) { _ in }
             if saves {
                 scanner.flush()
-                await coverage?.update(library.families.filter(saved.lists), keepingPaths: Set(library.onlineOnlyFamilies.values.joined())) { _, _ in }
+                await coverage?.update(unfiltered.families.filter(saved.lists), keepingPaths: Set(unfiltered.onlineOnlyFamilies.values.joined())) { _, _ in }
                 coverage?.waitForSave()
             }
             lastScan = environment.now
@@ -62,9 +63,11 @@ public final class LibraryContext: @unchecked Sendable {
             guard let saved = scanner.savedLibraryAsNow(records: data.records, folders: data.folders) else {
                 throw CommandError(.failed, "Cicero hasn't scanned the fonts yet. Open Cicero once, or run cicero status --rescan.")
             }
-            library = saved.library
+            unfiltered = saved.library
             lastScan = saved.lastSaved
         }
+        let library = withoutUnusedVersions(unfiltered, scanner: scanner, data: data, saved: saved, environment: environment,
+                                            folders: scans ? data.scannedFolders(appFolders: environment.appFontFolders) : data.folders)
         coverage?.loadSaved()
         let showsMore = (data.showSystemFonts && !saved.showSystemFonts) || (data.showCreativeCloudFonts && !saved.showCreativeCloudFonts)
         if (scans && !saves) || showsMore {
@@ -78,9 +81,30 @@ public final class LibraryContext: @unchecked Sendable {
             letters: ClassificationGuesses.letters(of: library.families, measurements: measurements),
             guessing: ClassificationGuesses.isGuessing(environment.defaults)
         )
-        return LibraryContext(environment: environment, data: data, savedData: saved, library: library, lastScan: lastScan,
+        return LibraryContext(environment: environment, data: data, savedData: saved, library: library, unfilteredLibrary: unfiltered, lastScan: lastScan,
                               characterSets: characterSets, coverage: coverage, languages: languages, measurements: measurements,
                               classificationGuess: { rule($0)?.classification })
+    }
+
+    static func withoutUnusedVersions(_ library: Library, scanner: LibraryScanner, data: UserData, saved: UserData, environment: ToolEnvironment,
+                                      folders: [WatchedFolder]) -> Library {
+        let support = environment.locations.support
+        guard SyncStore.hasRecord(support: support), let root = data.fontLibrary?.path, holdsVersions(library, in: root + "/"),
+              let decisions = SyncStore.decisions(for: saved, support: support), !decisions.choices.isEmpty else { return library }
+        let versions = scanner.versions(in: library, decisions: decisions, records: data.records, root: root)
+        return library.excludingVersions(versions.hidden, folders: folders)
+    }
+
+    private static func holdsVersions(_ library: Library, in root: String) -> Bool {
+        library.families.contains { family in
+            var paths: [String: String] = [:]
+            return family.faces.contains { item in
+                ([item.face] + item.copies.map(\.face)).contains { face in
+                    guard face.path.hasPrefix(root) else { return false }
+                    return paths.updateValue(face.path, forKey: face.postScriptName).map { $0 != face.path } ?? false
+                }
+            }
+        }
     }
 
     static func proofingDiffers(_ data: UserData, from saved: UserData, environment: ToolEnvironment) -> Bool {
@@ -99,13 +123,14 @@ public final class LibraryContext: @unchecked Sendable {
                   characterSets: nil, coverage: nil, classificationGuess: { _ in nil })
     }
 
-    init(environment: ToolEnvironment, data: UserData, savedData: UserData, library: Library, lastScan: Date?,
+    init(environment: ToolEnvironment, data: UserData, savedData: UserData, library: Library, unfilteredLibrary: Library? = nil, lastScan: Date?,
          characterSets: CharacterSetCatalog?, coverage: CoverageIndex?, languages: LanguageCatalog? = nil, measurements: MeasurementIndex? = nil,
          classificationGuess: @escaping @Sendable (Family) -> Classification?) {
         self.environment = environment
         self.data = data
         self.savedData = savedData
         self.library = library
+        self.unfilteredLibrary = unfilteredLibrary ?? library
         self.lastScan = lastScan
         self.characterSets = characterSets
         self.coverage = coverage
