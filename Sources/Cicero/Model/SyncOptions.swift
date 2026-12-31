@@ -485,7 +485,7 @@ import CiceroCore
             let wasOn = model.syncOn
             let locations = model.locations, folders = model.data.scannedFolders()
             let place = row.place
-            let recorded = UserDefaults.standard.bool(forKey: "sync.hasRecord") && model.data.fontLibrary != nil
+            let recorded = (model.sync.pending || UserDefaults.standard.bool(forKey: "sync.hasRecord")) && model.data.fontLibrary != nil
             let result: (URL, String?, LibraryArrival, Bool)? = await check {
                 let url = row.library ? place.url : place.startFolder(current: old, service: row.service)
                 let same = old.map { SyncPlace.sameFolder(url, $0) } == true

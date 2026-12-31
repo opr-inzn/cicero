@@ -51,23 +51,14 @@ extension UserData {
     }
 
     public var status = LibrarySync.Status.off {
-        didSet { if status != oldValue { failedJoin = nil } }
+        didSet { if status != oldValue { joinFailed = false } }
     }
-    public private(set) var failedJoin: Action?
-
-    public func forgetFailedJoin() {
-        if !on, failedJoin != nil { status = .off }
-    }
+    public private(set) var joinFailed = false
 
     private func fail(_ issue: LibrarySync.Problem, _ action: Action) {
         question = nil
         status = .problem(issue)
-        if case .join = action { failedJoin = action }
-    }
-
-    public func failWaiting(for folder: URL, _ issue: LibrarySync.Problem) {
-        (groupFolder, groups, damaged, damageIDs) = (folder, [:], [:], [:])
-        status = .problem(issue)
+        joinFailed = action != .exchange && action != .start
     }
 
     public var keepOwn = false
@@ -117,10 +108,10 @@ extension UserData {
 
     public private(set) var revision = 0
     public private(set) var macs: [LibrarySync.Mac] = []
-    public private(set) var groupFolder: URL?
+    public var groupFolder: URL?
     public private(set) var groups: [UUID: [String]] = [:]
     public private(set) var damageIDs: [String: String] = [:]
-    public private(set) var damaged: [String: String] = [:]
+    public var damaged: [String: String] = [:]
     public private(set) var retry = false
     public private(set) var blocked = false
     public private(set) var automatic = false
@@ -164,7 +155,7 @@ extension UserData {
     @ObservationIgnored private var edited: Date?
     @ObservationIgnored private var incoming: (base: UserData, result: UserData)?
     @ObservationIgnored private var departure: URL?
-    @ObservationIgnored private var pending = false
+    @ObservationIgnored public private(set) var pending = false
     @ObservationIgnored private var deletion: Question?
     @ObservationIgnored private var firstFailure: (LibrarySync.Status, Date)?
     @ObservationIgnored private var appPath: @Sendable (String, String) -> String
@@ -400,6 +391,7 @@ extension UserData {
         guard pending else { return true }
         guard await host.saveSync(), await service.commit(leaving: departure) else {
             status = .problem(.cantWrite)
+            joinFailed = false
             return false
         }
         departure = nil
@@ -428,7 +420,6 @@ extension UserData {
         }
         if self.revision == revision { edited = nil }
         pending = true
-        failedJoin = nil
         return await finish(host, service)
     }
 
@@ -606,7 +597,6 @@ extension UserData {
             return
         }
         if case .join(let target, _) = action { joining = target }
-        else if action != .exchange { failedJoin = nil }
         defer { joining = nil }
         guard let url = joining ?? current.fontLibrary?.url else { status = .problem(.needsJoin); return }
         automatic = request == .exchange
@@ -682,7 +672,7 @@ extension UserData {
                 if let firstFailure, Date().timeIntervalSince(firstFailure.1) < 10 { retry = true; return }
             }
             firstFailure = nil
-            failedJoin = nil
+            joinFailed = false
             if status != next { status = next }
             if next == .on {
                 if !exchange.deferred, version == revision, host.data.fontLibrary?.url == url { libraryRead(url.path) }
