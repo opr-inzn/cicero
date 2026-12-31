@@ -70,7 +70,7 @@ struct SettingsWindow: View {
         }
     }
 
-    // macOS 27 hands the focus to the first toolbar tab when the window opens, which draws a focus ring around its icon.
+    // With keyboard navigation on, a toolbar tab that had the focus when the window closed still has it when it opens again, and macOS 27 draws the ring around its icon.
     private func releaseToolbarFocus(in window: NSWindow) {
         guard let focused = window.firstResponder as? NSView, let content = window.contentView,
               !focused.isDescendant(of: content) else { return }
