@@ -3597,7 +3597,7 @@ extension AppModel {
                 messages.append(String(localized: "No \(app.title) font caches found"))
             }
             if cleared.refused > 0 {
-                messages.append(String(localized: "macOS didn’t let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security"))
+                messages.append(String(localized: "macOS didn’t let Cicero clear Office’s caches. You can manage access in System Settings → Privacy & Security"))
             }
         }
         var clearedSystem = false

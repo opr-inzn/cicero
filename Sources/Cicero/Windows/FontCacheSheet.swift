@@ -52,8 +52,12 @@ private struct FontCacheSheetModifier: ViewModifier {
     }
 
     private var title: String {
-        if !cleared.leftSome { return String(localized: "Font Caches Cleared") }
-        return cleared.any ? String(localized: "Some Font Caches Weren’t Cleared") : String(localized: "Font Caches Weren’t Cleared")
+        switch (cleared.any, cleared.leftSome) {
+        case (true, false): String(localized: "Font Caches Cleared")
+        case (true, true): String(localized: "Some Font Caches Weren’t Cleared")
+        case (false, true): String(localized: "Font Caches Weren’t Cleared")
+        case (false, false): String(localized: "No Font Caches Found")
+        }
     }
 
     private var message: String {
