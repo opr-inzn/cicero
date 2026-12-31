@@ -23279,7 +23279,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "CSS kopieren"
           }
         }
@@ -23289,8 +23289,8 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
-            "value": "CSS kopieren, das diese Funktion einschaltet"
+            "state": "translated",
+            "value": "CSS zum Aktivieren dieser Funktion kopieren"
           }
         }
       }
@@ -23299,7 +23299,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "CSS für alle geänderten Funktionen kopieren"
           }
         }
@@ -23309,7 +23309,7 @@
       "localizations": {
         "de": {
           "stringUnit": {
-            "state": "needs_review",
+            "state": "translated",
             "value": "CSS in die Zwischenablage kopiert"
           }
         }
