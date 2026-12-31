@@ -47,11 +47,9 @@ public enum FeatureCSS {
         var ligatures: [String] = []
         // The common-ligatures keywords always set liga and clig together.
         let common = ["liga", "clig"].filter { known.contains($0) || rest[$0] != nil }
-        let chosen = common.compactMap { rest[$0] }
         if !common.isEmpty, take(common, value: 0) {
             ligatures.append("no-common-ligatures")
-        } else if !chosen.isEmpty, chosen.allSatisfy({ $0 == 1 }) {
-            common.forEach { rest[$0] = nil }
+        } else if !common.isEmpty, take(common) {
             ligatures.append("common-ligatures")
         }
         for (tag, keyword) in [("dlig", "discretionary-ligatures"), ("hlig", "historical-ligatures"), ("calt", "contextual")] {
@@ -66,7 +64,7 @@ public enum FeatureCSS {
             [("lnum", "lining-nums"), ("onum", "oldstyle-nums")], [("pnum", "proportional-nums"), ("tnum", "tabular-nums")],
             [("frac", "diagonal-fractions"), ("afrc", "stacked-fractions")], [("ordn", "ordinal")], [("zero", "slashed-zero")],
         ]))
-        add("font-variant-position", keywords([[("sups", "super"), ("subs", "sub")]]))
+        // No font-variant-position for sups and subs: when one character has no such glyph, the browser raises or lowers the whole run itself.
         add("font-variant-alternates", keywords([[("hist", "historical-forms")]]))
         add("font-variant-east-asian", keywords([
             [("jp78", "jis78"), ("jp83", "jis83"), ("jp90", "jis90"), ("jp04", "jis04"), ("smpl", "simplified"), ("trad", "traditional")],
