@@ -118,37 +118,6 @@ extension AppModel {
 
 // MARK: - List
 
-private struct FeatureListHeading: View {
-    let name: String
-
-    var body: some View {
-        Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-    }
-}
-
-private struct FeatureListTop: View {
-    let name: String
-    let canCopy: Bool
-    let canReset: Bool
-    let copy: () -> Void
-    let reset: () -> Void
-
-    var body: some View {
-        HStack {
-            FeatureListHeading(name: name)
-            Spacer()
-            Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { copy() }
-                .controlSize(.small)
-                .disabled(!canCopy)
-                .help("Copy the CSS for all the features that aren’t at the font’s default")
-            Button("Reset All") { reset() }
-                .controlSize(.small)
-                .disabled(!canReset)
-                .help("Turn every feature back to the font’s default")
-        }
-    }
-}
-
 private struct FeatureList: View {
     @Environment(AppModel.self) private var model
     let family: Family
@@ -167,15 +136,18 @@ private struct FeatureList: View {
                 ForEach(groups) { group in
                     VStack(alignment: .leading, spacing: 6) {
                         if group.id == groups.first?.id {
-                            FeatureListTop(name: group.name, canCopy: css != nil, canReset: choices.hasEffect(in: groups), copy: { css.map(model.copyCSS) }, reset: choices.reset)
+                            ViewThatFits(in: .horizontal) {
+                                top(group, choices, css).labelStyle(.titleAndIcon)
+                                top(group, choices, css).labelStyle(.iconOnly)
+                            }
                         } else {
-                            FeatureListHeading(name: group.name)
+                            header(group)
                         }
                         controls(group, choices, found)
                     }
                 }
             }
-            .padding(Self.padding)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(OverlayScrollers())
         }
@@ -183,14 +155,6 @@ private struct FeatureList: View {
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .onDisappear { card.panelClosed() }
-    }
-
-    private static let padding: CGFloat = 12
-
-    static func width(for groups: [FontFeatureGroup]) -> CGFloat {
-        guard let first = groups.first else { return 340 }
-        let top = NSHostingView(rootView: FeatureListTop(name: first.name, canCopy: false, canReset: false, copy: {}, reset: {}).fixedSize())
-        return max(340, top.fittingSize.width.rounded(.up) + 2 * padding)
     }
 
     static func sampled(_ groups: [FontFeatureGroup]) -> [FeatureSamples.Shown] {
@@ -264,6 +228,25 @@ private struct FeatureList: View {
 
     private static func plain(_ pairs: [SamplePair.Images]) -> SamplePair.Images? {
         pairs.first(where: \.isBeforePlain).map { SamplePair.Images(before: $0.before, after: $0.before, baseline: $0.baseline, isBeforePlain: true) }
+    }
+
+    private func top(_ group: FontFeatureGroup, _ choices: FeatureChoices, _ css: String?) -> some View {
+        HStack {
+            header(group).lineLimit(1)
+            Spacer()
+            Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { css.map(model.copyCSS) }
+                .controlSize(.small)
+                .disabled(css == nil)
+                .help("Copy the CSS for all the features that aren’t at the font’s default")
+            Button("Reset All") { choices.reset() }
+                .controlSize(.small)
+                .disabled(!choices.hasEffect(in: groups))
+                .help("Turn every feature back to the font’s default")
+        }
+    }
+
+    private func header(_ group: FontFeatureGroup) -> some View {
+        Text(group.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
     }
 
     private func row(_ control: FontFeatureGroup.Control, _ choices: FeatureChoices, _ sample: SamplePair.Images?, column: SamplePair.Columns?) -> some View {
@@ -648,7 +631,6 @@ struct FeaturesButton: View {
     @State private var opening: Task<Void, Never>?
     @State private var openingChanges = 0
     @State private var card = FeatureCard()
-    @State private var width: CGFloat = 340
 
     var body: some View {
         Button {
@@ -668,7 +650,7 @@ struct FeaturesButton: View {
         .onChange(of: groupsID) {
             cancelOpening()
             FeatureSampleStore.shared.prepare(for: face, shown: FeatureList.sampled(groups))
-            panel.update(Self.panelID, content(width: width))
+            panel.update(Self.panelID, content)
             card.update(face: face, family: family, groups: groups)
         }
         .onChange(of: family.id) {
@@ -691,7 +673,7 @@ struct FeaturesButton: View {
             if panel.changes == openingChanges { return }
         }
         if panel.isShown(Self.panelID) || FeatureSampleStore.shared.isReady(for: face) {
-            togglePanel()
+            panel.toggle(Self.panelID, content)
             return
         }
         let face = face
@@ -703,14 +685,8 @@ struct FeaturesButton: View {
             guard !Task.isCancelled else { return }
             opening = nil
             guard panel.changes == changes else { return }
-            togglePanel()
+            panel.toggle(Self.panelID, content)
         }
-    }
-
-    private func togglePanel() {
-        let width = panel.isShown(Self.panelID) ? width : FeatureList.width(for: groups)
-        self.width = width
-        panel.toggle(Self.panelID, content(width: width))
     }
 
     private func cancelOpening() {
@@ -718,9 +694,9 @@ struct FeaturesButton: View {
         opening = nil
     }
 
-    private func content(width: CGFloat) -> AnyView {
+    private var content: AnyView {
         AnyView(FeatureList(family: family, face: face, groups: groups, maxHeight: 460, card: card, panel: panel)
-            .frame(width: width)
+            .frame(width: 340)
             .environment(model))
     }
 }
