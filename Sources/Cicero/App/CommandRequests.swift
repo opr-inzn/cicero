@@ -87,7 +87,7 @@ final class CommandRequests {
             }
             do {
                 try refuseIfNotWanted()
-                let proofing = request.command.needsLibrary ? try await LibraryContext.scanForProofing(model.data, shown: request.shown, environment: environment) : nil
+                let proofing = request.command.needsLibrary ? try await model.scanForProofing(shown: request.shown, environment: environment) : nil
                 let context = LibraryContext(library: proofing ?? model.library, data: model.data, shown: request.shown, environment: environment)
                 // Asked again after the proofing scan: a change the user cancelled meanwhile must never be made.
                 try refuseIfNotWanted()
@@ -104,6 +104,14 @@ final class CommandRequests {
         let failed = CommandError(answer: answer) != nil
         Requests.reply(saved || failed ? answer : CommandError(.failed, "Cicero made the change but couldn’t save it. Check that the disk has space and can be written to.").json,
                        to: taken.id, support: support)
+    }
+}
+
+private extension AppModel {
+    func scanForProofing(shown: ShownFonts, environment: ToolEnvironment) async throws -> Library? {
+        try await LibraryContext.scanForProofing(data, shown: shown, environment: environment, syncing: libraryShared) {
+            syncOn ? decisions : FontDecisions()
+        }
     }
 }
 
@@ -239,7 +247,7 @@ final class AppRequestWriter: Writer {
         let scanner = model.scanner
         await Task.detached(priority: .utility) { scanner.flush() }.value
         if Task.isCancelled { return nil }
-        guard let proofing = try? await LibraryContext.scanForProofing(model.data, shown: shown, environment: environment) else { return model.library }
+        guard let proofing = try? await model.scanForProofing(shown: shown, environment: environment) else { return model.library }
         return Task.isCancelled ? nil : proofing
     }
 

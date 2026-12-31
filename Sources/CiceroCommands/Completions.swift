@@ -25,7 +25,8 @@ public enum CompletionNames {
             let shown = ShownFonts(systemFonts: flag("system-fonts", in: words), adobeFonts: flag("adobe-fonts", in: words))
             let data = shown.applied(to: saved)
             let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false)
-            guard let library = scanner.savedLibraryAsNow(records: data.records)?.library else { return [] }
+            guard let unfiltered = scanner.savedLibraryAsNow(records: data.records)?.library else { return [] }
+            let library = LibraryContext.withoutUnusedVersions(unfiltered, scanner: scanner, data: data, saved: saved, environment: environment, folders: [])
             let context = LibraryContext(environment: environment, data: data, savedData: saved, library: library, lastScan: nil,
                                          characterSets: nil, coverage: nil, classificationGuess: { _ in nil })
             switch kind {

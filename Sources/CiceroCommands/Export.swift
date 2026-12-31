@@ -19,7 +19,7 @@ public enum ExportCommand {
         try refuseOwnFolders(folder, in: context)
         let destination = folder.appendingPathComponent(ActivationEngine.folderName(forFamily: name) + (zip ? ".zip" : ""), isDirectory: !zip)
         if !ActivationEngine.exists(destination.path) { try refuseOwnFolders(destination, in: context) }
-        let kept = FontExporter.keptPaths(in: context.library, data: context.data, locations: context.environment.locations)
+        let kept = FontExporter.keptPaths(in: context.unfilteredLibrary, data: context.data, locations: context.environment.locations)
         do {
             try FontExporter.checkReplacing(destination, with: plan, keeping: kept, appFolders: context.environment.appFontFolders)
         } catch let refusal as KeptItemError {

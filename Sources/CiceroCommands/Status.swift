@@ -16,9 +16,9 @@ public enum StatusCommand {
         var versions = SharedVersions()
         if let root = context.data.fontLibrary?.path, let decisions = SyncStore.decisions(for: context.savedData, support: support) {
             versions = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false)
-                .versions(in: context.library, decisions: decisions, records: context.data.records, root: root)
+                .versions(in: context.unfilteredLibrary, decisions: decisions, records: context.data.records, root: root)
         }
-        let library = context.library.excludingVersions(versions.hidden, folders: context.data.folders)
+        let library = context.unfilteredLibrary.excludingVersions(versions.hidden, folders: context.data.folders)
         let problems = ProblemDetector.detect(in: library, data: context.data, locations: environment.locations,
                                               syncing: SyncStore.isShared(support: support, data: context.savedData), versions: versions.paths).filter { problem in
             ![.installedTwice, .sharedNames].contains(problem.kind) || !problem.files.contains { versions.paths.contains($0.path) }
