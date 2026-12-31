@@ -23715,6 +23715,12 @@
     },
     "characterSet.adobe-latin-1": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Westeuropäische Sprachen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23725,6 +23731,12 @@
     },
     "characterSet.adobe-latin-2": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adobe Latin 1 plus gängige Symbole; das Minimum für Std-Schriften."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23735,6 +23747,12 @@
     },
     "characterSet.adobe-latin-3": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt mitteleuropäische Sprachen; das Minimum für Pro-Schriften."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23745,6 +23763,12 @@
     },
     "characterSet.adobe-latin-4": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt Vietnamesisch und viele weitere europäische, afrikanische und pazifische Sprachen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23755,6 +23779,12 @@
     },
     "characterSet.adobe-latin-5": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt weitere afrikanische Sprachen, Berbersprachen, Navajo und andere."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23765,6 +23795,12 @@
     },
     "characterSet.gf-cyrillic-core": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kyrillisch geschriebene Sprachen mit über 3 Millionen Sprechern."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23775,6 +23811,12 @@
     },
     "characterSet.gf-cyrillic-plus": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt kyrillisch geschriebene Sprachen mit 240000 bis 3 Millionen Sprechern."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23785,6 +23827,12 @@
     },
     "characterSet.gf-cyrillic-pro": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt nichtslawische Sprachen mit kyrillischer Schrift."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23795,6 +23843,12 @@
     },
     "characterSet.gf-greek-core": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monotonisches Neugriechisch."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23805,6 +23859,12 @@
     },
     "characterSet.gf-greek-plus": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt polytonisches Griechisch."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23815,6 +23875,12 @@
     },
     "characterSet.gf-greek-pro": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergänzt erweitertes polytonisches Griechisch für wissenschaftliche Ausgaben."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23825,6 +23891,12 @@
     },
     "characterSet.gf-latin-african": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin Core plus afrikanische Sprachen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23835,6 +23907,12 @@
     },
     "characterSet.gf-latin-core": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lateinisch geschriebene Sprachen in Europa und Amerika mit über 5 Millionen Sprechern."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23845,6 +23923,12 @@
     },
     "characterSet.gf-latin-kernel": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grundlegende lateinische Buchstaben, Ziffern und Satzzeichen."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23855,6 +23939,12 @@
     },
     "characterSet.gf-latin-plus": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin Core und Vietnamesisch plus Währungs- und Mathematikzeichen sowie Brüche."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23865,6 +23955,12 @@
     },
     "characterSet.latin-l": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin M plus panafrikanische lateinische Zeichen und indigene Sprachen Amerikas."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23875,6 +23971,12 @@
     },
     "characterSet.latin-m": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin S plus Vietnamesisch und DIN 91379."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23885,6 +23987,12 @@
     },
     "characterSet.latin-s": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Globales Minimum für Lateinisch: Europa und rund 100 weitere Sprachen, darunter das pannigerianische Alphabet."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23895,6 +24003,12 @@
     },
     "characterSet.latin-xl": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin L plus IPA und amerikanistische Lautschrift."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23905,6 +24019,12 @@
     },
     "characterSet.unicode-alphabetic-presentation-forms": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Alphabetic Presentation Forms“ (U+FB00–U+FB4F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23915,6 +24035,12 @@
     },
     "characterSet.unicode-arabic": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Arabic“ (U+0600–U+06FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23925,6 +24051,12 @@
     },
     "characterSet.unicode-armenian": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Armenian“ (U+0530–U+058F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23935,6 +24067,12 @@
     },
     "characterSet.unicode-arrows": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Arrows“ (U+2190–U+21FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23945,6 +24083,12 @@
     },
     "characterSet.unicode-basic-latin": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Basic Latin“ (U+0000–U+007F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23955,6 +24099,12 @@
     },
     "characterSet.unicode-block-elements": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Block Elements“ (U+2580–U+259F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23965,6 +24115,12 @@
     },
     "characterSet.unicode-box-drawing": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Box Drawing“ (U+2500–U+257F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23975,6 +24131,12 @@
     },
     "characterSet.unicode-combining-diacritical-marks": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Combining Diacritical Marks“ (U+0300–U+036F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23985,6 +24147,12 @@
     },
     "characterSet.unicode-currency-symbols": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Currency Symbols“ (U+20A0–U+20CF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -23995,6 +24163,12 @@
     },
     "characterSet.unicode-cyrillic": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Cyrillic“ (U+0400–U+04FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24005,6 +24179,12 @@
     },
     "characterSet.unicode-cyrillic-extended-a": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Cyrillic Extended-A“ (U+2DE0–U+2DFF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24015,6 +24195,12 @@
     },
     "characterSet.unicode-cyrillic-extended-b": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Cyrillic Extended-B“ (U+A640–U+A69F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24025,6 +24211,12 @@
     },
     "characterSet.unicode-cyrillic-supplement": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Cyrillic Supplement“ (U+0500–U+052F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24035,6 +24227,12 @@
     },
     "characterSet.unicode-devanagari": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Devanagari“ (U+0900–U+097F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24045,6 +24243,12 @@
     },
     "characterSet.unicode-dingbats": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Dingbats“ (U+2700–U+27BF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24055,6 +24259,12 @@
     },
     "characterSet.unicode-enclosed-alphanumerics": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Enclosed Alphanumerics“ (U+2460–U+24FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24065,6 +24275,12 @@
     },
     "characterSet.unicode-general-punctuation": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „General Punctuation“ (U+2000–U+206F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24075,6 +24291,12 @@
     },
     "characterSet.unicode-geometric-shapes": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Geometric Shapes“ (U+25A0–U+25FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24085,6 +24307,12 @@
     },
     "characterSet.unicode-georgian": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Georgian“ (U+10A0–U+10FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24095,6 +24323,12 @@
     },
     "characterSet.unicode-greek-and-coptic": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Greek and Coptic“ (U+0370–U+03FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24105,6 +24339,12 @@
     },
     "characterSet.unicode-greek-extended": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Greek Extended“ (U+1F00–U+1FFF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24115,6 +24355,12 @@
     },
     "characterSet.unicode-hebrew": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Hebrew“ (U+0590–U+05FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24125,6 +24371,12 @@
     },
     "characterSet.unicode-ipa-extensions": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „IPA Extensions“ (U+0250–U+02AF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24135,6 +24387,12 @@
     },
     "characterSet.unicode-latin-1-supplement": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin-1 Supplement“ (U+0080–U+00FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24145,6 +24403,12 @@
     },
     "characterSet.unicode-latin-extended-a": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended-A“ (U+0100–U+017F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24155,6 +24419,12 @@
     },
     "characterSet.unicode-latin-extended-additional": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended Additional“ (U+1E00–U+1EFF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24165,6 +24435,12 @@
     },
     "characterSet.unicode-latin-extended-b": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended-B“ (U+0180–U+024F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24175,6 +24451,12 @@
     },
     "characterSet.unicode-latin-extended-c": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended-C“ (U+2C60–U+2C7F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24185,6 +24467,12 @@
     },
     "characterSet.unicode-latin-extended-d": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended-D“ (U+A720–U+A7FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24195,6 +24483,12 @@
     },
     "characterSet.unicode-latin-extended-e": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Latin Extended-E“ (U+AB30–U+AB6F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24205,6 +24499,12 @@
     },
     "characterSet.unicode-letterlike-symbols": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Letterlike Symbols“ (U+2100–U+214F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24215,6 +24515,12 @@
     },
     "characterSet.unicode-mathematical-operators": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Mathematical Operators“ (U+2200–U+22FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24225,6 +24531,12 @@
     },
     "characterSet.unicode-miscellaneous-symbols": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Miscellaneous Symbols“ (U+2600–U+26FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24235,6 +24547,12 @@
     },
     "characterSet.unicode-miscellaneous-technical": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Miscellaneous Technical“ (U+2300–U+23FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24245,6 +24563,12 @@
     },
     "characterSet.unicode-number-forms": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Number Forms“ (U+2150–U+218F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24255,6 +24579,12 @@
     },
     "characterSet.unicode-spacing-modifier-letters": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Spacing Modifier Letters“ (U+02B0–U+02FF)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24265,6 +24595,12 @@
     },
     "characterSet.unicode-superscripts-and-subscripts": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Superscripts and Subscripts“ (U+2070–U+209F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24275,6 +24611,12 @@
     },
     "characterSet.unicode-thai": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Zeichen im Block „Thai“ (U+0E00–U+0E7F)."
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -24283,11 +24625,44 @@
         }
       }
     },
-    "Font Caches Weren’t Cleared": {},
-    "macOS didn’t let Cicero clear Office’s caches. You can manage access in System Settings → Privacy & Security": {},
-    "macOS may not let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security.": {},
+    "Font Caches Weren’t Cleared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schrift-Caches nicht gelöscht"
+          }
+        }
+      }
+    },
+    "macOS didn’t let Cicero clear Office’s caches. You can manage access in System Settings → Privacy & Security": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat Cicero nicht erlaubt, die Caches von Office zu löschen. Sie können den Zugriff unter Systemeinstellungen → Datenschutz & Sicherheit verwalten"
+          }
+        }
+      }
+    },
+    "macOS may not let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt Cicero möglicherweise nicht auf die Ordner von Office zugreifen. Sie können den Zugriff unter Systemeinstellungen → Datenschutz & Sicherheit verwalten."
+          }
+        }
+      }
+    },
     "Moved only some of the %@ font caches to the Trash": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur einen Teil der Schrift-Caches von %@ in den Papierkorb bewegt"
+          }
+        },
         "en-GB": {
           "stringUnit": {
             "state": "translated",
@@ -24296,9 +24671,36 @@
         }
       }
     },
-    "No %@ font caches found": {},
-    "No Font Caches Found": {},
-    "Some Font Caches Weren’t Cleared": {},
+    "No %@ font caches found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schrift-Caches von %@ gefunden"
+          }
+        }
+      }
+    },
+    "No Font Caches Found": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schrift-Caches gefunden"
+          }
+        }
+      }
+    },
+    "Some Font Caches Weren’t Cleared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht alle Schrift-Caches gelöscht"
+          }
+        }
+      }
+    },
     "“%@” stays in Cicero, because not all its fonts were moved": {
       "localizations": {
         "de": {
