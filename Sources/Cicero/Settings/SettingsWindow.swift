@@ -4,6 +4,8 @@ struct SettingsWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(Updates.self) private var updates
     @State private var tab = SettingsTab.general
+    @State private var window: NSWindow?
+    @State private var focusChecked = false
 
     private enum SettingsTab { case general, locations, sync, sidebar, coverage, tools }
 
@@ -17,6 +19,12 @@ struct SettingsWindow: View {
             Tab("CLI & MCP", systemImage: "terminal", value: .tools) { ToolsSettings() }
         }
         .frame(width: 600, height: 580)
+        .background { WindowReader { window = $0 } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            guard !focusChecked, let window = note.object as? NSWindow, window === self.window else { return }
+            focusChecked = true
+            DispatchQueue.main.async { releaseToolbarFocus(in: window) }
+        }
         .onAppear {
             showGeneralIfAsked()
             showSyncIfAsked()
@@ -29,6 +37,7 @@ struct SettingsWindow: View {
             model.syncOptions.delayedBlock = model.syncSettingsBlocked
         }
         .onDisappear {
+            focusChecked = false
             model.syncOptions.windowRevision &+= 1
             model.syncOptions.click.cancelWait()
             model.syncOptions.changingLibrary = false
@@ -59,6 +68,13 @@ struct SettingsWindow: View {
         } message: { failure in
             Text("\(failure.message) This version stays. You can download Cicero \(failure.release.version) and put it in place of this one yourself.")
         }
+    }
+
+    // macOS 27 hands the focus to the first toolbar tab when the window opens, which draws a focus ring around its icon.
+    private func releaseToolbarFocus(in window: NSWindow) {
+        guard let focused = window.firstResponder as? NSView, let content = window.contentView,
+              !focused.isDescendant(of: content) else { return }
+        window.makeFirstResponder(nil)
     }
 
     private func showSyncIfAsked() {
