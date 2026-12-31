@@ -267,9 +267,9 @@ To change it later, right-click it and choose **Edit Smart Folder**. To remove i
 | Figures | are, aren’t | Tabular, Proportional, Lining or Oldstyle, for a family with a style that has them or can turn them on |
 | Format | is, is not | OpenType PostScript, OpenType PostScript (CFF2), OpenType TrueType or Font Collection, read from the font, whatever the file’s name ends with. OpenType PostScript also finds the CFF2 fonts |
 | Number of Styles | is, is more than, is less than | A number |
-| OpenType Feature | is supported, isn’t supported | Small Capitals, Oldstyle Figures, Tabular Figures, Fractions, Stylistic Sets, Swashes and others, in any of the family’s styles |
+| OpenType Feature | includes, doesn’t include | Small Capitals, Oldstyle Figures, Tabular Figures, Fractions, Stylistic Sets, Swashes and others, in any of the family’s styles |
 | Embedding | is, is not | Installable, Editable, Preview & Print or Restricted: what the font’s license lets a document do with it, as its files say. A family’s is its most restrictive style’s |
-| Language | is supported, isn’t supported | A language, chosen from a searchable list that starts with yours |
+| Language | includes, doesn’t include | A language, chosen from a searchable list that starts with yours |
 | Coverage | includes, doesn’t include | Any built-in set or one of your coverage sets |
 | Date Added | is in the last, isn’t in the last | A number of days |
 

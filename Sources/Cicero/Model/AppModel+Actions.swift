@@ -1901,7 +1901,7 @@ extension AppModel {
             rescan()
         } else if let inLibrary {
             let library = folderName(WatchedFolder.fontLibraryID)
-            showToast(inLibrary.isLibrary ? String(localized: "“\(library)” is already a location") : String(localized: "“\(inLibrary.name)” is already in “\(library)”"))
+            showToast(inLibrary.isLibrary ? String(localized: "Cicero already scans its Library") : String(localized: "“\(inLibrary.name)” is already in “\(library)”"))
         }
         return []
     }
