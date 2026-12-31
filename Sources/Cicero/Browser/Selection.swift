@@ -386,7 +386,9 @@ struct FamilyKeys: ViewModifier {
 
     private func open() -> KeyPress.Result {
         if model.quickLook.isOpen, let shown = model.quickLook.shown {
+            let style = model.selectedStyleTargets.last { $0.family.id == shown.family.id }?.face.id
             model.openFamilyID = shown.family.id
+            if let style { model.pageStyleID = style }
             return .handled
         }
         if model.selectedStyles.count > 1 { return .ignored }

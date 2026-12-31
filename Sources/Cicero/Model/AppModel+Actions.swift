@@ -3600,12 +3600,13 @@ extension AppModel {
                 messages.append(String(localized: "macOS didn’t let Cicero clear Office’s caches. You can manage access in System Settings → Privacy & Security"))
             }
         }
-        var clearedSystem = false
+        var clearedSystem = false, cancelled = false
         for scope in scopes {
             do {
                 try await SystemFontCaches.clear(scope)
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
+                cancelled = true
             } catch {
                 leftSome = true
                 let message = String(localized: "Couldn’t clear the macOS font caches")
@@ -3631,6 +3632,10 @@ extension AppModel {
         }
         if failures > 0 {
             messages.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+        }
+        if cancelled, clearedSystem || movedSome || !messages.isEmpty {
+            leftSome = true
+            messages.append(String(localized: "The macOS font caches for all users weren’t cleared"))
         }
         if !trashed.isEmpty, !clearedSystem || !messages.isEmpty {
             messages.insert(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"), at: 0)

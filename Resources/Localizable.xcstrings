@@ -16399,6 +16399,16 @@
         }
       }
     },
+    "The macOS font caches for all users weren’t cleared": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die macOS-Schrift-Caches für alle Benutzer wurden nicht gelöscht"
+          }
+        }
+      }
+    },
     "The sync file for “%@” is damaged. Open Cicero on that Mac to repair it.": {
       "localizations": {
         "de": {

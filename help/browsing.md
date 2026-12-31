@@ -113,7 +113,7 @@ You can use every field a [smart folder](organizing.md#smart-folders) has. These
 
 - **Weight** or **Width:** one that’s in your library, or everything lighter, heavier, narrower or wider.
 - **Figures:** **Tabular** (all the same width, for columns of numbers), **Proportional** (each as wide as it needs), **Lining** (as tall as capitals) or **Oldstyle** (like lowercase letters, for numbers in text). It also finds families that have them as an OpenType feature.
-- **Kind:** **Color**, **Italic**, **Monospaced**, **Optical Size** or **Variable**.
+- **Kind:** **Color**, **Italic**, **Optical Size** or **Variable**.
 
 With **All**, one style has to match all of these: **Kind is Italic** and **Weight is Bold** find the families that have a bold italic, and the previews show it.
 

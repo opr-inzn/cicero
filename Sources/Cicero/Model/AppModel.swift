@@ -218,6 +218,7 @@ final class AppModel {
     @ObservationIgnored var copyTask: Task<Void, Never>?
     var transferProgress: WorkProgress?
     var transferCancelled = false
+    var transferFinishing = false
     var puttingFontsBack: Bool { transferProgress?.total == 0 }
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     var officeCancelled = false

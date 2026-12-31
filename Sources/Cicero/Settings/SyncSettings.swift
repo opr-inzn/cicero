@@ -81,12 +81,12 @@ struct SyncSettings: View {
                 Section {
                     LabeledContent {
                         if model.transferProgress != nil {
-                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled || model.puttingFontsBack)
+                            Button("Cancel") { model.cancelTransfer() }.disabled(model.transferCancelled || model.transferFinishing || model.puttingFontsBack)
                         } else if let cancel = setup.cancelCheck {
                             Button("Cancel", action: cancel)
                         } else { ProgressView().controlSize(.small) }
                     } label: {
-                        if model.puttingFontsBack { Text("Putting fonts back…") } else { Text(working) }
+                        if model.puttingFontsBack { Text("Putting fonts back…") } else if model.transferFinishing { Text("Finishing…") } else { Text(working) }
                         if let p = model.transferProgress, p.total > 0 { Text("\(p.done.plain) of \(p.total.plain)") }
                         else { Text("You can close this window and keep working.") }
                     }

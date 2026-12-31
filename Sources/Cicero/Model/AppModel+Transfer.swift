@@ -25,6 +25,7 @@ extension AppModel {
             syncOptions.transferringShare = false
             transferTask = nil
             transferProgress = nil
+            transferFinishing = false
             endJob(.movingFonts)
         }
         await enqueued { model in
@@ -101,6 +102,7 @@ extension AppModel {
                     return sharing.remaining(after: offer, placed: placed)
                 }.value
                 guard !model.transferCancelled, sharing == nil || model.data.pendingShare == sharing else { throw CancellationError() }
+                model.transferFinishing = true
                 var changed = model.data
                 if let destination = target {
                     changed.fontLibraryPath = destination.path
