@@ -872,6 +872,7 @@ extension AppModel {
     }
 
     func retrySync() async {
+        if let join = sync.failedJoin { return await runSync(join) }
         await runSync(!syncOn || syncStatus == .problem(.needsJoin) ? .start : .exchange)
     }
 }

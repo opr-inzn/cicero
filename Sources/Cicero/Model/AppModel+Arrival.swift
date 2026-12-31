@@ -20,7 +20,7 @@ extension AppModel {
                 }
                 if case .problem(let issue) = arrival, issue != .notDownloaded, attempts >= 3 {
                     stopWaitingForLibrary()
-                    sync.status = .problem(issue)
+                    sync.failWaiting(for: url, issue)
                     return showToast(syncMessage(for: issue))
                 }
                 if arrival == .ambiguous || arrival == .problem(.newerVersion) {
