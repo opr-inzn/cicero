@@ -323,7 +323,8 @@ extension ActivationEngine {
             result.records.transfer = plan.id
             return result
         } catch is JoinOffer.Interrupted { throw JoinOffer.Interrupted() } catch {
-            if !(await leaving()) { _ = await finishTransfer(records: records) }
+            // In a task of its own: in this one, cancelled, every wait for macOS's answer would end at once.
+            if !(await leaving()) { _ = await Task { await finishTransfer(records: records) }.value }
             throw error
         }
     }
@@ -435,6 +436,7 @@ extension ActivationEngine {
                     continue
                 }
                 let held = Self.exists(file.holding)
+                let returnsOff = !file.active && file.temporary != true && (file.staged != nil || file.shared == true) && file.previousCopy == nil && isInsideUserFonts(path)
                 if file.adopted == true, let adopted = OfficeCopy.recover(path, support: locations.support), adopted.origin?.path == file.target.path {
                     try adopted.release()
                 }
@@ -448,7 +450,11 @@ extension ActivationEngine {
                 if Self.exists(file.holding) {
                     if Self.exists(path) {
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
-                    } else if !Self.renameExclusively(file.holding, to: path) { throw CocoaError(.fileWriteUnknown) }
+                    } else {
+                        // Noted first: macOS can turn the file on as soon as it's back, and it stays on if Cicero stops.
+                        if returnsOff { try noteReturningOff(file.holding, to: path, digest: file.source.digest, in: returningOffList(plan.id)) }
+                        guard Self.renameExclusively(file.holding, to: path) else { throw CocoaError(.fileWriteUnknown) }
+                    }
                 }
                 let restored = file.source.matchesContents(path)
                 if restored, let old = file.previousCopy, let current = OfficeCopy.recover(old.path, support: locations.support), current.origin?.path == file.target.path {
@@ -465,16 +471,17 @@ extension ActivationEngine {
                         if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                         guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
-                } else if (held || file.active && file.adopted != true && (file.shared == true || file.refused == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                } else if returnsOff {
+                    try await finishReturningOff(path, in: returningOffList(plan.id), retrying: !held)
+                } else if file.active, held || file.adopted != true && (file.shared == true || file.refused == true || Self.exists(file.target.path)), (file.staged != nil || file.shared == true) && file.previousCopy == nil {
                     if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty {
-                        if file.active, file.refused != true {
+                        if file.refused != true {
                             plan.files[index].refused = true
                             try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
                             _ = UserDataStore.syncToDisk(transferNote)
                         }
                         throw CocoaError(.fileWriteUnknown)
                     }
-                    if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
                 if let copy = file.office, copy.owns(copy.path) {
                     try await takeOfficeCopy(copy, original: path)

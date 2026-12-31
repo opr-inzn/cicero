@@ -632,6 +632,43 @@ extension ActivationEngine {
         }
     }
 
+    func returningOffList(_ transfer: UUID) -> URL {
+        locations.support.appendingPathComponent("turning-off-\(transfer.uuidString).json", isDirectory: false)
+    }
+
+    private func returningOffEntries(in list: URL) throws -> [TurningOffEntry] {
+        guard !Self.isAbsent(list.path) else { return [] }
+        return (try? JSONDecoder().decode([TurningOffEntry].self, from: Data(contentsOf: list, options: .uncached))) ?? []
+    }
+
+    func noteReturningOff(_ holding: String, to path: String, digest: Data, in list: URL) throws {
+        var info = stat()
+        guard lstat(holding, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let entry = TurningOffEntry(path: path, inode: info.st_ino, volume: Int64(info.st_dev),
+                                    volumeUUID: TurningOffEntry.volumeUUID(for: holding), digest: digest)
+        try noteTurningOff(returningOffEntries(in: list).filter { $0.path != path } + [entry], in: list)
+    }
+
+    func finishReturningOff(_ path: String, in list: URL, retrying: Bool) async throws {
+        guard let entry = try returningOffEntries(in: list).first(where: { $0.path == path }) else { return }
+        let url = Self.url(path)
+        if entry.diskMatch() == .matches {
+            // Turning off a file macOS doesn't show as on yet wouldn't stick.
+            if !registrar.isActive(url, scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty,
+               !registrar.isActive(url, scope: .persistent) {
+                guard retrying else { throw CocoaError(.fileWriteUnknown) }
+                // macOS can refuse a file for good, so the move may finish, but the note stays for the next launch.
+                return
+            }
+        }
+        switch entry.diskMatch() {
+        case .matches: guard await registrar.setEnabled([url], false).isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        case .unreadable: throw CocoaError(.fileReadUnknown)
+        case .absent, .replaced: break
+        }
+        guard dropTurningOffNotes([path]) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
     // macOS keeps the session registration of a file turned off in a Fonts folder, refuses to register it again or to end it, and gives it up only while the file is on.
     func registerMuted(_ paths: [String]) async -> Set<String> {
         let entries = paths.compactMap { path in
