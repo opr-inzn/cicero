@@ -127,9 +127,7 @@ extension AppModel {
                 }
                 if movedLibrary, let target { model.moveFollowed(from: root?.path, to: target.path) }
                 guard !model.sync.removing else { return }
-                let finished = await engine.finishTransfer(records: records, recovered: { @MainActor in model.recoveredOriginals += 1 })
-                if destination == nil, sharing == nil { model.reportRecoveredOriginals() }
-                guard finished else {
+                guard await engine.finishTransfer(records: records) else {
                     model.data.pendingShare?.paused = true
                     model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
                     return
@@ -180,33 +178,12 @@ extension AppModel {
         transferTask?.cancel()
     }
 
-    func reportRecoveredOriginals() {
-        guard recoveredOriginals > 0 else { return }
-        Task {
-            while NSApp.modalWindow != nil || !NSApp.isActive || isShowingPrompt { try? await Task.sleep(for: .seconds(1)) }
-            // Not from the task itself: a modal alert there holds up all other work on the main actor until it closes.
-            RunLoop.main.perform { MainActor.assumeIsolated { self.showRecoveredOriginals() } }
-        }
-    }
-
-    private func showRecoveredOriginals() {
-        let count = recoveredOriginals
-        guard count > 0 else { return }
-        recoveredOriginals = 0
-        let message = toast, undo = toastUndo
-        let alert = NSAlert()
-        alert.messageText = count == 1 ? String(localized: "1 original is in Recovered Fonts") : String(localized: "\(count.plain) originals are in Recovered Fonts")
-        alert.informativeText = String(localized: "Cicero keeps originals when it can’t fully check their copies, for example on some network drives.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.addButton(withTitle: String(localized: "Show Recovered Fonts in Finder"))
-        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(engine.recoveredFonts) }
-        if let message, let undo { showToast(message) { undo() } }
-    }
-
     func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String] = [:]) {
         guard !refusesWhileReading() else { return }
         afterSharingCheck { model in
             Task {
+                let library = URL(fileURLWithPath: model.data.fontLibraryPath, isDirectory: true)
+                let keepsOriginals = intoLibrary ? await model.syncOptions.keepsOriginals(in: [model.locations.userFonts], to: library) : false
                 var offer: JoinOffer?
                 if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
                     let active = model.shareActive, library = model.library, engine = model.engine
@@ -221,12 +198,12 @@ extension AppModel {
                     }
                     offer?.libraryID = await model.sync.service?.libraryID
                 }
-                model.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning, offer: offer)
+                model.presentTransfer(paths, title: title, intoLibrary: intoLibrary, returning: returning, offer: offer, keepsOriginals: keepsOriginals)
             }
         }
     }
 
-    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?) {
+    private func presentTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String], offer: JoinOffer?, keepsOriginals: Bool) {
         let alert = NSAlert()
         let libraryRoot = data.fontLibrary?.path
         let approvedRoot = sharedRoot
@@ -253,7 +230,9 @@ extension AppModel {
             let note = OfficeCopy.transferMessage(single: paths.count == 1, active: active, installed: Self.officeInstalled, synced: shared)
             alert.informativeText = [alert.informativeText, note].filter { !$0.isEmpty }.joined(separator: " ")
         }
-        if let offer, offer.trashCount > 0 {
+        if keepsOriginals {
+            alert.informativeText = [alert.informativeText, SyncOptions.keptOriginals].filter { !$0.isEmpty }.joined(separator: " ")
+        } else if let offer, offer.trashCount > 0 {
             alert.informativeText += " " + (offer.trashCount == 1 ? String(localized: "1 identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together."))
         }
         let button = intoLibrary ? String(localized: "Share") : String(localized: "Move to Fonts Folder")

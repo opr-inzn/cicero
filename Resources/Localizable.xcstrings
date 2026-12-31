@@ -6329,6 +6329,7 @@
         }
       }
     },
+    "Cicero can’t fully check copies on this drive, so it keeps the originals in Recovered Fonts.": {},
     "Cicero can’t make changes in that folder.": {
       "localizations": {
         "de": {
@@ -6405,6 +6406,7 @@
         }
       }
     },
+    "Cicero couldn’t find this drive’s unique ID, so it can’t move its library and the fonts in your Fonts folder there together.": {},
     "Cicero couldn’t read the glyphs in this font.": {
       "localizations": {
         "de": {
@@ -6601,7 +6603,6 @@
         }
       }
     },
-    "Cicero keeps originals when it can’t fully check their copies, for example on some network drives.": {},
     "Cicero keeps its Inactive folder in “%@”. Choose another folder, or create a new folder inside it.": {
       "localizations": {
         "de": {
@@ -17116,7 +17117,6 @@
         }
       }
     },
-    "This drive has no unique ID, so Cicero can’t move its library and the fonts in your Fonts folder there together.": {},
     "This drive has no Trash. The file will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.": {
       "localizations": {
         "de": {
@@ -23604,7 +23604,6 @@
         }
       }
     },
-    "1 original is in Recovered Fonts": {},
     "1 original wasn’t moved to the Trash": {
       "localizations": {
         "de": {
@@ -23621,7 +23620,6 @@
         }
       }
     },
-    "%@ originals are in Recovered Fonts": {},
     "%@ originals weren’t moved to the Trash": {
       "localizations": {
         "de": {

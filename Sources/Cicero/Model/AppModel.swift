@@ -218,7 +218,6 @@ final class AppModel {
     @ObservationIgnored var copyTask: Task<Void, Never>?
     var transferProgress: WorkProgress?
     var transferCancelled = false
-    @ObservationIgnored var recoveredOriginals = 0
     @ObservationIgnored var transferTask: Task<ActivationResult, Error>?
     var officeCancelled = false
     var officeAvailable: Bool { appLock != nil && !store.isReadOnly }
@@ -735,8 +734,7 @@ final class AppModel {
                 } else { self?.scheduleSync() }
                 if let self, !self.sync.removing, self.officeAvailable, self.engine.hasTransfer, self.runningOperations == 0 {
                     self.enqueue { model in
-                        if await model.engine.finishTransfer(records: model.data.records, recovered: { @MainActor in model.recoveredOriginals += 1 }) { model.engine.clearTransfer(&model.data.records) }
-                        model.reportRecoveredOriginals()
+                        if await model.engine.finishTransfer(records: model.data.records) { model.engine.clearTransfer(&model.data.records) }
                     }
                 }
                 guard let self, self.runningOperations == 0, Date().timeIntervalSince(self.lastScan) > 60,
@@ -785,10 +783,9 @@ final class AppModel {
                 }
                 await Task.detached(priority: .utility) { AppFolderMoves.remove(recorded: after.appFolderOrigins, support: support) }.value
             }
-            if !(await model.engine.finishTransfer(records: model.data.records, recovered: { @MainActor in model.recoveredOriginals += 1 })) {
+            if !(await model.engine.finishTransfer(records: model.data.records)) {
                 model.showToast(String(localized: "Some fonts couldn’t be moved. Reconnect both folders and reopen Cicero."))
             } else { model.engine.clearTransfer(&model.data.records) }
-            model.reportRecoveredOriginals()
             if reassembling { await model.engine.finishLibraryMove(libraryPath: model.data.fontLibraryPath, records: model.data.records) }
             let temporary = model.data.records.temporary
             model.data.records = await model.engine.reconcileTemporary(model.data.records)

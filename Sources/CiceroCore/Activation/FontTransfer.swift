@@ -359,7 +359,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func finishTransfer(records: ActivationRecords, departing roots: Set<String> = [], recovered: @escaping @Sendable () async -> Void = {}) async -> Bool {
+    public func finishTransfer(records: ActivationRecords, departing roots: Set<String> = []) async -> Bool {
         let departing = !roots.isEmpty
         func shared(_ path: String) -> Bool { roots.contains { path.hasPrefix($0 + "/") } }
         let fm = FileManager.default
@@ -405,7 +405,6 @@ extension ActivationEngine {
                     guard Self.exists(file.holding) else { continue }
                     guard file.source.matchesContents(file.holding) else {
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
-                        await recovered()
                         continue
                     }
                     let target = file.target.path
@@ -430,7 +429,6 @@ extension ActivationEngine {
                             throw CocoaError(.fileReadUnknown)
                         }
                         try recoverFont(file.holding, named: Self.url(path).lastPathComponent)
-                        await recovered()
                     }
                     if !departing { removeEmptyFolders(around: path) }
                     continue
@@ -495,8 +493,8 @@ extension ActivationEngine {
         } catch { return false }
     }
 
-    @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords, recovered: @escaping @Sendable () async -> Void = {}) async -> Bool {
-        guard await finishTransfer(records: records, recovered: recovered) else { return false }
+    @concurrent public func finishSharing(_ offer: JoinOffer, records: ActivationRecords) async -> Bool {
+        guard await finishTransfer(records: records) else { return false }
         guard let group = offer.group(in: locations.support) else { return true }
         let fm = FileManager.default
         do {

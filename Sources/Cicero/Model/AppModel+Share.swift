@@ -67,6 +67,12 @@ extension AppModel {
         return (result, sources.2 || result?.readFailure == true || !sources.0.isEmpty && result == nil)
     }
 
+    func keepsOriginals(of offer: JoinOffer) async -> Bool {
+        let folders = [locations.userFonts.path, offer.former].compactMap { $0 }.filter { folder in offer.paths.contains { $0.hasPrefix(folder + "/") } }
+        guard !folders.isEmpty else { return false }
+        return await syncOptions.keepsOriginals(in: folders.map { URL(fileURLWithPath: $0, isDirectory: true) }, to: offer.root)
+    }
+
     func prepareJoinShare(in root: URL, settingsRevision: Int?) async -> Bool {
         guard !syncOptions.preparingShare, syncReady else { return false }
         syncOptions.preparingShare = true
@@ -95,6 +101,7 @@ extension AppModel {
         defer {
             if !keepCache, let result { Task.detached { result.forgetCache(in: locations.support) } }
         }
+        let keepsOriginals = if let result { await self.keepsOriginals(of: result) } else { false }
         guard !Task.isCancelled, previous == data.fontLibrary?.path, syncReady, !syncBusy else { return false }
         guard var offer = result, !offer.paths.isEmpty else { return true }
         if returning {
@@ -145,6 +152,7 @@ extension AppModel {
         } else if offer.trashCount > 0 {
             trash = offer.trashCount == 1 ? String(localized: "1 identical inactive font goes to the Trash.") : String(localized: "\(offer.trashCount.plain) identical inactive fonts go to the Trash together.")
         }
+        if keepsOriginals { trash = SyncOptions.keptOriginals }
         if !returning, !offer.leftOut.isEmpty { lines.append(String(localized: "Unavailable fonts and unchanged copies of deleted fonts stay on this Mac.")) }
         alert.informativeText = lines.joined(separator: "\n\n")
         if !trash.isEmpty, let button = alert.suppressionButton {
@@ -338,16 +346,13 @@ extension AppModel {
         syncOptions.finishingShare = true
         syncOptions.shareFailures = []
         syncOptions.message = nil
-        defer {
-            syncOptions.finishingShare = false
-            reportRecoveredOriginals()
-        }
+        defer { syncOptions.finishingShare = false }
         data.pendingShare?.ending = true
         data.pendingShare?.paused = true
         var finished = false
         await enqueued { model in
             guard let pending = model.data.pendingShare, await model.saveSync(),
-                  await model.engine.finishSharing(pending, records: model.data.records, recovered: { @MainActor in model.recoveredOriginals += 1 }),
+                  await model.engine.finishSharing(pending, records: model.data.records),
                   model.data.pendingShare == pending else { return }
             model.engine.clearTransfer(&model.data.records)
             if let former = pending.former, let id = model.data.shareLocation,
