@@ -744,8 +744,8 @@ public struct ActivationEngine: Sendable {
         failed += left.filter { !$0.isNew }.map(\.source)
         var messages: [String] = []
         if !completed.isEmpty || !failed.isEmpty {
-            let succeeded = failed.isEmpty ? completed.count : completed.count + retained.count
-            let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: succeeded, failed: failed.count,
+            let unmoved = completed.isEmpty || failed.isEmpty ? failed.count : failed.count + retained.count
+            let message = Self.message(moving ? "Moved" : "Copied", moving ? "move" : "copy", succeeded: completed.count, failed: unmoved,
                                        done: FontNames.describe(FontNames.fonts(inFiles: completed.map(\.destination))),
                                        undone: FontNames.describe(FontNames.fonts(inFiles: failed)))
             messages.append(String(localized: "\(message) into “\(name)”"))
