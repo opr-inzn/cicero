@@ -111,14 +111,15 @@ public final class LibraryContext: @unchecked Sendable {
         data.showAdobeAppFolders != saved.showAdobeAppFolders && !environment.appFontFolders.isEmpty
     }
 
-    public static func scanForProofing(_ saved: UserData, shown: ShownFonts, environment: ToolEnvironment, syncing: Bool, decisions: FontDecisions) async throws -> Library? {
+    @MainActor
+    public static func scanForProofing(_ saved: UserData, shown: ShownFonts, environment: ToolEnvironment, syncing: Bool, decisions: () -> FontDecisions) async throws -> Library? {
         let data = shown.applied(to: saved)
         guard proofingDiffers(data, from: saved, environment: environment) else { return nil }
         let scanner = LibraryScanner(locations: environment.locations, registrar: environment.registrar, saves: false, versionDefaults: environment.defaults)
         var input = ScanInput(folders: data.scannedFolders(appFolders: environment.appFontFolders), files: data.fontFiles, records: data.records)
         input.syncing = syncing
         let unfiltered = try await scanner.scan(input) { _ in }
-        return withoutUnusedVersions(unfiltered, scanner: scanner, data: data, saved: saved, environment: environment, folders: input.folders, decisions: decisions)
+        return withoutUnusedVersions(unfiltered, scanner: scanner, data: data, saved: saved, environment: environment, folders: input.folders, decisions: decisions())
     }
 
     public convenience init(library: Library, data: UserData, shown: ShownFonts, environment: ToolEnvironment) {

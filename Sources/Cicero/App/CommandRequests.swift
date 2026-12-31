@@ -109,8 +109,9 @@ final class CommandRequests {
 
 private extension AppModel {
     func scanForProofing(shown: ShownFonts, environment: ToolEnvironment) async throws -> Library? {
-        try await LibraryContext.scanForProofing(data, shown: shown, environment: environment, syncing: libraryShared,
-                                                 decisions: syncOn ? decisions : FontDecisions())
+        try await LibraryContext.scanForProofing(data, shown: shown, environment: environment, syncing: libraryShared) {
+            syncOn ? decisions : FontDecisions()
+        }
     }
 }
 
