@@ -831,49 +831,14 @@ extension View {
     }
 }
 
-private extension NSPopUpButton {
-    func setTitles(_ titles: [String]) {
-        guard itemTitles != titles else { return }
-        removeAllItems()
-        for title in titles {
-            menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
-        }
-    }
-}
-
-struct PopUpPicker<Value: Hashable>: NSViewRepresentable {
+struct PopUpPicker<Value: Hashable>: View {
     let options: [(title: String, value: Value)]
     @Binding var selection: Value
 
-    func makeNSView(context: Context) -> NSPopUpButton {
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.bezelStyle = .flexiblePush
-        button.target = context.coordinator
-        button.action = #selector(PopUpTarget.choose(_:))
-        return button
+    var body: some View {
+        PullDownButton(title: options.first { $0.value == selection }?.title ?? "",
+                       items: options.map { .init(title: $0.title, checked: $0.value == selection) }) { selection = options[$0].value }
     }
-
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
-        let titles = options.map(\.title)
-        button.setTitles(titles)
-        button.selectItem(at: options.firstIndex { $0.value == selection } ?? -1)
-        button.isEnabled = context.environment.isEnabled
-        context.coordinator.onChoose = { index in
-            guard options.indices.contains(index) else { return }
-            selection = options[index].value
-        }
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        let fitted = NSPopUpButton(frame: .zero, pullsDown: false)
-        fitted.bezelStyle = nsView.bezelStyle
-        fitted.controlSize = nsView.controlSize
-        fitted.font = nsView.font
-        fitted.addItem(withTitle: nsView.titleOfSelectedItem ?? "")
-        return fitted.intrinsicContentSize
-    }
-
-    func makeCoordinator() -> PopUpTarget { PopUpTarget() }
 }
 
 struct PullDownButton: NSViewRepresentable {
@@ -982,14 +947,6 @@ private final class SteadyPopUpCell: NSPopUpButtonCell {
     override var isHighlighted: Bool {
         get { false }
         set {}
-    }
-}
-
-final class PopUpTarget: NSObject {
-    var onChoose: (Int) -> Void = { _ in }
-
-    @objc func choose(_ sender: NSPopUpButton) {
-        onChoose(sender.indexOfSelectedItem)
     }
 }
 
