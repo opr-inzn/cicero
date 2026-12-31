@@ -9,7 +9,8 @@ struct ToolsSettings: View {
     @State private var completion: TabCompletion.State?
     @State private var isTurningOnCompletion = false
     @State private var completionFailure: (place: String, hasLine: Bool)?
-    @State private var copied: AgentSetup?
+    @State private var hasCopiedPrompt = false
+    @State private var copiedState: Task<Void, Never>?
 
     private var tool: CommandLineTool.State { .shared }
 
@@ -27,11 +28,20 @@ struct ToolsSettings: View {
                 }
                 if allowsAgents, serverStarts != false {
                     LabeledContent {
-                        PullDownButton(title: String(localized: "Copy Setup"), options: AgentSetup.allCases.map(\.name)) { copy(AgentSetup.allCases[$0]) }
+                        Button(action: copyPrompt) {
+                            ZStack {
+                                Text("Copy Prompt").opacity(copiedState == nil ? 1 : 0)
+                                HStack(spacing: 5) {
+                                    Image(systemName: "checkmark")
+                                    Text("Copied")
+                                }
+                                .opacity(copiedState == nil ? 0 : 1)
+                            }
+                        }
                     } label: {
                         Text("Add Cicero to your agent app")
-                        if let copied {
-                            Text(copied.explanation)
+                        if hasCopiedPrompt {
+                            Text("Paste the prompt in a chat with your agent.")
                         } else {
                             Text("[How it works ↗](https://github.com/opr-inzn/cicero/blob/main/help/command-line.md#use-it-in-claude-and-codex)")
                         }
@@ -99,10 +109,16 @@ struct ToolsSettings: View {
         }
     }
 
-    private func copy(_ app: AgentSetup) {
+    private func copyPrompt() {
         guard let tool = CommandLineTool.tool else { return }
         guard ApplicationsFolder.isInApplicationsFolder else { return ApplicationsFolder.offerToMove(forOpenAtLogin: false, forAgentSetup: true) }
-        GlyphsSection.copy(app.text(tool: tool))
-        copied = app
+        GlyphsSection.copy(AgentSetup.prompt(tool: tool))
+        hasCopiedPrompt = true
+        copiedState?.cancel()
+        copiedState = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            copiedState = nil
+        }
     }
 }

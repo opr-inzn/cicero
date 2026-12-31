@@ -100,7 +100,7 @@ Rules for changing it:
 - **MCP.** `cicero mcp` makes a tool of each command from its Argument Parser definition. It continues as `cicero-mcp`, the same process, so Activity Monitor shows it by that name.
 - **Tests** move Cicero’s files with environment variables (`ToolEnvironment`).
 
-In the app, `CommandLineTool` installs the command and `AgentSetup` writes the setup for each agent app.
+In the app, `CommandLineTool` installs the command and `AgentSetup` writes the prompt that lets an agent add Cicero itself.
 
 ## The app
 
