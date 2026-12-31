@@ -235,7 +235,7 @@ final class FeatureCard {
         window.becomesKeyOnlyIfNeeded = true
         window.hidesOnDeactivate = false
         window.animationBehavior = .none
-        window.minSize = NSSize(width: 320, height: 260)
+        window.minSize = NSSize(width: 352, height: 260)
         window.onCancel = { [weak self] in self?.close() }
         let background = NSVisualEffectView()
         background.material = .popover
