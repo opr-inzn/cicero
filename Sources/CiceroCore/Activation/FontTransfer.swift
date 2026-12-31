@@ -564,9 +564,15 @@ extension ActivationEngine {
                 }
                 if !departing, let staged = file.staged, file.target.owns(file.target.path) {
                     if file.temporary != true { _ = await registrar.unregister([Self.url(file.target.path)], scope: .persistent) }
-                    // A fresh name would hide the copy from recovery if Cicero stops after the rename.
-                    guard file.target.owns(file.target.path), file.source.matchesContents(path),
-                          Self.removeVerifiedDuplicate(file.target.path, keeping: path, holding: staged) else { throw CocoaError(.fileWriteUnknown) }
+                    guard file.target.owns(file.target.path), file.source.matchesContents(path) else { throw CocoaError(.fileWriteUnknown) }
+                    if [file.target.path, path].contains(where: { OfficeCopy.volumeUUID(for: $0) == nil }) {
+                        // Data loss: without a UUID on both disks nothing proves these are two files, so the copy is never deleted.
+                        if isInsideUserFonts(file.target.path) { try recoverFont(file.target.path, named: Self.url(path).lastPathComponent) }
+                        else { try? file.target.release() }
+                    } else {
+                        // A fresh name would hide the copy from recovery if Cicero stops after the rename.
+                        guard Self.removeVerifiedDuplicate(file.target.path, keeping: path, holding: staged) else { throw CocoaError(.fileWriteUnknown) }
+                    }
                 }
             } catch is JoinOffer.Interrupted { return false } catch { finished = false }
         }
