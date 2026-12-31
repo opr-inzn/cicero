@@ -28,10 +28,10 @@ Press Tab in Terminal to complete commands (`cicero fi` → `cicero find`), opti
 
 AI agents connect to Cicero through its MCP server (`cicero mcp`), which gives them every `cicero` command as a tool (subcommands use underscores, like `tag_add` and `folder_add`). The agent gets the same structured answers as `--json`, and can view the pictures `compare` draws. Apps without a terminal, like Claude Desktop, work this way too.
 
-1. Open **Preferences → CLI & MCP**, click **Copy Setup** and choose your agent app. (This works even without the CLI installed.)
-2. Paste it where the text next to the button says: Terminal for most apps, the config file opened by **Settings → Developer → Edit Config** for Claude Desktop, or `~/.cursor/mcp.json` for Grok Build (Cursor). If a JSON file already has other servers, add only the `cicero` entry inside `mcpServers`.
+1. Open **Preferences → CLI & MCP** and click **Copy Prompt**. Cicero must be in your Applications folder. (This works even without the CLI installed.)
+2. Paste the prompt into a chat with your agent. It adds Cicero itself and checks that it works. It may ask you to restart it first.
 
-If your app isn’t listed, or Terminal says “command not found”, choose **Other Agent** and paste the prompt into a chat with your agent so it can configure itself. Web-only agents, like ChatGPT in a browser, can’t reach Cicero on your Mac.
+If your agent can’t change its own settings, [add Cicero by hand](#add-cicero-by-hand). Web-only agents, like ChatGPT in a browser, can’t reach Cicero on your Mac.
 
 **Allow AI agents to use Cicero** in the same tab is on at first. Turn it off, and Cicero’s tools refuse every call, also from agents that are running. An agent app that has been open since before you updated from Cicero 0.14.0 or earlier needs to be quit and opened again first. The dot under it is green when the server is ready, gray when it’s off, and red when it can’t start. An agent that can type in Terminal can still use the `cicero` command when the CLI is installed.
 

@@ -856,16 +856,6 @@ struct PullDownButton: NSViewRepresentable {
     let items: [Item]
     let action: (Int) -> Void
 
-    init(title: String, options: [String], action: @escaping (Int) -> Void) {
-        self.init(title: title, items: options.map { Item(title: $0) }, action: action)
-    }
-
-    init(title: String, items: [Item], action: @escaping (Int) -> Void) {
-        self.title = title
-        self.items = items
-        self.action = action
-    }
-
     func makeNSView(context: Context) -> NSPopUpButton {
         let button = NSPopUpButton(frame: .zero, pullsDown: true)
         button.cell = SteadyPopUpCell(textCell: "", pullsDown: true)
