@@ -618,7 +618,7 @@ public actor LibrarySync {
     private func stage(_ data: UserData, in library: URL, id: UUID, state: SyncState, prefersOwn: Bool, ownRows: Set<SyncSession.Differences.Row.ID>, date: Date, appPath: @Sendable (String, String) -> String) -> Join {
         var joining = StoredSync(library: id, session: stored?.session ?? SyncSession(hardware: hardware))
         if stored?.removedHere == true || state.removed(joining.session.device) { joining.session = SyncSession(hardware: hardware) }
-        joining.activeDisabled = stored?.activeDisabled
+        joining.activeDisabled = (stored ?? returning)?.activeDisabled
         joining.lastFolder = library.path
         joining.hasWritten = true
         joining.chosenLibrary = groups.count > 1 ? id : nil
