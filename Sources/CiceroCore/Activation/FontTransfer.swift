@@ -120,6 +120,7 @@ extension ActivationEngine {
         var written = false
         defer {
             if !written {
+                progress(0, 0)
                 for file in plan.files {
                     if let staged = file.staged, file.target.matchesContents(staged) { discardStagingCopy(staged, keeping: file.source.path) }
                     if let copy = file.office, copy.owns(file.localStage) { discardStagingCopy(file.localStage, keeping: file.source.path) }
@@ -323,8 +324,11 @@ extension ActivationEngine {
             result.records.transfer = plan.id
             return result
         } catch is JoinOffer.Interrupted { throw JoinOffer.Interrupted() } catch {
-            // In a task of its own: in this one, cancelled, every wait for macOS's answer would end at once.
-            if !(await leaving()) { _ = await Task { await finishTransfer(records: records) }.value }
+            if !(await leaving()) {
+                progress(0, 0)
+                // In a task of its own: in this one, cancelled, every wait for macOS's answer would end at once.
+                _ = await Task { await finishTransfer(records: records) }.value
+            }
             throw error
         }
     }
