@@ -1456,7 +1456,7 @@ extension AppModel {
                     model.copyingFonts = true
                     model.copyProgress = WorkProgress(done: 0, total: needed.count)
                 }
-                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
+                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, movesByCopying: otherDisk, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
                     guard copy else { return }
                     Task { @MainActor in
                         if model.libraryCopy === progress { model.copyProgress = WorkProgress(done: done, total: total) }

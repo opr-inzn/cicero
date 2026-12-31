@@ -335,7 +335,7 @@ extension ActivationEngine {
     }
 
     @concurrent
-    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false, libraryID: UUID? = nil,
+    public func moveFontLibrary(to destination: URL, records: ActivationRecords, copy: Bool = false, shared: Bool = false, movesByCopying: Bool? = nil, libraryID: UUID? = nil,
                                 progress: Progress? = nil, report: (@Sendable (Int, Int) -> Void)? = nil) async -> ActivationResult {
         let fm = FileManager.default
         var records = records
@@ -360,7 +360,7 @@ extension ActivationEngine {
             return ActivationResult(records: records, succeeded: 0, failed: [], message: "")
         }
         let leaving = copy || (!shared && SyncPlace.isShared(fontLibrary, ownFile: ownSyncFile))
-        let staying = !leaving && Self.movesByCopying(fontLibrary, to: destination)
+        let staying = !leaving && (movesByCopying ?? Self.movesByCopying(fontLibrary, to: destination))
         let copy = leaving || staying
         let old = fontLibrary.path, new = destination.path
         let failure = ActivationResult(records: records, succeeded: 0, failed: [old], message: String(localized: "Couldn’t move Cicero’s Library to \(place)"))
