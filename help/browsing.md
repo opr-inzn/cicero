@@ -299,7 +299,7 @@ The features are in groups, in this order:
 
 Cicero sets text horizontally only, so features for vertical text aren’t listed.
 
-Most features show their OpenType tag, like `liga`. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off. The font’s own setting is marked as the default, or has a **Default** checkbox. **Reset All**, next to the name of the first group, turns every feature back to the font’s default. Kerning has no switch: fonts are made to be kerned.
+Most features show their OpenType tag, like `liga`. Figures’ **Tabular** and **Proportional**, and **Lining** and **Oldstyle**, are pairs: turning one on turns the other off. The font’s own setting is marked as the default, or has a **Default** checkbox. **Reset All**, next to the name of the first group, clears your choices. A **Figures** rule in the search still applies. Kerning has no switch: fonts are made to be kerned.
 
 The features you choose change the text on that family’s font page, until Cicero quits; everywhere else, like the list, grid and the page’s list of styles, its styles show as they are. Every alternate a feature offers is under **Glyphs** too, whether the feature is on or not: after the character it’s for, with a dot in your accent color, or in a group of its own, like **Small Caps**. They don’t change the font file.
 
