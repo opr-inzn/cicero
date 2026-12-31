@@ -17247,6 +17247,16 @@
         }
       }
     },
+    "Your agent app needs to find Cicero in the same place each time. Move it to the Applications folder first, then copy the setup.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Agent-App muss Cicero jedes Mal am selben Ort finden. Bewegen Sie Cicero zuerst in den Ordner „Programme“ und kopieren Sie dann die Einrichtung."
+          }
+        }
+      }
+    },
     "Your fonts, tags and notes stay. If %@ opens Cicero again, fonts that are on there stay on, and it has to join again. %@": {
       "localizations": {
         "de": {

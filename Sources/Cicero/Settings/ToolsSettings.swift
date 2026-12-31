@@ -101,7 +101,7 @@ struct ToolsSettings: View {
 
     private func copy(_ app: AgentSetup) {
         guard let tool = CommandLineTool.tool else { return }
-        guard ApplicationsFolder.isInApplicationsFolder else { return ApplicationsFolder.offerToMove(forOpenAtLogin: false) }
+        guard ApplicationsFolder.isInApplicationsFolder else { return ApplicationsFolder.offerToMove(forOpenAtLogin: false, forAgentSetup: true) }
         GlyphsSection.copy(app.text(tool: tool))
         copied = app
     }

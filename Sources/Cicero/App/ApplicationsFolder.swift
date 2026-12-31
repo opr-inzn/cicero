@@ -32,18 +32,21 @@ enum ApplicationsFolder {
         }
     }
 
-    static func offerToMove(forOpenAtLogin: Bool) {
+    static func offerToMove(forOpenAtLogin: Bool, forAgentSetup: Bool = false) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Move Cicero to the Applications Folder?")
-        alert.informativeText = String(localized: "App folders, opening at login and updates work only when Cicero is in the Applications folder.")
+        alert.informativeText = forAgentSetup
+            ? String(localized: "Your agent app needs to find Cicero in the same place each time. Move it to the Applications folder first, then copy the setup.")
+            : String(localized: "App folders, opening at login and updates work only when Cicero is in the Applications folder.")
         alert.addButton(withTitle: String(localized: "Move to Applications Folder"))
         alert.addButton(withTitle: String(localized: "Don’t Move"))
-        if !forOpenAtLogin {
+        let canStopAsking = !forOpenAtLogin && !forAgentSetup
+        if canStopAsking {
             alert.showCheckbox()
             alert.suppressionButton?.title = String(localized: "Don’t ask again")
         }
         let response = alert.runModal()
-        if !forOpenAtLogin, alert.suppressionButton?.state == .on {
+        if canStopAsking, alert.suppressionButton?.state == .on {
             UserDefaults.standard.set(true, forKey: dontAskKey)
         }
         guard response == .alertFirstButtonReturn, !isMoving else { return }
