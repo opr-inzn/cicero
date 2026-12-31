@@ -157,8 +157,12 @@ extension AppModel {
                 }
                 succeeded = true
             } catch {
-                if !model.sync.removing, await engine.finishTransfer(records: model.data.records), destination != nil, let root, engine.hasLibraryMove {
-                    _ = await engine.finishLibraryMove(libraryPath: root.path, records: model.data.records)
+                if !model.sync.removing {
+                    let undone = await engine.finishTransfer(records: model.data.records)
+                    if destination != nil, let root, engine.hasLibraryMove,
+                       await engine.finishLibraryMove(libraryPath: root.path, records: model.data.records), !undone {
+                        _ = await model.engine.finishTransfer(records: model.data.records)
+                    }
                 }
                 if (error as? CocoaError)?.code == .fileWriteNoPermission,
                    let path = (error as NSError).userInfo[NSFilePathErrorKey] as? String, paths.contains(path) {
