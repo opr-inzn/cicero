@@ -15,6 +15,7 @@ private struct FontTransfer: Codable {
         var stagedOffice: String?
         var familyID: String?
         var targetWasOn: Bool?
+        var refused: Bool?
         var localStage: String { stagedOffice ?? holding + ".copy" }
     }
 
@@ -365,7 +366,7 @@ extension ActivationEngine {
         let fm = FileManager.default
         guard Self.exists(transferNote.path) else { return true }
         guard let data = try? Data(contentsOf: transferNote) else { return false }
-        guard let plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else {
+        guard var plan = try? JSONDecoder().decode(FontTransfer.self, from: data) else {
             if !departing { return (try? recoverTransfer()) != nil }
             let damaged = Self.uniqueURL(for: "Damaged font-transfer.json", in: locations.support)
             return Self.renameExclusively(transferNote.path, to: damaged.path)
@@ -385,7 +386,7 @@ extension ActivationEngine {
         }
         let committed = records.transfer == plan.id
         var finished = true
-        for file in plan.files.reversed() {
+        for (index, file) in plan.files.enumerated().reversed() {
             do {
                 let path = file.source.path
                 if shared(path) { continue }
@@ -464,8 +465,15 @@ extension ActivationEngine {
                         if !registrar.isActive(Self.url(path), scope: .session), !(await registerAndConfirm([path], scope: .session)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                         guard await registrar.unregister([Self.url(file.target.path)], scope: .session).isEmpty else { throw CocoaError(.fileWriteUnknown) }
                     }
-                } else if (held || file.active && file.adopted != true && (file.shared == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
-                    if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty { throw CocoaError(.fileWriteUnknown) }
+                } else if (held || file.active && file.adopted != true && (file.shared == true || file.refused == true || Self.exists(file.target.path))), (file.staged != nil || file.shared == true) && file.previousCopy == nil && (file.active || isInsideUserFonts(path)) {
+                    if !registrar.isActive(Self.url(path), scope: .persistent), !(await registerAndConfirm([path], scope: .persistent)).isEmpty {
+                        if file.active, file.refused != true {
+                            plan.files[index].refused = true
+                            try JSONEncoder().encode(plan).write(to: transferNote, options: .atomic)
+                            _ = UserDataStore.syncToDisk(transferNote)
+                        }
+                        throw CocoaError(.fileWriteUnknown)
+                    }
                     if !file.active, !(await registrar.setEnabled([Self.url(path)], false)).isEmpty { throw CocoaError(.fileWriteUnknown) }
                 }
                 if let copy = file.office, copy.owns(copy.path) {
