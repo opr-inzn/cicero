@@ -330,7 +330,7 @@ Cicero sorts families into Serif, Sans Serif, Monospaced, Script, Ornamental, Sy
 2. Words in the name, like “Mono”, “Slab”, “Sans”, “Script” or “Symbol”.
 3. Clear signs in the letters, like feet on an I and an l, or letters all the same width.
 4. The font’s PANOSE numbers, another way fonts can say what they are.
-5. With **Classify fonts automatically** on in **Preferences → General**: the family’s name, with Apple Intelligence on macOS 26, or else the shapes of its letters, when Cicero is sure enough. Both happen on your Mac, and the Info panel says which one it was.
+5. With **Classify fonts automatically** on in **Preferences → General**: the family’s name, with Apple Intelligence on macOS 26 or later, or else the shapes of its letters, when Cicero is sure enough. Both happen on your Mac, and the Info panel says which one it was.
 
 A family none of them can place stays Unclassified. Until you choose, click **Classify Fonts** at the top of **Classifications** in the sidebar to turn step 5 on. Turn it off in Preferences, and the classifications it made go away.
 

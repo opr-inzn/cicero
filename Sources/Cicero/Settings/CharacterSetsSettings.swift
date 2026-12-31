@@ -37,7 +37,7 @@ struct CharacterSetsSettings: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(set.name)
                     if !set.summary.isEmpty {
-                        Text(set.summary).font(.callout).foregroundStyle(.secondary)
+                        Text(Bundle.main.localizedString(forKey: "characterSet.\(set.id)", value: set.summary, table: nil)).font(.callout).foregroundStyle(.secondary)
                     }
                 }
             }

@@ -23713,6 +23713,576 @@
         }
       }
     },
+    "characterSet.adobe-latin-1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Western European languages."
+          }
+        }
+      }
+    },
+    "characterSet.adobe-latin-2": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adobe Latin 1 plus common symbols; the minimum for Std fonts."
+          }
+        }
+      }
+    },
+    "characterSet.adobe-latin-3": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds Central European languages; the minimum for Pro fonts."
+          }
+        }
+      }
+    },
+    "characterSet.adobe-latin-4": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds Vietnamese and many more European, African and Pacific languages."
+          }
+        }
+      }
+    },
+    "characterSet.adobe-latin-5": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds more African and Berber languages, Navajo and others."
+          }
+        }
+      }
+    },
+    "characterSet.gf-cyrillic-core": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyrillic languages with more than 3 million speakers."
+          }
+        }
+      }
+    },
+    "characterSet.gf-cyrillic-plus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds Cyrillic languages with 240,000 to 3 million speakers."
+          }
+        }
+      }
+    },
+    "characterSet.gf-cyrillic-pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds non-Slavic Cyrillic languages."
+          }
+        }
+      }
+    },
+    "characterSet.gf-greek-core": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monotonic Modern Greek."
+          }
+        }
+      }
+    },
+    "characterSet.gf-greek-plus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds polytonic Greek."
+          }
+        }
+      }
+    },
+    "characterSet.gf-greek-pro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds extended polytonic Greek for scholarly editions."
+          }
+        }
+      }
+    },
+    "characterSet.gf-latin-african": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin Core plus African languages."
+          }
+        }
+      }
+    },
+    "characterSet.gf-latin-core": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin languages of Europe and the Americas with more than 5 million speakers."
+          }
+        }
+      }
+    },
+    "characterSet.gf-latin-kernel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Basic Latin letters, figures and punctuation."
+          }
+        }
+      }
+    },
+    "characterSet.gf-latin-plus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin Core and Vietnamese plus currencies, math and fractions."
+          }
+        }
+      }
+    },
+    "characterSet.latin-l": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin M plus Pan-African Latin and indigenous languages of the Americas."
+          }
+        }
+      }
+    },
+    "characterSet.latin-m": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin S plus Vietnamese and DIN 91379."
+          }
+        }
+      }
+    },
+    "characterSet.latin-s": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A global Latin minimum: Europe plus about 100 more languages, including the Pan-Nigerian alphabet."
+          }
+        }
+      }
+    },
+    "characterSet.latin-xl": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latin L plus IPA and Americanist phonetic notation."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-alphabetic-presentation-forms": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Alphabetic Presentation Forms block (U+FB00–U+FB4F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-arabic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Arabic block (U+0600–U+06FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-armenian": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Armenian block (U+0530–U+058F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-arrows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Arrows block (U+2190–U+21FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-basic-latin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Basic Latin block (U+0000–U+007F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-block-elements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Block Elements block (U+2580–U+259F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-box-drawing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Box Drawing block (U+2500–U+257F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-combining-diacritical-marks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Combining Diacritical Marks block (U+0300–U+036F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-currency-symbols": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Currency Symbols block (U+20A0–U+20CF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-cyrillic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Cyrillic block (U+0400–U+04FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-cyrillic-extended-a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Cyrillic Extended-A block (U+2DE0–U+2DFF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-cyrillic-extended-b": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Cyrillic Extended-B block (U+A640–U+A69F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-cyrillic-supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Cyrillic Supplement block (U+0500–U+052F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-devanagari": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Devanagari block (U+0900–U+097F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-dingbats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Dingbats block (U+2700–U+27BF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-enclosed-alphanumerics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Enclosed Alphanumerics block (U+2460–U+24FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-general-punctuation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the General Punctuation block (U+2000–U+206F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-geometric-shapes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Geometric Shapes block (U+25A0–U+25FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-georgian": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Georgian block (U+10A0–U+10FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-greek-and-coptic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Greek and Coptic block (U+0370–U+03FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-greek-extended": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Greek Extended block (U+1F00–U+1FFF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-hebrew": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Hebrew block (U+0590–U+05FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-ipa-extensions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the IPA Extensions block (U+0250–U+02AF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-1-supplement": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin-1 Supplement block (U+0080–U+00FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-a": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended-A block (U+0100–U+017F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-additional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended Additional block (U+1E00–U+1EFF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-b": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended-B block (U+0180–U+024F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-c": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended-C block (U+2C60–U+2C7F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-d": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended-D block (U+A720–U+A7FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-latin-extended-e": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Latin Extended-E block (U+AB30–U+AB6F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-letterlike-symbols": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Letterlike Symbols block (U+2100–U+214F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-mathematical-operators": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Mathematical Operators block (U+2200–U+22FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-miscellaneous-symbols": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Miscellaneous Symbols block (U+2600–U+26FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-miscellaneous-technical": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Miscellaneous Technical block (U+2300–U+23FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-number-forms": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Number Forms block (U+2150–U+218F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-spacing-modifier-letters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Spacing Modifier Letters block (U+02B0–U+02FF)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-superscripts-and-subscripts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Superscripts and Subscripts block (U+2070–U+209F)."
+          }
+        }
+      }
+    },
+    "characterSet.unicode-thai": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every character in the Thai block (U+0E00–U+0E7F)."
+          }
+        }
+      }
+    },
     "“%@” stays in Cicero, because not all its fonts were moved": {
       "localizations": {
         "de": {

@@ -24,7 +24,7 @@ The sync files include Mac names and identifiers, names of fonts and linked apps
 
 ## Apple Intelligence
 
-To recognize the classification of fonts nothing else classifies, Cicero on macOS 26 gives the language model Apple Intelligence keeps on your Mac each family’s name, foundry, designer and style names. The model runs on your Mac, so nothing is sent. Cicero also recognizes classifications from the shapes of the letters, with a model of its own that comes with it, on your Mac too. To stop both, turn off **Classify fonts automatically** in **Preferences → General**; Cicero then forgets the classifications it recognized. Without Apple Intelligence, and on macOS 15, Cicero recognizes them from the letters only.
+To recognize the classification of fonts nothing else classifies, Cicero on macOS 26 or later gives the language model Apple Intelligence keeps on your Mac each family’s name, foundry, designer and style names. The model runs on your Mac, so nothing is sent. Cicero also recognizes classifications from the shapes of the letters, with a model of its own that comes with it, on your Mac too. To stop both, turn off **Classify fonts automatically** in **Preferences → General**; Cicero then forgets the classifications it recognized. Without Apple Intelligence, and on macOS 15, Cicero recognizes them from the letters only.
 
 ## Usage statistics
 
