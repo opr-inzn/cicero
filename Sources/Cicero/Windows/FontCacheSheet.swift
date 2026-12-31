@@ -110,6 +110,9 @@ struct FontCacheSheet: View {
 
     private var officeDetail: String {
         if let name = runningApps[.office] { return String(localized: "Quit \(name) first.") }
+        if #available(macOS 27, *) {
+            return String(localized: "macOS may not let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security.")
+        }
         return String(localized: "macOS asks for permission before Cicero looks inside Office’s folders.")
     }
 

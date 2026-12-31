@@ -68,7 +68,7 @@ Cicero saves backups and exports where you choose. If you choose a folder that s
 
 ## When macOS asks for permission
 
-- **Clearing the Microsoft Office font caches:** Office’s folders are protected, so macOS asks before Cicero looks inside them. Cicero only looks after you check **Microsoft Office** and click **Clear**.
+- **Clearing the Microsoft Office font caches:** Office’s folders are protected. macOS 15 and 26 ask before Cicero looks inside them. macOS 27 doesn’t ask and may refuse. You can manage access in **System Settings → Privacy & Security**. Cicero only looks after you check **Microsoft Office** and click **Clear**.
 - **Clearing the macOS font caches for all users** needs an administrator password.
 - **Fonts kept in your Documents, Desktop or Downloads folder**, like font files you added from a download, a folder you added as a location, or Cicero’s Library if you moved it there: macOS asks the first time Cicero needs access. Allow it to read the fonts and, if you keep a shared library here, to save changes to it. macOS remembers your answer, through updates too; to change it, go to **System Settings → Privacy & Security → Files & Folders**.
 - **Fonts documents use in Adobe apps:** macOS asks the first time whether Cicero may control each app. Cicero only asks the app which fonts its open documents use, or which files they are, and changes nothing in it.

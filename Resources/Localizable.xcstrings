@@ -24283,6 +24283,19 @@
         }
       }
     },
+    "macOS didn’t let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security": {},
+    "macOS may not let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security.": {},
+    "Moved only some of the %@ font caches to the Trash": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved only some of the %@ font caches to the Bin"
+          }
+        }
+      }
+    },
+    "No %@ font caches found": {},
     "“%@” stays in Cicero, because not all its fonts were moved": {
       "localizations": {
         "de": {

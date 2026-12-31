@@ -23,7 +23,7 @@ macOS and some apps keep lists of fonts that can go stale after fonts change. Fo
    - **macOS (your account):** removes your account’s font caches and restarts the font service.
    - **macOS (all users):** the same for every account on the Mac. It needs an administrator password.
    - **Adobe apps:** moves the font caches Adobe apps keep to the Trash, and says how big they are. Quit Adobe apps first; while one is open, this says “Quit” and the app’s name, and you can’t check it.
-   - **Microsoft Office:** moves Office’s font caches to the Trash. macOS asks for your permission before Cicero looks inside Office’s folders. Quit Office apps first.
+   - **Microsoft Office:** moves Office’s font caches to the Trash. macOS 15 and 26 ask for your permission before Cicero looks inside Office’s folders. macOS 27 doesn’t ask and may refuse; Cicero then says so, and you can manage access in **System Settings → Privacy & Security**. Quit Office apps first.
 3. Click **Clear**.
 
 The apps rebuild their caches the next time they open. Clearing the macOS caches makes macOS forget the fonts Cicero uses where they are, so Cicero turns them on again right away, as they were. Afterwards, Cicero rebuilds its own font list. When you cleared the macOS caches, Cicero offers **Restart Now**, because apps that are open keep using the old caches until you restart your Mac.

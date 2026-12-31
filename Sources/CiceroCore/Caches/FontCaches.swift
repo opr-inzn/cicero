@@ -54,11 +54,18 @@ public enum AppFontCaches {
     public struct Found: Sendable {
         public var items: [URL]
         public var size: Int64
+        public var refused = 0
 
         public var isEmpty: Bool { items.isEmpty }
     }
 
-    // Only what these patterns match may ever be touched, and only by moving it to the Trash.
+    public struct Cleared: Sendable {
+        public var moved: Int
+        public var failed: Int
+        public var refused: Int
+    }
+
+    // Only what these patterns match, and Office's paths below, may ever be touched, and only by moving it to the Trash.
     static func patterns(for app: App) -> [String] {
         switch app {
         case .adobe: [
@@ -74,13 +81,15 @@ public enum AppFontCaches {
             // Acrobat names these with a literal backslash.
             "Library/Application Support/Adobe/Acrobat/DC/ProtectedView\\\\Adobe{Sys,Com,CMap}Fnt*.lst",
         ]
-        // Looking in Office's app containers makes macOS ask whether Cicero may access other apps' data, so the sheet looks only when the user chooses Office.
-        case .office: [
-            "Library/Group Containers/UBF8T346G9.Office/FontCache",
-            "Library/Containers/com.microsoft.{Word,Excel,Powerpoint,Outlook,onenote.mac}/Data/Library/Application Support/Microsoft/{FontCache,FontPreviewCache}",
-        ]
+        case .office: []
         }
     }
+
+    // Looking in Office's app containers makes macOS 15 and 26 ask whether Cicero may access other apps' data, and macOS 27 refuse without asking, so only Clear looks there, once the user chooses Office.
+    private static let officePaths = ["Library/Group Containers/UBF8T346G9.Office/FontCache"]
+        + ["Word", "Excel", "Powerpoint", "Outlook", "onenote.mac"].flatMap { app in
+            ["FontCache", "FontPreviewCache"].map { "Library/Containers/com.microsoft.\(app)/Data/Library/Application Support/Microsoft/\($0)" }
+        }
 
     public static func find(_ app: App) -> Found {
         find(app, home: FileManager.default.homeDirectoryForCurrentUser)
@@ -88,16 +97,42 @@ public enum AppFontCaches {
 
     static func find(_ app: App, home: URL) -> Found {
         var items: [URL] = []
+        var refused = 0
         for pattern in patterns(for: app) {
             for path in glob(escapingGlobCharacters(home.path) + "/" + pattern) {
                 items.append(URL(fileURLWithPath: path))
             }
         }
+        if app == .office {
+            for path in officePaths {
+                let url = home.appendingPathComponent(path)
+                var info = stat()
+                if lstat(url.path, &info) == 0 {
+                    items.append(url)
+                } else if errno == EPERM || errno == EACCES {
+                    refused += 1
+                }
+            }
+        }
         let size = items.reduce(Int64(0)) { $0 + allocatedSize(of: $1) }
-        return Found(items: items, size: size)
+        return Found(items: items, size: size, refused: refused)
     }
 
-    public static func trash(_ found: Found, using trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> Int {
+    public static func clear(_ app: App) -> Cleared {
+        let found = find(app)
+        var refused = 0
+        let failed = trash(found) { url in
+            do {
+                try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            } catch {
+                if app == .office, Trash.permissionDenied(error as NSError) { refused += 1 }
+                throw error
+            }
+        }
+        return Cleared(moved: found.items.count - failed, failed: failed - refused, refused: found.refused + refused)
+    }
+
+    static func trash(_ found: Found, using trash: (URL) throws -> Void) -> Int {
         found.items.count { (try? trash($0)) == nil }
     }
 

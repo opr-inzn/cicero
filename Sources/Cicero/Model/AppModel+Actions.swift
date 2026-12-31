@@ -3570,14 +3570,26 @@ extension AppModel {
         guard startJob(.clearingCaches) else { return false }
         defer { endJob(.clearingCaches) }
         var trashed: [String] = []
+        var movedSome = false
         var failures = 0
+        var messages: [String] = []
         for app in apps {
-            let found = await Task.detached(priority: .userInitiated) { AppFontCaches.find(app) }.value
-            guard !found.isEmpty else { continue }
-            failures += await Task.detached(priority: .userInitiated) { AppFontCaches.trash(found) }.value
-            trashed.append(app.title)
+            let cleared = await Task.detached(priority: .userInitiated) { AppFontCaches.clear(app) }.value
+            failures += cleared.failed
+            if cleared.moved > 0 {
+                movedSome = true
+                if cleared.failed + cleared.refused == 0 {
+                    trashed.append(app.title)
+                } else {
+                    messages.append(String(localized: "Moved only some of the \(app.title) font caches to the Trash"))
+                }
+            } else if cleared.failed + cleared.refused == 0 {
+                messages.append(String(localized: "No \(app.title) font caches found"))
+            }
+            if cleared.refused > 0 {
+                messages.append(String(localized: "macOS didn’t let Cicero into Office’s folders. You can manage access in System Settings → Privacy & Security"))
+            }
         }
-        var warnings: [String] = []
         var clearedSystem = false
         for scope in scopes {
             do {
@@ -3585,8 +3597,8 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
-                let warning = String(localized: "Couldn’t clear the macOS font caches")
-                if !warnings.contains(warning) { warnings.append(warning) }
+                let message = String(localized: "Couldn’t clear the macOS font caches")
+                if !messages.contains(message) { messages.append(message) }
             }
         }
         // Clearing them makes macOS forget the fonts Cicero uses where they are, for good or for a while: on again.
@@ -3602,19 +3614,18 @@ extension AppModel {
                     model.data.records = records
                 }
                 if !result.failed.isEmpty {
-                    warnings.append(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
+                    messages.append(result.failed.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(result.failed.count.plain) fonts"))
                 }
             }
         }
         if failures > 0 {
-            warnings.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
+            messages.append(failures == 1 ? String(localized: "Couldn’t move 1 cache item to the Trash") : String(localized: "Couldn’t move \(failures.plain) cache items to the Trash"))
         }
-        if !warnings.isEmpty {
-            showToast(warnings.joined(separator: ". "))
-        } else if !trashed.isEmpty && !clearedSystem {
-            showToast(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"))
+        if !trashed.isEmpty, !clearedSystem || !messages.isEmpty {
+            messages.insert(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"), at: 0)
         }
-        if clearedSystem || !trashed.isEmpty { rebuildFontList() }
+        if !messages.isEmpty { showToast(messages.joined(separator: ". ")) }
+        if clearedSystem || movedSome { rebuildFontList() }
         return clearedSystem
     }
 
