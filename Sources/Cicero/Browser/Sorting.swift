@@ -17,6 +17,11 @@ extension AppModel {
         self.keepsOwnOrder = keepsOwnOrder
     }
 
+    func stopSortingByGoneSet() {
+        guard case .characterSet(let id) = sortColumn, id.hasPrefix("custom."), !data.customCharacterSets.contains(where: { $0.setID == id }) else { return }
+        stopSorting(by: sortColumn)
+    }
+
     func sortOrder(_ column: FontListColumn) -> [KeyPathComparator<FontRow>] {
         if column == .name, sortsAscending, listsInLibraryOrder { return [] }
         var comparator = column.comparator ?? KeyPathComparator(\FontRow.libraryPosition)

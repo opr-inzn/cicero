@@ -3028,7 +3028,6 @@ extension AppModel {
         }
         for setID in setIDs {
             data.sidebar.forget("charset.\(setID)")
-            stopSorting(by: .characterSet(setID))
         }
         deselect { if case .characterSet(let id) = $0 { setIDs.contains(id) } else { false } }
     }
