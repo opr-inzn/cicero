@@ -183,7 +183,7 @@ extension AppModel {
         afterSharingCheck { model in
             Task {
                 let library = URL(fileURLWithPath: model.data.fontLibraryPath, isDirectory: true)
-                let keepsOriginals = intoLibrary ? await model.syncOptions.keepsOriginals(in: [model.locations.userFonts], to: library) : false
+                let keepsOriginals = await model.syncOptions.keepsOriginals(in: [model.locations.userFonts], to: library)
                 var offer: JoinOffer?
                 if intoLibrary, model.syncOn, returning.isEmpty, let root = model.data.fontLibrary?.url {
                     let active = model.shareActive, library = model.library, engine = model.engine
@@ -220,7 +220,7 @@ extension AppModel {
             } else if intoLibrary {
                 alert.informativeText = paths.count == 1 ? String(localized: "It moves to Cicero’s Library and is off on your other Macs at first.") : String(localized: "They move to Cicero’s Library and are off on your other Macs at first.")
             } else {
-                alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.")
+                alert.informativeText = paths.count == 1 ? String(localized: "Your other Macs won’t have it anymore. Its tags and notes stay on all Macs.") : String(localized: "Your other Macs won’t have them anymore. Their tags and notes stay on all Macs.")
             }
         } else {
             alert.messageText = intoLibrary ? String(localized: "Move \(title) to Cicero’s Library?") : String(localized: "Move \(title) to your Fonts folder?")

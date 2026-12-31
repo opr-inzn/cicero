@@ -6329,7 +6329,6 @@
         }
       }
     },
-    "Cicero can’t fully check copies on this drive, so it keeps the originals in Recovered Fonts.": {},
     "Cicero can’t make changes in that folder.": {
       "localizations": {
         "de": {
@@ -6603,6 +6602,7 @@
         }
       }
     },
+    "Cicero keeps the originals in Recovered Fonts when it can’t fully check their copies on a drive.": {},
     "Cicero keeps its Inactive folder in “%@”. Choose another folder, or create a new folder inside it.": {
       "localizations": {
         "de": {
@@ -17279,26 +17279,8 @@
         }
       }
     },
-    "Your other Macs won’t have it anymore. Nothing changes on this Mac. Its tags and notes stay on all Macs.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre anderen Macs haben diese Schrift dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
-          }
-        }
-      }
-    },
-    "Your other Macs won’t have them anymore. Nothing changes on this Mac. Their tags and notes stay on all Macs.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre anderen Macs haben diese Schriften dann nicht mehr. Auf diesem Mac ändert sich nichts. Die Tags und Notizen bleiben auf allen Macs erhalten."
-          }
-        }
-      }
-    },
+    "Your other Macs won’t have it anymore. Its tags and notes stay on all Macs.": {},
+    "Your other Macs won’t have them anymore. Their tags and notes stay on all Macs.": {},
     "You’ll keep the tags, notes, ratings and places in folders.": {
       "localizations": {
         "de": {

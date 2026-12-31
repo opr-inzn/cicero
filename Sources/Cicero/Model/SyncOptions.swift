@@ -161,11 +161,11 @@ import CiceroCore
         return nil
     }
 
-    static var keptOriginals: String { String(localized: "Cicero can’t fully check copies on this drive, so it keeps the originals in Recovered Fonts.") }
+    static var keptOriginals: String { String(localized: "Cicero keeps the originals in Recovered Fonts when it can’t fully check their copies on a drive.") }
 
     func keepsOriginals(in folders: [URL], to root: URL) async -> Bool {
         let before = message
-        let result = await check(cancellable: false) { folders.allSatisfy { ActivationEngine.movesByCopying($0, to: root) } }
+        let result = await check(cancellable: false) { ActivationEngine.keepsOriginals(in: folders, to: root) }
         if result == nil { message = before }
         return result == true
     }
