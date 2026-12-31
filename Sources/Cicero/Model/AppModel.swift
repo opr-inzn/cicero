@@ -1548,7 +1548,9 @@ final class AppModel {
             let prefixes = added.folders.flatMap { FolderPath.prefixes(of: $0) }
             return faces.allSatisfy { face in prefixes.contains(where: face.face.path.hasPrefix) } ? added : nil
         }
-        keepOn(faces, added: added)
+        let paths = Set(faces.map(\.face.path))
+        let notes = awaitingScan.filter { $0.note.keptOriginals && !$0.paths.isDisjoint(with: paths) }.map(\.note.message)
+        keepOn(faces, added: added, note: notes.isEmpty ? nil : notes.joined(separator: " "))
     }
 
     @discardableResult

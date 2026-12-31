@@ -250,8 +250,8 @@ extension AppModel {
                     let records = model.data.records
                     var result = await model.runWantedActivation(versions, intent: changed ? intent?.including(versions) : intent)
                     let shown = model.leaveOutGoingOff(versions, from: &result, records: records)
-                    if let note, result.failed.isEmpty, !result.message.isEmpty {
-                        result.message += ". " + note
+                    if let note, automatic || result.failed.isEmpty, !result.message.isEmpty {
+                        result.message = result.message.withFullStop + " " + note
                     }
                     var undo = model.undo(restoring: shown, result: result, records: records, syncActive: !automatic)
                     if let added, !result.message.isEmpty, added.folders.allSatisfy({ folder in !model.foldersLeaving.contains(folder.id) && model.data.folders.contains { $0.id == folder.id } }) {
@@ -2258,10 +2258,10 @@ extension AppModel {
         }
     }
 
-    func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil) {
+    func keepOn(_ faces: [LibraryFace], added: AddedLocations? = nil, note: String? = nil) {
         let targets = faces.filter { $0.canActivate && !isExpected($0) }
         guard !targets.isEmpty else { return }
-        performActivation(targets, automatic: true, added: added)
+        performActivation(targets, note: note, automatic: true, added: added)
     }
 
     private func keptFonts(in folders: [WatchedFolder], preserving previous: Set<String>? = nil, turningOn: [LibraryFace] = [], leavingOutStaying: Bool = true) -> [LibraryFace] {
