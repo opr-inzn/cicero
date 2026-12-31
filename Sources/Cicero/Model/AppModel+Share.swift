@@ -338,13 +338,16 @@ extension AppModel {
         syncOptions.finishingShare = true
         syncOptions.shareFailures = []
         syncOptions.message = nil
-        defer { syncOptions.finishingShare = false }
+        defer {
+            syncOptions.finishingShare = false
+            reportRecoveredOriginals()
+        }
         data.pendingShare?.ending = true
         data.pendingShare?.paused = true
         var finished = false
         await enqueued { model in
             guard let pending = model.data.pendingShare, await model.saveSync(),
-                  await model.engine.finishSharing(pending, records: model.data.records),
+                  await model.engine.finishSharing(pending, records: model.data.records, recovered: { @MainActor in model.recoveredOriginals += 1 }),
                   model.data.pendingShare == pending else { return }
             model.engine.clearTransfer(&model.data.records)
             if let former = pending.former, let id = model.data.shareLocation,

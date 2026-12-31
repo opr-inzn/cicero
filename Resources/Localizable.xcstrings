@@ -6601,6 +6601,7 @@
         }
       }
     },
+    "Cicero keeps originals when it can’t fully check their copies, for example on some network drives.": {},
     "Cicero keeps its Inactive folder in “%@”. Choose another folder, or create a new folder inside it.": {
       "localizations": {
         "de": {
@@ -17115,6 +17116,7 @@
         }
       }
     },
+    "This drive has no unique ID, so Cicero can’t move its library and the fonts in your Fonts folder there together.": {},
     "This drive has no Trash. The file will be deleted from the drive for everyone who uses it, and a copy goes to this Mac’s Trash.": {
       "localizations": {
         "de": {
@@ -23069,6 +23071,7 @@
         }
       }
     },
+    "Turn on sync without the fonts in your Fonts folder?": {},
     "Turn on the fonts that were on when Cicero last quit": {
       "localizations": {
         "de": {
@@ -23601,6 +23604,7 @@
         }
       }
     },
+    "1 original is in Recovered Fonts": {},
     "1 original wasn’t moved to the Trash": {
       "localizations": {
         "de": {
@@ -23617,6 +23621,7 @@
         }
       }
     },
+    "%@ originals are in Recovered Fonts": {},
     "%@ originals weren’t moved to the Trash": {
       "localizations": {
         "de": {

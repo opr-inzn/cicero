@@ -127,7 +127,9 @@ extension AppModel {
                 }
                 if movedLibrary, let target { model.moveFollowed(from: root?.path, to: target.path) }
                 guard !model.sync.removing else { return }
-                guard await engine.finishTransfer(records: records) else {
+                let finished = await engine.finishTransfer(records: records, recovered: { @MainActor in model.recoveredOriginals += 1 })
+                if destination == nil, sharing == nil { model.reportRecoveredOriginals() }
+                guard finished else {
                     model.data.pendingShare?.paused = true
                     model.showToast(String(localized: "Couldn’t finish saving the move. Check the disk and reopen Cicero."))
                     return
@@ -176,6 +178,29 @@ extension AppModel {
     func cancelTransfer() {
         transferCancelled = true
         transferTask?.cancel()
+    }
+
+    func reportRecoveredOriginals() {
+        guard recoveredOriginals > 0 else { return }
+        Task {
+            while NSApp.modalWindow != nil || !NSApp.isActive || isShowingPrompt { try? await Task.sleep(for: .seconds(1)) }
+            // Not from the task itself: a modal alert there holds up all other work on the main actor until it closes.
+            RunLoop.main.perform { MainActor.assumeIsolated { self.showRecoveredOriginals() } }
+        }
+    }
+
+    private func showRecoveredOriginals() {
+        let count = recoveredOriginals
+        guard count > 0 else { return }
+        recoveredOriginals = 0
+        let message = toast, undo = toastUndo
+        let alert = NSAlert()
+        alert.messageText = count == 1 ? String(localized: "1 original is in Recovered Fonts") : String(localized: "\(count.plain) originals are in Recovered Fonts")
+        alert.informativeText = String(localized: "Cicero keeps originals when it can’t fully check their copies, for example on some network drives.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Show Recovered Fonts in Finder"))
+        if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(engine.recoveredFonts) }
+        if let message, let undo { showToast(message) { undo() } }
     }
 
     func requestTransfer(_ paths: Set<String>, title: String, intoLibrary: Bool, returning: [String: String] = [:]) {
