@@ -23335,12 +23335,12 @@
         }
       }
     },
-    "Copy the CSS for all the features you changed": {
+    "Copy the CSS for all the features that aren’t at the font’s default": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "CSS für alle geänderten Funktionen kopieren"
+            "value": "CSS für alle Funktionen kopieren, die vom Standard der Schrift abweichen"
           }
         }
       }

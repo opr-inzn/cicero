@@ -1,6 +1,6 @@
 public enum FeatureCSS {
     public static func code(for control: FontFeatureGroup.Control, _ choice: FontFeatureGroup.Choice, in groups: [FontFeatureGroup]) -> String? {
-        value(of: choice, in: control).flatMap { code([$0.tag: $0.value], known: tags(of: groups)) }
+        code(values(of: choice, in: control), known: tags(of: groups))
     }
 
     public static func code(for settings: [FeatureSetting], in groups: [FontFeatureGroup]) -> String? {
@@ -8,25 +8,39 @@ public enum FeatureCSS {
         var values: [String: Int] = [:]
         for setting in settings {
             guard let control = controls.first(where: { $0.settings.contains(setting) }), !control.isAlwaysNeutral(setting),
-                  let choice = control.choices.first(where: { $0.setting == setting }), let found = value(of: choice, in: control) else { continue }
-            values[found.tag] = found.value
+                  let choice = control.choices.first(where: { $0.setting == setting }) else { continue }
+            values.merge(Self.values(of: choice, in: control)) { $1 }
         }
         return code(values, known: tags(of: groups))
     }
 
     private static func tags(of groups: [FontFeatureGroup]) -> Set<String> {
-        Set(groups.flatMap(\.controls).flatMap(\.choices).compactMap(\.tag))
+        Set(groups.flatMap(\.controls).flatMap { control in control.choices.dropFirst().compactMap { tag(of: $0, in: control) } })
     }
 
-    private static func value(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> (tag: String, value: Int)? {
-        if control.isSwitch {
-            guard let tag = control.choices[1].tag ?? control.choices[0].tag else { return nil }
-            return (tag, choice.id == control.choices[0].id ? 0 : 1)
-        }
-        guard let tag = choice.tag else { return nil }
-        if case .tag = choice.setting?.feature, let value = choice.setting?.selector { return (tag, value) }
-        return (tag, 1)
+    private static func tag(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> String? {
+        choice.tag ?? (choice.setting ?? control.resting).flatMap { appleTags[$0.key] }
     }
+
+    private static func values(of choice: FontFeatureGroup.Choice, in control: FontFeatureGroup.Control) -> [String: Int] {
+        let isOff = choice.id == control.choices[0].id
+        if control.isSwitch {
+            return tag(of: control.choices[1], in: control).map { [$0: isOff ? 0 : 1] } ?? [:]
+        }
+        if isOff {
+            return control.choices.dropFirst().first { $0.setting == nil }.flatMap { tag(of: $0, in: control) }.map { [$0: 0] } ?? [:]
+        }
+        guard let tag = tag(of: choice, in: control) else { return [:] }
+        if case .tag = choice.setting?.feature, let value = choice.setting?.selector { return [tag: value] }
+        // CoreText applies pwid too for the selector it labels pkna.
+        return tag == "pkna" ? ["pkna": 1, "pwid": 1] : [tag: 1]
+    }
+
+    // Only selectors that CoreText draws the same as their tag, unlike 1:20 and hlig in Baskerville.
+    private static let appleTags = [
+        "1:2": "liga", "1:4": "dlig", "6:0": "tnum", "6:1": "pnum", "10:1": "sups", "10:2": "subs", "10:3": "ordn",
+        "11:1": "afrc", "11:2": "frac", "21:0": "onum", "21:1": "lnum", "22:0": "pwid", "22:1": "fwid", "37:1": "smcp",
+    ]
 
     static func code(_ values: [String: Int], known: Set<String>) -> String? {
         var rest = values.filter { tag, _ in tag.utf8.count == 4 && tag.utf8.allSatisfy { (0x20...0x7E).contains($0) && $0 != 0x22 && $0 != 0x5C } }
@@ -52,14 +66,20 @@ public enum FeatureCSS {
         } else if !common.isEmpty, take(common) {
             ligatures.append("common-ligatures")
         }
-        for (tag, keyword) in [("dlig", "discretionary-ligatures"), ("hlig", "historical-ligatures"), ("calt", "contextual")] {
-            if take([tag]) { ligatures.append(keyword) } else if take([tag], value: 0) { ligatures.append("no-\(keyword)") }
+        for (tag, keyword) in [("dlig", "discretionary-ligatures"), ("hlig", "historical-ligatures"), ("calt", "contextual")] where take([tag]) {
+            ligatures.append(keyword)
         }
+        // Not for dlig and hlig: Chrome doesn't turn them off for no-discretionary-ligatures and no-historical-ligatures.
+        if take(["calt"], value: 0) { ligatures.append("no-contextual") }
         add("font-variant-ligatures", ligatures)
 
-        let caps = [(["smcp", "c2sc"], "all-small-caps"), (["pcap", "c2pc"], "all-petite-caps"), (["smcp"], "small-caps"), (["pcap"], "petite-caps"),
-                    (["unic"], "unicase"), (["titl"], "titling-caps")]
-        add("font-variant-caps", caps.first { take($0.0) }.map { [$0.1] } ?? [])
+        // No petite-caps or unicase: a browser draws small caps instead where the font has none.
+        if take(["smcp", "c2sc"]) || rest["smcp"] == 1 {
+            add("font-variant-caps", [take(["smcp"]) ? "small-caps" : "all-small-caps"])
+            add("font-synthesis-small-caps", ["none"])
+        } else if take(["titl"]) {
+            add("font-variant-caps", ["titling-caps"])
+        }
         add("font-variant-numeric", keywords([
             [("lnum", "lining-nums"), ("onum", "oldstyle-nums")], [("pnum", "proportional-nums"), ("tnum", "tabular-nums")],
             [("frac", "diagonal-fractions"), ("afrc", "stacked-fractions")], [("ordn", "ordinal")], [("zero", "slashed-zero")],

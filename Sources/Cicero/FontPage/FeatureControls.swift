@@ -142,7 +142,7 @@ private struct FeatureList: View {
                                 Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { css.map(model.copyCSS) }
                                     .controlSize(.small)
                                     .disabled(css == nil)
-                                    .help("Copy the CSS for all the features you changed")
+                                    .help("Copy the CSS for all the features that aren’t at the font’s default")
                                 Button("Reset All") { choices.reset() }
                                     .controlSize(.small)
                                     .disabled(!choices.hasEffect(in: groups))

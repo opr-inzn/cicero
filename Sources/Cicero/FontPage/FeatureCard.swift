@@ -441,7 +441,7 @@ private struct FeaturePreviewTab: View {
                         .help("Try the feature on the text of the font page")
                 }
                 Spacer(minLength: 0)
-                if let css = FeatureCSS.code(for: subject.control, subject.choice, in: model.pageFeatures.features(ensuring: subject.face) ?? []) {
+                if let groups = model.pageFeatures.features(ensuring: subject.face), let css = FeatureCSS.code(for: subject.control, subject.choice, in: groups) {
                     Button("Copy CSS", systemImage: "chevron.left.forwardslash.chevron.right") { model.copyCSS(css) }
                         .fixedSize()
                         .help("Copy the CSS that turns on this feature")
