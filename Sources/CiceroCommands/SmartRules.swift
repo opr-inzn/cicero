@@ -41,7 +41,24 @@ public enum SmartRules {
                 throw CommandError.invalid("“\(typed)” isn’t a \(first) Cicero knows.")
             }
         }
-        return rule
+        return atLeastOrAtMost(rule)
+    }
+
+    // Saved as heavier than 699 for “at least 700”: older versions can read that, and “isn’t lighter than” leaves out families that also have a lighter style.
+    private static func atLeastOrAtMost(_ rule: SmartRule) -> SmartRule {
+        let atLeast = rule.comparison == .notLessThan
+        guard atLeast || rule.comparison == .notGreaterThan else { return rule }
+        let rank: Int? = switch (rule.field, rule.value) {
+        case (.weight, let value): SearchToken.weightOption(for: value)?.rank ?? Int(value)
+        case (.width, "condensed"): 3
+        case (.width, "extended"): 7
+        case (.width, let value): SearchToken.widthOption(for: value)?.rank ?? Int(value)
+        default: nil
+        }
+        guard let rank else { return rule }
+        // No width lies beyond the first or the last, and there the negated rule already matches every family.
+        if rule.field == .width, rank == (atLeast ? 1 : 9) { return rule }
+        return SmartRule(field: rule.field, comparison: atLeast ? .greaterThan : .lessThan, value: String(atLeast ? rank - 1 : rank + 1))
     }
 
     private static func value(_ typed: String, for field: SmartRule.Field, comparison: SmartRule.Comparison, in context: LibraryContext) throws -> String {
@@ -66,7 +83,9 @@ public enum SmartRules {
         case .status: return try choice(SmartRuleValue.statuses)
         case .kind: return try choice(SmartRuleValue.kinds)
         case .figures: return try choice(SmartRuleValue.figures)
-        case .weight: return SearchToken.weightOption(named: word)?.value ?? typed
+        case .weight:
+            if let option = SearchToken.weightOption(named: word) { return option.value }
+            return Int(typed) == nil ? typed : try number(1...1000)
         case .width: return ["condensed", "extended"].contains(word) ? word : SearchToken.widthOption(named: word)?.value ?? word
         case .rating: return try number(0...5)
         case .styles: return try number(0...10_000)

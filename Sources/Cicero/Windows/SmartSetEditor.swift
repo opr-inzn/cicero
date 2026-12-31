@@ -254,6 +254,8 @@ private struct RuleRow: View {
             } else if rule.field == .width, new != .is, new != .isNot {
                 if rule.value == "condensed" { rule.value = "3" }
                 if rule.value == "extended" { rule.value = "7" }
+            } else if rule.field == .kind, new == .isNot, rule.value.isEmpty {
+                rule.value = SmartRuleValue.kinds[0]
             }
         })
     }
@@ -296,7 +298,7 @@ private struct RuleRow: View {
         case .status:
             options(SmartRuleValue.statuses.map { ($0, SmartRuleValue.statusTitle($0)) })
         case .kind:
-            options([("", String(localized: "Any Kind", defaultValue: "Any"))] + SmartRuleValue.kinds.map { ($0, SmartRuleValue.kindTitle($0)) })
+            options((rule.comparison == .is || rule.value.isEmpty ? [("", String(localized: "Any Kind", defaultValue: "Any"))] : []) + SmartRuleValue.kinds.map { ($0, SmartRuleValue.kindTitle($0)) })
         case .weight, .width, .figures:
             options(styleOptions(for: rule.field, including: rule.value))
         case .format:
@@ -387,7 +389,11 @@ private struct RuleRow: View {
             if !current.isEmpty, !options.contains(where: { $0.value == current }), let extra = SearchToken.weightOption(for: current) {
                 options = SearchToken.allWeights.filter { extra.value == $0.value || options.contains($0) }
             }
-            return options.map { ($0.value, $0.title) }
+            var result = options.map { (id: $0.value, title: $0.title) }
+            if let weight = Int(current), !options.contains(where: { $0.value == current }) {
+                result.insert((current, current), at: options.firstIndex { $0.rank > weight } ?? options.count)
+            }
+            return result
         case .width:
             var options = model.libraryWidthOptions
             if !current.isEmpty, !options.contains(where: { $0.value == current }), let extra = SearchToken.widthOption(for: current) {

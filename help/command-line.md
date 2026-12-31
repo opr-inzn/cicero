@@ -207,6 +207,8 @@ A smart folder shows the families its rules match. Each `--rule` is a field, a c
 | `status`, `kind`, `figures`, `format`, `feature`, `embedding` | `is`, `is not` | the command lists them when a value isn’t right |
 | `added` | `in last`, `not in last` | a number of days |
 
+For `weight` and `width`, one style is enough: `weight at least 700` finds the families that have a style in Bold or heavier.
+
 `find --folder`, `export --folder`, `folder rename`, `folder move` and `folder delete` take smart folders too. `activate --folder` and `deactivate --folder` don’t: name the families `find` lists.
 
 ### Export
