@@ -4,45 +4,66 @@ import CiceroCore
 import SwiftUI
 
 extension View {
-    func fontCacheSheet(isPresented: Binding<Bool>) -> some View {
-        modifier(FontCacheSheetModifier(isPresented: isPresented))
+    func fontCacheSheet(isPresented: Binding<Bool>, showsToasts: Bool = false) -> some View {
+        modifier(FontCacheSheetModifier(isPresented: isPresented, showsToasts: showsToasts))
     }
 }
 
 private struct FontCacheSheetModifier: ViewModifier {
     @Environment(AppModel.self) private var model
     @Binding var isPresented: Bool
-    @State private var clearedSystemCaches = false
-    @State private var isOfferingRestart = false
+    let showsToasts: Bool
+    @State private var cleared = AppModel.ClearedCaches()
+    @State private var waitsForSheet = false
+    @State private var isShowingResult = false
 
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $isPresented) {
-                guard clearedSystemCaches else { return }
-                clearedSystemCaches = false
-                isOfferingRestart = true
+                guard waitsForSheet else { return }
+                waitsForSheet = false
+                isShowingResult = true
             } content: {
-                FontCacheSheet { cleared in
-                    if isPresented { clearedSystemCaches = cleared } else if cleared { isOfferingRestart = true }
-                }
+                FontCacheSheet { show($0) }
             }
-            .alert("Font Caches Cleared", isPresented: $isOfferingRestart) {
-                Button("Restart Now") {
-                    Task {
-                        if await AppleScript.run("tell application \"loginwindow\" to «event aevtrrst»") != nil {
-                            model.showToast(String(localized: "Couldn’t restart. Choose Apple menu\u{00A0}→\u{00A0}Restart"))
+            .alert(title, isPresented: $isShowingResult) {
+                if cleared.system {
+                    Button("Restart Now") {
+                        Task {
+                            if await AppleScript.run("tell application \"loginwindow\" to «event aevtrrst»") != nil {
+                                model.showToast(String(localized: "Couldn’t restart. Choose Apple menu\u{00A0}→\u{00A0}Restart"))
+                            }
                         }
                     }
+                    Button("Later", role: .cancel) {}
+                } else {
+                    Button("OK", role: .cancel) {}
                 }
-                Button("Later", role: .cancel) {}
             } message: {
-                Text("Apps that are open keep using the old caches until you restart your Mac.")
+                Text(message)
             }
+    }
+
+    private func show(_ result: AppModel.ClearedCaches) {
+        guard result.system || result.message != nil else { return }
+        if showsToasts, !result.system, let message = result.message { return model.showToast(message) }
+        cleared = result
+        if isPresented { waitsForSheet = true } else { isShowingResult = true }
+    }
+
+    private var title: String {
+        if !cleared.leftSome { return String(localized: "Font Caches Cleared") }
+        return cleared.any ? String(localized: "Some Font Caches Weren’t Cleared") : String(localized: "Font Caches Weren’t Cleared")
+    }
+
+    private var message: String {
+        let restart = cleared.system ? String(localized: "Apps that are open keep using the old caches until you restart your Mac.") : nil
+        return [cleared.message, restart].compactMap(\.self).joined(separator: "\n\n")
     }
 }
 
 struct FontCacheSheet: View {
-    let onCleared: (Bool) -> Void
+    let onCleared: (AppModel.ClearedCaches) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var currentUser = true

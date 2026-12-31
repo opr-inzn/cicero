@@ -3566,16 +3566,26 @@ extension AppModel {
 
     // MARK: Font caches
 
-    func clearCaches(scopes: [SystemFontCaches.Scope], apps: [AppFontCaches.App]) async -> Bool {
-        guard startJob(.clearingCaches) else { return false }
+    struct ClearedCaches {
+        var system = false
+        var any = false
+        var leftSome = false
+        var message: String?
+    }
+
+    func clearCaches(scopes: [SystemFontCaches.Scope], apps: [AppFontCaches.App]) async -> ClearedCaches {
+        if let blocked = store.isReadOnly ? store.readOnlyMessage : job?.waitMessage { return ClearedCaches(leftSome: true, message: blocked.withFullStop) }
+        guard startJob(.clearingCaches) else { return ClearedCaches(leftSome: true) }
         defer { endJob(.clearingCaches) }
         var trashed: [String] = []
         var movedSome = false
+        var leftSome = false
         var failures = 0
         var messages: [String] = []
         for app in apps {
             let cleared = await Task.detached(priority: .userInitiated) { AppFontCaches.clear(app) }.value
             failures += cleared.failed
+            if cleared.failed + cleared.refused > 0 { leftSome = true }
             if cleared.moved > 0 {
                 movedSome = true
                 if cleared.failed + cleared.refused == 0 {
@@ -3597,6 +3607,7 @@ extension AppModel {
                 clearedSystem = true
             } catch SystemFontCaches.Failure.cancelled {
             } catch {
+                leftSome = true
                 let message = String(localized: "Couldn’t clear the macOS font caches")
                 if !messages.contains(message) { messages.append(message) }
             }
@@ -3624,9 +3635,9 @@ extension AppModel {
         if !trashed.isEmpty, !clearedSystem || !messages.isEmpty {
             messages.insert(String(localized: "Moved the \(trashed.listed()) font caches to the Trash"), at: 0)
         }
-        if !messages.isEmpty { showToast(messages.joined(separator: ". ")) }
         if clearedSystem || movedSome { rebuildFontList() }
-        return clearedSystem
+        return ClearedCaches(system: clearedSystem, any: clearedSystem || movedSome, leftSome: leftSome,
+                             message: messages.isEmpty ? nil : messages.joined(separator: ". ").withFullStop)
     }
 
     // MARK: Problems

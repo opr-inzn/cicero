@@ -69,7 +69,7 @@ struct MainWindow: View {
         .sheet(item: $model.duplicatePrompt) { DuplicatesSheet(prompt: $0) }
         .modifier(ReplaceAlerts())
         .modifier(LocationSwitchAlert())
-        .fontCacheSheet(isPresented: $model.isClearingCaches)
+        .fontCacheSheet(isPresented: $model.isClearingCaches, showsToasts: true)
         .sheet(item: $model.editingSmartSet) { SmartSetEditor(original: $0) }
         .sheet(item: $model.editingCharacterSet) { CharacterSetEditor(original: $0) }
         .confirmsCoverageSetDeletion($model.deletingCharacterSets)

@@ -125,11 +125,21 @@ public enum AppFontCaches {
             do {
                 try FileManager.default.trashItem(at: url, resultingItemURL: nil)
             } catch {
-                if app == .office, Trash.permissionDenied(error as NSError) { refused += 1 }
+                if app == .office, isRefusal(error as NSError) { refused += 1 }
                 throw error
             }
         }
         return Cleared(moved: found.items.count - failed, failed: failed - refused, refused: found.refused + refused)
+    }
+
+    private static func isRefusal(_ error: NSError, depth: Int = 0) -> Bool {
+        switch error.domain {
+        case NSCocoaErrorDomain where [CocoaError.Code.fileWriteNoPermission.rawValue, CocoaError.Code.fileReadNoPermission.rawValue].contains(error.code): return true
+        case NSPOSIXErrorDomain where [Int(EACCES), Int(EPERM)].contains(error.code): return true
+        default: break
+        }
+        guard depth < 8, let cause = error.userInfo[NSUnderlyingErrorKey] as? NSError else { return false }
+        return isRefusal(cause, depth: depth + 1)
     }
 
     static func trash(_ found: Found, using trash: (URL) throws -> Void) -> Int {
