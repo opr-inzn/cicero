@@ -452,12 +452,18 @@ extension ActivationEngine {
             if !failedRegistration.isEmpty || progress?.isCancelled == true { return await failed() }
             return ActivationResult(records: records, succeeded: 1, failed: [], message: String(localized: "Copied Cicero’s Library to \(place)"))
         }
-        var message = failedRegistration.isEmpty
-            ? (staying ? String(localized: "Copied Cicero’s Library to \(place)") : String(localized: "Cicero’s Library moved to \(place)"))
+        if staying {
+            var message = String(localized: "Copied Cicero’s Library to \(place)") + ". " + String(localized: "The old folder stays at \((old as NSString).abbreviatingWithTildeInPath)")
+            if !failedRegistration.isEmpty {
+                message += ". " + (failedRegistration.count == 1 ? String(localized: "Couldn’t reactivate 1 font") : String(localized: "Couldn’t reactivate \(failedRegistration.count.plain) fonts"))
+            }
+            return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
+        }
+        let message = failedRegistration.isEmpty
+            ? String(localized: "Cicero’s Library moved to \(place)")
             : (failedRegistration.count == 1
                 ? String(localized: "Cicero’s Library moved to \(place), but 1 font couldn’t be reactivated")
                 : String(localized: "Cicero’s Library moved to \(place), but \(failedRegistration.count.plain) fonts couldn’t be reactivated"))
-        if staying { message += ". " + String(localized: "The old folder stays at \((old as NSString).abbreviatingWithTildeInPath)") }
         return ActivationResult(records: records, succeeded: 1, failed: failedRegistration, message: message)
     }
 
