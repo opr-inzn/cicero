@@ -179,7 +179,9 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
 
     func relocatingSource(to source: String, in folder: URL) -> Self {
         guard let mark, origin != nil, let original = SharedFontStamp(source), original.digest == digest,
-              let uuid = Self.volumeUUID(for: source), let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return self }
+              // Many network drives have no UUID: nil then. An error says nothing about the drive, so it changes nothing.
+              let volume = try? URL(fileURLWithPath: source, isDirectory: false).resourceValues(forKeys: [.volumeUUIDStringKey]),
+              let file = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return self }
         defer { try? file.close() }
         var info = stat()
         guard fstat(file.fileDescriptor, &info) == 0, info.st_ino == inode,
@@ -190,7 +192,7 @@ public struct OfficeCopy: Codable, Equatable, Sendable {
         let updated = "\(identity):\(original.attributes.inode):\(source)"
         guard updated.withCString({ fsetxattr(file.fileDescriptor, Self.attribute, $0, updated.utf8.count, 0, XATTR_REPLACE) }) == 0 else { return self }
         return Self(path: path, stamp: stamp, mark: updated, sourceInode: original.attributes.inode,
-                    sourceVolume: original.attributes.volume, sourceVolumeUUID: uuid,
+                    sourceVolume: original.attributes.volume, sourceVolumeUUID: volume.volumeUUIDString,
                     sourceModified: original.attributes.modified, sourceDigest: original.digest)
     }
 

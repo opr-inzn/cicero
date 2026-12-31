@@ -1426,15 +1426,17 @@ extension AppModel {
             let files = await Task.detached(priority: .userInitiated) { current.map { ActivationEngine.filesToMove(in: $0, locations: locations) } ?? [] }.value
             await waitForSharing()
             let copying = copy || (!sharing && libraryShared)
-            let needed = copying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
-            if copy, let current {
+            let otherDisk = await Task.detached { current.map { ActivationEngine.movesByCopying($0, to: destination) } ?? false }.value
+            let staying = otherDisk && !copying && !sharing
+            let needed = copying || staying ? files.filter { FontFormat.fileExtensions.contains(($0 as NSString).pathExtension.lowercased()) } : files
+            if copy || staying, let current {
                 let missing = await Task.detached { ActivationEngine.missingCopySpace(needed, from: current, to: destination) }.value
                 if missing > 0 {
                     let size = missing.formatted(.byteCount(style: .file))
                     return showToast(String(localized: "Free up \(size) more space to copy your fonts, then try again."))
                 }
             }
-            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: copying ? .copy : .move, settingsRevision: revision, progress: { state in
+            guard !Task.isCancelled, await downloadFirst(needed, files: .files, to: copying || staying ? .copy : .move, settingsRevision: revision, progress: { state in
                 if copy { self.copyProgress = WorkProgress(done: state.files, total: state.totalFiles) }
             }) else { return }
             await enqueued { model in
@@ -1454,7 +1456,7 @@ extension AppModel {
                     model.copyingFonts = true
                     model.copyProgress = WorkProgress(done: 0, total: needed.count)
                 }
-                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
+                let result = await engine.moveFontLibrary(to: destination, records: original, copy: copying, shared: sharing, movesByCopying: otherDisk, libraryID: await model.sync.service?.libraryID, progress: progress) { done, total in
                     guard copy else { return }
                     Task { @MainActor in
                         if model.libraryCopy === progress { model.copyProgress = WorkProgress(done: done, total: total) }

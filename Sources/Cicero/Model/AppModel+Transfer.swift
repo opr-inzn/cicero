@@ -45,7 +45,7 @@ extension AppModel {
             var engine = model.engine
             var records = model.data.records
             var active = model.shareActive
-            var movedLibrary = false
+            var movedLibrary = false, note: String?
             if offer != nil {
                 let on = await Task.detached(priority: .utility) { [engine] in paths.filter { engine.isOn($0) } }.value
                 active.formUnion(on)
@@ -60,11 +60,18 @@ extension AppModel {
                             return model.showToast(String(localized: "Choose an empty folder outside your locations."))
                         }
                     } else if let old = root, old.path != destination.path {
+                        let userFonts = model.locations.userFonts, sharesFonts = !paths.isEmpty
+                        let (staying, refused) = await Task.detached {
+                            let staying = ActivationEngine.movesByCopying(old, to: destination)
+                            return (staying, staying && sharesFonts && ActivationEngine.movesByCopying(userFonts, to: destination))
+                        }.value
+                        guard !refused else { throw CocoaError(.fileWriteUnknown) }
                         engine.ownSyncFile = await model.sync.service?.ownFile(in: old)
-                        let moved = await engine.moveFontLibrary(to: destination, records: records)
+                        let moved = await engine.moveFontLibrary(to: destination, records: records, movesByCopying: staying)
                         guard moved.failed.isEmpty else { throw CocoaError(.fileWriteUnknown) }
                         records = moved.records
                         movedLibrary = moved.succeeded > 0 && !model.libraryShared
+                        if movedLibrary && staying { note = moved.message }
                     }
                     engine.fontLibrary = destination
                     if paths.isEmpty { try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true) }
@@ -132,6 +139,7 @@ extension AppModel {
                 }
                 if destination != nil {
                     engine.forgetLibraryMove()
+                    if let note { model.showToast(note) }
                 } else if offer != nil {
                     if sharing != nil { succeeded = true; model.rescanQuietly(); return }
                     model.showToast(String(localized: "Moved to Cicero’s Library"))
