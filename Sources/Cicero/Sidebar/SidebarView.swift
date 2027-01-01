@@ -1541,7 +1541,7 @@ private struct OutlineViewSetup: NSViewRepresentable {
             if outline.selectionHighlightStyle != .none { outline.selectionHighlightStyle = .none }
             outline.refusesFirstResponder = true
             // Without the answers, a row dragged out of the list stops Cicero.
-            if SidebarDataSource.answer(for: outline, drag: drag) { outline.draggingDestinationFeedbackStyle = .gap }
+            if SidebarDataSource.answer(for: outline, drag: drag), !drag.hasOtherFeedback { outline.draggingDestinationFeedbackStyle = .gap }
             // A click on the row already selected doesn't reach the list's selection at all.
             let click = (outline.gestureRecognizers.first { $0 is ReselectClick } as? ReselectClick) ?? {
                 let created = ReselectClick()
@@ -1713,16 +1713,27 @@ final class SidebarDrag {
     var showReparent: (UUID??) -> Void = { _ in }
     private var proposal: (row: AnyObject?, parent: UUID?)?
     var droppedOnRow = false
+    var holdsGap = false
     private var feedback: NSTableView.DraggingDestinationFeedbackStyle?
+    var hasOtherFeedback: Bool { feedback != nil }
 
     func lineFeedback(in outline: NSOutlineView) {
         guard !rows.isEmpty, rows.allSatisfy({ if case .set = $0.item { true } else if case .smartSet = $0.item { true } else { false } }) else { return }
-        feedback = outline.draggingDestinationFeedbackStyle
+        feedback = feedback ?? outline.draggingDestinationFeedbackStyle
         // With the gap the list opens under the pointer, the pointer is never on a row, so a folder couldn't be dropped into one.
         outline.draggingDestinationFeedbackStyle = .regular
     }
 
+    func prepareForUpdates(in outline: NSOutlineView) {
+        guard holdsGap, feedback == nil, outline.draggingDestinationFeedbackStyle == .gap else { return }
+        // Even an empty removal resets the gap, which AppKit forbids between beginUpdates and endUpdates.
+        section = nil
+        feedback = .gap
+        outline.draggingDestinationFeedbackStyle = .regular
+    }
+
     func restoreFeedback(in outline: NSOutlineView) {
+        holdsGap = false
         guard let feedback else { return }
         outline.draggingDestinationFeedbackStyle = feedback
         self.feedback = nil
@@ -1895,6 +1906,7 @@ final class SidebarDrag {
 private enum SidebarDataSource {
     private typealias Validate = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> NSDragOperation
     private typealias Accept = @convention(c) (AnyObject, Selector, NSOutlineView, AnyObject, AnyObject?, Int) -> Bool
+    private typealias BeginUpdates = @convention(c) (NSOutlineView, Selector) -> Void
     private typealias DraggingUpdated = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> NSDragOperation
     private typealias DraggingExited = @convention(c) (NSOutlineView, Selector, NSDraggingInfo?) -> Void
     private typealias Began = @convention(c) (AnyObject, Selector, NSOutlineView, NSDraggingSession, NSPoint, NSArray) -> Void
@@ -1937,7 +1949,11 @@ private enum SidebarDataSource {
                     drag.droppedOnRow = true
                     return true
                 }
-                return swiftUIAccept(source, accept, outline, info, item, index)
+                let drag = sidebarDrag(of: outline)
+                drag?.holdsGap = false
+                let accepted = swiftUIAccept(source, accept, outline, info, item, index)
+                drag?.holdsGap = !accepted
+                return accepted
             }
             replace(type, accept, method: acceptMethod, with: imp_implementationWithBlock(acceptAnswer))
         }
@@ -1958,6 +1974,8 @@ private enum SidebarDataSource {
         if let beginMethod = class_getInstanceMethod(type, begin), let endMethod = class_getInstanceMethod(type, end) {
             let swiftUIBegin = unsafeBitCast(method_getImplementation(beginMethod), to: Began.self)
             let beginAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSArray) -> Void = { source, outline, session, point, items in
+                sidebarDrag(of: outline)?.restoreFeedback(in: outline)
+                sidebarDrag(of: outline)?.holdsGap = true
                 swiftUIBegin(source, begin, outline, session, point, items)
                 sidebarDrag(of: outline)?.began(session, count: items.count, in: outline)
                 sidebarDrag(of: outline)?.section = items.firstObject.flatMap { outline.parent(forItem: $0) as AnyObject? }
@@ -1967,7 +1985,6 @@ private enum SidebarDataSource {
             let swiftUIEnd = unsafeBitCast(method_getImplementation(endMethod), to: Ended.self)
             let endAnswer: @convention(block) (AnyObject, NSOutlineView, NSDraggingSession, NSPoint, NSDragOperation) -> Void = { source, outline, session, point, operation in
                 swiftUIEnd(source, end, outline, session, point, operation)
-                sidebarDrag(of: outline)?.restoreFeedback(in: outline)
                 sidebarDrag(of: outline)?.ended(at: point, operation: operation)
             }
             replace(type, end, method: endMethod, with: imp_implementationWithBlock(endAnswer))
@@ -1978,6 +1995,15 @@ private enum SidebarDataSource {
 
     private static func followMoves(of outline: NSOutlineView) {
         guard let type = object_getClass(outline), !answering.contains(ObjectIdentifier(type)) else { return }
+        let begin = #selector(NSTableView.beginUpdates)
+        if let method = class_getInstanceMethod(type, begin) {
+            let beginUpdates = unsafeBitCast(method_getImplementation(method), to: BeginUpdates.self)
+            let updates: @convention(block) (NSOutlineView) -> Void = { outline in
+                sidebarDrag(of: outline)?.prepareForUpdates(in: outline)
+                beginUpdates(outline, begin)
+            }
+            replace(type, begin, method: method, with: imp_implementationWithBlock(updates))
+        }
         let move = NSSelectorFromString("draggedImage:movedTo:")
         if let inherited = class_getInstanceMethod(type, move) {
             let appKit = unsafeBitCast(method_getImplementation(inherited), to: Moved.self)
@@ -2030,12 +2056,18 @@ private enum SidebarDataSource {
                 let operation: NSDragOperation = drag?.droppedOnRow == true ? [] : operation
                 drag?.droppedOnRow = false
                 // AppKit closes its gap after SwiftUI has put the dropped rows in place, which, animated, opens another gap the rows below slide into.
-                guard !operation.isEmpty else { return appKitEnd(outline, end, session, point, operation) }
+                guard !operation.isEmpty else {
+                    appKitEnd(outline, end, session, point, operation)
+                    drag?.restoreFeedback(in: outline)
+                    return
+                }
                 NSAnimationContext.runAnimationGroup { context in
                     context.duration = 0
                     context.allowsImplicitAnimation = false
                     CATransaction.setDisableActions(true)
                     appKitEnd(outline, end, session, point, operation)
+                    // Only now: until AppKit is done with the drag, the gap opens at the dragged row's first place, and crashes if the list got shorter.
+                    drag?.restoreFeedback(in: outline)
                 }
             }
             replace(type, end, method: inheritedEnd, with: imp_implementationWithBlock(ended))
