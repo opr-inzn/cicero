@@ -8,7 +8,7 @@
 # the parts one by one, so each build is above the ones before it, and above the counted builds up to 85.0.29.
 #   ./scripts/check-version.sh
 #   CICERO_SKIP_VERSION_CHECK=1   skip it, when GitHub can't be reached
-#   CICERO_SAME_VERSION=1         a newer build of a published version: its tag is v<version>-<build>, next to the first one's
+#   CICERO_SAME_VERSION=1         a newer build of a published version, for the same release: its tag must be there already
 #   CICERO_FEED_URL               read the published feed from here instead of GitHub (for tests; a file:// URL works)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,10 +35,12 @@ if [[ "$VERSION" == *-nightly.* && "$BUILD" != "${VERSION##*-nightly.}" ]]; then
 fi
 
 TAG="v$VERSION"
-[[ -z "${CICERO_SAME_VERSION:-}" ]] || TAG="v$VERSION-$BUILD"
 REMOTE_TAG=$(git ls-remote --tags origin "refs/tags/$TAG") ||
     { echo "Couldn't read the tags on GitHub. Check the connection, or set CICERO_SKIP_VERSION_CHECK=1." >&2; exit 1; }
-if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1 || [[ -n "$REMOTE_TAG" ]]; then
+if [[ -n "${CICERO_SAME_VERSION:-}" ]]; then
+    [[ -n "$REMOTE_TAG" ]] ||
+        { echo "$TAG isn't published, so there's no release to add a build to. Leave out CICERO_SAME_VERSION." >&2; exit 1; }
+elif git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1 || [[ -n "$REMOTE_TAG" ]]; then
     echo "There's a $TAG tag already: give this release another version number." >&2
     exit 1
 fi

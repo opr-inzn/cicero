@@ -11,8 +11,8 @@
 # (stable + nightly) replaces appcast.xml on the latest stable release.
 #   ./scripts/publish.sh                  publish the version in Resources/Info.plist
 #   CICERO_SKIP_VERSION_CHECK=1 ./scripts/publish.sh   replace a published version in place: move its tag to HEAD and push it first
-#   CICERO_SAME_VERSION=1 ./scripts/publish.sh         publish a newer build of a published version as a release of its own, with the
-#                                         tag v<version>-<build>. Set it for release.sh too. The first release stays as it is
+#   CICERO_SAME_VERSION=1 ./scripts/publish.sh         add a newer build to the release of a published version: its DMG goes next to
+#                                         the earlier ones, and the notes, the feed and the tag move to it. Set it for release.sh too
 #   ./scripts/publish.sh --allow-unsigned publish even if the DMG isn't notarized
 #   CICERO_BUILD_ONLY=1      for nightly.sh and stable.sh: the version, notes and version history aren't committed, and the
 #                            release is of HEAD, a commit on origin/main
@@ -22,7 +22,6 @@ cd "$(dirname "$0")/.."
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
 BUILD=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)
 TAG="v$VERSION"
-[[ -z "${CICERO_SAME_VERSION:-}" ]] || TAG="v$VERSION-$BUILD"
 DMG="build/Cicero-$VERSION.dmg"
 [[ -f "$DMG" ]] || { echo "Missing $DMG — run ./scripts/release.sh first." >&2; exit 1; }
 
@@ -55,7 +54,11 @@ if [[ -n "$(git status --porcelain -- . ${BUILD_ONLY[@]+"${BUILD_ONLY[@]}"})" ]]
 fi
 
 IN_PLACE=
-if gh release view "$TAG" >/dev/null 2>&1; then
+if [[ -n "${CICERO_SAME_VERSION:-}" ]]; then
+    [[ -z "$NIGHTLY" ]] || { echo "CICERO_SAME_VERSION is for stable versions only." >&2; exit 1; }
+    gh release view "$TAG" >/dev/null || { echo "Couldn't read the release $TAG to add this build to." >&2; exit 1; }
+    IN_PLACE=1
+elif gh release view "$TAG" >/dev/null 2>&1; then
     IN_PLACE=1
     [[ "$(git rev-parse "$TAG^{commit}")" == "$(git rev-parse HEAD)" ]] ||
         { echo "$TAG is published. To replace it in place, move the tag $TAG to HEAD and push it first." >&2; exit 1; }
@@ -116,7 +119,14 @@ else
             awk -F '\t' -v saved="$SAVED" -v release="$TAG" -v build="$BUILD" -v version="$VERSION" \
                 '$1 == "Cicero.dmg" || $1 == "appcast.xml" || $1 == "Cicero-" version "-" build ".dmg" { print saved "\t" release "\t" $1 "\t" $2 }')
         save_counts "$REPLACED"
-        gh release upload "$TAG" "${ASSETS[@]}" --clobber
+        # The dated DMG goes first: the feed names it.
+        gh release upload "$TAG" "$ASSET_DIR/Cicero-$VERSION-$BUILD.dmg" --clobber
+        gh release upload "$TAG" "$ASSET_DIR/Cicero.dmg" "$ASSET_DIR/appcast.xml" --clobber
+        if [[ -n "${CICERO_SAME_VERSION:-}" ]]; then
+            git tag -f "$TAG" HEAD
+            git push --force origin "refs/tags/$TAG"
+            gh release edit "$TAG" --notes "$NOTES"
+        fi
         echo "Replaced $TAG in place. The old download counts are in $COUNTS."
     else
         gh release create "$TAG" "${ASSETS[@]}" \

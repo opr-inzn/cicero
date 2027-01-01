@@ -13,7 +13,7 @@
 #   ./scripts/make-appcast.sh             the DMG of the version in Resources/Info.plist
 #   ./scripts/make-appcast.sh <dmg>       another DMG of that version
 #   SPARKLE_KEY_FILE  sign with the private key in this file instead of the keychain's "cicero" account
-#   CICERO_SAME_VERSION=1  the release's tag is v<version>-<build> (see check-version.sh)
+#   CICERO_SAME_VERSION=1  a newer build for the release of a published version (see check-version.sh)
 #   CICERO_FEED_URL   read the published feed from here instead of GitHub (for tests; a file:// URL works)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,7 +22,6 @@ plist() { /usr/libexec/PlistBuddy -c "Print $1" Resources/Info.plist; }
 VERSION=$(plist CFBundleShortVersionString)
 BUILD=$(plist CFBundleVersion)
 TAG="v$VERSION"
-[[ -z "${CICERO_SAME_VERSION:-}" ]] || TAG="v$VERSION-$BUILD"
 # Appcast minimumSystemVersion needs major.minor.patch.
 MINIMUM_SYSTEM=$(plist LSMinimumSystemVersion)
 [[ "$MINIMUM_SYSTEM" == *.*.* ]] || MINIMUM_SYSTEM="$MINIMUM_SYSTEM.0"
