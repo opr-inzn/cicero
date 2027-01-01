@@ -1394,7 +1394,7 @@ struct ColumnDivider: View {
             .frame(maxHeight: .infinity)
             .contentShape(.rect)
             // Set by hand, as .pointerStyle(.columnResize) never showed here.
-            .onPointer(everyMove: true) { isInside in
+            .onPointer(everyMove: true, isDragged: isResizing) { isInside in
                 if isInside {
                     isOver = true
                     NSCursor.columnResize.set()

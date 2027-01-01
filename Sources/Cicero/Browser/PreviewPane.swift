@@ -349,7 +349,7 @@ private struct PaneDivider: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.hitHeight)
             .contentShape(.rect)
-            .onPointer(everyMove: true) { isInside in
+            .onPointer(everyMove: true, isDragged: isResizing) { isInside in
                 if isInside {
                     isOver = true
                     NSCursor.resizeUpDown.set()

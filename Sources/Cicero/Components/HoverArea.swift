@@ -33,6 +33,7 @@ struct PointerArea: NSViewRepresentable {
     final class Area: HoverArea.Area {
         var onEvent: ((Area) -> Void)?
         var isCovered = false
+        var isDragged = false
         fileprivate var wasOver = false
         private var isInside = false
         private var isTesting = false
@@ -94,6 +95,7 @@ struct PointerArea: NSViewRepresentable {
     }
 
     var resting: RestingPointer?
+    var isDragged = false
     let onEvent: (Area) -> Void
 
     func makeNSView(context: Context) -> Area { Area(options: .mouseMoved) }
@@ -101,8 +103,9 @@ struct PointerArea: NSViewRepresentable {
     func updateNSView(_ view: Area, context: Context) {
         resting?.area = view
         view.onEvent = onEvent
-        guard view.isCovered != context.environment.isCovered else { return }
-        view.isCovered.toggle()
+        guard view.isCovered != context.environment.isCovered || view.isDragged != isDragged else { return }
+        view.isCovered = context.environment.isCovered
+        view.isDragged = isDragged
         view.checkSoon()
     }
 }
@@ -114,8 +117,8 @@ extension NSCursor {
 }
 
 extension View {
-    func onPointer(everyMove: Bool = false, _ action: @escaping (Bool) -> Void) -> some View {
-        overlay(PointerArea { area in
+    func onPointer(everyMove: Bool = false, isDragged: Bool = false, _ action: @escaping (Bool) -> Void) -> some View {
+        overlay(PointerArea(isDragged: isDragged) { area in
             let isOver = area.place != nil
             guard isOver != area.wasOver || isOver && everyMove else { return }
             area.wasOver = isOver
