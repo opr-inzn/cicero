@@ -42,6 +42,18 @@ Features that could come next, roughly in order, with how each could work and wh
 - Whether vertical features stay hidden while text is horizontal, or appear disabled with a hint to switch to vertical text.
 - Whether macOS’s built-in vertical text editing handles input methods (IME) and changed-glyph accents reliably, or whether vertical mode needs a custom text view.
 
+### Copy or move a location to the Fonts folder?
+
+**What.** A location’s right-click menu has **Copy to Cicero’s Library** and **Move to Cicero’s Library**, but only while **Install fonts into Cicero’s Library** or sync is on. With both off, a location has neither. It would mainly help people who want to keep the fonts but remove the location, like an old download folder or an external drive.
+
+**How.** Keep one pair of commands that follows the setting, as imports do: with both off, they become **Copy to ~/Library/Fonts** and **Move to ~/Library/Fonts**.
+
+**Open.**
+
+- Whether it’s worth it: fonts in a location already work where they are, also in Microsoft Office when that option is on.
+- How to keep inactive fonts off: macOS turns on every font that lands in the Fonts folder.
+- What to do with equal file names, as the Fonts folder has no folder for each family.
+
 ### Vault
 
 **What.** A place for font licenses and the extra files foundries send that Cicero can’t activate: license PDFs, receipts, web fonts (WOFF and WOFF2) and foundry ZIPs. One family can have several licenses, one per client – for instance, all 12 styles for one client and 2 styles of an older version for another. Today, dropping a web font only says Cicero can’t use it, and licenses live in tags and notes.
