@@ -614,11 +614,12 @@ struct FontList: View {
                     }
                 }
                 .scrollTargetLayout()
-                // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
-                .id(rowHeight)
                 .overlay(PointerArea(resting: pointer) { area in
+                    guard area.window != nil else { return }
                     pointer.moved { [weak area] in area?.place.flatMap { Self.rowID(at: $0.y, in: rows, starts: visualStarts, height: rowHeight) } }
                 })
+                // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
+                .id(rowHeight)
                 .padding(.bottom, 8)
                 .scrollTopAnchor()
                 // Explicit width, not .containerRelativeFrame: in a two-axis ScrollView that scrolls vertically, containerRelativeFrame ignores safeAreaPadding changes until a scroll.

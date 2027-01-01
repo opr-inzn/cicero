@@ -111,10 +111,13 @@ struct PointerArea: NSViewRepresentable {
     var isDragged = false
     let onEvent: (Area) -> Void
 
-    func makeNSView(context: Context) -> Area { Area(options: .mouseMoved) }
+    func makeNSView(context: Context) -> Area {
+        let view = Area(options: .mouseMoved)
+        resting?.area = view
+        return view
+    }
 
     func updateNSView(_ view: Area, context: Context) {
-        resting?.area = view
         view.onEvent = onEvent
         guard view.isCovered != context.environment.isCovered || view.isDragged != isDragged else { return }
         view.isCovered = context.environment.isCovered
