@@ -349,7 +349,7 @@ private struct FeatureCardView: View {
     }
 }
 
-private struct FeatureChip: View {
+struct FeatureChip: View {
     let text: String
     var isTinted = false
 
@@ -358,9 +358,9 @@ private struct FeatureChip: View {
             .font(.caption.monospaced())
             .fixedSize()
             .foregroundStyle(isTinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(isTinted ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.quaternary.opacity(0.6)), in: .rect(cornerRadius: 4))
+            .background(isTinted ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
     }
 }
 

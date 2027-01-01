@@ -173,7 +173,9 @@ extension ActivationEngine {
         guard let root = fontLibrary?.path else { return nil }
         let inLibrary = inLibrary.filter { isInFontLibrary($0.key) }
         var changes = LocationChanges(files: files, inLibrary: inLibrary, followed: before)
-        let present = Dictionary(uniqueKeysWithValues: files.map { (String($0.key.dropFirst(folder.count + 1)), $0.key) })
+        let present = Dictionary(files.map { (String($0.key.dropFirst(folder.count + 1)), $0.key) }) { first, _ in first }
+        // Data loss: a combining mark that starts a file name is lost with the “/” before it, so two files can share a name and a record.
+        guard present.count == files.count else { return changes }
         let toRead = present.filter { before.files[$0.key]?.version != files[$0.value] }
         let stamps = Self.inParts(toRead.values.sorted()) { SharedFontStamp($0) }.compactMapValues(\.self)
         var gone = before.files.filter { present[$0.key] == nil }
@@ -327,7 +329,7 @@ extension ActivationEngine {
             let held = read(path), keys = Set(held.map { FaceKey($0) })
             let copies = Set(held.map(\.familyName)).compactMap(library.family).flatMap(\.faces).flatMap(\.everyCopy).map(\.face).filter { keys.contains(FaceKey($0)) }
             let isKept = copies.contains { face in
-                !isInFontLibrary(face.path) && folders.contains { face.path.hasPrefix($0 + "/") } && SharedFontStamp(face.path)?.digest == file.digest
+                !isInFontLibrary(face.path) && folders.contains { face.path.hasPrefix($0 + "/") || face.path.decomposedStringWithCanonicalMapping.unicodeScalars.starts(with: ($0 + "/").decomposedStringWithCanonicalMapping.unicodeScalars) } && SharedFontStamp(face.path)?.digest == file.digest
             }
             if isKept {
                 changes.followed.files[name] = nil

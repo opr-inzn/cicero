@@ -325,8 +325,11 @@ public struct LibraryBackup: Sendable {
         // resolvingSymlinksInPath leaves a path whose last folders don't exist as it is, links and all.
         var url = URL(fileURLWithPath: path, isDirectory: true), missing: [String] = []
         while url.path != "/", !FileManager.default.fileExists(atPath: url.path) {
+            let parent = url.deletingLastPathComponent()
+            // Above “..” URL answers with the same path, and NSURL with a longer one.
+            guard parent.path.utf8.count < url.path.utf8.count else { break }
             missing.insert(url.lastPathComponent, at: 0)
-            url.deleteLastPathComponent()
+            url = parent
         }
         return ([url.resolvingSymlinksInPath().path] + missing).joined(separator: "/")
     }

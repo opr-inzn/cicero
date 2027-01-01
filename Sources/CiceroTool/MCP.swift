@@ -19,6 +19,7 @@ struct MCPServer: AsyncParsableCommand {
     var readOnly = false
 
     func run() async throws {
+        signal(SIGPIPE, SIG_IGN)
         let output = dup(STDOUT_FILENO)
         dup2(STDERR_FILENO, STDOUT_FILENO)
         let tools = MCPTools.all(readOnly: readOnly)

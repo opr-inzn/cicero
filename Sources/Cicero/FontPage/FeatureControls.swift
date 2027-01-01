@@ -275,7 +275,10 @@ private struct FeatureList: View {
                     .alignmentGuide(.firstTextBaseline) { _ in SamplePair.rowBaseline }
             }
             Text(FontFeatureGroup.shownName(name)).lineLimit(1)
-            if let tag, tag != name { Text(tag).lineLimit(1).fixedSize().foregroundStyle(.secondary) }
+            if let tag, tag != name {
+                FeatureChip(text: tag)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + SamplePair.rowBaseline - SamplePair.rowHeight / 2 }
+            }
             if isDefault, name != "Default" { Text("default").lineLimit(1).fixedSize().foregroundStyle(.tertiary) }
         }
         .frame(height: SamplePair.rowHeight)
