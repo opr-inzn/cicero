@@ -86,11 +86,15 @@ public enum DocumentFonts {
 
     static func visitPDFFonts(in document: CGPDFDocument, _ visit: (CGPDFDictionaryRef) -> Void) {
         var seen = Set<Int>()
-        func visitResources(of owner: CGPDFDictionaryRef) {
+        func visitResources(of first: CGPDFDictionaryRef) {
+            var waiting = [first]
+            while let owner = waiting.popLast() { waiting += visitFonts(of: owner).reversed() }
+        }
+        func visitFonts(of owner: CGPDFDictionaryRef) -> [CGPDFDictionaryRef] {
             var found: CGPDFDictionaryRef?
             guard CGPDFDictionaryGetDictionary(owner, "Resources", &found), let resources = found,
                   seen.insert(unsafeBitCast(resources, to: Int.self)).inserted, seen.count < 10_000
-            else { return }
+            else { return [] }
             var fontDictionary: CGPDFDictionaryRef?
             if CGPDFDictionaryGetDictionary(resources, "Font", &fontDictionary), let fontDictionary {
                 var fontEntries: [CGPDFDictionaryRef] = []
@@ -102,7 +106,7 @@ public enum DocumentFonts {
                 for font in fontEntries { visit(font) }
             }
             var objects: CGPDFDictionaryRef?
-            guard CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return }
+            guard CGPDFDictionaryGetDictionary(resources, "XObject", &objects), let objects else { return [] }
             var forms: [CGPDFDictionaryRef] = []
             CGPDFDictionaryApplyBlock(objects, { _, object, _ in
                 var stream: CGPDFStreamRef?, subtype: UnsafePointer<CChar>?
@@ -112,7 +116,7 @@ public enum DocumentFonts {
                 }
                 return true
             }, nil)
-            for form in forms { visitResources(of: form) }
+            return forms
         }
         for number in stride(from: 1, through: document.numberOfPages, by: 1) {
             guard let page = document.page(at: number)?.dictionary else { continue }
