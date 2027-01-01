@@ -357,6 +357,7 @@ extension AppModel {
     }
 
     static let placeSuggestionLimit = 8
+    static let familySuggestionLimit = 8
 
     var orderedSelectionRows: [SidebarRow] {
         let selected = selectedItems
@@ -704,14 +705,14 @@ extension AppModel {
                 guard let rank = query.suggestionRank(of: name) else { continue }
                 if rank == 0 {
                     prefix.append(family)
-                    if prefix.count >= 8 { return prefix }
-                } else if rank == 1, word.count < 8 {
+                    if prefix.count >= Self.familySuggestionLimit { return prefix }
+                } else if rank == 1, word.count < Self.familySuggestionLimit {
                     word.append(family)
-                } else if rank == 2, gapless.count < 8 {
+                } else if rank == 2, gapless.count < Self.familySuggestionLimit {
                     gapless.append(family)
                 }
             }
-            return Array((prefix + word + gapless).prefix(8))
+            return Array((prefix + word + gapless).prefix(Self.familySuggestionLimit))
         }
         var found: [(family: Family, rank: Int)] = []
         for (family, name) in zip(candidates, names) {
@@ -721,7 +722,7 @@ extension AppModel {
         found.sort { a, b in
             a.rank != b.rank ? a.rank < b.rank : a.family.name.localizedStandardCompare(b.family.name) == .orderedAscending
         }
-        return found.prefix(8).map(\.family)
+        return found.prefix(Self.familySuggestionLimit).map(\.family)
     }
 
     func compareCandidates(for typed: String) -> [Family] {
