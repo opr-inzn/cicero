@@ -291,16 +291,32 @@ final class FeatureRowPlace {
     }
 }
 
-private struct RowMarker: NSViewRepresentable {
-    final class Marker: NSView {
+struct HoverArea: NSViewRepresentable {
+    final class Area: NSView {
+        var onHover: ((Bool) -> Void)?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            // SwiftUI’s onHover stops in the whole app on macOS 27 once something is typed in the toolbar’s search field.
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        required init?(coder: NSCoder) { nil }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
 
-    let place: FeatureRowPlace
+    var place: FeatureRowPlace?
+    let onHover: (Bool) -> Void
 
-    func makeNSView(context: Context) -> NSView { Marker() }
+    func makeNSView(context: Context) -> Area { Area() }
 
-    func updateNSView(_ view: NSView, context: Context) { place.view = view }
+    func updateNSView(_ view: Area, context: Context) {
+        place?.view = view
+        view.onHover = onHover
+    }
 }
 
 private struct FeatureRow: ViewModifier {
@@ -318,9 +334,8 @@ private struct FeatureRow: ViewModifier {
             .padding(.vertical, 3)
             .background(isShown ? AnyShapeStyle(card.isPinned ? AnyShapeStyle(.tint.opacity(0.16)) : AnyShapeStyle(.quaternary.opacity(0.7))) : AnyShapeStyle(.clear),
                         in: .rect(cornerRadius: 6))
-            .background(RowMarker(place: place))
+            .background(HoverArea(place: place) { if $0 { card.enter(subject, row: place, model: model, panel: panel) } else { card.leave(subject.id) } })
             .contentShape(.rect)
-            .onHover { if $0 { card.enter(subject, row: place, model: model, panel: panel) } else { card.leave(subject.id) } }
             .padding(.horizontal, -6)
             .padding(.vertical, -3)
     }
