@@ -283,39 +283,11 @@ private struct FeatureList: View {
 }
 
 final class FeatureRowPlace {
-    fileprivate weak var view: NSView?
+    weak var view: NSView?
 
     var middle: CGFloat? {
         guard let view, let window = view.window, !view.visibleRect.isEmpty else { return nil }
         return window.convertToScreen(view.convert(view.bounds, to: nil)).midY
-    }
-}
-
-struct HoverArea: NSViewRepresentable {
-    final class Area: NSView {
-        var onHover: ((Bool) -> Void)?
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            // SwiftUI’s onHover stops in the whole app on macOS 27 once something is typed in the toolbar’s search field.
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-        }
-
-        required init?(coder: NSCoder) { nil }
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func mouseEntered(with event: NSEvent) { onHover?(true) }
-        override func mouseExited(with event: NSEvent) { onHover?(false) }
-    }
-
-    var place: FeatureRowPlace?
-    let onHover: (Bool) -> Void
-
-    func makeNSView(context: Context) -> Area { Area() }
-
-    func updateNSView(_ view: Area, context: Context) {
-        place?.view = view
-        view.onHover = onHover
     }
 }
 

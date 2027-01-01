@@ -151,7 +151,7 @@ private struct SidebarSyncButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { hovered = $0 }
+        .onPointer { hovered = $0 }
         .task(id: hovered) {
             showTip = false
             guard hovered else { return }
@@ -189,8 +189,8 @@ private struct SidebarUpdateButton: View {
                 button(busy: busy)
                     .disabled(busy)
                     // Set by hand, as the sidebar list's scroll view shows the arrow over .pointerStyle(.link).
-                    .onContinuousHover { phase in
-                        if case .active = phase {
+                    .onPointer(everyMove: true) { isInside in
+                        if isInside {
                             let entered = !isOver
                             isOver = true
                             updatePointer()
@@ -1066,7 +1066,7 @@ private struct SectionHeader<Leading: View, Trailing: View>: View {
         }
         .padding(.trailing, 10)
         .contentShape(.rect)
-        .onHover { isHovered = $0 }
+        .onPointer { isHovered = $0 }
         .onTapGesture(perform: toggle)
     }
 

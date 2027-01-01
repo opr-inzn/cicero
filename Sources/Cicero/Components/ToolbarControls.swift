@@ -123,7 +123,7 @@ private struct ToolbarButton: View {
             .background(tinted ? AnyShapeStyle(Color.accentColor.opacity(configuration.isPressed ? 0.8 : 1))
                         : pressed ? AnyShapeStyle(.quaternary) : hovered ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear), in: .capsule)
             .contentShape(.rect)
-            .onHover { isHovered = $0 }
+            .onPointer { isHovered = $0 }
     }
 }
 

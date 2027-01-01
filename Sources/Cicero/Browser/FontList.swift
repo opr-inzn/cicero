@@ -614,10 +614,9 @@ struct FontList: View {
                     }
                 }
                 .scrollTargetLayout()
-                .onContinuousHover { phase in
-                    guard case .active(let place) = phase else { return pointer.moved { nil } }
-                    pointer.moved { Self.rowID(at: place.y, in: rows, starts: visualStarts, height: rowHeight) }
-                }
+                .overlay(PointerArea { area in
+                    pointer.moved { [weak area] in area?.place.flatMap { Self.rowID(at: $0.y, in: rows, starts: visualStarts, height: rowHeight) } }
+                })
                 // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
                 .id(rowHeight)
                 .padding(.bottom, 8)
@@ -1395,8 +1394,8 @@ struct ColumnDivider: View {
             .frame(maxHeight: .infinity)
             .contentShape(.rect)
             // Set by hand, as .pointerStyle(.columnResize) never showed here.
-            .onContinuousHover { phase in
-                if case .active = phase {
+            .onPointer(everyMove: true) { isInside in
+                if isInside {
                     isOver = true
                     NSCursor.columnResize.set()
                 } else {

@@ -349,8 +349,8 @@ private struct PaneDivider: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.hitHeight)
             .contentShape(.rect)
-            .onContinuousHover { phase in
-                if case .active = phase {
+            .onPointer(everyMove: true) { isInside in
+                if isInside {
                     isOver = true
                     NSCursor.resizeUpDown.set()
                 } else {
