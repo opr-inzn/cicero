@@ -318,7 +318,7 @@ private struct FeatureCardView: View {
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background.opacity(0.7))
-        .onHover { card.hover($0) }
+        .background(HoverArea { card.hover($0) })
     }
 
     private func header(_ subject: FeatureCard.Subject, _ details: FeatureDetails) -> some View {
