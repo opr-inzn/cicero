@@ -28,7 +28,7 @@ struct Cicero: AsyncParsableCommand {
             if arguments.prefix(while: { $0 != "--" }).contains("--json") {
                 print(CommandError(.invalidArgument, message(for: error)).json.text())
             } else {
-                FileHandle.standardError.write(Data((fullMessage(for: error) + "\n").utf8))
+                StandardError.write(fullMessage(for: error) + "\n")
             }
             Self.exit(withError: ExitCode(CommandError.Code.invalidArgument.exitCode))
         }
@@ -115,7 +115,7 @@ func answer(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) ->
         result = try await work()
         WaitHint.pause()
         print(common.json ? result.text() : text(result))
-        if common.debug { FileHandle.standardError.write(Data("Took \(ContinuousClock.now - start).\n".utf8)) }
+        if common.debug { StandardError.write("Took \(ContinuousClock.now - start).\n") }
     } catch let error as CommandError {
         WaitHint.pause()
         if common.json {
@@ -126,7 +126,7 @@ func answer(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) ->
                 message += "\n" + (error.code == .notFound ? "Did you mean:" : "It can be:") + "\n"
                     + error.suggestions.map { "  \(Text.clean($0))" }.joined(separator: "\n")
             }
-            FileHandle.standardError.write(Data((message + "\n").utf8))
+            StandardError.write(message + "\n")
         }
         throw ExitCode(error.code.exitCode)
     }
@@ -152,7 +152,7 @@ func load(_ common: CommonOptions, _ shown: ShownFonts, rescan: Bool = false) as
         context = try await LibraryContext.load(environment, rescan: false, shown: shown, savesScan: false)
     }
     if common.debug {
-        FileHandle.standardError.write(Data("Read the library (\(context.library.families.count) families) in \(ContinuousClock.now - start).\n".utf8))
+        StandardError.write("Read the library (\(context.library.families.count) families) in \(ContinuousClock.now - start).\n")
     }
     return context
 }
@@ -521,7 +521,7 @@ func ask(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) -> In
                 && isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1 {
                 WaitHint.pause()
                 let question = Text.clean(error.question.map { "\($0.title)\n\($0.message)\n" } ?? error.message + "\n", lines: true)
-                FileHandle.standardError.write(Data((question + "Go on? [y/N] ").utf8))
+                StandardError.write(question + "Go on? [y/N] ")
                 guard let reply = readLine()?.trimmingCharacters(in: .whitespaces).lowercased(), ["y", "yes"].contains(reply) else {
                     throw CommandError(.needsConfirmation, "Nothing changed.")
                 }

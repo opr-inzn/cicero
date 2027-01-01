@@ -52,7 +52,7 @@ public enum ExportCommand {
             let left = Mutex<String?>(nil)
             _ = try await FontExporter(support: context.environment.locations.support).export(plan, to: destination, format: zip ? .zip : .folder, keeping: kept,
                                                 appFolders: context.environment.appFontFolders) { note in left.withLock { $0 = note } }
-            if let note = left.withLock({ $0 }) { FileHandle.standardError.write(Data("cicero: \(note)\n".utf8)) }
+            if let note = left.withLock({ $0 }) { StandardError.write("cicero: \(note)\n") }
         } catch let refusal as KeptItemError {
             throw CommandError(.failed, refusal.message)
         } catch {
