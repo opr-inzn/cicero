@@ -8,8 +8,9 @@ What’s new in each version of Cicero. To download a version, see the [releases
 
 Wishing everyone a happy New Year! Thank you for all the support, feedback and suggestions since Cicero’s launch. Here’s what’s been fixed and improved in this last release of 2026. More fixes, improvements and new features are coming in 2027!
 
-This is a newer build of 0.15.0. If you already had 0.15.0, only the first three items are new.
+This is a newer build of 0.15.0. If you already had 0.15.0, only the first four items are new.
 
+- **Clearing the search:** Cicero no longer quits when you clear the search after its suggestions have closed.
 - **Moving fonts to or from a network drive:** when you cancel a move, or it fails partway, Cicero now always finishes putting your fonts back. On some drives it showed “Some fonts couldn’t be moved” at every start and couldn’t move fonts anymore.
 - **Smart folders from the CLI and AI agents:** `weight at least 700` now finds every family that has a style in Bold or heavier. It used to leave out families that also have a lighter style. The same goes for `at most`, and for `width`. To change a smart folder you already made this way, make it again.
 - **Quick Look:** press Return, and the font page opens in the style you were looking at.
