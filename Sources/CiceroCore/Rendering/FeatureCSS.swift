@@ -34,6 +34,7 @@ public enum FeatureCSS {
         let isFirst = choice.id == control.choices[0].id
         let source = control.isSwitch ? control.choices[1] : isFirst ? control.choices.dropFirst().first { $0.setting == nil } : choice
         guard let source, let tag = tag(of: source, in: control, of: groups) else {
+            guard isFirst || choice.setting.map(control.offSettings.contains) == true else { return [:] }
             return control.resting.flatMap { appleTag($0, in: control, of: groups) }.map { [$0: 0] } ?? [:]
         }
         if isFirst { return [tag: 0] }

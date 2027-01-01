@@ -78,6 +78,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         public internal(set) var defaultChoice: String?
         public internal(set) var isFigurePair = false
         public internal(set) var resting: FeatureSetting?
+        var offSettings: Set<FeatureSetting> = []
         var owns: [FeatureSetting.Feature] = []
         var figureContext: FigureContext?
 
@@ -252,6 +253,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         var positionDefault: String?
         var positionResting: FeatureSetting?
         var figureFeatures: [FigureFeature] = []
+        var offSettings: Set<FeatureSetting> = []
         for (order, feature) in features.enumerated() {
             let selectors = feature[kCTFontFeatureTypeSelectorsKey as String] as? [[String: Any]] ?? []
             let typeName = (feature[kCTFontFeatureTypeNameKey as String] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "'")) ?? ""
@@ -272,6 +274,7 @@ public struct FontFeatureGroup: Identifiable, Sendable {
                     }
                     return option
                 }
+                offSettings.formUnion(options.filter { isOff($0, type: type) }.map { FeatureSetting(type: type, selector: $0.selector) })
                 let shown = options.filter(isShown)
                 let isExclusive = feature[kCTFontFeatureTypeExclusiveKey as String] as? Bool ?? false
                 if type == Int(kNumberCaseType) || type == Int(kNumberSpacingType),
@@ -406,7 +409,11 @@ public struct FontFeatureGroup: Identifiable, Sendable {
         }
         let grouped = Dictionary(grouping: placed, by: \.kind)
         return grouped.keys.sorted().map { kind in
-            let controls = grouped[kind]!.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.control)
+            let controls = grouped[kind]!.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map { item in
+                var control = item.element.control
+                control.offSettings = offSettings.intersection(control.settings)
+                return control
+            }
             return FontFeatureGroup(kind: kind, controls: controls)
         }
     }
@@ -462,6 +469,15 @@ public struct FontFeatureGroup: Identifiable, Sendable {
     private static func isShownAAT(_ option: AATOption, type: Int) -> Bool {
         option.tag.map { hiddenTags.contains($0) || verticalTags.contains($0) } != true
             && !(type == Int(kAlternateKanaType) && option.selector / 2 == Int(kAlternateVertKanaOnSelector) / 2)
+    }
+
+    private static func isOff(_ option: AATOption, type: Int) -> Bool {
+        if Menu.isUndoing(option.name) { return true }
+        switch type {
+        case Int(kVerticalPositionType), Int(kFractionsType), Int(kLowerCaseType), Int(kUpperCaseType): return option.selector == 0
+        case Int(kLigaturesType), Int(kCaseSensitiveLayoutType), Int(kContextualAlternatesType): return !option.selector.isMultiple(of: 2)
+        default: return false
+        }
     }
 
     private static func figureFeature(type: Int, isExclusive: Bool, shown: [AATOption], face: FontFace) -> FigureFeature? {
