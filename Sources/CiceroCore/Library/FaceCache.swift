@@ -254,6 +254,16 @@ struct ByteReader {
         Double(bitPattern: UInt64(littleEndian: buffer.loadUnaligned(fromByteOffset: try take(8), as: UInt64.self)))
     }
 
+    mutating func optionalAxisValue() throws -> Double? {
+        guard let value = try optionalDouble(), value.isFinite else { return nil }
+        return min(max(value, -100_000), 100_000)
+    }
+
+    mutating func axisValue() throws -> Double {
+        let value = try double()
+        return value.isFinite ? min(max(value, -100_000), 100_000) : 0
+    }
+
     mutating func optionalDouble() throws -> Double? {
         try u8() == 1 ? try double() : nil
     }
@@ -302,14 +312,14 @@ struct ByteReader {
         let version = try optionalString()
         let designer = try optionalString()
         let vendorID = try optionalString()
-        let minimum = try optionalDouble()
-        let maximum = try optionalDouble()
-        let defaultValue = try optionalDouble()
+        let minimum = try optionalAxisValue()
+        let maximum = try optionalAxisValue()
+        let defaultValue = try optionalAxisValue()
         let width = Int(try u8())
         let axisCount = Int(try u32())
         var axes: [VariationAxis] = []
         for _ in 0..<axisCount {
-            axes.append(VariationAxis(tag: try string(), name: try string(), value: try double()))
+            axes.append(VariationAxis(tag: try string(), name: try string(), value: try axisValue()))
         }
         let year = Int(try u32())
         let embedding = Int(try u8())

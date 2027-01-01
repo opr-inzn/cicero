@@ -508,14 +508,14 @@ extension Family {
                     if SearchToken.weightOptionValue(of: face) != key { return false }
                 case .weightLighterThan(let target, _):
                     if let axis = face.weightAxis {
-                        if Int(axis.minimum.rounded()) >= target { return false }
-                    } else if Int(SearchToken.ruleWeight(of: face).rounded()) >= target {
+                        if axis.minimum.rounded() >= Double(target) { return false }
+                    } else if SearchToken.ruleWeight(of: face).rounded() >= Double(target) {
                         return false
                     }
                 case .weightHeavierThan(let target, _):
                     if let axis = face.weightAxis {
-                        if Int(axis.maximum.rounded()) <= target { return false }
-                    } else if Int(SearchToken.ruleWeight(of: face).rounded()) <= target {
+                        if axis.maximum.rounded() <= Double(target) { return false }
+                    } else if SearchToken.ruleWeight(of: face).rounded() <= Double(target) {
                         return false
                     }
                 default: break

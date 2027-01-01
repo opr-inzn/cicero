@@ -99,7 +99,7 @@ struct Describer {
         var object = JSONObject()
         object.set("name", face.styleName)
         object.set("postScriptName", face.postScriptName)
-        object.set("weight", min(max(Int(face.styleWeight.rounded()), 1), 1000))
+        object.set("weight", Int(min(max(1, face.styleWeight.rounded()), 1000)))
         object.set("italic", face.isItalic)
         object.set("width", min(max(face.width, 1), 9))
         switch libraryFace.state {
