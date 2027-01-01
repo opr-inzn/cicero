@@ -60,10 +60,7 @@ final class SQLiteFile {
         components.path = url.path
         guard let uri = components.string,
               sqlite3_open_v2(uri, &handle, SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI, nil) == SQLITE_OK
-        else {
-            sqlite3_close(handle)
-            throw Failure.unreadable
-        }
+        else { throw Failure.unreadable }
     }
 
     deinit {
