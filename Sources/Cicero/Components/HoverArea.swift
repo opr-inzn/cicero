@@ -38,6 +38,7 @@ struct PointerArea: NSViewRepresentable {
         private var isInside = false
         private var isTesting = false
         private var isWaiting = false
+        private var asksForFront = false
 
         override var isFlipped: Bool { true }
 
@@ -75,20 +76,32 @@ struct PointerArea: NSViewRepresentable {
 
         // Scrolling under a pointer that rests sends no mouse events.
         @objc private func scrolled() {
-            if isInside || isUnderPointer { checkSoon() }
+            let isOver = isInside ? isInBounds : isInFront
+            guard isOver || isInside else { return }
+            isInside = isOver
+            reportSoon()
         }
 
-        private var isUnderPointer: Bool {
-            guard let window, visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return false }
-            return isInside || NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+        private var isInBounds: Bool {
+            window.map { visibleRect.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        }
+
+        private var isInFront: Bool {
+            isInBounds && NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window?.windowNumber
         }
 
         func checkSoon() {
+            asksForFront = true
+            reportSoon()
+        }
+
+        private func reportSoon() {
             guard !isWaiting else { return }
             isWaiting = true
             DispatchQueue.main.async { [self] in
                 isWaiting = false
-                isInside = isUnderPointer
+                if asksForFront { isInside = isInFront }
+                asksForFront = false
                 onEvent?(self)
             }
         }
@@ -119,6 +132,7 @@ extension NSCursor {
 extension View {
     func onPointer(everyMove: Bool = false, isDragged: Bool = false, _ action: @escaping (Bool) -> Void) -> some View {
         overlay(PointerArea(isDragged: isDragged) { area in
+            guard area.window != nil || !everyMove else { return }
             let isOver = area.place != nil
             guard isOver != area.wasOver || isOver && everyMove else { return }
             area.wasOver = isOver
