@@ -75,6 +75,7 @@ final class RestingPointer {
         weak var row: Row?
     }
 
+    weak var area: PointerArea.Area?
     private var rows: [AnyHashable: Shown] = [:]
     private var current: Row?
     private var waiting: Task<Void, Never>?
@@ -99,6 +100,11 @@ final class RestingPointer {
     func reset() {
         waiting?.cancel()
         rest(on: nil)
+    }
+
+    func rowsChanged() {
+        reset()
+        area?.checkSoon()
     }
 
     private func rest(on id: AnyHashable?) {

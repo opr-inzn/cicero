@@ -74,12 +74,12 @@ struct PointerArea: NSViewRepresentable {
 
         // Scrolling under a pointer that rests sends no mouse events.
         @objc private func scrolled() {
-            guard let window else { return }
-            let isOver = visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-            guard isOver || isInside else { return }
-            if isOver, !isInside, NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) != window.windowNumber { return }
-            isInside = isOver
-            checkSoon()
+            if isInside || isUnderPointer { checkSoon() }
+        }
+
+        private var isUnderPointer: Bool {
+            guard let window, visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) else { return false }
+            return isInside || NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
         }
 
         func checkSoon() {
@@ -87,20 +87,29 @@ struct PointerArea: NSViewRepresentable {
             isWaiting = true
             DispatchQueue.main.async { [self] in
                 isWaiting = false
+                isInside = isUnderPointer
                 onEvent?(self)
             }
         }
     }
 
+    var resting: RestingPointer?
     let onEvent: (Area) -> Void
 
     func makeNSView(context: Context) -> Area { Area(options: .mouseMoved) }
 
     func updateNSView(_ view: Area, context: Context) {
+        resting?.area = view
         view.onEvent = onEvent
         guard view.isCovered != context.environment.isCovered else { return }
         view.isCovered.toggle()
         view.checkSoon()
+    }
+}
+
+extension NSCursor {
+    func giveBack() {
+        if NSCursor.current == self { NSCursor.arrow.set() }
     }
 }
 

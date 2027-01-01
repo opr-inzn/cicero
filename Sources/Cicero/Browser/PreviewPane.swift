@@ -355,7 +355,7 @@ private struct PaneDivider: View {
                     NSCursor.resizeUpDown.set()
                 } else {
                     isOver = false
-                    if !isResizing { NSCursor.arrow.set() }
+                    if !isResizing { NSCursor.resizeUpDown.giveBack() }
                 }
             }
             // Measured in the window, where the point doesn't move with the divider.
@@ -372,11 +372,11 @@ private struct PaneDivider: View {
             .onChange(of: isResizing) { _, now in
                 if !now {
                     finish()
-                    if !isOver { NSCursor.arrow.set() }
+                    if !isOver { NSCursor.resizeUpDown.giveBack() }
                 }
             }
             .onDisappear {
-                if isOver || isResizing { NSCursor.arrow.set() }
+                if isOver || isResizing { NSCursor.resizeUpDown.giveBack() }
             }
     }
 
