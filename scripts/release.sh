@@ -47,6 +47,8 @@ VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resource
 ./scripts/check-version.sh
 grep -qx "## $VERSION" CHANGELOG.md || { echo "Add a \"## $VERSION\" section to CHANGELOG.md first: What's New shows it." >&2; exit 1; }
 ./scripts/make-version-history.sh
+SOURCE=
+if [[ ! "$VERSION" =~ -nightly\.[0-9.]+$ ]]; then SOURCE=$(./scripts/release-check.sh source); fi
 echo "Releasing Cicero $VERSION, signed by $IDENTITY"
 
 notarize() {
@@ -75,6 +77,10 @@ notarize() {
 }
 
 SIGN_IDENTITY="$IDENTITY" ./scripts/build-app.sh
+if [[ -n "$SOURCE" && "$(./scripts/release-check.sh source)" != "$SOURCE" ]]; then
+    echo "The code changed during the build. Run this again." >&2
+    exit 1
+fi
 SYMBOLS="$VERSION-$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Resources/Info.plist)"
 ARCHIVE="${DSYM_ARCHIVE:-$HOME/Library/Application Support/Cicero Releases/dSYMs}"
 mkdir -p "$ARCHIVE"
@@ -97,4 +103,5 @@ xcrun stapler staple "$DMG"
 
 spctl --assess --type execute --verbose build/Cicero.app
 spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+if [[ -n "$SOURCE" ]]; then ./scripts/release-check.sh built "$DMG" "$SOURCE"; fi
 echo "Ready: $DMG — commit and push, then run ./scripts/publish.sh"

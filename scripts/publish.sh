@@ -15,6 +15,7 @@
 #                                         the earlier ones, and the notes, the feed and the tag move to it. Set it for release.sh too.
 #                                         The version must be the latest release. The feed goes last, so after a failure before it, run it again
 #   ./scripts/publish.sh --allow-unsigned publish even if the DMG isn't notarized
+#   CICERO_SKIP_CHECK="reason" ./scripts/publish.sh    publish a stable version whose code hasn't passed the release check (see release-check.sh)
 #   CICERO_BUILD_ONLY=1      for nightly.sh and stable.sh: the version, notes and version history aren't committed, and the
 #                            release is of HEAD, a commit on origin/main
 set -euo pipefail
@@ -65,6 +66,11 @@ elif gh release view "$TAG" >/dev/null 2>&1; then
     IN_PLACE=1
     [[ "$(git rev-parse "$TAG^{commit}")" == "$(git rev-parse HEAD)" ]] ||
         { echo "$TAG is published. To replace it in place, move the tag $TAG to HEAD and push it first." >&2; exit 1; }
+fi
+
+if [[ -z "$NIGHTLY" ]]; then
+    if [[ -n "${CICERO_BUILD_ONLY:-}" ]]; then ./scripts/release-check.sh require-update; else ./scripts/release-check.sh require; fi
+    ./scripts/release-check.sh from "$DMG"
 fi
 
 ./scripts/make-appcast.sh "$DMG"
@@ -140,4 +146,5 @@ else
         gh release create "$TAG" "${ASSETS[@]}" \
             --title "Cicero $VERSION" --notes "$NOTES" --target "$(git rev-parse HEAD)" --latest
     fi
+    ./scripts/release-check.sh skipped || echo "Couldn't save the reason in CICERO_SKIP_CHECK." >&2
 fi

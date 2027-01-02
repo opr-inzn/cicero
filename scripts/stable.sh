@@ -63,7 +63,8 @@ git merge-base --is-ancestor "v$NEWEST^{commit}" "$COMMIT" ||
 
 echo "Cicero $VERSION, the code of $NIGHTLY ($(git rev-parse --short "$COMMIT")), $(git rev-list --count "$LAST..$COMMIT") commits after $LAST. Its notes:"
 echo "$NOTES"
-[[ -z "$DRY_RUN" ]] || exit 0
+[[ -z "$DRY_RUN" ]] || { CICERO_SKIP_CHECK= ./scripts/release-check.sh require-update "$COMMIT" || true; exit 0; }
+./scripts/release-check.sh require-update "$COMMIT"
 
 PUBLISHED=
 WITH_VERSION=$(mktemp -t cicero-changelog)
@@ -103,6 +104,8 @@ PUBLISHED=1
 
 restore
 git checkout -q main
+git cat-file -e "$COMMIT:scripts/release-check.sh" 2>/dev/null || ./scripts/release-check.sh skipped "$COMMIT" ||
+    echo "Couldn't save the reason in CICERO_SKIP_CHECK." >&2
 
 blocks() {
     awk '
