@@ -287,7 +287,8 @@ public enum ProblemDetector {
         // Two designs can have one name and one version, as a display and a text cut a foundry never named apart.
         func isReplaced(_ path: String, by keeper: String) -> Bool {
             let version = versionNumber(of: path)
-            return !version.isEmpty && version.lexicographicallyPrecedes(versionNumber(of: keeper)) || identical.isIdenticalCopy(path, of: keeper)
+            return !version.isEmpty && FontVersion.trimmed(version).lexicographicallyPrecedes(FontVersion.trimmed(versionNumber(of: keeper)))
+                || identical.isIdenticalCopy(path, of: keeper)
         }
 
         func newest(of paths: [String]) -> Set<String> {
@@ -345,7 +346,10 @@ public enum ProblemDetector {
         for copies in styles.joined() {
             let keeper = context.keeper(of: copies)
             kept.insert(keeper)
-            for path in copies where path != keeper && !context.isReplaced(path, by: keeper) { different.insert(path) }
+            let own = ActiveSource.isAdobeFonts(keeper) ? copies.filter { !ActiveSource.isAdobeFonts($0) } : []
+            let compared = own.isEmpty ? keeper : context.keeper(of: own)
+            kept.insert(compared)
+            for path in copies where path != keeper && path != compared && !context.isReplaced(path, by: compared) { different.insert(path) }
         }
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()

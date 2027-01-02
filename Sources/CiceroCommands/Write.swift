@@ -435,7 +435,7 @@ public enum WriteRunner {
     private static func turnOff(_ targets: ActivationTargets, in context: LibraryContext, writer: Writer) async throws -> JSON {
         try targets.check(takesDocument: false)
         let found = try targets.find(in: context, allowingOnlineOnly: false)
-        let wanted = found.faces.withActiveCopies.filter(\.canDeactivate)
+        let wanted = found.faces.withActiveCopies().filter(\.canDeactivate)
         let records = writer.data.records
         let kept = ActivationEngine.inSharedAppFolders(wanted, records: records)
         let turning = wanted.filter { !kept.contains($0.face.path) || $0.position != .app }

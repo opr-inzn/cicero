@@ -274,6 +274,10 @@ enum FontVersion {
         return [Double(parts.count > 1 ? "\(major).\(parts[1])" : String(major)) ?? 0] + parts.dropFirst(2).compactMap { Double($0) }
     }
 
+    static func trimmed(_ number: [Double]) -> [Double] {
+        Array(number.prefix((number.lastIndex { $0 != 0 } ?? 0) + 1))
+    }
+
     static func precedes(_ a: String, _ b: String) -> Bool {
         number(a).lexicographicallyPrecedes(number(b))
     }
@@ -344,9 +348,10 @@ extension LibraryFace {
         return [self] + copies.map { $0.libraryFace(among: all) }
     }
 
-    fileprivate var withActiveCopies: [LibraryFace] {
-        guard state.isActive, !copies.isEmpty else { return [self] }
-        return [self] + everyCopy.dropFirst().filter { $0.state.isActive && $0.canDeactivate }
+    fileprivate func withActiveCopies(untilQuit: Bool) -> [LibraryFace] {
+        guard state.isActive, copies.contains(where: \.state.isActive) else { return [self] }
+        // Not a copy in an app's folder: turning it off would move the file out of there.
+        return [self] + everyCopy.dropFirst().filter { $0.state.isActive && $0.app == nil && $0.canDeactivate && (!untilQuit || $0.isOnUntilQuit) }
     }
 
     public func copy(where matches: (FaceCopy) -> Bool) -> LibraryFace? {
@@ -388,8 +393,8 @@ extension LibraryFace {
 }
 
 extension Sequence<LibraryFace> {
-    public var withActiveCopies: [LibraryFace] {
+    public func withActiveCopies(untilQuit: Bool = false) -> [LibraryFace] {
         var seen = Set<FaceID>()
-        return flatMap(\.withActiveCopies).filter { seen.insert($0.id).inserted }
+        return flatMap { $0.withActiveCopies(untilQuit: untilQuit) }.filter { seen.insert($0.id).inserted }
     }
 }

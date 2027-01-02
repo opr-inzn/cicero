@@ -571,7 +571,7 @@ extension AppModel {
                 return copies.isEmpty ? [face] : copies
             }.filter { seen.insert($0.id).inserted }
         } else {
-            expanded = onlyTheseFiles ? faces : faces.withActiveCopies
+            expanded = onlyTheseFiles ? faces : faces.withActiveCopies(untilQuit: showsTemporary)
         }
         let targets = expanded.filter(\.canDeactivate)
         guard !targets.isEmpty else {
@@ -2956,8 +2956,10 @@ extension AppModel {
     func deactivateFonts(in items: [SidebarItem]) {
         guard !refusesWhileReading() else { return }
         var seen = Set<FaceID>()
-        let faces = (faces(in: items.filter { $0.location == nil }, turningOn: false).withActiveCopies + faces(in: items.filter { $0.location != nil }, turningOn: false))
-            .filter { seen.insert($0.id).inserted }
+        let faces = items.flatMap { item in
+            let own = faces(in: [item], turningOn: false)
+            return item.location == nil ? own.withActiveCopies(untilQuit: item == .temporary) : own
+        }.filter { seen.insert($0.id).inserted }
         guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
         deactivate(faces, onlyTheseFiles: true)
     }
