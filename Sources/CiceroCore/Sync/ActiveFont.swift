@@ -195,7 +195,9 @@ public struct ActiveIntent: Sendable {
         var batches = [Date: [String: Bool]]()
         var stamps = [Date: SyncStamp]()
         let stillOn = Set(pending.filter { !$0.value.wantOn && !result.confirmedOff.contains($0.key) }.flatMap { path, entry in
-            entry.activeClick?.styles ?? styles[path] ?? Set(FontFileReader.faces(atPath: path).map(SharedActivation.key))
+            let source = result.records.office[path]?.path ?? path
+            let read = Reachability.isOnlineOnly(source) ? [] : FontFileReader.faces(atPath: source).map(SharedActivation.key)
+            return (entry.activeClick?.styles ?? []).union(styles[path] ?? []).union(read)
         })
         for (path, entry) in pending {
             guard let click = entry.activeClick, !result.failed.contains(path),
