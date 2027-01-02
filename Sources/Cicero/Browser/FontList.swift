@@ -614,10 +614,10 @@ struct FontList: View {
                     }
                 }
                 .scrollTargetLayout()
-                .onContinuousHover { phase in
-                    guard case .active(let place) = phase else { return pointer.moved { nil } }
-                    pointer.moved { Self.rowID(at: place.y, in: rows, starts: visualStarts, height: rowHeight) }
-                }
+                .overlay(PointerArea(resting: pointer) { area in
+                    guard area.window != nil, pointer.area === area else { return }
+                    pointer.moved { [weak area] in area?.place.flatMap { Self.rowID(at: $0.y, in: rows, starts: visualStarts, height: rowHeight) } }
+                })
                 // A new stack for each row height: a lazy stack keeps the old height of every row it hasn't drawn again, so rows above the top would no longer be one height and the scroll place couldn't be kept.
                 .id(rowHeight)
                 .padding(.bottom, 8)
@@ -678,10 +678,10 @@ struct FontList: View {
             model.selectedStyle = nil
             pointer.reset()
         }
-        .onChange(of: expandedIDs) { pointer.reset() }
-        .onChange(of: rowHeight) { pointer.reset() }
+        .onChange(of: expandedIDs) { pointer.rowsChanged() }
+        .onChange(of: rowHeight) { pointer.rowsChanged() }
         .onChange(of: FamilyOrder(families)) {
-            pointer.reset()
+            pointer.rowsChanged()
             guard !model.selectedStyles.isEmpty else { return }
             let shown = Set(families.map(\.id))
             var isHidden = { (style: SelectedStyle) in !shown.contains(style.familyID) }
@@ -1395,13 +1395,13 @@ struct ColumnDivider: View {
             .frame(maxHeight: .infinity)
             .contentShape(.rect)
             // Set by hand, as .pointerStyle(.columnResize) never showed here.
-            .onContinuousHover { phase in
-                if case .active = phase {
+            .onPointer(everyMove: true, isDragged: isResizing) { isInside in
+                if isInside {
                     isOver = true
                     NSCursor.columnResize.set()
                 } else {
                     isOver = false
-                    if !isResizing { NSCursor.arrow.set() }
+                    if !isResizing { NSCursor.columnResize.giveBack() }
                 }
             }
             .onTapGesture(count: 2, perform: fit)
@@ -1417,11 +1417,11 @@ struct ColumnDivider: View {
             .onChange(of: isResizing) { _, now in
                 if !now {
                     endResize()
-                    if !isOver { NSCursor.arrow.set() }
+                    if !isOver { NSCursor.columnResize.giveBack() }
                 }
             }
             .onDisappear {
-                if isOver || isResizing { NSCursor.arrow.set() }
+                if isOver || isResizing { NSCursor.columnResize.giveBack() }
             }
     }
 }
