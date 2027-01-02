@@ -344,6 +344,11 @@ extension LibraryFace {
         return [self] + copies.map { $0.libraryFace(among: all) }
     }
 
+    fileprivate var withActiveCopies: [LibraryFace] {
+        guard state.isActive, !copies.isEmpty else { return [self] }
+        return [self] + everyCopy.dropFirst().filter { $0.state.isActive && $0.canDeactivate }
+    }
+
     public func copy(where matches: (FaceCopy) -> Bool) -> LibraryFace? {
         let own = FaceCopy(self)
         if copies.isEmpty { return matches(own) ? self : nil }
@@ -379,5 +384,12 @@ extension LibraryFace {
         let rankA = LibraryScanner.copyRank(a.state, path: a.face.path)
         let rankB = LibraryScanner.copyRank(b.state, path: b.face.path)
         return rankA != rankB ? rankA < rankB : a.face.id < b.face.id
+    }
+}
+
+extension Sequence<LibraryFace> {
+    public var withActiveCopies: [LibraryFace] {
+        var seen = Set<FaceID>()
+        return flatMap(\.withActiveCopies).filter { seen.insert($0.id).inserted }
     }
 }

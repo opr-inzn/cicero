@@ -284,6 +284,12 @@ public enum ProblemDetector {
             }!
         }
 
+        // Two designs can have one name and one version, as a display and a text cut a foundry never named apart.
+        func isReplaced(_ path: String, by keeper: String) -> Bool {
+            let version = versionNumber(of: path)
+            return !version.isEmpty && version.lexicographicallyPrecedes(versionNumber(of: keeper)) || identical.isIdenticalCopy(path, of: keeper)
+        }
+
         func newest(of paths: [String]) -> Set<String> {
             let numbers = paths.map(versionNumber)
             guard let top = numbers.max(by: { $0.lexicographicallyPrecedes($1) }), numbers.contains(where: { $0.lexicographicallyPrecedes(top) }) else { return [] }
@@ -334,11 +340,17 @@ public enum ProblemDetector {
             styles.append(copies)
         }
         // The copy each style keeps, of every family: a collection one family keeps can be another's extra copy.
-        let kept = Set(styles.joined().map { context.keeper(of: $0) })
+        var kept = Set<String>()
+        var different = Set<String>()
+        for copies in styles.joined() {
+            let keeper = context.keeper(of: copies)
+            kept.insert(keeper)
+            for path in copies where path != keeper && !context.isReplaced(path, by: keeper) { different.insert(path) }
+        }
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()
         for index in problems.indices {
-            for path in problems[index].files.map(\.path) where !kept.contains(path) && !ActivationEngine.isProtected(path) {
+            for path in problems[index].files.map(\.path) where !kept.contains(path) && !different.contains(path) && !ActivationEngine.isProtected(path) {
                 guard context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs) else { continue }
                 problems[index].extraCopies.append(path)
             }

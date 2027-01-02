@@ -109,11 +109,12 @@ extension ActivationEngine {
             files[path] = value
             return value
         }
+        let turningOff = Set(faces.map { sources[$0.face.path] ?? $0.face.path })
         var seen = Set<FaceKey>()
         for face in faces where face.state.isActive && face.state.temporaryScope == nil && hasCopies(face) {
             let key = FaceKey(face.face)
             let path = sources[face.face.path] ?? face.face.path
-            if face.copies.contains(where: { $0.state.isActive && (sources[$0.face.path] ?? $0.face.path) != path }) {
+            if face.copies.contains(where: { $0.state.isActive && !turningOff.contains(sources[$0.face.path] ?? $0.face.path) }) {
                 result.ambiguous.insert(key)
                 continue
             }

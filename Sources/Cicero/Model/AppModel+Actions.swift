@@ -561,7 +561,7 @@ extension AppModel {
         deactivate(families.flatMap(\.faces), inShownLocation: inShownLocation ?? !shownPlaces.isEmpty)
     }
 
-    func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false) {
+    func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false, onlyTheseFiles: Bool = false) {
         guard !refusesWhileReading(faces) else { return }
         let expanded: [LibraryFace]
         if inShownLocation, let matches = copyMatcher(for: shownPlaces) {
@@ -571,7 +571,7 @@ extension AppModel {
                 return copies.isEmpty ? [face] : copies
             }.filter { seen.insert($0.id).inserted }
         } else {
-            expanded = faces
+            expanded = onlyTheseFiles ? faces : faces.withActiveCopies
         }
         let targets = expanded.filter(\.canDeactivate)
         guard !targets.isEmpty else {
@@ -2955,9 +2955,11 @@ extension AppModel {
 
     func deactivateFonts(in items: [SidebarItem]) {
         guard !refusesWhileReading() else { return }
-        let faces = faces(in: items, turningOn: false)
+        var seen = Set<FaceID>()
+        let faces = (faces(in: items.filter { $0.location == nil }, turningOn: false).withActiveCopies + faces(in: items.filter { $0.location != nil }, turningOn: false))
+            .filter { seen.insert($0.id).inserted }
         guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
-        deactivate(faces)
+        deactivate(faces, onlyTheseFiles: true)
     }
 
     // MARK: Smart sets
@@ -3654,7 +3656,7 @@ extension AppModel {
         case .deactivate(let ids):
             let ids = Set(ids)
             let faces = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { ids.contains($0.id) }
-            if !faces.isEmpty { deactivate(faces) }
+            if !faces.isEmpty { deactivate(faces, onlyTheseFiles: true) }
         case .forgetInPlace(let path):
             enqueue { model in
                 model.data.records = await model.engine.forgetInPlace([path], records: model.data.records)
