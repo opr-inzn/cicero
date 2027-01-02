@@ -289,6 +289,8 @@ public struct FontFace: Hashable, Codable, Sendable, Identifiable {
         axes.contains { $0.tag == "opsz" }
     }
 
+    var isNameless: Bool { familyName.allSatisfy { $0 == "." || $0.isWhitespace } }
+
     public var displayFamilyName: String {
         LocalizedNames.name(in: localizedFamilyNames) ?? familyName
     }

@@ -3713,7 +3713,7 @@ extension AppModel {
         let paths = chosen.filter { seen.insert($0).inserted }
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library, office: data.records.office) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
-        if !problems.contains(where: { $0.kind == .unreadable }) {
+        if !problems.contains(where: { [.unreadable, .withoutName].contains($0.kind) }) {
             plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
         }
         ask(about: plan)

@@ -10941,6 +10941,16 @@
         }
       }
     },
+    "Fonts Without a Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schriften ohne Namen"
+          }
+        }
+      }
+    },
     "Fonts you add to your Mac appear here, the latest first.": {
       "localizations": {
         "de": {
@@ -11973,6 +11983,16 @@
         }
       }
     },
+    "No name inside, so apps can’t use it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enthält keinen Namen, sodass Apps sie nicht verwenden können."
+          }
+        }
+      }
+    },
     "Share 1 font from this backup with your other Macs?": {
       "localizations": {
         "de": {
@@ -11989,6 +12009,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ Schriften aus dieser Sicherung mit Ihren anderen Macs teilen?"
+          }
+        }
+      }
+    },
+    "These font files have no name inside, so macOS hides them and apps can’t use them. A newer version from the foundry may have one. Select any you want to move to the Trash.": {
+      "localizations": {
+        "en-GB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These font files have no name inside, so macOS hides them and apps can’t use them. A newer version from the foundry may have one. Select any you want to move to the Bin."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Schriftdateien enthalten keinen Namen, sodass macOS sie ausblendet und Apps sie nicht verwenden können. Eine neuere Version des Herstellers enthält möglicherweise einen. Wählen Sie alle aus, die in den Papierkorb bewegt werden sollen."
           }
         }
       }

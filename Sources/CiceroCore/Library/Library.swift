@@ -90,6 +90,7 @@ struct ScanDigest: Equatable, Sendable {
 public struct Library: Sendable {
     public let families: [Family]
     public let unreadableFiles: [String]
+    public let namelessFiles: [String]
     public let activePaths: Set<String>
     public let fingerprint: Int
     fileprivate(set) var changedAtLaunch: Set<String> = []
@@ -193,7 +194,7 @@ public struct Library: Sendable {
             listed.append(self.family(family.id) ?? family)
             if let after = gone[family.id] { listed += after }
         }
-        let shown = Library(families: listed, unreadableFiles: part.unreadableFiles, activePaths: part.activePaths,
+        let shown = Library(families: listed, unreadableFiles: part.unreadableFiles, namelessFiles: part.namelessFiles, activePaths: part.activePaths,
                             fingerprint: hasher.finalize(), unavailableFolders: part.unavailableFolders, onlineOnlyFiles: part.onlineOnlyFiles,
                             offlineFamilies: part.offlineFamilies, offlinePaths: part.offlinePaths, onlineOnlyFamilies: part.onlineOnlyFamilies,
                             neverOnDisk: part.neverOnDisk, goneFiles: part.goneFiles, watchedFolders: part.cache.watchedFolders)
@@ -205,12 +206,13 @@ public struct Library: Sendable {
         cache === other.cache
     }
 
-    public init(families: [Family], unreadableFiles: [String], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
+    public init(families: [Family], unreadableFiles: [String], namelessFiles: [String] = [], activePaths: Set<String>, fingerprint: Int, changedPaths: Set<String> = [],
                 unavailableFolders: [UUID: FolderAvailability] = [:], onlineOnlyFiles: [UUID: [String]] = [:], offlineFamilies: Set<String> = [],
                 offlinePaths: Set<String> = [], onlineOnlyFamilies: [String: [String]] = [:], neverOnDisk: Set<String> = [], goneFiles: Set<String> = [],
                 watchedFolders: [WatchedFolder] = []) {
         self.families = families
         self.unreadableFiles = unreadableFiles
+        self.namelessFiles = namelessFiles
         self.activePaths = activePaths
         self.fingerprint = fingerprint
         self.changedPaths = changedPaths
@@ -2189,7 +2191,7 @@ public final class LibraryScanner: Sendable {
     }
 
     private static func savesAlike(_ a: Library, _ b: Library) -> Bool {
-        a.families == b.families && a.unreadableFiles == b.unreadableFiles && a.activePaths == b.activePaths
+        a.families == b.families && a.unreadableFiles == b.unreadableFiles && a.namelessFiles == b.namelessFiles && a.activePaths == b.activePaths
             && a.unavailableFolders == b.unavailableFolders && a.onlineOnlyFiles == b.onlineOnlyFiles
             && a.offlineFamilies == b.offlineFamilies && a.offlinePaths == b.offlinePaths
             && a.onlineOnlyFamilies == b.onlineOnlyFamilies && a.neverOnDisk == b.neverOnDisk
@@ -2210,6 +2212,7 @@ public final class LibraryScanner: Sendable {
         var candidates: [FaceKey: [Candidate]] = [:]
         candidates.reserveCapacity(files.values.reduce(0) { $0 + $1.faces.count })
         var unreadable: [String] = []
+        var nameless: [String] = []
         var activePaths = Set<String>()
         activePaths.reserveCapacity(found.count)
         for (path, file) in found {
@@ -2217,6 +2220,10 @@ public final class LibraryScanner: Sendable {
             guard let cached = files[path] else { continue }
             guard !cached.faces.isEmpty else {
                 unreadable.append(path)
+                continue
+            }
+            guard !cached.faces.allSatisfy(\.isNameless) else {
+                nameless.append(path)
                 continue
             }
             let state = Self.faceState(of: path, file: file, locations: locations, records: input.records)
@@ -2291,6 +2298,7 @@ public final class LibraryScanner: Sendable {
             }
         }
         unreadable.sort()
+        nameless.sort()
 
         var offline = Set<String>()
         var offlinePaths = Set<String>()
@@ -2349,13 +2357,14 @@ public final class LibraryScanner: Sendable {
         }
 
         hasher.combine(unreadable)
+        if !nameless.isEmpty { hasher.combine(nameless) }
         hasher.combine(reach.folders)
         hasher.combine(reach.onlineOnly)
         hasher.combine(offline)
         hasher.combine(neverOnDisk)
         hasher.combine(reach.goneFiles)
         for path in reach.unread.sorted() { hasher.combine(path) }
-        let library = Library(families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
+        let library = Library(families: families, unreadableFiles: unreadable, namelessFiles: nameless, activePaths: activePaths, fingerprint: hasher.finalize(), changedPaths: [],
                               unavailableFolders: reach.folders, onlineOnlyFiles: reach.onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                               onlineOnlyFamilies: onlineOnlyFamilies.mapValues { $0.sorted() }, neverOnDisk: neverOnDisk, goneFiles: reach.goneFiles,
                               watchedFolders: input.folders)
@@ -2597,7 +2606,7 @@ extension Library {
             return Family(name: family.id, faces: faces, state: LibraryScanner.familyState(of: faces),
                           folderIDs: family.folderIDs, manufacturer: family.manufacturer)
         }
-        var result = Library(families: visible, unreadableFiles: unreadableFiles, activePaths: activePaths,
+        var result = Library(families: visible, unreadableFiles: unreadableFiles, namelessFiles: namelessFiles, activePaths: activePaths,
                              fingerprint: fingerprint ^ hidden.hashValue, changedPaths: changedPaths, unavailableFolders: unavailableFolders,
                              onlineOnlyFiles: onlineOnlyFiles, offlineFamilies: offlineFamilies, offlinePaths: offlinePaths,
                              onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk, goneFiles: goneFiles, watchedFolders: folders)
