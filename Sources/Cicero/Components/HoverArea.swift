@@ -32,6 +32,7 @@ struct HoverArea: NSViewRepresentable {
 struct PointerArea: NSViewRepresentable {
     final class Area: HoverArea.Area {
         var onEvent: ((Area) -> Void)?
+        weak var resting: RestingPointer?
         var isCovered = false
         var isDragged = false
         fileprivate var wasOver = false
@@ -69,7 +70,13 @@ struct PointerArea: NSViewRepresentable {
             if window == nil {
                 isInside = false
                 checkSoon()
-            } else if let clip = enclosingScrollView?.contentView {
+                return
+            }
+            if let resting {
+                resting.area = self
+                checkSoon()
+            }
+            if let clip = enclosingScrollView?.contentView {
                 NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: clip)
             }
         }
@@ -113,7 +120,7 @@ struct PointerArea: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Area {
         let view = Area(options: .mouseMoved)
-        resting?.area = view
+        view.resting = resting
         return view
     }
 
