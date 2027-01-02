@@ -24,7 +24,7 @@ struct Cicero: AsyncParsableCommand {
         do {
             command = try parseAsRoot(arguments)
         } catch {
-            guard exitCode(for: error) == .validationFailure else { Self.exit(withError: error) }
+            guard exitCode(for: error) == .validationFailure else { end(with: error) }
             if arguments.prefix(while: { $0 != "--" }).contains("--json") {
                 print(CommandError(.invalidArgument, message(for: error)).json.text())
             } else {
@@ -40,8 +40,16 @@ struct Cicero: AsyncParsableCommand {
                 try command.run()
             }
         } catch {
-            Self.exit(withError: error)
+            end(with: error)
         }
+    }
+
+    private static func end(with error: Error) -> Never {
+        let code = exitCode(for: error)
+        guard !code.isSuccess else { Self.exit(withError: error) }
+        let text = fullMessage(for: error)
+        if !text.isEmpty { StandardError.write(text + "\n") }
+        Self.exit(withError: code)
     }
 }
 
@@ -112,7 +120,11 @@ func answer(_ common: CommonOptions, text: (JSON) -> String, exitCode: (JSON) ->
     let start = ContinuousClock.now
     let result: JSON
     do {
+        // macOS writes here too, like Core Graphics about a damaged PDF, and without a reader that would end a change halfway.
+        let before = signal(SIGPIPE, SIG_IGN)
+        defer { signal(SIGPIPE, before) }
         result = try await work()
+        signal(SIGPIPE, before)
         WaitHint.pause()
         print(common.json ? result.text() : text(result))
         if common.debug { StandardError.write("Took \(ContinuousClock.now - start).\n") }
