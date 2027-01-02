@@ -106,7 +106,7 @@ extension AppModel {
                 model.fetchSharedFonts()
             }
             let on = matches.filter { $0.action == .turnOn }
-            let off = matches.filter { $0.action == .turnOff }
+            let off = matches.filter { $0.action == .turnOff }.sorted { $0.path < $1.path }
             var done = matches.filter { $0.action == .done }.flatMap(\.edits)
             var applied = [ActiveFont.Match]()
             if !on.isEmpty {
@@ -122,15 +122,16 @@ extension AppModel {
             if !off.isEmpty, await model.prepareActivation() {
                 let links = model.linkedStyles
                 let beforeOff = await model.engine.captureVersions(off.flatMap(\.faces), records: model.data.records)
-                for item in off {
-                    guard await service.currentActive(item.edits, root: root), model.sharedScan == scan,
+                for start in stride(from: 0, to: off.count, by: 100) {
+                    let group = off[start..<min(start + 100, off.count)]
+                    guard await service.currentActive(group.flatMap(\.edits), root: root), model.sharedScan == scan,
                           model.syncOn, model.activeSync, model.sharedRoot == root else { break }
-                    if model.versionBlocker(item.faces, apps: Self.runningApps(), links: links) != nil {
-                        model.blockedActiveOff = true
-                        continue
-                    }
+                    let apps = Self.runningApps()
+                    let ready = group.filter { model.versionBlocker($0.faces, apps: apps, links: links) == nil }
+                    if ready.count < group.count { model.blockedActiveOff = true }
+                    guard !ready.isEmpty else { continue }
                     let before = model.data.records
-                    let result = await model.engine.releaseActive(item.path, records: before)
+                    let result = await model.engine.releaseActive(Set(ready.map(\.path)), records: before)
                     guard model.data.records == before else {
                         model.checkedActive = []
                         model.activeCheckAgain = true
@@ -138,8 +139,10 @@ extension AppModel {
                     }
                     model.data.records = result.records
                     if result.records != before, !(await model.saveSync()) { return }
-                    if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
-                    else { model.heldActive.formUnion(item.edits) }
+                    for item in ready {
+                        if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
+                        else { model.heldActive.formUnion(item.edits) }
+                    }
                 }
                 let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
                 await model.engine.rememberVersions(beforeOff, confirmed: released)

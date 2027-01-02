@@ -224,13 +224,18 @@ extension ActivationEngine {
     }
 
     @concurrent public func releaseActive(_ path: String, records: ActivationRecords) async -> SettleResult {
-        guard records.temporary[path] == nil, records.unsettled[path] == nil else {
-            return SettleResult(records: records, failed: [path])
-        }
+        await releaseActive([path], records: records)
+    }
+
+    @concurrent public func releaseActive(_ paths: Set<String>, records: ActivationRecords) async -> SettleResult {
+        let ready = paths.filter { records.temporary[$0] == nil && records.unsettled[$0] == nil }
+        let refused = paths.subtracting(ready)
+        guard !ready.isEmpty else { return SettleResult(records: records, failed: refused) }
         var copy = records
-        copy.unsettled[path] = .capture(path, wantOn: false)
-        var result = await settle([path], records: copy)
+        copy.unsettled.merge(await UnsettledEntry.capture(ready, wantOn: false)) { _, new in new }
+        var result = await settle(ready, records: copy)
         result.records.unsettled = records.unsettled
+        result.failed.formUnion(refused)
         return result
     }
 }
@@ -310,10 +315,6 @@ extension ActiveFont {
             if !edit.on, !used.isEmpty {
                 let permanent = used.filter { records.temporary[$0] == nil }
                 guard permanent.allSatisfy({ records.unsettled[$0] == nil }) else { continue }
-                if permanent.count > 1 {
-                    let stamps = permanent.compactMap { SharedFontStamp(records.office[$0]?.path ?? $0) }
-                    guard stamps.count == permanent.count, Set(stamps).count == 1 else { continue }
-                }
                 for path in permanent { found[path, default: []].append(edit) }
                 if !permanent.isEmpty { continue }
             }
