@@ -329,13 +329,18 @@ import CiceroCore
                         if !explicit && (service || !recorded) && !SyncPlace.directory(root.url) { return [] }
                         if service && !on && !picked && root.isDisconnected { return [] }
                         let place: SyncPlace
+                        let deadline = ContinuousClock.now + .seconds(2)
                         do {
+                            SyncPlace.fetchNames(in: root.url, until: deadline)
                             try root.checkRoot()
                             guard let folder = service ? root.serviceFolder() : root else {
                                 if explicit { throw CocoaError(.fileReadUnknown) }
                                 return []
                             }
-                            if folder != root { try folder.checkRoot() }
+                            if folder != root {
+                                SyncPlace.fetchNames(in: folder.url, until: deadline)
+                                try folder.checkRoot()
+                            }
                             place = folder
                         } catch {
                             let denied = (error as? CocoaError)?.code == .fileReadNoPermission
@@ -556,15 +561,20 @@ import CiceroCore
                     }
                     guard await confirmNewLibrary(model, revision: revision),
                           selected?.id == row.id, selected?.unavailable == false else { return }
-                    let verified: ([SyncPlace], URL)? = await check {
+                    let verified: ([SyncPlace], Bool, URL)? = await check {
                         guard SyncPlace.directory(place.url.resolvingSymlinksInPath()) else { return nil }
-                        return (SyncPlace.libraries(in: place, limit: 600), place.library(current: old, service: row.service))
+                        let (found, isComplete) = await SyncPlace.searching(in: place, limit: 600, opening: .seconds(5))
+                        return (found, isComplete, place.library(current: old, service: row.service))
                     }
-                    guard let (found, destination) = verified else { return }
+                    guard let (found, isComplete, destination) = verified else { return }
                     if found.count == 1, let match = found.first { return offer(match.url, name: place.name) }
                     guard found.isEmpty, destination.path == root.path, model.canStartSync, current == model.data.fontLibrary, !model.syncOn else {
                         message = found.isEmpty ? String(localized: "Couldn’t turn on sync. Try again.") : String(localized: "Choose one of the libraries inside this folder.")
                         return
+                    }
+                    if !isComplete, !isArriving {
+                        guard model.canAskAboutSync(revision), model.confirmLibraryDestination(place.url, starting: true),
+                              model.canStartSync, current == model.data.fontLibrary, !model.syncOn, selected?.id == row.id else { return }
                     }
                     let asked = fonts
                     let inPlace = root.path == old?.path
