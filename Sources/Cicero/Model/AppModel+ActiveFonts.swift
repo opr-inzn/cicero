@@ -122,13 +122,20 @@ extension AppModel {
             if !off.isEmpty, await model.prepareActivation() {
                 let links = model.linkedStyles
                 let beforeOff = await model.engine.captureVersions(off.flatMap(\.faces), records: model.data.records)
+                var blocked = Set<ActiveFont>()
                 for start in stride(from: 0, to: off.count, by: 100) {
                     let group = off[start..<min(start + 100, off.count)]
                     guard await service.currentActive(group.flatMap(\.edits), root: root), model.sharedScan == scan,
                           model.syncOn, model.activeSync, model.sharedRoot == root else { break }
                     let apps = Self.runningApps()
-                    let ready = group.filter { model.versionBlocker($0.faces, apps: apps, links: links) == nil }
-                    if ready.count < group.count { model.blockedActiveOff = true }
+                    let (ready, waiting) = group.reduce(into: ([ActiveFont.Match](), [ActiveFont.Match]())) { lists, item in
+                        if model.versionBlocker(item.faces, apps: apps, links: links) == nil { lists.0.append(item) } else { lists.1.append(item) }
+                    }
+                    if !waiting.isEmpty {
+                        model.blockedActiveOff = true
+                        blocked.formUnion(waiting.flatMap(\.edits))
+                        model.heldActive.subtract(blocked)
+                    }
                     guard !ready.isEmpty else { continue }
                     let before = model.data.records
                     let result = await model.engine.releaseActive(Set(ready.map(\.path)), records: before)
@@ -141,7 +148,7 @@ extension AppModel {
                     if result.records != before, !(await model.saveSync()) { return }
                     for item in ready {
                         if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
-                        else { model.heldActive.formUnion(item.edits) }
+                        else { model.heldActive.formUnion(Set(item.edits).subtracting(blocked)) }
                     }
                 }
                 let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))

@@ -160,6 +160,7 @@ public enum ProblemDetector {
         let identical = IdenticalCopyCache()
         var copies: SpareCopies
         private var versions: [String: String?] = [:]
+        private var mixedVersions = Set<String>()
 
         init(library: Library, data: UserData, locations: Locations, fileForName: @escaping (String) -> String?) {
             self.library = library
@@ -170,14 +171,17 @@ public enum ProblemDetector {
             fontFiles = Set(data.fontFiles)
             copies = SpareCopies(library)
             var knownVersions: [String: String?] = [:]
+            func note(_ face: FontFace) {
+                if let index = knownVersions.index(forKey: face.path) {
+                    if knownVersions.values[index] != face.version { mixedVersions.insert(face.path) }
+                } else {
+                    knownVersions.updateValue(face.version, forKey: face.path)
+                }
+            }
             for family in library.families {
                 for face in family.faces {
-                    if knownVersions.index(forKey: face.face.path) == nil {
-                        knownVersions.updateValue(face.face.version, forKey: face.face.path)
-                    }
-                    for copy in face.copies where knownVersions.index(forKey: copy.face.path) == nil {
-                        knownVersions.updateValue(copy.face.version, forKey: copy.face.path)
-                    }
+                    note(face.face)
+                    for copy in face.copies { note(copy.face) }
                 }
             }
             versions = knownVersions
@@ -290,7 +294,7 @@ public enum ProblemDetector {
         // Two designs can have one name and one version, as a display and a text cut a foundry never named apart.
         func isReplaced(_ path: String, by keeper: String) -> Bool {
             let version = versionNumber(of: path)
-            return !version.isEmpty && FontVersion.trimmed(version).lexicographicallyPrecedes(FontVersion.trimmed(versionNumber(of: keeper)))
+            return !version.isEmpty && mixedVersions.isDisjoint(with: [path, keeper]) && FontVersion.trimmed(version).lexicographicallyPrecedes(FontVersion.trimmed(versionNumber(of: keeper)))
                 || identical.isIdenticalCopy(path, of: keeper)
         }
 
