@@ -115,6 +115,7 @@ enum LibraryCache {
         } else {
             writer.write(UInt8(0))
         }
+        writer.write(library.namelessFiles)
         return writer.data
     }
 
@@ -211,8 +212,9 @@ enum LibraryCache {
                     let locale = try reader.string()
                     digest = ScanDigest(high: high, low: low, locale: locale)
                 }
+                let nameless = savedVersion == version && reader.remaining > 0 ? try reader.strings() : []
                 let library = Library(
-                    families: families, unreadableFiles: unreadable, activePaths: activePaths, fingerprint: fingerprint,
+                    families: families, unreadableFiles: unreadable, namelessFiles: nameless, activePaths: activePaths, fingerprint: fingerprint,
                     unavailableFolders: unavailable, onlineOnlyFiles: onlineOnly, offlineFamilies: offline, offlinePaths: offlinePaths,
                     onlineOnlyFamilies: onlineOnlyFamilies, neverOnDisk: neverOnDisk
                 )

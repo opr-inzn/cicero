@@ -68,6 +68,10 @@ With more than one missing item, **Forget All** at the top forgets them all at o
 
 Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash. None are selected at first.
 
+## Fonts Without a Name
+
+These font files have no name inside, only a period for example, so macOS hides them and apps can’t use them. That’s why they aren’t in your library. They’re often early or trial versions, and a newer version from the foundry may have a name. Select any you want to move to the Trash. None are selected at first.
+
 ## Unavailable Fonts
 
 These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. A disk that isn’t connected says “Disk “Server” isn’t connected”. A location that can’t be found or read says ““Client Fonts” can’t be found” or “No access to “Client Fonts””.

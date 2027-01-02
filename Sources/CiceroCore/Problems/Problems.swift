@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 public enum ProblemKind: String, CaseIterable, Sendable {
-    case installedTwice, missing, unreadable, external, duplicates, sharedNames
+    case installedTwice, missing, unreadable, withoutName, external, duplicates, sharedNames
 
     public var isMinor: Bool { self == .sharedNames }
 
@@ -13,6 +13,7 @@ public enum ProblemKind: String, CaseIterable, Sendable {
         case .sharedNames: String(localized: "Shared Style Names")
         case .missing: String(localized: "Missing Files")
         case .unreadable: String(localized: "Damaged or Unreadable Files")
+        case .withoutName: String(localized: "Fonts Without a Name")
         case .external: String(localized: "Unavailable Fonts")
         }
     }
@@ -27,6 +28,8 @@ public enum ProblemKind: String, CaseIterable, Sendable {
             String(localized: "Cicero remembers these files or families, but they can’t be found. They may have been moved or deleted.")
         case .unreadable:
             String(localized: "Cicero couldn’t read these files. They may be damaged or not valid font files. Select any you want to move to the Trash.")
+        case .withoutName:
+            String(localized: "These font files have no name inside, so macOS hides them and apps can’t use them. A newer version from the foundry may have one. Select any you want to move to the Trash.")
         case .external:
             String(localized: "These fonts are installed from their own folder on a disk or location that isn’t available now, so they’re inactive. Connect the disk or make the location available again, or forget them if it’s gone for good.")
         }
@@ -127,7 +130,7 @@ public enum ProblemDetector {
             context.copies.shared = data.fontLibrary?.path
             context.copies.previewOnline = true
         }
-        var problems = installedTwice(&context, versions: versions) + sharedNames(&context) + duplicates(&context, syncing: syncing, versions: versions) + missing(&context, syncing: syncing) + unreadable(&context) + external(&context)
+        var problems = installedTwice(&context, versions: versions) + sharedNames(&context) + duplicates(&context, syncing: syncing, versions: versions) + missing(&context, syncing: syncing) + unreadable(&context) + withoutName(&context) + external(&context)
         context.identical.prune()
         let order = Dictionary(uniqueKeysWithValues: ProblemKind.allCases.enumerated().map { ($1, $0) })
         problems.sort { a, b in
@@ -157,6 +160,7 @@ public enum ProblemDetector {
         let identical = IdenticalCopyCache()
         var copies: SpareCopies
         private var versions: [String: String?] = [:]
+        private var mixedVersions = Set<String>()
 
         init(library: Library, data: UserData, locations: Locations, fileForName: @escaping (String) -> String?) {
             self.library = library
@@ -167,14 +171,17 @@ public enum ProblemDetector {
             fontFiles = Set(data.fontFiles)
             copies = SpareCopies(library)
             var knownVersions: [String: String?] = [:]
+            func note(_ face: FontFace) {
+                if let index = knownVersions.index(forKey: face.path) {
+                    if knownVersions.values[index] != face.version { mixedVersions.insert(face.path) }
+                } else {
+                    knownVersions.updateValue(face.version, forKey: face.path)
+                }
+            }
             for family in library.families {
                 for face in family.faces {
-                    if knownVersions.index(forKey: face.face.path) == nil {
-                        knownVersions.updateValue(face.face.version, forKey: face.face.path)
-                    }
-                    for copy in face.copies where knownVersions.index(forKey: copy.face.path) == nil {
-                        knownVersions.updateValue(copy.face.version, forKey: copy.face.path)
-                    }
+                    note(face.face)
+                    for copy in face.copies { note(copy.face) }
                 }
             }
             versions = knownVersions
@@ -284,6 +291,13 @@ public enum ProblemDetector {
             }!
         }
 
+        // Two designs can have one name and one version, as a display and a text cut a foundry never named apart.
+        func isReplaced(_ path: String, by keeper: String) -> Bool {
+            let version = versionNumber(of: path)
+            return !version.isEmpty && mixedVersions.isDisjoint(with: [path, keeper]) && FontVersion.trimmed(version).lexicographicallyPrecedes(FontVersion.trimmed(versionNumber(of: keeper)))
+                || identical.isIdenticalCopy(path, of: keeper)
+        }
+
         func newest(of paths: [String]) -> Set<String> {
             let numbers = paths.map(versionNumber)
             guard let top = numbers.max(by: { $0.lexicographicallyPrecedes($1) }), numbers.contains(where: { $0.lexicographicallyPrecedes(top) }) else { return [] }
@@ -334,11 +348,20 @@ public enum ProblemDetector {
             styles.append(copies)
         }
         // The copy each style keeps, of every family: a collection one family keeps can be another's extra copy.
-        let kept = Set(styles.joined().map { context.keeper(of: $0) })
+        var kept = Set<String>()
+        var different = Set<String>()
+        for copies in styles.joined() {
+            let keeper = context.keeper(of: copies)
+            kept.insert(keeper)
+            let own = ActiveSource.isAdobeFonts(keeper) ? copies.filter { !ActiveSource.isAdobeFonts($0) } : []
+            let compared = own.isEmpty ? keeper : context.keeper(of: own)
+            kept.insert(compared)
+            for path in copies where path != keeper && path != compared && !context.isReplaced(path, by: compared) { different.insert(path) }
+        }
         var removed = Set<String>()
         var removedIDs = Set<SpareCopies.FileID>()
         for index in problems.indices {
-            for path in problems[index].files.map(\.path) where !kept.contains(path) && !ActivationEngine.isProtected(path) {
+            for path in problems[index].files.map(\.path) where !kept.contains(path) && !different.contains(path) && !ActivationEngine.isProtected(path) {
                 guard context.copies.takeIfSpare(path, removed: &removed, removedIDs: &removedIDs) else { continue }
                 problems[index].extraCopies.append(path)
             }
@@ -668,6 +691,21 @@ public enum ProblemDetector {
         }
     }
 
+    // MARK: Without a name
+
+    private static func withoutName(_ context: inout Context) -> [Problem] {
+        context.library.namelessFiles.filter { !ActivationEngine.isProtected($0) }.map { path in
+            let styles = Reachability.isOnlineOnly(path) ? 0 : FontFileReader.faces(atPath: path).count
+            let detail = styles == 0 ? "" : styles == 1 ? String(localized: "1 style") : String(localized: "\(styles.plain) styles")
+            return Problem(
+                id: "withoutName.\(path)", kind: .withoutName, title: (path as NSString).lastPathComponent,
+                summary: String(localized: "No name inside, so apps can’t use it."),
+                files: [ProblemFile(path: path, version: nil, modified: Context.modified(path), detail: detail)],
+                fixes: [.reveal([path])], fileFixes: [:], trashable: [path]
+            )
+        }
+    }
+
     // MARK: External
 
     private static func external(_ context: inout Context) -> [Problem] {
@@ -748,6 +786,7 @@ struct SpareCopies: Sendable {
     private var faces: [String: Set<FaceKey>] = [:]
     private var files: [FaceKey: [String]] = [:]
     private let unreadable: Set<String>
+    private let nameless: Set<String>
     private var faceCounts: [String: Int] = [:]
     private var fileIDs: [String: FileID?] = [:]
 
@@ -757,6 +796,7 @@ struct SpareCopies: Sendable {
     init(_ library: Library, countingAdobeFonts: Bool = false, shared: String? = nil) {
         self.shared = shared
         unreadable = Set(library.unreadableFiles)
+        nameless = Set(library.namelessFiles)
         for family in library.families {
             for face in family.faces {
                 let key = FaceKey(face.face)
@@ -776,7 +816,7 @@ struct SpareCopies: Sendable {
         for path in paths {
             guard let known = faces[path], !known.isEmpty else {
                 // A file nothing could read, and still can't, holds nothing to lose. One the library knows nothing else about holds something unknown.
-                if unreadable.contains(path) && faceCount(of: path) == 0 { continue }
+                if holdsNothing(path) { continue }
                 return false
             }
             // More faces in the file than the library lists: one of them may be nowhere else.
@@ -792,7 +832,7 @@ struct SpareCopies: Sendable {
         if let known, !known.isEmpty {
             guard let count = faceCount(of: path), count > 0, count <= known.count else { return false }
         } else {
-            guard unreadable.contains(path) && faceCount(of: path) == 0 else { return false }
+            guard holdsNothing(path) else { return false }
             removed.insert(path)
             if let id = fileID(of: path) { removedIDs.insert(id) }
             return true
@@ -814,6 +854,12 @@ struct SpareCopies: Sendable {
         removed = nextRemoved
         removedIDs = nextIDs
         return true
+    }
+
+    private mutating func holdsNothing(_ path: String) -> Bool {
+        if unreadable.contains(path) { return faceCount(of: path) == 0 }
+        guard nameless.contains(path), !Reachability.isOnlineOnly(path) else { return false }
+        return FontFileReader.faces(atPath: path).allSatisfy(\.isNameless)
     }
 
     private mutating func hasCopy(of key: FaceKey, outside paths: Set<String>, removed: Set<FileID>) -> Bool {

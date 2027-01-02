@@ -262,7 +262,7 @@ enum ConflictColumn: String, Hashable {
 }
 
 private extension ProblemKind {
-    var trashesFromTable: Bool { self == .installedTwice || self == .duplicates || self == .unreadable }
+    var trashesFromTable: Bool { self == .installedTwice || self == .duplicates || self == .unreadable || self == .withoutName }
 
     var listsFilesUnderTitle: Bool { self == .installedTwice || self == .duplicates || self == .sharedNames }
 }
@@ -331,7 +331,7 @@ private struct ConflictRow: Identifiable {
         return [ConflictRow(
             id: problem.id, name: file.map { ($0.path as NSString).lastPathComponent } ?? problem.title, path: file?.path,
             folder: file.map { folder(of: $0.path) } ?? "", version: file?.version, modified: file?.modified,
-            details: problem.kind == .unreadable ? file?.detail ?? "" : summary,
+            details: [.unreadable, .withoutName].contains(problem.kind) ? file?.detail ?? "" : summary,
             fixes: problem.fixes.filter { !$0.isReveal }, canReveal: problem.fixes.contains(where: \.isReveal), problem: problem
         )]
     }

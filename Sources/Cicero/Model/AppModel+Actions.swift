@@ -561,7 +561,7 @@ extension AppModel {
         deactivate(families.flatMap(\.faces), inShownLocation: inShownLocation ?? !shownPlaces.isEmpty)
     }
 
-    func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false) {
+    func deactivate(_ faces: [LibraryFace], inShownLocation: Bool = false, onlyTheseFiles: Bool = false) {
         guard !refusesWhileReading(faces) else { return }
         let expanded: [LibraryFace]
         if inShownLocation, let matches = copyMatcher(for: shownPlaces) {
@@ -571,7 +571,7 @@ extension AppModel {
                 return copies.isEmpty ? [face] : copies
             }.filter { seen.insert($0.id).inserted }
         } else {
-            expanded = faces
+            expanded = onlyTheseFiles ? faces : faces.withActiveCopies(untilQuit: showsTemporary && openFamilyID == nil)
         }
         let targets = expanded.filter(\.canDeactivate)
         guard !targets.isEmpty else {
@@ -2955,9 +2955,13 @@ extension AppModel {
 
     func deactivateFonts(in items: [SidebarItem]) {
         guard !refusesWhileReading() else { return }
-        let faces = faces(in: items, turningOn: false)
+        var seen = Set<FaceID>()
+        let faces = items.flatMap { item in
+            let own = faces(in: [item], turningOn: false)
+            return item.location == nil ? own.withActiveCopies(untilQuit: item == .temporary) : own
+        }.filter { seen.insert($0.id).inserted }
         guard !faces.isEmpty else { return showToast(String(localized: "Nothing to deactivate")) }
-        deactivate(faces)
+        deactivate(faces, onlyTheseFiles: true)
     }
 
     // MARK: Smart sets
@@ -3654,7 +3658,7 @@ extension AppModel {
         case .deactivate(let ids):
             let ids = Set(ids)
             let faces = library.families.flatMap(\.faces).flatMap(\.everyCopy).filter { ids.contains($0.id) }
-            if !faces.isEmpty { deactivate(faces) }
+            if !faces.isEmpty { deactivate(faces, onlyTheseFiles: true) }
         case .forgetInPlace(let path):
             enqueue { model in
                 model.data.records = await model.engine.forgetInPlace([path], records: model.data.records)
@@ -3709,7 +3713,7 @@ extension AppModel {
         let paths = chosen.filter { seen.insert($0).inserted }
         guard var plan = engine.spareCopiesTrashPlan(paths, families: Set(problems.compactMap(\.family)), in: library, office: data.records.office) else { return }
         plan.leavesOnlyAdobeFonts = problems.contains { !$0.leavesAdobeFonts.isDisjoint(with: plan.paths) }
-        if !problems.contains(where: { $0.kind == .unreadable }) {
+        if !problems.contains(where: { [.unreadable, .withoutName].contains($0.kind) }) {
             plan.title = plan.paths.count == 1 ? String(localized: "1 Extra Copy") : String(localized: "\(plan.paths.count.plain) Extra Copies")
         }
         ask(about: plan)
