@@ -194,7 +194,9 @@ public struct ActiveIntent: Sendable {
     func record(_ pending: [String: UnsettledEntry], result: SettleResult) async -> Bool {
         var batches = [Date: [String: Bool]]()
         var stamps = [Date: SyncStamp]()
-        let stillOn = Set(pending.filter { !$0.value.wantOn && !result.confirmedOff.contains($0.key) }.flatMap { $0.value.activeClick?.styles ?? [] })
+        let stillOn = Set(pending.filter { !$0.value.wantOn && !result.confirmedOff.contains($0.key) }.flatMap { path, entry in
+            entry.activeClick?.styles ?? styles[path] ?? Set(FontFileReader.faces(atPath: path).map(SharedActivation.key))
+        })
         for (path, entry) in pending {
             guard let click = entry.activeClick, !result.failed.contains(path),
                   (entry.wantOn ? result.confirmedOn : result.confirmedOff).contains(path) else { continue }
