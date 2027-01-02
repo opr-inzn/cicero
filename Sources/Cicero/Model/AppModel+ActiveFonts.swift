@@ -122,7 +122,7 @@ extension AppModel {
             if !off.isEmpty, await model.prepareActivation() {
                 let links = model.linkedStyles
                 let beforeOff = await model.engine.captureVersions(off.flatMap(\.faces), records: model.data.records)
-                var blocked = Set<ActiveFont>()
+                var left = Set(off.map(\.path)), failed = Set<ActiveFont>()
                 for start in stride(from: 0, to: off.count, by: 100) {
                     let group = off[start..<min(start + 100, off.count)]
                     guard await service.currentActive(group.flatMap(\.edits), root: root), model.sharedScan == scan,
@@ -131,11 +131,7 @@ extension AppModel {
                     let (ready, waiting) = group.reduce(into: ([ActiveFont.Match](), [ActiveFont.Match]())) { lists, item in
                         if model.versionBlocker(item.faces, apps: apps, links: links) == nil { lists.0.append(item) } else { lists.1.append(item) }
                     }
-                    if !waiting.isEmpty {
-                        model.blockedActiveOff = true
-                        blocked.formUnion(waiting.flatMap(\.edits))
-                        model.heldActive.subtract(blocked)
-                    }
+                    if !waiting.isEmpty { model.blockedActiveOff = true }
                     guard !ready.isEmpty else { continue }
                     let before = model.data.records
                     let result = await model.engine.releaseActive(Set(ready.map(\.path)), records: before)
@@ -146,11 +142,13 @@ extension AppModel {
                     }
                     model.data.records = result.records
                     if result.records != before, !(await model.saveSync()) { return }
+                    left.subtract(ready.map(\.path))
                     for item in ready {
                         if result.confirmedOff.contains(item.path), !result.failed.contains(item.path) { applied.append(item) }
-                        else { model.heldActive.formUnion(Set(item.edits).subtracting(blocked)) }
+                        else { failed.formUnion(item.edits) }
                     }
                 }
+                model.heldActive.formUnion(failed.subtracting(off.filter { left.contains($0.path) }.flatMap(\.edits)))
                 let released = Set(applied.filter { $0.action == .turnOff }.map(\.path))
                 await model.engine.rememberVersions(beforeOff, confirmed: released)
             }

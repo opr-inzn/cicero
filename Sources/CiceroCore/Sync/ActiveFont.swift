@@ -194,7 +194,7 @@ public struct ActiveIntent: Sendable {
     func record(_ pending: [String: UnsettledEntry], result: SettleResult) async -> Bool {
         var batches = [Date: [String: Bool]]()
         var stamps = [Date: SyncStamp]()
-        let stillOn = Set(pending.filter { !$0.value.wantOn && result.failed.contains($0.key) }.flatMap { $0.value.activeClick?.styles ?? [] })
+        let stillOn = Set(pending.filter { !$0.value.wantOn && !result.confirmedOff.contains($0.key) }.flatMap { $0.value.activeClick?.styles ?? [] })
         for (path, entry) in pending {
             guard let click = entry.activeClick, !result.failed.contains(path),
                   (entry.wantOn ? result.confirmedOn : result.confirmedOff).contains(path) else { continue }

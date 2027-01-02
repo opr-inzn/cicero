@@ -571,7 +571,7 @@ extension AppModel {
                 return copies.isEmpty ? [face] : copies
             }.filter { seen.insert($0.id).inserted }
         } else {
-            expanded = onlyTheseFiles ? faces : faces.withActiveCopies(untilQuit: showsTemporary)
+            expanded = onlyTheseFiles ? faces : faces.withActiveCopies(untilQuit: showsTemporary && openFamilyID == nil)
         }
         let targets = expanded.filter(\.canDeactivate)
         guard !targets.isEmpty else {
